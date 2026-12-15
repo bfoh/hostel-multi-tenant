@@ -49,11 +49,11 @@ export async function SetupChecklist() {
   const pct = Math.round((completedCount / steps.length) * 100)
 
   return (
-    <div className="rounded-xl border border-brand/20 bg-brand/5 p-5 space-y-4">
+    <div className="rounded-2xl border border-brand/15 bg-brand-subtle p-5 space-y-4 sm:p-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-text-primary">
+          <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-text-primary">
             Set up your {nounSingular}
           </h2>
           <p className="mt-0.5 text-sm text-text-secondary">
@@ -103,7 +103,7 @@ export async function SetupChecklist() {
               {!step.done && (
                 <Link
                   href={step.href}
-                  className="shrink-0 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
+                  className="shrink-0 rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
                 >
                   {step.cta}
                 </Link>

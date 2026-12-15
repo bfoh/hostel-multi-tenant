@@ -35,6 +35,20 @@ const fontMono = localFont({
   preload: false,
 })
 
+// Only Inter's cedi sign (1.4 KB). It sits first in the mono stack because
+// JetBrains Mono has no ₵, so amounts like GH₵1,200 set in mono would
+// otherwise borrow the sign from a system font.
+const fontCedi = localFont({
+  src: './fonts/InterCedi.woff2',
+  weight: '100 900',
+  variable: '--font-cedi',
+  display: 'swap',
+  preload: false,
+  // No metric-matched fallback face: it would cover every character and
+  // hide JetBrains Mono behind it.
+  adjustFontFallback: false,
+})
+
 // ── Metadata ─────────────────────────────────────────────────────────────────
 // When a tenant is resolved (via middleware injecting x-tenant-* headers),
 // rebrand the tab title, applicationName, and favicon to the tenant. Falls
@@ -129,7 +143,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang="en"
       suppressHydrationWarning
-      className={`overflow-x-clip ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable}`}
+      className={`overflow-x-clip ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable} ${fontCedi.variable}`}
     >
       <head>
         {/* Inject tenant primary color as CSS variable override */}

@@ -23,11 +23,13 @@ const config: Config = {
       none: '0px',
       xs: '2px',
       sm: '4px',
-      DEFAULT: '6px',
-      md: '6px',
-      lg: '8px',
-      xl: '12px',
-      '2xl': '16px',
+      // One step softer than stock Tailwind, toward the brand's pills and
+      // 24 px cards (DESIGN.md §8); applies to the whole app at once.
+      DEFAULT: '8px',
+      md: '8px',
+      lg: '12px',
+      xl: '16px',
+      '2xl': '20px',
       '3xl': '24px',
       full: '9999px',
     },
@@ -151,7 +153,10 @@ const config: Config = {
       fontFamily: {
         display: ['var(--font-display)', 'Lexend', 'sans-serif'],
         sans: ['var(--font-sans)', 'Inter', 'sans-serif'],
-        mono: ['var(--font-mono)', 'JetBrains Mono', 'monospace'],
+        // --font-cedi holds only Inter's ₵ (JetBrains Mono has none), so
+        // "GH₵" in mono figures draws a proper cedi; every other character
+        // falls through to JetBrains Mono.
+        mono: ['var(--font-cedi)', 'var(--font-mono)', 'JetBrains Mono', 'monospace'],
       },
 
       // ── TYPE SCALE ──────────────────────────────────────────────

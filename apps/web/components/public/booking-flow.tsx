@@ -29,6 +29,9 @@ interface Tenant {
   name: string
   slug: string
   brandColor: string
+  /** The property's own phone (tenants.contact_phone), for the
+   *  confirmation's call and WhatsApp buttons. */
+  contactPhone?: string | null
   roommate_matching_enabled?: boolean
   /** hostel | hotel — decides how availability is said, as on the
    *  property page. */
@@ -890,14 +893,15 @@ interface BookingResult {
   } | null
 }
 
-function Confirmation({
+export function Confirmation({
   result,
   tenantName,
-  phone,
+  hostelPhone,
 }: {
   result: BookingResult
   tenantName: string
-  phone: string
+  /** The property's phone, if it has one. */
+  hostelPhone: string | null
 }) {
   function formatDate(d: string) {
     return new Date(d + 'T00:00:00').toLocaleDateString('en-GH', {
@@ -905,7 +909,9 @@ function Confirmation({
     })
   }
 
-  const waNumber = phone.replace(/\D/g, '').replace(/^0/, '233')
+  // WhatsApp goes to the property when it has a number; otherwise the
+  // share sheet opens so the guest can send the details wherever they like.
+  const waNumber = hostelPhone ? hostelPhone.replace(/\D/g, '').replace(/^0/, '233') : ''
   const waText = encodeURIComponent(
     `Hi! I just made a booking at ${tenantName}.\nBooking ref: ${result.booking_ref}\nRoom: ${result.room_type}\nCheck-in: ${formatDate(result.check_in_date)}`
   )
@@ -980,15 +986,17 @@ function Confirmation({
           className="bd-btn-secondary bd-focus flex-1"
         >
           <Share2 className="h-4 w-4" aria-hidden="true" />
-          Share via WhatsApp
+          {waNumber ? `Message ${tenantName} on WhatsApp` : 'Share via WhatsApp'}
         </a>
-        <a
-          href={`tel:`}
-          className="bd-btn-soft bd-focus flex-1"
-        >
-          <Phone className="h-4 w-4" aria-hidden="true" />
-          Contact hostel
-        </a>
+        {hostelPhone && (
+          <a
+            href={`tel:${hostelPhone.replace(/[^\d+]/g, '')}`}
+            className="bd-btn-soft bd-focus flex-1"
+          >
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            Call {tenantName}
+          </a>
+        )}
       </div>
 
       <p className="mt-6 rounded-2xl bg-bd-lilac px-4 py-3 text-center text-[14px] leading-relaxed text-bd-slate">
@@ -1059,7 +1067,6 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<BookingResult | null>(null)
-  const [submittedPhone, setSubmittedPhone] = useState('')
   const [payStatus, setPayStatus] = useState<'success' | 'failed' | 'error' | 'resolution' | null>(null)
 
   // Read the Paystack result after redirecting back.
@@ -1118,7 +1125,6 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
       }
 
       setResult(json)
-      setSubmittedPhone(data.phone)
       setStep(3)
       trackMarketplaceEvent({
         event: 'booking_submitted',
@@ -1189,7 +1195,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
         <Confirmation
           result={result}
           tenantName={tenant.name}
-          phone={submittedPhone}
+          hostelPhone={tenant.contactPhone ?? null}
         />
       )}
     </div>

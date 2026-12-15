@@ -7,8 +7,9 @@ the cedi sign, U+20B5) and converted to WOFF2:
 
 - Inter.woff2: Inter, weights 100–900, optical size fixed at 14.
 - Lexend.woff2: Lexend, weights 100–900.
-- JetBrainsMono.woff2: JetBrains Mono, weights 100–800. Has no cedi sign;
-  it falls back to the next font for it.
+- JetBrainsMono.woff2: JetBrains Mono, weights 100–800. Has no cedi sign.
+- InterCedi.woff2: Inter cut down to the cedi sign alone (U+20B5). It comes
+  first in the mono stack so amounts set in JetBrains Mono get a proper ₵.
 
 All three are under the SIL Open Font License 1.1, reproduced below.
 

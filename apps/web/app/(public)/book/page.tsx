@@ -257,6 +257,7 @@ export default async function PublicBookingPage({
                   name: tenant.name,
                   slug: tenant.slug,
                   brandColor,
+                  contactPhone: tenant.contact_phone,
                   roommate_matching_enabled: tenant.roommate_matching_enabled ?? false,
                   businessType: tenant.business_type,
                 }}

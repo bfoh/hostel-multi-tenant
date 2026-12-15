@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { Suspense } from 'react'
+import { CalendarPlus, UserPlus } from 'lucide-react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { OccupancyCard } from '@/components/dashboard/occupancy-card'
@@ -17,6 +19,14 @@ import { MinimalDashboardView } from '@/components/dashboard/minimal-dashboard-v
 
 export const metadata: Metadata = {
   title: 'Dashboard',
+}
+
+/** Time of day and date in Ghana (GMT all year), whatever the server's zone. */
+function todayInGhana(now = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Accra' }).format(now))
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Accra' }).format(now)
+  return { greeting, date }
 }
 
 export default async function DashboardPage() {
@@ -62,14 +72,36 @@ export default async function DashboardPage() {
     return <MinimalDashboardView tenantName={tenantName} />
   }
 
+  const today = todayInGhana()
+
   return (
     <div className="space-y-6">
       {/* ── Page header ──────────────────────────────────────────── */}
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">{tenantName}</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Here&apos;s what&apos;s happening today
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-text-secondary">
+            {today.greeting} · {today.date}
+          </p>
+          <h1 className="mt-1 truncate font-display text-[28px] font-bold leading-tight tracking-[-0.03em] text-text-primary sm:text-[32px]">
+            {tenantName}
+          </h1>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Link
+            href="/bookings/new"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-brand-fg transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+          >
+            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+            New booking
+          </Link>
+          <Link
+            href="/occupants/new"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+          >
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            Add occupant
+          </Link>
+        </div>
       </div>
 
       {/* ── Onboarding checklist (hidden once all steps complete) ── */}

@@ -39,7 +39,7 @@ export function AppHeader({ user: _, onMenuClick }: AppHeaderProps) {
         <button
           onClick={onMenuClick}
           aria-label="Open menu"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -52,7 +52,7 @@ export function AppHeader({ user: _, onMenuClick }: AppHeaderProps) {
       <button
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         className={cn(
-          'group flex h-8 w-8 items-center justify-center rounded-md text-text-secondary',
+          'group flex h-9 w-9 items-center justify-center rounded-full text-text-secondary',
           'hover:bg-surface-raised hover:text-text-primary transition-all duration-200'
         )}
         aria-label="Toggle theme"
@@ -67,7 +67,7 @@ export function AppHeader({ user: _, onMenuClick }: AppHeaderProps) {
       {/* Notifications */}
       <button
         className={cn(
-          'group relative flex h-8 w-8 items-center justify-center rounded-md text-text-secondary',
+          'group relative flex h-9 w-9 items-center justify-center rounded-full text-text-secondary',
           'hover:bg-surface-raised hover:text-text-primary transition-all duration-200'
         )}
         aria-label="Notifications"
@@ -81,7 +81,7 @@ export function AppHeader({ user: _, onMenuClick }: AppHeaderProps) {
         onClick={handleSignOut}
         disabled={loggingOut}
         className={cn(
-          'group flex h-8 w-8 items-center justify-center rounded-md text-text-secondary',
+          'group flex h-9 w-9 items-center justify-center rounded-full text-text-secondary',
           'hover:bg-surface-raised hover:text-text-primary transition-all duration-200',
           'disabled:opacity-50'
         )}
