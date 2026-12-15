@@ -19,7 +19,7 @@ Open decisions: booking-count line once the number is worth showing; owner quote
 
 THESIS: Listings lead. On a phone the visitor sees a real property inside the first screen, under one search bar and four kind-of-stay tabs. Refuses the category's banner-plus-marketing-blocks homepage where listings start two screens down.
 
-OWN-WORLD: Beddilo brand guide, unchanged: white ground, ink text, teal #173B42 for the search button, selected tab and no-photo covers, amber #F2B95A only on the owners' call to action, green #1F7A55 for beds free. Plus Jakarta Sans for headings, Inter for text, tabular figures for prices. Large 16px-radius photo cards; a property without photos gets a flat teal cover with its initials large in ivory and a plain "No photos yet".
+OWN-WORLD: Beddilo brand guide, unchanged: white ground, ink text, teal #173B42 for the search button, selected tab and no-photo initials, amber #F2B95A only on the owners' call to action, green #1F7A55 for beds free. Plus Jakarta Sans for headings, Inter for text, tabular figures for prices. Large 16px-radius photo cards; a property without photos gets a flat ivory #F7F2E9 cover with its initials large in teal (or its logo on a white tile), its kind and room-type count, and a plain "No photos yet" (changed from a teal cover in the homepage review fixes, commit 30ce755). The same cover is used on the homepage and /browse.
 
 STORY: The visitor understands that every kind of stay in Ghana is here and booked directly with the property; believes it because the cards are real places with real prices and live beds free; then taps a card or searches by town or property name.
 

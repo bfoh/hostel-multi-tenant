@@ -14,15 +14,17 @@ export function ListingSortSelect({ current }: { current: string }) {
   }
 
   return (
-    <select
-      value={current}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label="Sort listings"
-      className="bd-focus min-h-[40px] cursor-pointer rounded-xl border border-bd-teal/15 bg-white px-3 text-[16px] text-bd-teal sm:text-[14px]"
-    >
-      <option value="name">Name</option>
-      <option value="price_asc">Price: low to high</option>
-      <option value="price_desc">Price: high to low</option>
-    </select>
+    <label className="flex shrink-0 items-center gap-2 text-[14px] text-bd-slate">
+      Sort by
+      <select
+        value={current}
+        onChange={(e) => onChange(e.target.value)}
+        className="bd-focus min-h-[40px] cursor-pointer rounded-lg border border-bd-ink/15 bg-white px-2.5 text-[16px] font-medium text-bd-ink sm:text-[14px]"
+      >
+        <option value="name">Name</option>
+        <option value="price_asc">Lowest price</option>
+        <option value="price_desc">Highest price</option>
+      </select>
+    </label>
   )
 }

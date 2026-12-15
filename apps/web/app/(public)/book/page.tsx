@@ -54,6 +54,7 @@ interface TenantRow {
   website_content: CmsContent
   roommate_matching_enabled?: boolean
   online_booking_enabled: boolean
+  business_type: string | null
 }
 
 async function getTenantFromRequest(): Promise<TenantRow | null> {
@@ -65,7 +66,7 @@ async function getTenantFromRequest(): Promise<TenantRow | null> {
   const { data } = await supabase
     .from('tenants')
     .select(
-      'id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, website_url, website_content, roommate_matching_enabled, online_booking_enabled'
+      'id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, website_url, website_content, roommate_matching_enabled, online_booking_enabled, business_type'
     )
     .eq('id', tenantId)
     .single()
@@ -256,6 +257,7 @@ export default async function PublicBookingPage({
                   slug: tenant.slug,
                   brandColor,
                   roommate_matching_enabled: tenant.roommate_matching_enabled ?? false,
+                  businessType: tenant.business_type,
                 }}
               />
             </>

@@ -127,10 +127,13 @@ Rules:
 - **Focus:** every interactive element uses `bd-focus` (teal ring) or `bd-focus-on-dark` (amber ring on teal). Never remove the outline.
 - **Shadows:** barely there, used to lift the search box and menus, not to decorate cards.
 - **Spacing:** generous. Sections breathe; content width stays at 72 rem (`max-w-6xl`) or less.
+- **Stay cards:** one card everywhere a property is listed (homepage and search results, `components/marketplace/stay-card.tsx`): a 4:3 cover, then name and kind, town, and the starting price with its billing unit.
+- **Availability:** said the same way on the property page and the booking page, from one rule (`roomTypeAvailability` in `apps/web/lib/listing-display.ts`): "2 beds available" in green for hostels, "Fully booked" in slate, said once, where the button would be. No red and no "only 1 left": we're calm about money and never fake urgency.
 
 ## 9. Photos and illustration
 
 - **Property photos come only from the property.** We never show a stock or AI photo as if it were a real room.
+- **No photos yet:** a property without photos gets a flat ivory cover with its initials large in teal (or its logo on a white tile), its kind and room-type count, and the words "No photos yet". A room without photos gets no picture box at all.
 - **Place photos** (a campus, a beach, a street) are allowed for "kinds of stay" and town pages, always credited and never presented as a property.
 - Show real rooms in daylight, real people only with their permission. No generic stock smiles.
 - Illustration and Adinkra patterns are an accent, at low contrast, never behind text.

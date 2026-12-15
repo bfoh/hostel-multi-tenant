@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clock, BedDouble, UsersRound } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clock, UsersRound } from 'lucide-react'
 import { amenityLabel } from '@/lib/amenity-icons'
 import { Price } from '@/components/public/price'
 import { billableUnits } from '@/lib/bookings/stay-pricing'
+import { roomTypeAvailability, type AvailabilityStatus } from '@/lib/listing-display'
 import { trackMarketplaceEvent } from '@/lib/analytics/track'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
@@ -29,6 +30,9 @@ interface Tenant {
   slug: string
   brandColor: string
   roommate_matching_enabled?: boolean
+  /** hostel | hotel — decides how availability is said, as on the
+   *  property page. */
+  businessType?: string | null
 }
 
 interface BookingFlowProps {
@@ -96,30 +100,17 @@ const TYPE_LABEL: Record<string, string> = {
   dormitory: 'Dormitory',
 }
 
-/* ── Scarcity indicator ────────────────────────────────────────────────── */
+/* ── Availability ──────────────────────────────────────────────────────── */
 
-function scarcityLevel(available: number, total: number): 'none' | 'low' | 'critical' | 'sold' {
-  if (available === 0) return 'sold'
-  if (available <= 2) return 'critical'
-  if (total > 0 && available / total <= 0.3) return 'low'
-  return 'none'
-}
-
-function ScarcityBadge({ available, total }: { available: number; total: number }) {
-  const level = scarcityLevel(available, total)
-  if (level === 'sold') {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-bd-slate">
-        <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Sold out
-      </span>
-    )
-  }
-  if (level === 'critical') return <span className="text-[13px] font-semibold text-bd-danger">Only {available} left</span>
-  if (level === 'low') return <span className="text-[13px] font-semibold text-[#8A5A0B]">{available} left</span>
+/* The same words as the property page (roomTypeAvailability), said calmly:
+   no red, no "only N left" (DESIGN.md: calm about money, no fake urgency).
+   Fully booked is said once, where the Book button would be. */
+function FreeBeds({ status }: { status: AvailabilityStatus | null }) {
+  if (!status || status.tone === 'full') return null
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-bd-success">
       <span className="h-1.5 w-1.5 rounded-full bg-bd-success" aria-hidden="true" />
-      {available} available
+      {status.label}
     </span>
   )
 }
@@ -129,24 +120,31 @@ function ScarcityBadge({ available, total }: { available: number; total: number 
 function RoomPicker({
   categories,
   brandColor,
+  businessType,
   onSelect,
 }: {
   categories: Category[]
   brandColor: string
+  businessType: string
   onSelect: (cat: Category) => void
 }) {
   return (
     <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
       {categories.map(cat => {
-        const sold = cat.available === 0
+        const status = roomTypeAvailability(cat, businessType)
+        // Same rule as preselectedCategory: no free beds or rooms, no booking.
+        const sold = status?.tone === 'full'
         const typeLabel = cat.type ? (TYPE_LABEL[cat.type] ?? null) : null
         const meta = [`${cat.capacity} per room`, typeLabel].filter(Boolean).join(' · ')
+        // A room without photos is a compact card instead of an empty
+        // picture box, so a phone shows several rooms per screen.
+        const hasPhoto = cat.image_urls.length > 0
 
         return (
-          <li key={cat.id} className={`flex flex-col ${sold ? 'opacity-60' : ''}`}>
-            <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-bd-mist">
-              {cat.image_urls.length > 0 ? (
-                // eslint-disable-next-line @next/next/no-img-element
+          <li key={cat.id} className={`flex flex-col ${hasPhoto ? '' : 'rounded-xl border border-bd-ink/10 p-4'}`}>
+            {hasPhoto && (
+              <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-bd-mist">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={cat.image_urls[0]}
                   alt={cat.name}
@@ -154,26 +152,22 @@ function RoomPicker({
                   decoding="async"
                   className="h-full w-full object-cover"
                 />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-bd-slate">
-                  <BedDouble className="h-8 w-8" strokeWidth={1.5} aria-hidden="true" />
-                  <span className="text-[13px]">No photos yet</span>
-                </div>
-              )}
-              {cat.image_urls.length > 1 && (
-                <span className="absolute bottom-2.5 right-2.5 rounded-md bg-white/90 px-2 py-0.5 text-[12px] font-medium text-bd-ink">
-                  {cat.image_urls.length} photos
-                </span>
-              )}
-            </div>
+                {cat.image_urls.length > 1 && (
+                  <span className="absolute bottom-2.5 right-2.5 rounded-md bg-white/90 px-2 py-0.5 text-[12px] font-medium text-bd-ink">
+                    {cat.image_urls.length} photos
+                  </span>
+                )}
+              </div>
+            )}
 
-            <div className="mt-4 flex flex-1 flex-col">
+            <div className={`flex flex-1 flex-col ${hasPhoto ? 'mt-4' : ''}`}>
               <div className="flex items-start justify-between gap-3">
-                <h3 className="text-[18px] font-semibold leading-snug text-bd-ink">{cat.name}</h3>
-                <span className="shrink-0 pt-0.5"><ScarcityBadge available={cat.available} total={cat.total} /></span>
+                <h3 className={`text-[18px] font-semibold leading-snug ${sold ? 'text-bd-slate' : 'text-bd-ink'}`}>{cat.name}</h3>
+                <span className="shrink-0 pt-0.5"><FreeBeds status={status} /></span>
               </div>
               <p className="mt-0.5 flex items-center gap-1.5 text-[14px] text-bd-slate">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" /> {meta}
+                {!hasPhoto && <span className="text-bd-slate/80"> · No photos yet</span>}
               </p>
               {cat.description && (
                 <p className="mt-2 line-clamp-2 text-[14px] leading-relaxed text-bd-slate">{cat.description}</p>
@@ -185,18 +179,23 @@ function RoomPicker({
                 </p>
               )}
 
-              <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+              <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
                 <Price amount={cat.base_rate} unit={cat.rate_unit} size="lg" />
-                <button
-                  type="button"
-                  disabled={sold}
-                  onClick={() => onSelect(cat)}
-                  aria-label={sold ? `${cat.name} is sold out` : `Book ${cat.name}`}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{ backgroundColor: brandColor, outlineColor: brandColor }}
-                >
-                  {sold ? 'Sold out' : <>Book <ArrowRight className="h-4 w-4" aria-hidden="true" /></>}
-                </button>
+                {sold ? (
+                  <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-bd-mist px-4 text-[14px] font-semibold text-bd-slate">
+                    <Clock className="h-4 w-4" aria-hidden="true" /> Fully booked
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(cat)}
+                    aria-label={`Book ${cat.name}`}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                    style={{ backgroundColor: brandColor, outlineColor: brandColor }}
+                  >
+                    Book <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
           </li>
@@ -1118,6 +1117,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
         <RoomPicker
           categories={categories}
           brandColor={tenant.brandColor}
+          businessType={tenant.businessType ?? 'hostel'}
           onSelect={cat => {
             setSelectedCategory(cat)
             setStep(2)

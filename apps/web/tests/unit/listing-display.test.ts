@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bedAvailability,
+  roomTypeAvailability,
   capacityLabel,
   displayName,
   displayPlace,
@@ -164,5 +165,18 @@ describe('townsWithListings', () => {
       { town: 'Kumasi', region: 'Ashanti', count: 1 },
       { town: 'Winneba', region: 'Central', count: 1 },
     ])
+  })
+})
+
+describe('roomTypeAvailability', () => {
+  it('is fully booked with no free beds, including a room type with none set up', () => {
+    expect(roomTypeAvailability({ available: 0, total: 4 }, 'hostel')).toEqual({ label: 'Fully booked', tone: 'full' })
+    expect(roomTypeAvailability(undefined, 'hostel')).toEqual({ label: 'Fully booked', tone: 'full' })
+    expect(roomTypeAvailability({ available: 0, total: 0 }, 'hotel')).toEqual({ label: 'Fully booked', tone: 'full' })
+  })
+
+  it('counts free beds for hostels only', () => {
+    expect(roomTypeAvailability({ available: 2, total: 4 }, 'hostel')).toEqual({ label: '2 beds available', tone: 'low' })
+    expect(roomTypeAvailability({ available: 2, total: 4 }, 'hotel')).toBeNull()
   })
 })

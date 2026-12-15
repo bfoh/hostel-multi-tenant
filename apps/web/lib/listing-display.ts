@@ -124,3 +124,22 @@ export function bedAvailability(available: number, total: number, businessType: 
   const label = `${available} bed${available === 1 ? '' : 's'} available`
   return { label, tone: available <= 2 ? 'low' : 'available' }
 }
+
+/**
+ * Whether a room type can be booked, said the same way on the property page
+ * and the booking page, from the same counts. A room type with no free
+ * beds or rooms — including one with none set up yet — is fully booked,
+ * because the booking page won't take it (for every kind of stay: it reads
+ * room_occupancy_v, which counts every booking not yet checked out). The
+ * property page must never offer a room the booking page then refuses.
+ * Hostels also show how many beds are free; for hotels and apartments the
+ * count isn't shown, as it isn't about the guest's own dates.
+ */
+export function roomTypeAvailability(
+  counts: { available: number; total: number } | undefined,
+  businessType: string,
+): AvailabilityStatus | null {
+  const available = counts?.available ?? 0
+  if (available <= 0) return { label: 'Fully booked', tone: 'full' }
+  return businessType === 'hostel' ? bedAvailability(available, counts?.total ?? available, businessType) : null
+}

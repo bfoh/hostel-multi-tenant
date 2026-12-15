@@ -240,3 +240,15 @@ describe('cleanSearchText', () => {
     expect(cleanSearchText('x'.repeat(200))).toHaveLength(80)
   })
 })
+
+describe('searchListings price range', () => {
+  it('keeps listings whose starting price is inside the range, before paging', async () => {
+    nextRows = [1, 2, 3, 4].map((n) => ({
+      ...baseTenant, id: `t${n}`, slug: `p${n}`, name: `P${n}`, business_type: 'hostel', created_at: '2026-01-01',
+      room_categories: [room(n * 100000)],
+    }))
+    const { listings, total } = await searchListings({ businessType: 'hostel', minRate: 200000, maxRate: 300000, limit: 1 })
+    expect(total).toBe(2)
+    expect(listings.map((l) => l.slug)).toEqual(['p2'])
+  })
+})

@@ -24,7 +24,13 @@ export function stayTabHref(key: StayFilter): string {
  * /browse (?where= matches town or name), so it works before any script
  * loads. Towns that have listings are offered as suggestions.
  */
-export function StaySearch({ stay, towns }: { stay: StayFilter; towns: string[] }) {
+export function StaySearch({ stay, towns, defaultWhere }: {
+  stay: StayFilter
+  towns: string[]
+  /** What the visitor searched for, kept in the box on /browse so they can
+   *  see and change it. */
+  defaultWhere?: string
+}) {
   return (
     <form
       action="/browse"
@@ -38,6 +44,7 @@ export function StaySearch({ stay, towns }: { stay: StayFilter; towns: string[] 
         <span className="text-[13px] font-semibold leading-tight text-bd-ink">Where are you going?</span>
         <input
           name="where"
+          defaultValue={defaultWhere}
           placeholder="Town or property name"
           autoComplete="off"
           enterKeyHint="search"
@@ -62,8 +69,9 @@ export function StaySearch({ stay, towns }: { stay: StayFilter; towns: string[] 
 }
 
 /** Kind-of-stay tabs: links, so each choice is a real page the server
- *  renders (and the back button undoes). */
-export function StayTabs({ stay }: { stay: StayFilter }) {
+ *  renders (and the back button undoes). On the homepage they filter the
+ *  homepage; /browse passes hrefFor to keep the visitor on its results. */
+export function StayTabs({ stay, hrefFor = stayTabHref }: { stay: StayFilter; hrefFor?: (key: StayFilter) => string }) {
   return (
     <nav aria-label="Kind of stay" className="border-b border-bd-ink/10">
       <ul className="mx-auto flex max-w-6xl justify-between gap-2 px-5 sm:justify-center sm:gap-12 sm:px-6">
@@ -72,7 +80,7 @@ export function StayTabs({ stay }: { stay: StayFilter }) {
           return (
             <li key={key}>
               <Link
-                href={stayTabHref(key)}
+                href={hrefFor(key)}
                 scroll={false}
                 aria-current={current ? 'page' : undefined}
                 className={`bd-focus -mb-px flex min-h-[64px] flex-col items-center justify-center gap-1.5 border-b-2 px-2 pb-2 pt-1 text-[13px] font-semibold transition-colors ${

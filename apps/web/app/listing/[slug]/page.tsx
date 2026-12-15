@@ -6,7 +6,7 @@ import { MapPin, Phone, Mail, Star, ArrowRight, ExternalLink, Users, BedDouble, 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
 import { tenantHost, bareRootDomain, type BusinessType } from '@/lib/tenant/host-classification'
-import { stayTypeLabel, stayVertical, capacityLabel, bedAvailability, displayName, displayPlace, listingLocation } from '@/lib/listing-display'
+import { stayTypeLabel, stayVertical, capacityLabel, roomTypeAvailability, displayName, displayPlace, listingLocation } from '@/lib/listing-display'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { ShareButton } from '@/components/public/share-button'
@@ -239,7 +239,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
           {gallery.length > 0 ? (
             <ListingGallery photos={gallery} name={name} />
           ) : (
-            <p className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[14px]" style={{ background: MP.surfaceSoft, color: MP.textSecondary }}>
+            <p className="flex items-center gap-2 rounded-lg bg-bd-ivory px-3 py-2.5 text-[14px] text-bd-slate">
               <ImageOff className="h-4 w-4 shrink-0" aria-hidden="true" />
               No photos yet. Contact the property if you&apos;d like to see the rooms.
             </p>
@@ -302,8 +302,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                     {categories.map((c) => {
                       const photo = c.image_urls?.[0]
                       const capacity = capacityLabel(c.capacity, tenant.business_type)
-                      const bedCounts = beds.get(c.id)
-                      const availability = bedCounts ? bedAvailability(bedCounts.available, bedCounts.total, tenant.business_type) : null
+                      const availability = roomTypeAvailability(beds.get(c.id), tenant.business_type)
                       const soldOut = availability?.tone === 'full'
                       const amenities = (c.amenities ?? []).map(amenityLabel)
                       return (
@@ -326,12 +325,8 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                                   <Users className="h-3.5 w-3.5" aria-hidden="true" /> {capacity}
                                 </span>
                               )}
-                              {availability && bookingOpen && (
-                                <span
-                                  className={`inline-flex items-center gap-1 font-semibold ${
-                                    availability.tone === 'full' ? 'text-bd-danger' : availability.tone === 'low' ? 'text-bd-coral-700' : 'text-bd-success'
-                                  }`}
-                                >
+                              {availability && bookingOpen && !soldOut && (
+                                <span className="inline-flex items-center gap-1 font-semibold text-bd-success">
                                   <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                                   {availability.label}
                                 </span>

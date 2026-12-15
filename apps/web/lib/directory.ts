@@ -54,6 +54,9 @@ export interface DirectorySearchParams {
   /** One free-text box ("Where are you going?"): matches the town or the
    *  property name. */
   where?:  string | null
+  /** Starting-price range in pesewas (the listing's cheapest room). */
+  minRate?: number | null
+  maxRate?: number | null
   page?:   number
   limit?:  number
   /** 'featured': newest first, but listings with a real photo lead. */
@@ -90,7 +93,7 @@ export function cleanSearchText(text: string): string {
 export async function searchListings(
   params: DirectorySearchParams,
 ): Promise<{ listings: DirectoryListing[]; total: number }> {
-  const { businessType, city, region, q, where, page = 1, limit = 20, sort = 'name', withAvailability = false } = params
+  const { businessType, city, region, q, where, minRate, maxRate, page = 1, limit = 20, sort = 'name', withAvailability = false } = params
   const offset = (Math.max(1, page) - 1) * limit
 
   const supabase = createAdminClient()
@@ -158,6 +161,7 @@ export async function searchListings(
   }
 
   let all = Array.from(byTenant.values())
+    .filter((l) => (minRate == null || l.from_rate >= minRate) && (maxRate == null || l.from_rate <= maxRate))
   if (sort === 'price_asc')  all = all.sort((a, b) => a.from_rate - b.from_rate)
   if (sort === 'price_desc') all = all.sort((a, b) => b.from_rate - a.from_rate)
   if (sort === 'newest' || sort === 'featured') all = all.sort((a, b) => b.created_at.localeCompare(a.created_at))
