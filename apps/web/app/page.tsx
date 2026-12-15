@@ -14,6 +14,7 @@ import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { HeroSearch } from '@/components/marketplace/hero-search'
 import { KindsOfStay, KINDS_PHOTOS, PhotoCredits } from '@/components/marketplace/kinds-of-stay'
+import { classifyHost, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO — Marketplace homepage (hostels, hotels, apartments)
@@ -151,9 +152,10 @@ export default async function LandingPage({
 
   const headersList = await headers()
   const host = headersList.get('host') ?? ''
-  const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
-  const rootDomain = appDomain.startsWith('app.') ? appDomain.slice(4) : appDomain
-  const isAppDomain = host === rootDomain || host === `app.${rootDomain}` || host === `www.${rootDomain}` || host.includes('localhost')
+  // Classified as middleware does (APP_DOMAIN first), so this agrees with
+  // it about which host is the platform's own.
+  const hostClass = classifyHost(host, platformDomainEnv())
+  const isAppDomain = hostClass.isApexDomain || hostClass.isFixedAppHost || hostClass.isLocalDev
 
   if (user && isAppDomain) redirect('/dashboard')
 

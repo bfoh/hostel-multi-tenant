@@ -49,6 +49,23 @@ export function tenantHost(slug: string, type: BusinessType, rootDomain: string)
   return `${slug}.${verticalRootDomain(rootDomain, type)}`
 }
 
+/**
+ * The platform domain setting, read the way middleware.ts and resolve.ts
+ * read it: the server-only APP_DOMAIN first, then NEXT_PUBLIC_APP_DOMAIN.
+ * Server code that classifies the request host must use this, or it can
+ * disagree with middleware about which host is the marketplace (robots.txt
+ * once told crawlers to skip the whole marketplace that way).
+ */
+export function platformDomainEnv(): string | undefined {
+  return process.env.APP_DOMAIN ?? process.env.NEXT_PUBLIC_APP_DOMAIN
+}
+
+/** Hosts whose public pages search engines should index: the apex
+ *  marketplace and the bare vertical roots, with their www. aliases. */
+export function isIndexableMarketplaceHost(c: HostClassification): boolean {
+  return c.isApexDomain || c.isRedirectableRootDomain
+}
+
 export interface HostClassification {
   hostBase: string
   rootDomain: string
