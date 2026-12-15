@@ -1,32 +1,43 @@
-import { AlertCircle, Loader2 } from 'lucide-react'
+import Link from 'next/link'
+import { AlertCircle, CheckCircle2, ChevronLeft, Loader2 } from 'lucide-react'
 
 import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
 
 /**
- * Shared presentation for the (auth) pages — login, signup, forgot and
- * reset password — on the white card of app/(auth)/layout.tsx, matching the
- * marketplace: near-black type, teal for actions. Styling only: each page
+ * Shared presentation for every sign-in and account screen: login, signup,
+ * forgot and reset password (app/(auth)) and invite, set password, verify
+ * code and email confirm (app/auth). Design "Studio" from the homepage: a
+ * white header with the logo, the slanted violet-to-peach band behind the
+ * top of the page, and a white 24 px framed card that overlaps the band's
+ * slanted edge, as the homepage search panel does. Styling only: each page
  * keeps its own form state, schema and API calls.
  *
- * Contrast notes (on white): input borders ink/30 (≥3:1 for non-text UI),
- * helper copy slate, error text bd-danger and success text bd-success, both
- * above 4.5:1.
+ * Colour (DESIGN.md §6): Plum text and headings, violet only for actions
+ * and links, peach only as a small accent with Plum on it. Fields use the
+ * kit's .bd-input (16 px, so phones don't zoom) with a slightly stronger
+ * hairline so each field's edge is easy to find on white.
  */
 
+/* ── Class names for the pages' own controls ─────────────────────── */
+
 export const authInputClass =
-  'w-full rounded-lg border border-bd-ink/30 bg-white px-3.5 py-3 text-[16px] text-bd-ink sm:text-[15px] ' +
-  'placeholder:text-bd-slate/80 transition-colors duration-200 ' +
-  'hover:border-bd-ink/50 focus:border-bd-violet focus:outline-none focus:ring-2 focus:ring-bd-violet/20 ' +
-  'aria-[invalid=true]:border-bd-danger aria-[invalid=true]:focus:ring-bd-danger/20'
+  'bd-input min-h-[48px] ring-bd-ink/25 hover:ring-bd-ink/40 ' +
+  'aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-bd-danger'
 
 export const authLabelClass = 'block text-[14px] font-semibold text-bd-ink'
 
 export const authLinkClass =
-  'bd-focus rounded font-semibold text-bd-violet underline-offset-2 transition-colors hover:text-bd-violet-900 hover:underline'
+  'bd-focus rounded font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 ' +
+  'transition-colors hover:text-bd-violet-700 hover:decoration-current'
 
-export const authPrimaryButtonClass =
-  'bd-focus inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-bd-violet px-4 text-[15px] font-semibold text-white ' +
-  'transition-colors hover:bg-bd-violet-900 disabled:cursor-not-allowed disabled:opacity-60'
+export const authPrimaryButtonClass = 'bd-btn-primary bd-focus w-full'
+
+export const authSecondaryButtonClass = 'bd-btn-secondary bd-focus w-full'
+
+/** Show/hide toggle for <PasswordInput buttonClassName>: a 44 px target. */
+export const authPasswordToggleClass =
+  'bd-focus absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full ' +
+  'text-bd-slate transition-colors hover:bg-bd-lilac hover:text-bd-ink'
 
 /** aria props linking an input to its <FieldError>. */
 export function fieldA11y(id: string, hasError: boolean) {
@@ -39,8 +50,8 @@ export function fieldA11y(id: string, hasError: boolean) {
 export function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null
   return (
-    <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-[13px] text-bd-danger">
-      <AlertCircle className="mt-[1px] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    <p id={`${id}-error`} className="mt-2 flex items-start gap-1.5 text-[14px] leading-snug text-bd-danger">
+      <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
       {message}
     </p>
   )
@@ -53,24 +64,30 @@ export function AuthAlert({
   tone?: 'error' | 'success'
   children: React.ReactNode
 }) {
-  const styles =
-    tone === 'error'
-      ? 'border-bd-danger/25 bg-bd-danger/[0.06] text-bd-danger'
-      : 'border-bd-success/25 bg-bd-success/[0.06] text-bd-success'
+  const error = tone === 'error'
+  const Icon = error ? AlertCircle : CheckCircle2
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-4 py-3 text-[14px] leading-relaxed ${styles}`}>
-      {children}
+    <div
+      role={error ? 'alert' : 'status'}
+      className={`flex gap-3 rounded-2xl px-4 py-3.5 text-[14px] leading-relaxed ring-1 ring-inset ${
+        error ? 'bg-bd-danger/[0.06] text-bd-danger ring-bd-danger/20' : 'bg-bd-success/[0.06] text-bd-success ring-bd-success/20'
+      }`}
+    >
+      <Icon className="mt-[3px] h-4 w-4 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
 }
 
+/** Page heading inside the card. Aligns with its parent (left on forms,
+ *  centred on the confirmation states). */
 export function AuthHeading({ title, subtitle }: { title: string; subtitle?: React.ReactNode }) {
   return (
-    <div className="space-y-2 text-center">
-      <h1 className="font-display text-[24px] font-bold leading-tight tracking-[-0.015em] text-bd-ink sm:text-[26px]">
+    <div>
+      <h1 className="font-display text-[28px] font-bold leading-[1.08] tracking-[-0.03em] text-bd-ink sm:text-[32px]">
         {title}
       </h1>
-      {subtitle && <p className="text-[15px] leading-relaxed text-bd-slate">{subtitle}</p>}
+      {subtitle && <p className="mt-2 text-[15px] leading-relaxed text-bd-slate sm:text-[16px]">{subtitle}</p>}
     </div>
   )
 }
@@ -85,7 +102,8 @@ export function AuthDivider() {
   )
 }
 
-/** Round icon badge for the confirmation and error states. */
+/** Round icon badge for the confirmation and error states: Plum on a
+ *  peach "pillow" (11:1), or the error red on a pale red tint. */
 export function AuthStatusIcon({
   tone = 'default',
   children,
@@ -93,43 +111,121 @@ export function AuthStatusIcon({
   tone?: 'default' | 'danger'
   children: React.ReactNode
 }) {
-  const styles = tone === 'danger' ? 'bg-bd-danger/10 text-bd-danger' : 'bg-bd-violet/10 text-bd-violet'
+  const styles = tone === 'danger' ? 'bg-bd-danger/10 text-bd-danger' : 'bg-bd-peach text-bd-ink'
   return (
-    <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${styles}`}>
+    <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${styles}`}>
       {children}
     </div>
   )
 }
 
-const cardClass =
-  'w-full max-w-[440px] rounded-xl border border-bd-ink/10 bg-white p-6 sm:p-8 ' +
-  'shadow-[0_1px_2px_rgba(34,20,48,0.04),0_12px_32px_-16px_rgba(34,20,48,0.14)]'
+/* ── Page shell ──────────────────────────────────────────────────── */
 
-/**
- * Whole page for auth screens outside app/(auth) — invite, set password,
- * verify code, email confirm — which run on tenant hosts before a session
- * exists, so they show the Beddilo wordmark over the same card.
- */
-export function AuthPage({ children }: { children: React.ReactNode }) {
+const CARD_CLASS =
+  'bd-card p-6 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-10'
+
+/** The homepage band, shortened so the form starts high on a phone. */
+function AuthBand({ tone }: { tone: 'brand' | 'quiet' }) {
   return (
     <div
-      className="flex min-h-[100dvh] flex-col items-center justify-center bg-bd-mist px-4 py-12 text-bd-ink"
-      style={{ paddingTop: 'max(3rem, env(safe-area-inset-top))', paddingBottom: 'max(3rem, env(safe-area-inset-bottom))' }}
+      aria-hidden="true"
+      className={`absolute inset-x-0 top-0 -z-10 h-[190px] [clip-path:polygon(0_0,100%_0,100%_72%,0_100%)] sm:h-[300px] ${
+        tone === 'brand'
+          ? 'bg-[linear-gradient(165deg,#4F2FC6_0%,#6240E3_45%,#7553EA_78%,#FDC58A_100%)] sm:bg-[linear-gradient(115deg,#4F2FC6_0%,#6240E3_40%,#7553EA_72%,#FDC58A_100%)]'
+          : 'bg-bd-lilac'
+      }`}
+    />
+  )
+}
+
+/**
+ * Whole page for every auth screen: header (identity on the left, optional
+ * Home link on the right), the band, the card, a footer line.
+ *
+ * `identity` replaces the Beddilo logo (the tenant-branded login), and
+ * `band="quiet"` swaps the violet band for lilac there, so a property's
+ * own brand isn't dressed in Beddilo's colours.
+ */
+export function AuthShell({
+  children,
+  identity,
+  homeLink = false,
+  band = 'brand',
+  footer,
+  card = true,
+}: {
+  children: React.ReactNode
+  identity?: React.ReactNode
+  homeLink?: boolean
+  band?: 'brand' | 'quiet'
+  footer?: React.ReactNode
+  /** false for content that shouldn't sit on a card (the loading spinner) */
+  card?: boolean
+}) {
+  return (
+    <div
+      className="flex min-h-[100dvh] flex-col bg-white text-bd-ink antialiased selection:bg-bd-violet/20"
+      style={{
+        // Clears the notch/status bar and home indicator inside the native
+        // app, where viewport-fit=cover (see app/layout.tsx) makes env()
+        // non-zero; resolves to 0 in a regular browser.
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
     >
-      <BeddiloWordmark className="mb-7 h-8 w-auto text-bd-plum" />
-      <div className={cardClass}>{children}</div>
+      <header className="border-b border-bd-ink/10 bg-white">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6">
+          {identity ?? (
+            homeLink ? (
+              <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 rounded-md p-1 text-bd-plum">
+                <BeddiloWordmark className="h-7 w-auto sm:h-8" title="" />
+              </Link>
+            ) : (
+              <BeddiloWordmark className="h-7 w-auto text-bd-plum sm:h-8" title="Beddilo" />
+            )
+          )}
+          {homeLink && (
+            <Link
+              href="/"
+              className="bd-focus -mr-2 inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-bd-slate transition-colors hover:bg-bd-lilac hover:text-bd-ink"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Home
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <main className="relative isolate flex flex-1 flex-col px-4 pb-10 pt-6 sm:px-6 sm:pb-16 sm:pt-12">
+        <AuthBand tone={band} />
+        <div className="mx-auto w-full max-w-[460px]">
+          {card ? <div className={CARD_CLASS}>{children}</div> : children}
+          {footer && <p className="mt-6 text-center text-[13px] text-bd-slate sm:mt-8">{footer}</p>}
+        </div>
+      </main>
     </div>
   )
 }
 
-/** Full-page spinner for the same screens while a session is checked. */
+/**
+ * Auth screens outside app/(auth) — invite, set password, verify code,
+ * email confirm — which run on tenant hosts before a session exists, so
+ * they show the Beddilo logo (not a link) over the same card.
+ */
+export function AuthPage({ children }: { children: React.ReactNode }) {
+  return <AuthShell>{children}</AuthShell>
+}
+
+/** Spinner for the same screens while a session is checked. */
 export function AuthLoading({ label }: { label?: string }) {
   return (
-    <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-bd-mist px-4" role="status">
-      <Loader2 className="h-7 w-7 animate-spin text-bd-violet motion-reduce:animate-none" aria-hidden="true" />
-      {label
-        ? <p className="text-[14px] font-medium text-bd-slate">{label}</p>
-        : <span className="sr-only">Loading</span>}
-    </div>
+    <AuthShell card={false}>
+      <div className={`${CARD_CLASS} flex flex-col items-center gap-3 py-12 sm:py-14`} role="status">
+        <Loader2 className="h-7 w-7 animate-spin text-bd-violet motion-reduce:animate-none" aria-hidden="true" />
+        {label
+          ? <p className="text-[15px] font-medium text-bd-slate">{label}</p>
+          : <span className="sr-only">Loading</span>}
+      </div>
+    </AuthShell>
   )
 }

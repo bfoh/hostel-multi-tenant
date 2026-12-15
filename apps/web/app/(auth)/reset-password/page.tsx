@@ -16,6 +16,7 @@ import {
   FieldError,
   authInputClass,
   authLabelClass,
+  authPasswordToggleClass,
   authLinkClass,
   authPrimaryButtonClass,
   fieldA11y,
@@ -95,7 +96,7 @@ function ResetPasswordForm() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
         <div>
-          <label htmlFor="email" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="email" className={`${authLabelClass} mb-2`}>
             Email
           </label>
           <input
@@ -111,7 +112,7 @@ function ResetPasswordForm() {
         </div>
 
         <div>
-          <label htmlFor="code" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="code" className={`${authLabelClass} mb-2`}>
             Reset code
           </label>
           <input
@@ -121,17 +122,18 @@ function ResetPasswordForm() {
             maxLength={10}
             {...register('code')}
             {...fieldA11y('code', !!errors.code)}
-            className={`${authInputClass} text-center font-mono tracking-[4px] placeholder:tracking-normal`}
+            className={`${authInputClass} text-center font-mono text-[18px] tracking-[0.3em] placeholder:font-sans placeholder:text-[16px] placeholder:tracking-normal`}
             placeholder="Code from email"
           />
           <FieldError id="code" message={errors.code?.message} />
         </div>
 
         <div>
-          <label htmlFor="password" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="password" className={`${authLabelClass} mb-2`}>
             New password
           </label>
           <PasswordInput
+            buttonClassName={authPasswordToggleClass}
             id="password"
             autoComplete="new-password"
             {...register('password')}
@@ -139,29 +141,28 @@ function ResetPasswordForm() {
             aria-describedby={errors.password ? 'password-error' : 'password-hint'}
             className={authInputClass}
             placeholder="Create a password"
-           
           />
           {errors.password ? (
             <FieldError id="password" message={errors.password.message} />
           ) : (
-            <p id="password-hint" className="mt-1.5 text-[13px] text-bd-slate">
+            <p id="password-hint" className="mt-2 text-[14px] leading-snug text-bd-slate">
               At least 8 characters, with one uppercase letter and one number.
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="confirmPassword" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="confirmPassword" className={`${authLabelClass} mb-2`}>
             Confirm new password
           </label>
           <PasswordInput
+            buttonClassName={authPasswordToggleClass}
             id="confirmPassword"
             autoComplete="new-password"
             {...register('confirmPassword')}
             {...fieldA11y('confirmPassword', !!errors.confirmPassword)}
             className={authInputClass}
             placeholder="Re-enter your password"
-           
           />
           <FieldError id="confirmPassword" message={errors.confirmPassword?.message} />
         </div>
@@ -169,12 +170,12 @@ function ResetPasswordForm() {
         {serverError && <AuthAlert>{serverError}</AuthAlert>}
 
         <button type="submit" disabled={isSubmitting} className={authPrimaryButtonClass}>
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {isSubmitting ? 'Updating password…' : 'Update password'}
         </button>
       </form>
 
-      <p className="text-center text-[14px] text-bd-slate">
+      <p className="text-center text-[15px] text-bd-slate">
         Didn&apos;t get a code?{' '}
         <Link href="/forgot-password" className={authLinkClass}>
           Request a new one

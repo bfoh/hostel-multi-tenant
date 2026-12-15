@@ -68,7 +68,7 @@ export default function ForgotPasswordPage() {
         <Link href="/reset-password" className={authPrimaryButtonClass}>
           Enter reset code
         </Link>
-        <Link href="/login" className={`${authLinkClass} inline-block text-[14px]`}>
+        <Link href="/login" className={`${authLinkClass} inline-flex min-h-[44px] items-center text-[15px]`}>
           ← Back to sign in
         </Link>
       </div>
@@ -84,7 +84,7 @@ export default function ForgotPasswordPage() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
         <div>
-          <label htmlFor="email" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="email" className={`${authLabelClass} mb-2`}>
             Email
           </label>
           <input
@@ -103,12 +103,12 @@ export default function ForgotPasswordPage() {
         {serverError && <AuthAlert>{serverError}</AuthAlert>}
 
         <button type="submit" disabled={isSubmitting} className={authPrimaryButtonClass}>
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {isSubmitting ? 'Sending…' : 'Send reset code'}
         </button>
       </form>
 
-      <p className="text-center text-[14px] text-bd-slate">
+      <p className="text-center text-[15px] text-bd-slate">
         Remembered it?{' '}
         <Link href="/login" className={authLinkClass}>
           Back to sign in

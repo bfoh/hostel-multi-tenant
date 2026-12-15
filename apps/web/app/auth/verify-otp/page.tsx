@@ -128,15 +128,15 @@ export default function VerifyOtpPage() {
 
   return (
     <AuthPage>
-      <div className="space-y-5">
+      <div className="space-y-6">
         <AuthHeading
           title="Enter your code"
           subtitle="We emailed a 6-digit code to your inbox. Enter it below to finish setup."
         />
 
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form onSubmit={submit} className="space-y-5" noValidate>
           <div>
-            <label htmlFor="email" className={`${authLabelClass} mb-1.5`}>Email</label>
+            <label htmlFor="email" className={`${authLabelClass} mb-2`}>Email</label>
             <input
               id="email"
               type="email"
@@ -149,7 +149,7 @@ export default function VerifyOtpPage() {
           </div>
 
           <div>
-            <label htmlFor="code" className={`${authLabelClass} mb-1.5`}>Code</label>
+            <label htmlFor="code" className={`${authLabelClass} mb-2`}>Code</label>
             <input
               id="code"
               type="text"
@@ -161,19 +161,19 @@ export default function VerifyOtpPage() {
               value={code}
               onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000"
-              className={cn(authInputClass, 'text-center font-mono text-[20px] tracking-[0.5em] sm:text-[20px]')}
+              className={cn(authInputClass, 'text-center font-mono text-[22px] tracking-[0.5em]')}
             />
           </div>
 
           {error && <AuthAlert>{error}</AuthAlert>}
 
           <button type="submit" disabled={busy || code.length !== 6} className={authPrimaryButtonClass}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {busy ? 'Verifying…' : 'Verify and continue'}
           </button>
         </form>
 
-        <p className="text-center text-[14px] leading-relaxed text-bd-slate">
+        <p className="text-center text-[15px] leading-relaxed text-bd-slate">
           Didn&apos;t get a code? Ask your property manager to resend the invitation.
         </p>
       </div>

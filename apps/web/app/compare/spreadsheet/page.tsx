@@ -190,10 +190,7 @@ export default function SpreadsheetComparePage() {
       pageHeadline={
         <>
           Your hostel deserves better
-          <span
-            className="block"
-            style={{ color: 'rgba(247,242,233,0.72)' }}
-          >
+          <span className="block text-white/80">
             than tab 4 of &ldquo;rooms_final_v3.xlsx&rdquo;.
           </span>
         </>
@@ -237,7 +234,7 @@ export default function SpreadsheetComparePage() {
       bottomLine={
         <>
           Close the spreadsheet.
-          <span className="block platform-shimmer-text">Open something better.</span>
+          <span className="block text-white/80">Open something better.</span>
         </>
       }
       jsonLd={jsonLd}

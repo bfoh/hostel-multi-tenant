@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, Lexend, JetBrains_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
 import { headers } from 'next/headers'
 
 import { TenantProvider } from '@/components/providers/tenant-provider'
@@ -10,23 +10,29 @@ import { ServiceWorkerRegister } from '@/components/pwa/service-worker-register'
 import '@/app/globals.css'
 
 // ── Font loading ─────────────────────────────────────────────────────────────
-const fontSans = Inter({
-  subsets: ['latin', 'latin-ext'],
+// Bundled variable fonts (app/fonts, see LICENSES.md there), subset to Latin
+// and Latin Extended so the cedi sign is included. Local files mean a build
+// never fails because Google Fonts didn't answer.
+const fontSans = localFont({
+  src: './fonts/Inter.woff2',
+  weight: '100 900',
   variable: '--font-sans',
   display: 'swap',
 })
 
-const fontDisplay = Lexend({
-  subsets: ['latin', 'latin-ext'],
+const fontDisplay = localFont({
+  src: './fonts/Lexend.woff2',
+  weight: '100 900',
   variable: '--font-display',
   display: 'swap',
 })
 
-const fontMono = JetBrains_Mono({
-  subsets: ['latin'],
+const fontMono = localFont({
+  src: './fonts/JetBrainsMono.woff2',
+  weight: '100 800',
   variable: '--font-mono',
-  weight: ['400', '500'],
   display: 'swap',
+  preload: false,
 })
 
 // ── Metadata ─────────────────────────────────────────────────────────────────
@@ -123,7 +129,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang="en"
       suppressHydrationWarning
-      className={`overflow-x-hidden ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable}`}
+      className={`overflow-x-clip ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable}`}
     >
       <head>
         {/* Inject tenant primary color as CSS variable override */}
@@ -153,7 +159,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
          * which already picks tenant favicon_url / logo_url / platform default.
          */}
       </head>
-      <body className="overflow-x-hidden">
+      <body className="overflow-x-clip">
         <TenantProvider
           tenantId={tenantId}
           tenantSlug={tenantSlug}

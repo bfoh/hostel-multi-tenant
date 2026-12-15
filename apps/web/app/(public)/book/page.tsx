@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
-import { Phone, Mail, MapPin } from 'lucide-react'
+import { Phone, Mail, MapPin, ChevronDown } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BookingFlow } from '@/components/public/booking-flow'
 import { TrackView } from '@/components/analytics/track-view'
+import { PageHero } from '@/components/marketplace/page-hero'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
 
 export const dynamic = 'force-dynamic'
@@ -151,96 +152,96 @@ export default async function PublicBookingPage({
   // reuses the existing "no rooms available" empty state below as-is.
   const categories =
     tenant.online_booking_enabled === false ? [] : await getRoomCategories(tenant.id)
-  // The property's own colour; Beddilo's Deep Teal when it hasn't set one.
+  // The property's own colour, kept for its initial tile; Beddilo Violet
+  // when it hasn't set one. Actions use Beddilo Violet (DESIGN.md §6).
   const brandColor = tenant.primary_color ?? '#6240E3'
   const cms: CmsContent = tenant.website_content ?? {}
   const address = [tenant.address_line1, tenant.address_city, tenant.address_region].filter(Boolean).join(', ')
-  const heading = 'font-display text-[22px] font-bold tracking-[-0.01em] text-bd-ink sm:text-[26px]'
+  const heading = 'font-display text-[24px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[30px]'
+  const contactLink =
+    'bd-focus inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full px-1 text-[15px] font-medium text-bd-violet underline-offset-4 hover:underline'
 
   return (
     <div className="min-h-screen bg-white text-bd-ink antialiased">
-      {/* ── Header — the property's own name, logo and colour ───────── */}
-      <header className="border-t-4 border-b border-b-bd-ink/10 bg-white" style={{ borderTopColor: brandColor }}>
-        <div className="mx-auto max-w-5xl px-5 py-8 sm:px-6 sm:py-10">
-          <div className="flex items-center gap-4">
-            {tenant.logo_url ? (
+      {/* ── Header — the property's own name and logo on the slanted band ── */}
+      <header>
+        <PageHero
+          size="compact"
+          id="property-heading"
+          title={cms.hero_heading ?? tenant.name}
+          lead={cms.hero_subheading ?? tenant.tagline ?? undefined}
+        >
+          <div className="bd-card overflow-hidden shadow-[0_24px_48px_-30px_rgba(34,20,48,0.45)]">
+            {/* The owner's own cover photo, when they have uploaded one. */}
+            {tenant.hero_image_url && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={tenant.logo_url}
-                alt=""
-                className="h-14 w-14 shrink-0 rounded-xl border border-bd-ink/10 bg-white object-contain p-1"
+                src={tenant.hero_image_url}
+                alt={`${tenant.name}`}
+                className="aspect-[16/9] w-full bg-bd-lilac object-cover sm:aspect-[21/9]"
               />
-            ) : (
-              <div
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl font-display text-2xl font-bold text-white"
-                style={{ backgroundColor: brandColor }}
-                aria-hidden="true"
-              >
-                {tenant.name[0]}
-              </div>
             )}
-            <div className="min-w-0">
-              <h1 className="font-display text-[26px] font-bold leading-tight tracking-[-0.015em] sm:text-[32px]">
-                {cms.hero_heading ?? tenant.name}
-              </h1>
-              {(cms.hero_subheading ?? tenant.tagline) && (
-                <p className="mt-0.5 text-[15px] text-bd-slate sm:text-[16px]">{cms.hero_subheading ?? tenant.tagline}</p>
+            <div className="flex items-start gap-4 p-4 sm:items-center sm:p-6">
+              {tenant.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={tenant.logo_url}
+                  alt=""
+                  className="h-14 w-14 shrink-0 rounded-2xl bg-white object-contain p-1 ring-1 ring-bd-ink/10"
+                />
+              ) : (
+                <div
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-2xl font-bold text-white"
+                  style={{ backgroundColor: brandColor }}
+                  aria-hidden="true"
+                >
+                  {tenant.name[0]}
+                </div>
               )}
+
+              {/* Contact strip */}
+              <div className="flex min-w-0 flex-1 flex-col gap-x-5 sm:flex-row sm:flex-wrap sm:items-center">
+                {address && (
+                  <span className="flex min-h-[44px] items-center gap-2 px-1 text-[15px] text-bd-slate">
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {address}
+                  </span>
+                )}
+                {tenant.contact_phone && (
+                  <a href={`tel:${tenant.contact_phone}`} className={contactLink}>
+                    <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {tenant.contact_phone}
+                  </a>
+                )}
+                {tenant.contact_email && (
+                  <a href={`mailto:${tenant.contact_email}`} className={contactLink}>
+                    <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{tenant.contact_email}</span>
+                  </a>
+                )}
+              </div>
             </div>
           </div>
-
-          {/* Contact strip */}
-          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-bd-slate">
-            {tenant.contact_phone && (
-              <a href={`tel:${tenant.contact_phone}`} className="flex items-center gap-1.5 hover:text-bd-ink">
-                <Phone className="h-4 w-4" aria-hidden="true" />
-                {tenant.contact_phone}
-              </a>
-            )}
-            {tenant.contact_email && (
-              <a href={`mailto:${tenant.contact_email}`} className="flex items-center gap-1.5 hover:text-bd-ink">
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                {tenant.contact_email}
-              </a>
-            )}
-            {address && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4" aria-hidden="true" />
-                {address}
-              </span>
-            )}
-          </div>
-
-          {/* The owner's own cover photo, when they have uploaded one. */}
-          {tenant.hero_image_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={tenant.hero_image_url}
-              alt={`${tenant.name}`}
-              className="mt-7 aspect-[21/9] w-full rounded-xl bg-bd-mist object-cover"
-            />
-          )}
-        </div>
+        </PageHero>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-14 px-5 py-10 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-6xl space-y-16 px-4 pb-16 pt-12 sm:space-y-20 sm:px-6 sm:pb-24 sm:pt-16">
         {/* Room booking */}
         <section aria-labelledby="rooms-heading">
           <h2 id="rooms-heading" className={heading}>Choose a room</h2>
-          <p className="mb-6 mt-1 text-[15px] text-bd-slate">
+          <p className="mb-7 mt-2 max-w-2xl text-[16px] leading-relaxed text-bd-slate">
             Prices are in Ghana cedis and show how each room is billed. You pay {tenant.name} directly.
           </p>
 
           {categories.length === 0 ? (
-            <div className="rounded-xl bg-bd-mist px-6 py-14 text-center">
-              <p className="text-[16px] font-semibold">No rooms are open for online booking right now</p>
-              <p className="mt-1 text-[15px] text-bd-slate">Contact the property to ask about availability.</p>
+            <div className="bd-panel px-6 py-14 text-center">
+              <p className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">
+                No rooms are open for online booking right now
+              </p>
+              <p className="mt-1.5 text-[15px] text-bd-slate">Contact the property to ask about availability.</p>
               {tenant.contact_phone && (
-                <a
-                  href={`tel:${tenant.contact_phone}`}
-                  className="mt-5 inline-flex min-h-[44px] items-center rounded-lg px-6 text-[15px] font-semibold text-white"
-                  style={{ backgroundColor: brandColor }}
-                >
+                <a href={`tel:${tenant.contact_phone}`} className="bd-btn-primary bd-focus mt-6">
+                  <Phone className="h-4 w-4" aria-hidden="true" />
                   Call {tenant.contact_phone}
                 </a>
               )}
@@ -266,22 +267,24 @@ export default async function PublicBookingPage({
 
         {/* About */}
         {cms.about_text && (
-          <section aria-labelledby="about-heading">
+          <section aria-labelledby="about-heading" className="grid gap-4 lg:grid-cols-[1fr_2fr] lg:gap-16">
             <h2 id="about-heading" className={heading}>About {tenant.name}</h2>
-            <p className="mt-3 max-w-3xl whitespace-pre-line text-[16px] leading-relaxed text-bd-ink/85">{cms.about_text}</p>
+            <p className="max-w-3xl whitespace-pre-line text-[16px] leading-relaxed text-bd-ink/85 sm:text-[17px]">{cms.about_text}</p>
           </section>
         )}
 
         {/* Amenities */}
         {cms.amenities && cms.amenities.length > 0 && (
-          <section aria-labelledby="amenities-heading">
+          <section aria-labelledby="amenities-heading" className="bd-panel px-5 py-8 sm:px-10 sm:py-12">
             <h2 id="amenities-heading" className={heading}>Facilities</h2>
-            <ul className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               {cms.amenities.map((a) => {
                 const Icon = amenityIcon(a)
                 return (
-                  <li key={a} className="flex items-center gap-2.5 text-[15px]">
-                    <Icon className="h-[18px] w-[18px] shrink-0 text-bd-slate" aria-hidden="true" />
+                  <li key={a} className="flex items-center gap-3 text-[15px] font-medium text-bd-ink">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-bd-ink/[0.08]">
+                      <Icon className="h-[18px] w-[18px] text-bd-ink" aria-hidden="true" />
+                    </span>
                     {amenityLabel(a)}
                   </li>
                 )
@@ -294,14 +297,14 @@ export default async function PublicBookingPage({
         {cms.gallery_urls && cms.gallery_urls.length > 0 && (
           <section aria-labelledby="gallery-heading">
             <h2 id="gallery-heading" className={heading}>Photos</h2>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               {cms.gallery_urls.map((url, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   key={i}
                   src={url}
                   alt={`${tenant.name} photo ${i + 1}`}
-                  className="aspect-[4/3] w-full rounded-xl bg-bd-mist object-cover"
+                  className="aspect-[4/3] w-full rounded-[20px] bg-bd-lilac object-cover"
                   loading="lazy"
                   decoding="async"
                 />
@@ -312,16 +315,19 @@ export default async function PublicBookingPage({
 
         {/* FAQ */}
         {cms.faqs && cms.faqs.length > 0 && (
-          <section aria-labelledby="faq-heading">
+          <section aria-labelledby="faq-heading" className="grid gap-6 lg:grid-cols-[1fr_2fr] lg:gap-16">
             <h2 id="faq-heading" className={heading}>Questions</h2>
-            <div className="mt-4 divide-y divide-bd-ink/10 border-y border-bd-ink/10">
+            <div className="bd-card divide-y divide-bd-ink/[0.08] px-5 sm:px-6">
               {cms.faqs.map((faq, i) => (
                 <details key={i} className="group">
-                  <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 py-3 text-[16px] font-semibold">
+                  <summary className="bd-focus flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-3 rounded-xl py-3 text-[16px] font-semibold text-bd-ink [&::-webkit-details-marker]:hidden">
                     {faq.q}
-                    <span className="shrink-0 text-bd-slate transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
+                    <ChevronDown
+                      className="h-5 w-5 shrink-0 text-bd-slate transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                      aria-hidden="true"
+                    />
                   </summary>
-                  <p className="pb-4 text-[15px] leading-relaxed text-bd-slate">{faq.a}</p>
+                  <p className="pb-5 text-[15px] leading-relaxed text-bd-slate">{faq.a}</p>
                 </details>
               ))}
             </div>
@@ -330,19 +336,19 @@ export default async function PublicBookingPage({
       </main>
 
       {/* ── Footer ───────────────────────────────────────────────── */}
-      <footer className="border-t border-bd-ink/10 bg-bd-mist py-8">
-        <div className="mx-auto max-w-5xl px-5 text-center text-[13px] text-bd-slate sm:px-6">
+      <footer className="bg-bd-plum py-10 text-white">
+        <div className="mx-auto max-w-6xl px-4 text-center text-[14px] text-white/75 sm:px-6">
           <p>
-            {tenant.name} · Powered by <span className="font-semibold text-bd-ink">Beddilo</span>
+            {tenant.name} · Powered by <span className="font-semibold text-white">Beddilo</span>
           </p>
           {tenant.contact_phone && (
-            <p className="mt-1">
+            <p className="mt-2">
               Questions? Call or WhatsApp{' '}
               <a
                 href={`https://wa.me/${tenant.contact_phone.replace(/\D/g, '').replace(/^0/, '233')}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-bd-ink underline underline-offset-2"
+                className="bd-focus-on-dark inline-flex min-h-[44px] items-center rounded-full font-semibold text-white underline underline-offset-4"
               >
                 {tenant.contact_phone}
               </a>

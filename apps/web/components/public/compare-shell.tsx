@@ -1,18 +1,20 @@
 import Link from 'next/link'
-import { ArrowRight, Check, X, ChevronRight } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, X } from 'lucide-react'
 
-import { PlatformFX } from '@/components/public/platform-fx'
-import { BeddiloMark, BeddiloWordmark } from '@/components/brand/beddilo-logo'
+import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
+import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
+import { PageHero } from '@/components/marketplace/page-hero'
 import { CONTACT_EMAIL } from '@/lib/brand'
+import { jsonLd as toJsonLd } from '@/lib/seo'
 
-// Beddilo dark palette — teal-950 canvas, ivory type, amber accents.
-const TEAL = '#6240E3'
-const AMBER = '#FDC58A'
-const IVORY = '#F7F5FB'
-const INK = '#1A1033'
-
-const HAIR = 'rgba(247, 242, 233, 0.12)'
-const HAIR_STRONG = 'rgba(247, 242, 233, 0.22)'
+/* ──────────────────────────────────────────────────────────────────────────────
+   Owners' comparison pages (/compare/*). Same "Studio" design as the
+   homepage and /for-owners: the shared nav and footer, the slanted
+   violet-to-peach band for the headline, a white pitch panel, framed
+   cards, the plum band with peach markers for the reasons, and the violet
+   owners' card to close. Violet for actions, Plum text, peach only with
+   Plum text.
+   ────────────────────────────────────────────────────────────────────────── */
 
 export type CompareValue = boolean | 'manual' | 'partial' | 'addon' | string
 
@@ -41,6 +43,25 @@ export type CompareShellProps = {
   jsonLd?: object
 }
 
+/** The owners' page sections, linked from the pitch panel. */
+const OWNER_LINKS = [
+  { label: 'Features', href: '/for-owners#features' },
+  { label: 'Pricing', href: '/for-owners#pricing' },
+  { label: 'FAQ', href: '/for-owners#faq' },
+] as const
+
+/* The intro is free-form copy (paragraphs, a list, bold words); there is
+   no typography plugin, so its elements are styled here. List items carry
+   the peach pill marker from the homepage. */
+const INTRO_STYLES = [
+  'space-y-5 text-[17px] leading-relaxed text-bd-slate sm:text-[18px]',
+  '[&_strong]:font-semibold [&_strong]:text-bd-ink',
+  '[&_ul]:space-y-3 [&_li]:relative [&_li]:pl-8',
+  "[&_li]:before:absolute [&_li]:before:left-0 [&_li]:before:top-[0.68em] [&_li]:before:h-2 [&_li]:before:w-4 [&_li]:before:rounded-full [&_li]:before:bg-bd-peach [&_li]:before:content-['']",
+].join(' ')
+
+const REASON_COUNT: Record<number, string> = { 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven' }
+
 export function CompareShell(props: CompareShellProps) {
   const {
     competitorName,
@@ -58,487 +79,232 @@ export function CompareShell(props: CompareShellProps) {
     jsonLd,
   } = props
   const showCompetitor = rows.some((row) => row.competitor !== undefined)
-  const tableCols = showCompetitor ? 'grid-cols-[2fr_1fr_1fr]' : 'grid-cols-[3fr_1fr]'
+  const tableCols = showCompetitor
+    ? 'grid-cols-[minmax(0,1fr)_86px_60px] sm:grid-cols-[2fr_1fr_1fr]'
+    : 'grid-cols-[minmax(0,1fr)_64px] sm:grid-cols-[3fr_1fr]'
 
   return (
-    <div
-      className="min-h-screen text-bd-lilac selection:bg-bd-peach/40 antialiased"
-      style={{ background: INK }}
-    >
-      <PlatformFX />
-
+    <div className="min-h-screen bg-white text-bd-ink antialiased">
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
         />
       )}
 
-      {/* NAV */}
-      <nav
-        className="sticky top-0 z-50 backdrop-blur-2xl"
-        style={{ background: 'rgba(26,16,51,0.82)', borderBottom: `1px solid ${HAIR}`, paddingTop: 'env(safe-area-inset-top)' }}
-      >
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
-          <Link href="/" aria-label="Beddilo home" className="bd-focus-on-dark rounded-lg text-bd-lilac">
-            <BeddiloWordmark className="h-7 w-auto" title="" />
-          </Link>
+      <MarketplaceNav />
 
-          <div className="hidden items-center gap-9 md:flex">
-            {[
-              { label: 'Features', href: '/for-owners#features' },
-              { label: 'Pricing', href: '/for-owners#pricing' },
-              { label: 'FAQ', href: '/for-owners#faq' },
-            ].map((l) => (
-              <Link
-                key={l.label}
-                href={l.href}
-                className="text-[13px] font-medium tracking-[0.08em] uppercase text-bd-lilac/75 transition-colors duration-300 hover:text-bd-lilac"
-              >
-                {l.label}
-              </Link>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="text-[13px] font-medium text-bd-lilac/75 transition-colors hover:text-bd-lilac"
-            >
-              Log in
-            </Link>
-            <Link
-              href="/signup?plan=trial"
-              className="platform-cta hidden rounded-full px-4 py-2 text-[13px] font-semibold sm:inline-flex"
-              style={{
-                background: AMBER,
-                color: TEAL,
-                boxShadow: '0 6px 20px -8px rgba(242,185,90,0.55)',
-              }}
-            >
-              {ctaLabel}
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      {/* HERO */}
       <main>
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 platform-mesh" aria-hidden="true" />
-
-        <div className="relative mx-auto max-w-4xl px-5 pb-20 pt-20 text-center sm:px-6 sm:pb-24 md:pt-32">
-          <div
-            className="mx-auto mb-7 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em]"
-            style={{
-              border: `1px solid ${HAIR_STRONG}`,
-              background: 'rgba(42,90,97,0.35)',
-              color: IVORY,
-            }}
-            data-platform-reveal
-          >
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ background: AMBER }}
-            />
-            {pageEyebrow}
-            <ChevronRight className="h-3 w-3" />
-          </div>
-
-          <h1
-            className="mx-auto max-w-3xl font-display text-[36px] font-bold leading-[1.06] sm:text-[54px] md:text-[72px]"
-            style={{
-              color: IVORY,
-              letterSpacing: '-0.03em',
-            }}
-            data-platform-reveal
-          >
-            {pageHeadline}
-          </h1>
-
-          <p
-            className="mx-auto mt-7 max-w-[640px] text-[16px] leading-relaxed sm:text-[18px]"
-            style={{ color: 'rgba(247,242,233,0.72)' }}
-            data-platform-reveal
-            data-platform-reveal-delay="120"
-          >
-            {pageSub}
-          </p>
-
-          <div
-            className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row"
-            data-platform-reveal
-            data-platform-reveal-delay="220"
-          >
-            <Link
-              href="/signup?plan=trial"
-              data-platform-magnetic
-              className="platform-cta group inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-[14px] font-semibold"
-              style={{
-                background: AMBER,
-                color: TEAL,
-                boxShadow: '0 12px 32px -10px rgba(242,185,90,0.55)',
-              }}
-            >
-              {ctaLabel}
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-            <Link
-              href="/for-owners#pricing"
-              className="inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-lilac/10"
-              style={{ border: `1px solid ${HAIR_STRONG}`, color: IVORY }}
-            >
-              See pricing
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* INTRO */}
-      <section
-        className="py-16 sm:py-24"
-        style={{ borderTop: `1px solid ${HAIR}` }}
-      >
-        <div className="mx-auto max-w-3xl px-6">
-          <div
-            className="prose prose-lg max-w-none"
-            style={{ color: 'rgba(247,242,233,0.78)' }}
-            data-platform-reveal
-          >
-            {intro}
-          </div>
-        </div>
-      </section>
-
-      {/* COMPARISON TABLE */}
-      <section
-        id="compare"
-        className="py-16 sm:py-24"
-        style={{
-          borderTop: `1px solid ${HAIR}`,
-          background: 'rgba(42,90,97,0.10)',
-        }}
-      >
-        <div className="mx-auto max-w-5xl px-6">
-          <div className="text-center" data-platform-reveal>
-            <p
-              className="text-[11px] font-medium uppercase tracking-[0.24em]"
-              style={{ color: AMBER }}
-            >
-              Feature-by-feature
+        {/* ── HERO — headline on the band, the pitch on a white panel ── */}
+        {/* Comparison headlines run long, so they set a step smaller on
+            phones to stay on the violet part of the band. */}
+        <PageHero
+          id="compare-hero-heading"
+          title={<span className="block text-[27px] leading-[1.05] sm:text-[1em] sm:leading-[1]">{pageHeadline}</span>}
+        >
+          <div className="rounded-[24px] bg-white p-5 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-8">
+            <p className="flex items-center gap-2.5 text-[14px] font-semibold text-bd-ink">
+              <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+              {pageEyebrow}
             </p>
-            <h2
-              className="mt-5 font-display text-[32px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[42px] md:text-[52px]"
-              style={{ color: IVORY }}
-            >
+            <p className="mt-3 max-w-3xl text-[17px] leading-relaxed text-bd-ink sm:text-[19px]">
+              {pageSub}
+            </p>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link href="/signup?plan=trial" className="bd-btn-primary bd-focus">
+                {ctaLabel}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link href="/for-owners#pricing" className="bd-btn-secondary bd-focus">
+                See pricing
+              </Link>
+            </div>
+            <nav aria-label="For property owners" className="mt-5 border-t border-bd-ink/[0.08] pt-4">
+              <ul className="-ml-3 flex flex-wrap items-center gap-x-1 text-[14px] [&>li:first-child]:pl-3">
+                <li className="w-full text-bd-slate sm:mr-2 sm:w-auto">Beddilo for owners:</li>
+                {OWNER_LINKS.map((l) => (
+                  <li key={l.label}>
+                    <Link
+                      href={l.href}
+                      className="bd-focus inline-flex min-h-[44px] items-center rounded-full px-3 font-semibold text-bd-violet transition-colors hover:bg-bd-lilac"
+                    >
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+        </PageHero>
+
+        {/* ── INTRO ─────────────────────────────────────────────── */}
+        <section aria-label="Introduction" className="mx-auto max-w-3xl px-5 pt-14 sm:px-6 sm:pt-20">
+          <div className={INTRO_STYLES}>{intro}</div>
+        </section>
+
+        {/* ── COMPARISON TABLE ─────────────────────────────────── */}
+        <section
+          id="compare"
+          aria-labelledby="compare-heading"
+          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24"
+        >
+          <div className="max-w-2xl px-1 sm:px-0">
+            <h2 id="compare-heading" className="bd-h2">
               {tableHeading}
             </h2>
-            <p
-              className="mx-auto mt-4 max-w-[480px] text-[14px] sm:text-[16px]"
-              style={{ color: 'rgba(247,242,233,0.72)' }}
-            >
-              {competitorTagline}
-            </p>
+            <p className="mt-3 text-[17px] leading-relaxed text-bd-slate">{competitorTagline}</p>
           </div>
 
-          <div
-            className="mt-12 overflow-hidden rounded-2xl"
-            style={{ border: `1px solid ${HAIR_STRONG}` }}
-            data-platform-reveal
-          >
+          <div className="bd-card mt-8 overflow-hidden sm:mt-10">
             <div
-              className={`grid ${tableCols} items-center gap-1 px-5 py-4 text-[12px] font-medium uppercase tracking-[0.14em]`}
-              style={{
-                background: 'rgba(247,242,233,0.04)',
-                color: 'rgba(247,242,233,0.72)',
-                borderBottom: `1px solid ${HAIR}`,
-              }}
+              className={`grid ${tableCols} items-center gap-3 bg-bd-lilac px-4 py-3.5 text-[13px] font-semibold text-bd-slate sm:px-6 sm:text-[14px]`}
             >
-              <div className="text-left">Capability</div>
+              <div>Capability</div>
               {showCompetitor && <div className="text-center">{competitorName}</div>}
-              <div
-                className="text-center inline-flex items-center justify-center gap-1.5"
-                style={{ color: AMBER }}
-              >
+              <div className="flex items-center justify-center gap-2 text-bd-ink">
+                <span className="hidden h-2 w-4 shrink-0 rounded-full bg-bd-peach sm:block" aria-hidden="true" />
                 Beddilo
               </div>
             </div>
 
-            {rows.map((row, i) => (
-              <div
-                key={row.capability}
-                className={`grid ${tableCols} items-start gap-1 px-5 py-4 text-[14px]`}
-                style={{
-                  background: i % 2 ? 'rgba(247,242,233,0.015)' : 'transparent',
-                  color: IVORY,
-                  borderBottom: i === rows.length - 1 ? 'none' : `1px solid ${HAIR}`,
-                }}
-              >
-                <div>
-                  <p style={{ color: 'rgba(247,242,233,0.85)', fontWeight: 500 }}>
-                    {row.capability}
-                  </p>
-                  {row.detail && (
-                    <p
-                      className="mt-1 text-[13px] leading-relaxed"
-                      style={{ color: 'rgba(247,242,233,0.72)' }}
-                    >
-                      {row.detail}
-                    </p>
+            <ul className="divide-y divide-bd-ink/[0.08]">
+              {rows.map((row) => (
+                <li
+                  key={row.capability}
+                  className={`grid ${tableCols} items-start gap-3 px-4 py-4 sm:px-6`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-medium text-bd-ink">{row.capability}</p>
+                    {row.detail && (
+                      <p className="mt-1 text-[14px] leading-relaxed text-bd-slate">{row.detail}</p>
+                    )}
+                  </div>
+                  {showCompetitor && (
+                    <Cell value={row.competitor ?? false} label={competitorName} />
                   )}
-                </div>
-                {showCompetitor && <Cell value={row.competitor ?? false} />}
-                <Cell value={row.gh} highlight />
-              </div>
-            ))}
+                  <Cell value={row.gh} label="Beddilo" highlight />
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* REASONS */}
-      <section className="py-16 sm:py-24" style={{ borderTop: `1px solid ${HAIR}` }}>
-        <div className="mx-auto max-w-6xl px-6">
-          <div className="text-center" data-platform-reveal>
-            <p
-              className="text-[11px] font-medium uppercase tracking-[0.24em]"
-              style={{ color: AMBER }}
-            >
-              Why hostels switch
-            </p>
-            <h2
-              className="mt-5 font-display text-[32px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[42px]"
-              style={{ color: IVORY }}
-            >
-              Five reasons we win in Ghana.
-            </h2>
-          </div>
-
-          <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {reasons.map((r, i) => (
-              <div
-                key={r.title}
-                className="platform-glow-card rounded-2xl p-6"
-                style={{
-                  border: `1px solid ${HAIR_STRONG}`,
-                  background:
-                    'linear-gradient(180deg, rgba(247,242,233,0.025) 0%, rgba(247,242,233,0.005) 100%)',
-                }}
-                data-platform-reveal
-                data-platform-reveal-delay={String(i * 70)}
+        {/* ── REASONS — the plum band with peach markers ───────── */}
+        <section aria-labelledby="reasons-heading" className="bg-bd-plum text-white">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1fr_2fr] lg:gap-16">
+            <div>
+              <p className="text-[14px] font-semibold text-white/70">Why hostels switch</p>
+              <h2
+                id="reasons-heading"
+                className="mt-2 font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]"
               >
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[14px] font-bold tabular-nums"
-                  style={{
-                    background: `${AMBER}22`,
-                    color: AMBER,
-                    border: `1px solid ${AMBER}33`,
-                    fontFamily: 'var(--font-display), Lexend, Inter, sans-serif',
-                  }}
-                >
-                  {String(i + 1).padStart(2, '0')}
+                {REASON_COUNT[reasons.length] ?? reasons.length} reasons we win in Ghana.
+              </h2>
+            </div>
+            <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+              {reasons.map((r) => (
+                <div key={r.title}>
+                  <dt className="flex items-start gap-2.5 text-[17px] font-semibold leading-snug text-white">
+                    <span className="mt-[0.45em] h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+                    {r.title}
+                  </dt>
+                  <dd className="mt-1.5 pl-[26px] text-[15px] leading-relaxed text-white/75">{r.body}</dd>
                 </div>
-                <h3
-                  className="mt-5 text-[17px] font-semibold tracking-tight"
-                  style={{
-                    color: IVORY,
-                    fontFamily: 'var(--font-display), Lexend, Inter, sans-serif',
-                  }}
-                >
-                  {r.title}
-                </h3>
-                <p
-                  className="mt-2.5 text-[14px] leading-relaxed"
-                  style={{ color: 'rgba(247,242,233,0.72)' }}
-                >
-                  {r.body}
-                </p>
-              </div>
-            ))}
+              ))}
+            </dl>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* FAQ */}
-      <section
-        id="faq"
-        className="py-16 sm:py-24"
-        style={{ borderTop: `1px solid ${HAIR}` }}
-      >
-        <div className="mx-auto max-w-3xl px-6">
-          <div className="text-center" data-platform-reveal>
-            <p
-              className="text-[11px] font-medium uppercase tracking-[0.24em]"
-              style={{ color: AMBER }}
-            >
-              FAQ
-            </p>
+        {/* ── FAQ ───────────────────────────────────────────────── */}
+        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:grid lg:grid-cols-[1fr_1.7fr] lg:gap-16">
+            <div className="px-1 sm:px-0">
+              <h2 id="faq-heading" className="bd-h2">
+                {competitorName} questions, answered.
+              </h2>
+            </div>
+            <div className="bd-card mt-8 divide-y divide-bd-ink/[0.08] lg:mt-0">
+              {faqs.map((faq) => (
+                <details key={faq.q} className="group">
+                  <summary className="bd-focus flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-4 rounded-[24px] px-5 py-4 text-[16px] font-semibold text-bd-ink sm:px-6 [&::-webkit-details-marker]:hidden">
+                    {faq.q}
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-bd-ink transition-colors group-open:bg-bd-violet group-open:text-white">
+                      <ChevronDown
+                        className="h-4 w-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </summary>
+                  <p className="px-5 pb-5 pr-14 text-[15px] leading-relaxed text-bd-slate sm:px-6 sm:pr-16">
+                    {faq.a}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ── CLOSING CTA — the homepage's violet owners card ───── */}
+        <section aria-labelledby="compare-cta-heading" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
+          <div className="relative overflow-hidden rounded-[28px] bg-bd-violet p-7 text-white sm:p-12 lg:flex lg:items-center lg:justify-between lg:gap-12">
+            <div
+              aria-hidden="true"
+              className="absolute -bottom-32 -right-24 h-80 w-80 rounded-full bg-[radial-gradient(circle,#FDC58A_0%,transparent_68%)] opacity-40"
+            />
             <h2
-              className="mt-5 font-display text-[32px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[40px]"
-              style={{ color: IVORY }}
+              id="compare-cta-heading"
+              className="relative max-w-xl font-display text-[28px] font-bold leading-[1.08] tracking-[-0.035em] text-white sm:text-[40px]"
             >
-              {competitorName} questions, answered.
+              {bottomLine}
             </h2>
+            <div className="relative mt-7 lg:mt-0 lg:shrink-0">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Link href="/signup?plan=trial" className="bd-btn-peach bd-focus-on-dark">
+                  {ctaLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-btn-on-dark bd-focus-on-dark">
+                  Talk to sales
+                </a>
+              </div>
+              <p className="mt-4 text-[13px] text-white/80">
+                No credit card · 30-day free trial · Cancel anytime
+              </p>
+            </div>
           </div>
-
-          <div className="mt-12 divide-y" style={{ borderColor: HAIR }}>
-            {faqs.map((faq, i) => (
-              <details
-                key={faq.q}
-                className="group py-5"
-                style={{ borderColor: HAIR }}
-                data-platform-reveal
-                data-platform-reveal-delay={String(i * 30)}
-              >
-                <summary
-                  className="flex cursor-pointer items-center justify-between text-[15px] font-medium [&::-webkit-details-marker]:hidden"
-                  style={{ color: IVORY }}
-                >
-                  {faq.q}
-                  <span
-                    className="h-4 w-4 shrink-0 transition-transform duration-300 group-open:rotate-45"
-                    style={{ color: AMBER }}
-                  >
-                    +
-                  </span>
-                </summary>
-                <p
-                  className="platform-acc-body mt-3 pr-8 text-[14.5px] leading-relaxed"
-                  style={{ color: 'rgba(247,242,233,0.72)' }}
-                >
-                  {faq.a}
-                </p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* BOTTOM CTA */}
-      <section
-        className="relative overflow-hidden py-20 sm:py-28"
-        style={{
-          borderTop: `1px solid ${HAIR}`,
-          background:
-            'radial-gradient(ellipse at 50% 50%, rgba(42,90,97,0.55) 0%, transparent 70%)',
-        }}
-      >
-        <div
-          className="pointer-events-none absolute inset-0 platform-mesh opacity-60"
-          aria-hidden="true"
-        />
-        <div className="relative mx-auto max-w-3xl px-6 text-center">
-          <BeddiloMark title="" className="mx-auto h-14 w-14 platform-float" />
-          <h2
-            className="mt-8 font-display text-[34px] font-bold leading-[1.05] tracking-[-0.03em] sm:text-[44px] md:text-[56px]"
-            style={{ color: IVORY }}
-            data-platform-reveal
-          >
-            {bottomLine}
-          </h2>
-          <div
-            className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row"
-            data-platform-reveal
-            data-platform-reveal-delay="100"
-          >
-            <Link
-              href="/signup?plan=trial"
-              data-platform-magnetic
-              className="platform-cta inline-flex items-center justify-center gap-2 rounded-full px-8 py-4 text-[14px] font-semibold"
-              style={{
-                background: AMBER,
-                color: TEAL,
-                boxShadow: '0 18px 42px -12px rgba(242,185,90,0.6)',
-              }}
-            >
-              {ctaLabel} <ArrowRight className="h-4 w-4" />
-            </Link>
-            <a
-              href={`mailto:${CONTACT_EMAIL.sales}`}
-              className="inline-flex items-center justify-center gap-2 rounded-full px-8 py-4 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-lilac/10"
-              style={{ border: `1px solid ${HAIR_STRONG}`, color: IVORY }}
-            >
-              Talk to sales
-            </a>
-          </div>
-          <p
-            className="mt-5 text-[12px]"
-            style={{ color: 'rgba(247,242,233,0.72)' }}
-          >
-            No credit card · 30-day free trial · Cancel anytime
-          </p>
-        </div>
-      </section>
+        </section>
       </main>
 
-      {/* FOOTER (slim) */}
-      <footer style={{ borderTop: `1px solid ${HAIR}` }}>
-        <div
-          className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 py-8 sm:flex-row"
-        >
-          <p className="text-[12px]" style={{ color: 'rgba(247,242,233,0.72)' }}>
-            © {new Date().getFullYear()} Beddilo. All rights reserved.
-          </p>
-          <div className="flex gap-6 text-[12px]" style={{ color: 'rgba(247,242,233,0.72)' }}>
-            <Link href="/" className="transition-colors hover:text-bd-lilac">
-              Home
-            </Link>
-            <Link href="/for-owners#pricing" className="transition-colors hover:text-bd-lilac">
-              Pricing
-            </Link>
-            <a
-              href={`mailto:${CONTACT_EMAIL.support}`}
-              className="transition-colors hover:text-bd-lilac"
-            >
-              Support
-            </a>
-          </div>
-        </div>
-      </footer>
+      <MarketplaceFooter />
     </div>
   )
 }
 
-function Cell({ value, highlight }: { value: CompareValue; highlight?: boolean }) {
+/** One cell of the comparison: an icon or a short word, with its meaning
+ *  spelled out for screen readers. */
+function Cell({ value, label, highlight }: { value: CompareValue; label: string; highlight?: boolean }) {
   if (value === true) {
     return (
       <div className="text-center">
-        <Check
-          className="mx-auto h-5 w-5"
-          style={{ color: highlight ? AMBER : 'rgba(247,242,233,0.72)' }}
-          strokeWidth={3}
-        />
+        <span
+          className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full ${highlight ? 'bg-bd-peach text-bd-ink' : 'bg-bd-lilac text-bd-slate'}`}
+        >
+          <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+        </span>
+        <span className="sr-only">{label}: yes</span>
       </div>
     )
   }
   if (value === false) {
     return (
       <div className="text-center">
-        <X
-          className="mx-auto h-5 w-5"
-          style={{ color: 'rgba(247,242,233,0.25)' }}
-          strokeWidth={2.5}
-        />
+        <X className="mx-auto h-5 w-5 text-bd-ink/30" strokeWidth={2.5} aria-hidden="true" />
+        <span className="sr-only">{label}: no</span>
       </div>
     )
   }
   if (value === 'manual' || value === 'partial' || value === 'addon') {
-    const label =
-      value === 'manual' ? 'Manual' : value === 'partial' ? 'Partial' : 'Add-on $'
-    return (
-      <div
-        className="text-center text-[12px] uppercase tracking-[0.12em]"
-        style={{ color: 'rgba(247,242,233,0.72)' }}
-      >
-        {label}
-      </div>
-    )
+    const word = value === 'manual' ? 'Manual' : value === 'partial' ? 'Partial' : 'Add-on $'
+    return <div className="text-center text-[13px] font-medium text-bd-slate">{word}</div>
   }
-  return (
-    <div
-      className="text-center text-[13px]"
-      style={{ color: 'rgba(247,242,233,0.72)' }}
-    >
-      {value}
-    </div>
-  )
+  return <div className="text-center text-[13px] text-bd-slate">{value}</div>
 }

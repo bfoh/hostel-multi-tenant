@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 
-import { AuthPage, authLinkClass, authPrimaryButtonClass } from '@/components/auth/auth-ui'
+import { AlertCircle, MailCheck } from 'lucide-react'
+
+import { AuthPage, AuthStatusIcon, authLinkClass, authPrimaryButtonClass } from '@/components/auth/auth-ui'
 
 export const metadata: Metadata = { title: 'Confirm your account' }
 export const dynamic = 'force-dynamic'
@@ -22,13 +24,18 @@ export default async function ConfirmPage({
   return (
     <AuthPage>
       <div className="text-center">
-        <h1 className="font-display text-[24px] font-bold tracking-[-0.015em] text-bd-ink">
+        <AuthStatusIcon tone={valid ? 'default' : 'danger'}>
+          {valid
+            ? <MailCheck className="h-7 w-7" aria-hidden="true" />
+            : <AlertCircle className="h-7 w-7" aria-hidden="true" />}
+        </AuthStatusIcon>
+        <h1 className="mt-5 font-display text-[28px] font-bold leading-[1.08] tracking-[-0.03em] text-bd-ink sm:text-[32px]">
           {valid ? 'Confirm your account' : 'Invalid link'}
         </h1>
 
         {valid ? (
           <>
-            <p className="mt-3 text-[14px] leading-relaxed text-bd-slate">
+            <p className="mt-2 text-[15px] leading-relaxed text-bd-slate sm:text-[16px]">
               Click below to activate your account and continue setting up your property.
             </p>
             <form method="POST" action="/auth/callback" className="mt-6">
@@ -40,13 +47,13 @@ export default async function ConfirmPage({
             </form>
           </>
         ) : (
-          <p className="mt-3 text-[14px] leading-relaxed text-bd-slate">
+          <p className="mt-2 text-[15px] leading-relaxed text-bd-slate sm:text-[16px]">
             This confirmation link is missing its token. Request a new one from the
             login page using “Resend confirmation email”.
           </p>
         )}
 
-        <a href="/login" className={`${authLinkClass} mt-6 inline-block text-[14px]`}>
+        <a href="/login" className={`${authLinkClass} mt-5 inline-flex min-h-[44px] items-center text-[15px]`}>
           ← Back to sign in
         </a>
       </div>

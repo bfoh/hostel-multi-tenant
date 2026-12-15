@@ -12,6 +12,7 @@ import {
 import { PricingPlans, type Plan } from '@/components/public/pricing-plans'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
+import { PageHero } from '@/components/marketplace/page-hero'
 import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
 import { jsonLd } from '@/lib/seo'
 
@@ -21,8 +22,11 @@ import { jsonLd } from '@/lib/seo'
    Split out from the consumer-facing marketplace homepage (app/page.tsx) so
    guests land on a search-first experience and owners get a dedicated,
    linkable advertising page for the management system.
-   Same look as the marketplace: white pages, near-black type, teal only
-   for actions, and the real owner dashboard instead of illustrations.
+   Same "Studio" design as the homepage: the slanted violet-to-peach band
+   for the headline, a white pitch panel with the trial, the real owner
+   dashboard in a lilac frame, framed cards, the plum band for the
+   comparison and the violet owners' card to close. Violet for actions,
+   Plum text, peach only as the owners' accent with Plum text.
    ────────────────────────────────────────────────────────────────────────── */
 
 
@@ -452,40 +456,39 @@ export default async function ForOwnersPage({
       <MarketplaceNav />
 
       <main>
-        {/* ── HERO — what it is, the trial, and the real product ───── */}
-        <section aria-labelledby="owners-heading" className="overflow-hidden border-b border-bd-ink/10">
-          <div className="mx-auto max-w-6xl px-5 pt-12 sm:px-6 sm:pt-20">
-            <h1
-              id="owners-heading"
-              className="max-w-3xl font-display text-[34px] font-bold leading-[1.08] tracking-[-0.02em] sm:text-[48px] lg:text-[56px]"
-            >
-              {isHotel ? 'Hotel' : 'Hostel'} management software built for Ghana
-            </h1>
-            <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-bd-slate sm:mt-5 sm:text-[19px]">
+        {/* ── HERO — the slanted band carries the headline; the pitch and
+               the trial sit on one white panel, then the real product ── */}
+        <PageHero
+          id="owners-heading"
+          title={<>{isHotel ? 'Hotel' : 'Hostel'} management software built for Ghana</>}
+        >
+          <div className="rounded-[24px] bg-white p-5 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-7 lg:grid lg:grid-cols-[1fr_auto] lg:items-center lg:gap-12">
+            <p className="max-w-2xl text-[17px] leading-relaxed text-bd-ink sm:text-[19px]">
               Bookings, Mobile Money, accounting, payroll and the {guestNoun} portal in one
               dashboard, set up for how {nounPlural} in Ghana get paid, taxed and staffed.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link
-                href={signupHref}
-                className="bd-focus inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-bd-violet px-6 text-[15px] font-semibold text-white transition-colors hover:bg-bd-violet-900"
-              >
-                Start 30-day free trial
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-              <a
-                href="#pricing"
-                className="bd-focus inline-flex min-h-[48px] items-center justify-center rounded-lg border border-bd-ink/20 bg-white px-6 text-[15px] font-semibold text-bd-ink transition-colors hover:border-bd-ink/40"
-              >
-                See pricing
-              </a>
+            <div className="mt-6 lg:mt-0">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Link href={signupHref} className="bd-btn-primary bd-focus">
+                  Start 30-day free trial
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <a href="#pricing" className="bd-btn-secondary bd-focus">
+                  See pricing
+                </a>
+              </div>
+              <p className="mt-3 flex items-center justify-center gap-2 text-[14px] text-bd-slate sm:justify-start">
+                <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+                Free for 30 days. No credit card needed.
+              </p>
             </div>
-            <p className="mt-4 text-[14px] text-bd-slate">Free for 30 days. No credit card needed.</p>
+          </div>
 
-            {/* The real owner dashboard (sample data), cropped by the
-                section edge so it reads as the product, not a poster. */}
-            <div className="mt-12 rounded-t-2xl border border-b-0 border-bd-ink/10 bg-bd-mist p-2 pb-0 sm:mt-16 sm:p-3 sm:pb-0 lg:p-4 lg:pb-0">
-              <div className="aspect-[1920/1040] overflow-hidden rounded-t-lg border border-b-0 border-bd-ink/10 bg-white">
+          {/* The real owner dashboard (sample data), framed like a photo
+              cover: lilac mat, 24 px corners, hairline ring. */}
+          <figure className="mt-8 sm:mt-12">
+            <div className="rounded-[28px] bg-bd-lilac p-1.5 ring-1 ring-bd-ink/[0.06] sm:p-3">
+              <div className="aspect-[1920/1040] overflow-hidden rounded-[20px] bg-white ring-1 ring-bd-ink/[0.08]">
                 <Image
                   src="/owner-dashboard.jpg"
                   alt="Beddilo owner dashboard showing occupancy, monthly revenue, pending bookings and recent bookings, with sample data"
@@ -497,17 +500,20 @@ export default async function ForOwnersPage({
                 />
               </div>
             </div>
-          </div>
-        </section>
+            <figcaption className="mt-3 px-1 text-[13px] text-bd-slate">
+              The owner dashboard, shown with sample data.
+            </figcaption>
+          </figure>
+        </PageHero>
 
         {/* ── FEATURES ────────────────────────────────────────────── */}
         <section
           id="features"
           aria-labelledby="features-heading"
-          className="mx-auto max-w-6xl scroll-mt-20 px-5 py-16 sm:px-6 sm:py-24"
+          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24"
         >
-          <div className="max-w-2xl">
-            <h2 id="features-heading" className="font-display text-[28px] font-bold leading-tight tracking-[-0.015em] sm:text-[36px]">
+          <div className="max-w-2xl px-1 sm:px-0">
+            <h2 id="features-heading" className="bd-h2">
               Everything you need to run a {nounSingular}
             </h2>
             <p className="mt-3 text-[17px] leading-relaxed text-bd-slate">
@@ -515,59 +521,65 @@ export default async function ForOwnersPage({
               Ghana&apos;s payment rails and tax rules built in.
             </p>
           </div>
-          <ul className="mt-10 grid gap-x-8 gap-y-8 sm:mt-12 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
+          <ul className="mt-8 grid gap-3 sm:mt-12 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
             {FEATURES.map((f) => (
-              <li key={f.title} className="border-t border-bd-ink/10 pt-5">
-                <f.icon className="h-6 w-6 text-bd-violet" strokeWidth={1.75} aria-hidden="true" />
-                <h3 className="mt-4 text-[16px] font-semibold">{f.title}</h3>
-                <p className="mt-1.5 text-[15px] leading-relaxed text-bd-slate">{f.desc}</p>
+              <li key={f.title} className="bd-card flex gap-4 p-5 sm:block sm:p-6">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-bd-ink">
+                  <f.icon className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 sm:mt-4">
+                  <h3 className="bd-h3 leading-snug">{f.title}</h3>
+                  <p className="mt-1 text-[15px] leading-relaxed text-bd-slate sm:mt-1.5">{f.desc}</p>
+                </div>
               </li>
             ))}
           </ul>
         </section>
 
-        {/* ── COMPARISON ──────────────────────────────────────────── */}
-        <section aria-labelledby="compare-heading" className="bg-bd-mist">
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-24 lg:grid lg:grid-cols-[1fr_1.7fr] lg:gap-16">
-            <div>
-              <h2 id="compare-heading" className="font-display text-[28px] font-bold leading-tight tracking-[-0.015em] sm:text-[36px]">
+        {/* ── COMPARISON — the plum band with peach markers ──────── */}
+        <section aria-labelledby="compare-heading" className="bg-bd-plum text-white">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:grid lg:grid-cols-[1fr_1.7fr] lg:gap-16">
+            <div className="px-1 sm:px-0">
+              <h2 id="compare-heading" className="font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]">
                 Why owners switch from spreadsheets
               </h2>
-              <p className="mt-3 text-[17px] leading-relaxed text-bd-slate">
+              <p className="mt-3 max-w-md text-[16px] leading-relaxed text-white/75">
                 Spreadsheets and older desktop software leave payments, invoices and
                 tax work to you. Beddilo handles them as part of every booking.
               </p>
-              <Link
-                href="/compare/spreadsheet"
-                className="bd-focus mt-5 inline-flex min-h-[44px] items-center gap-1.5 rounded text-[15px] font-semibold text-bd-violet hover:underline hover:underline-offset-4"
-              >
+              <Link href="/compare/spreadsheet" className="bd-btn-on-dark bd-focus-on-dark mt-6">
                 Compare in detail <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
 
             <div
-              className="bd-focus -mx-5 mt-8 overflow-x-auto px-5 sm:mx-0 sm:px-0 lg:mt-0"
+              className="bd-focus-on-dark relative -mx-4 mt-10 overflow-x-auto px-4 sm:mx-0 sm:rounded-[24px] sm:px-0 lg:mt-0"
               tabIndex={0}
               role="region"
               aria-labelledby="compare-heading"
             >
-              <div className="min-w-[540px] overflow-hidden rounded-xl border border-bd-ink/10 bg-white">
+              <div className="min-w-[500px] overflow-hidden rounded-[24px] ring-1 ring-white/15">
                 <table className="w-full text-left text-[15px]">
                   <thead>
                     <tr className="text-[14px]">
-                      <th scope="col" className="px-4 py-3.5 font-semibold text-bd-slate sm:px-5">Feature</th>
-                      <th scope="col" className="px-3 py-3.5 text-center font-semibold text-bd-slate">Spreadsheets</th>
-                      <th scope="col" className="px-3 py-3.5 text-center font-semibold text-bd-slate">Older software</th>
-                      <th scope="col" className="bg-bd-violet/[0.06] px-3 py-3.5 text-center font-semibold text-bd-ink">Beddilo</th>
+                      <th scope="col" className="px-4 py-4 font-semibold text-white/70 sm:px-5">Feature</th>
+                      <th scope="col" className="bg-white/[0.08] px-3 py-4 text-center font-semibold text-white">
+                        <span className="inline-flex items-center gap-2">
+                          <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+                          Beddilo
+                        </span>
+                      </th>
+                      <th scope="col" className="px-3 py-4 text-center font-semibold text-white/70">Spreadsheets</th>
+                      <th scope="col" className="px-3 py-4 text-center font-semibold text-white/70">Older software</th>
                     </tr>
                   </thead>
                   <tbody>
                     {COMPARISON.map((row) => (
-                      <tr key={row.label} className="border-t border-bd-ink/10">
-                        <th scope="row" className="px-4 py-3.5 font-normal sm:px-5">{row.label}</th>
+                      <tr key={row.label} className="border-t border-white/10">
+                        <th scope="row" className="px-4 py-3.5 font-normal text-white/90 sm:px-5">{row.label}</th>
+                        <td className="bg-white/[0.08] px-3 py-3.5 text-center"><CompareMark value={row.gh} highlight /></td>
                         <td className="px-3 py-3.5 text-center"><CompareMark value={row.spreadsheet} /></td>
                         <td className="px-3 py-3.5 text-center"><CompareMark value={row.traditional} /></td>
-                        <td className="bg-bd-violet/[0.06] px-3 py-3.5 text-center"><CompareMark value={row.gh} highlight /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -581,10 +593,10 @@ export default async function ForOwnersPage({
         <section
           id="pricing"
           aria-labelledby="pricing-heading"
-          className="mx-auto max-w-6xl scroll-mt-20 px-5 py-16 sm:px-6 sm:py-24"
+          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24"
         >
-          <div className="max-w-2xl">
-            <h2 id="pricing-heading" className="font-display text-[28px] font-bold leading-tight tracking-[-0.015em] sm:text-[36px]">
+          <div className="max-w-2xl px-1 sm:px-0">
+            <h2 id="pricing-heading" className="bd-h2">
               Simple pricing in cedis
             </h2>
             <p className="mt-3 text-[17px] leading-relaxed text-bd-slate">
@@ -597,26 +609,23 @@ export default async function ForOwnersPage({
             plans={PLANS}
             isHotel={isHotel}
             lead={
-              <div className="flex flex-col rounded-xl bg-bd-mist p-6 sm:col-span-2 sm:p-7 lg:col-span-1">
-                <h3 className="text-[16px] font-semibold">Free trial</h3>
+              <div className="bd-panel flex flex-col p-6 sm:col-span-2 sm:p-7 lg:col-span-1">
+                <h3 className="bd-h3">Free trial</h3>
                 <p className="mt-1 text-[14px] text-bd-slate">Every Growth feature for 30 days</p>
                 <p className="mt-6 flex items-baseline gap-1">
                   <span className="text-[15px] font-medium text-bd-slate">GH₵</span>
-                  <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums">0</span>
+                  <span className="font-display text-[44px] font-bold leading-none tracking-[-0.04em] tabular-nums text-bd-ink">0</span>
                 </p>
                 <p className="mt-2 min-h-[40px] text-[13px] text-bd-slate">No credit card needed</p>
                 <ul className="mt-6 flex-1 space-y-3">
                   {TRIAL_POINTS.map((point) => (
-                    <li key={point} className="flex items-start gap-2.5 text-[15px]">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" strokeWidth={2.5} aria-hidden="true" />
+                    <li key={point} className="flex items-start gap-2.5 text-[15px] text-bd-ink">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-ink" strokeWidth={2.5} aria-hidden="true" />
                       {point}
                     </li>
                   ))}
                 </ul>
-                <Link
-                  href={signupHref}
-                  className="bd-focus mt-8 inline-flex min-h-[48px] items-center justify-center rounded-lg border border-bd-ink/20 bg-white px-5 text-[15px] font-semibold transition-colors hover:border-bd-ink/40"
-                >
+                <Link href={signupHref} className="bd-btn-peach bd-focus mt-8">
                   Start free trial
                 </Link>
               </div>
@@ -625,60 +634,57 @@ export default async function ForOwnersPage({
         </section>
 
         {/* ── FAQ ─────────────────────────────────────────────────── */}
-        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-t border-bd-ink/10">
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-24 lg:grid lg:grid-cols-[1fr_1.7fr] lg:gap-16">
-            <div>
-              <h2 id="faq-heading" className="font-display text-[28px] font-bold leading-tight tracking-[-0.015em] sm:text-[36px]">
+        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20">
+          <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24 lg:grid lg:grid-cols-[1fr_1.7fr] lg:gap-16">
+            <div className="px-1 sm:px-0">
+              <h2 id="faq-heading" className="bd-h2">
                 Frequently asked questions
               </h2>
               <p className="mt-3 text-[16px] leading-relaxed text-bd-slate">
                 Something else on your mind? Email{' '}
-                <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-focus whitespace-nowrap rounded font-semibold text-bd-violet underline underline-offset-2">
+                <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-focus whitespace-nowrap rounded font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet">
                   {CONTACT_EMAIL.sales}
                 </a>
                 .
               </p>
             </div>
-            <div className="mt-8 border-t border-bd-ink/10 lg:mt-0">
+            <div className="bd-card mt-8 divide-y divide-bd-ink/[0.08] lg:mt-0">
               {FAQS.map((faq) => (
-                <details key={faq.q} className="group border-b border-bd-ink/10">
-                  <summary className="bd-focus flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 py-4 text-[16px] font-semibold [&::-webkit-details-marker]:hidden">
+                <details key={faq.q} className="group">
+                  <summary className="bd-focus flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-4 rounded-[24px] px-5 py-4 text-[16px] font-semibold text-bd-ink sm:px-6 [&::-webkit-details-marker]:hidden">
                     {faq.q}
-                    <ChevronDown
-                      className="h-5 w-5 shrink-0 text-bd-slate transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
-                      aria-hidden="true"
-                    />
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-bd-ink transition-colors group-open:bg-bd-violet group-open:text-white">
+                      <ChevronDown
+                        className="h-4 w-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </span>
                   </summary>
-                  <p className="pb-5 pr-8 text-[15px] leading-relaxed text-bd-slate">{faq.a}</p>
+                  <p className="px-5 pb-5 pr-14 text-[15px] leading-relaxed text-bd-slate sm:px-6 sm:pr-16">{faq.a}</p>
                 </details>
               ))}
             </div>
           </div>
         </section>
 
-        {/* ── CLOSING CTA ─────────────────────────────────────────── */}
-        <section aria-labelledby="cta-heading" className="bg-bd-violet text-white">
-          <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-14 sm:px-6 sm:py-20 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-xl">
-              <h2 id="cta-heading" className="font-display text-white text-[28px] font-bold leading-tight tracking-[-0.015em] sm:text-[36px]">
+        {/* ── CLOSING CTA — the homepage's violet owners card ────── */}
+        <section aria-labelledby="cta-heading" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
+          <div className="relative overflow-hidden rounded-[28px] bg-bd-violet p-7 text-white sm:p-12 lg:flex lg:items-center lg:justify-between lg:gap-12">
+            <div aria-hidden="true" className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-[radial-gradient(circle,#FDC58A_0%,transparent_68%)] opacity-40" />
+            <div className="relative max-w-xl">
+              <h2 id="cta-heading" className="font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]">
                 Try Beddilo free for 30 days
               </h2>
-              <p className="mt-3 text-[17px] leading-relaxed text-white/80">
+              <p className="mt-3 text-[16px] leading-relaxed text-white/80 sm:text-[17px]">
                 Every Growth feature, no credit card needed. Your listing stays up
                 after the trial.
               </p>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
-              <Link
-                href={signupHref}
-                className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-white px-6 text-[15px] font-semibold text-bd-violet transition-colors hover:bg-bd-mist"
-              >
+            <div className="relative mt-7 flex flex-col gap-3 sm:flex-row lg:mt-0 lg:shrink-0">
+              <Link href={signupHref} className="bd-btn-peach bd-focus-on-dark">
                 Start free trial <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <a
-                href={`mailto:${CONTACT_EMAIL.sales}`}
-                className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center rounded-lg border border-white/30 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
-              >
+              <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-btn-on-dark bd-focus-on-dark">
                 Talk to sales
               </a>
             </div>
@@ -693,12 +699,13 @@ export default async function ForOwnersPage({
 
 /* ── Helpers ──────────────────────────────────────────────────── */
 
+/** One cell of the comparison table, on the plum band. */
 function CompareMark({ value, highlight }: { value: CompareValue; highlight?: boolean }) {
   if (value === true) {
     return (
       <>
         <Check
-          className={`mx-auto h-5 w-5 ${highlight ? 'text-bd-violet' : 'text-bd-slate'}`}
+          className={`mx-auto h-5 w-5 ${highlight ? 'text-bd-peach' : 'text-white/60'}`}
           strokeWidth={2.5}
           aria-hidden="true"
         />
@@ -706,11 +713,11 @@ function CompareMark({ value, highlight }: { value: CompareValue; highlight?: bo
       </>
     )
   }
-  if (value === 'manual') return <span className="text-[14px] text-bd-slate">Manual</span>
-  if (value === 'partial') return <span className="text-[14px] text-bd-slate">Partial</span>
+  if (value === 'manual') return <span className="text-[14px] text-white/70">Manual</span>
+  if (value === 'partial') return <span className="text-[14px] text-white/70">Partial</span>
   return (
     <>
-      <Minus className="mx-auto h-4 w-4 text-bd-ink/30" aria-hidden="true" />
+      <Minus className="mx-auto h-4 w-4 text-white/35" aria-hidden="true" />
       <span className="sr-only">No</span>
     </>
   )

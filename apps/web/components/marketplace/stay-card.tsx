@@ -18,18 +18,20 @@ import { Price } from '@/components/public/price'
  * no deal badges.
  */
 
-const COVERS = [
+/** The four no-photo cover colourings, shared with the property page. */
+export const COVERS = [
   { bg: 'bg-gradient-to-br from-bd-peach-100 to-bd-peach-300', slot: 'bg-bd-violet', initials: 'text-white', note: 'text-bd-plum/70' },
   { bg: 'bg-gradient-to-br from-bd-violet-50 to-bd-violet-100', slot: 'bg-bd-violet', initials: 'text-white', note: 'text-bd-plum/70' },
   { bg: 'bg-bd-violet', slot: 'bg-white', initials: 'text-bd-violet', note: 'text-white/80' },
   { bg: 'bg-bd-plum', slot: 'bg-bd-violet', initials: 'text-white', note: 'text-white/75' },
 ] as const
 
-/** A stable pick from n, from the listing's slug. */
-function pick(slug: string, n: number) {
+/** A property's cover colouring, stable from its slug, so it keeps the
+ *  same colour on its card and its own page. */
+export function coverFor(slug: string) {
   let h = 0
   for (const c of slug) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return h % n
+  return COVERS[h % COVERS.length]
 }
 
 export function StayCard({ listing }: { listing: DirectoryListing }) {
@@ -91,7 +93,7 @@ export function StayCard({ listing }: { listing: DirectoryListing }) {
  *  its peach pillow) with the property's initials lying in it; along the
  *  bottom, how many room types it has (real) and "No photos yet". */
 function NoPhotoCover({ listing, name }: { listing: DirectoryListing; name: string }) {
-  const c = COVERS[pick(listing.slug, COVERS.length)]
+  const c = coverFor(listing.slug)
   const types = listing.category_count
   return (
     <div role="img" aria-label={`${name}: no photos yet`} className={`absolute inset-0 grid place-items-center ${listing.logo_url ? 'bg-bd-lilac' : c.bg}`}>

@@ -170,10 +170,7 @@ export default function CloudbedsComparePage() {
       pageHeadline={
         <>
           A Cloudbeds alternative,
-          <span
-            className="block"
-            style={{ color: 'rgba(247,242,233,0.72)' }}
-          >
+          <span className="block text-white/80">
             built in Ghana.
           </span>
         </>
@@ -221,7 +218,7 @@ export default function CloudbedsComparePage() {
       bottomLine={
         <>
           Try Beddilo.
-          <span className="block platform-shimmer-text">
+          <span className="block text-white/80">
             Keep Cloudbeds if you still need it.
           </span>
         </>

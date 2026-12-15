@@ -1,5 +1,4 @@
-/* ── GOOGLE FONTS (subsetting to latin + latin-ext for Twi) ── */
-@import url('https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap&subset=latin,latin-ext');
+/* Fonts are bundled and loaded in app/layout.tsx (next/font/local). */
 
 /* ═══════════════════════════════════════════════════════════════
    BEDDILO DESIGN SYSTEM — Global CSS
@@ -153,21 +152,21 @@
 
   /* ── SEMANTIC TOKENS — LIGHT MODE ──────────────────────────── */
   :root {
-    /* Brand (Beddilo Deep Teal default — a tenant's primary_color
+    /* Brand (Beddilo Violet default — a tenant's primary_color
        overrides these at runtime, see app/layout.tsx) */
-    --color-brand:              190 48% 17%;  /* #6240E3 */
-    --color-brand-hover:        190 50% 13%;
-    --color-brand-active:       190 52% 10%;
-    --color-brand-subtle:       185 24% 95%;
-    --color-brand-subtle-hover: 185 20% 89%;
+    --color-brand:              252 75% 57%;  /* #6240E3 */
+    --color-brand-hover:        251 62% 48%;  /* #4F2FC6 */
+    --color-brand-active:       252 62% 38%;  /* #3F259E */
+    --color-brand-subtle:       253 90% 97%;  /* #F3F0FE */
+    --color-brand-subtle-hover: 252 90% 94%;  /* #E6E0FD */
     --color-brand-fg:           0 0% 100%;
 
-    /* Accent (Beddilo Sunny Amber — tenant can override). Amber is too
-       light for white text, so its foreground is Deep Teal. */
-    --color-accent:             38 85% 65%;   /* #FDC58A */
-    --color-accent-hover:       36 75% 57%;
-    --color-accent-subtle:      39 87% 91%;
-    --color-accent-fg:          190 48% 17%;
+    /* Accent (Beddilo Pillow Peach — tenant can override). Peach is too
+       light for white text, so its foreground is Plum. */
+    --color-accent:             31 97% 77%;   /* #FDC58A */
+    --color-accent-hover:       30 92% 70%;   /* #F9B26A */
+    --color-accent-subtle:      31 100% 95%;  /* #FFF4E8 */
+    --color-accent-fg:          271 41% 13%;  /* #221430 */
 
     /* Status (FIXED — do not override per tenant) */
     --color-success:            var(--primitive-green-700);
@@ -209,7 +208,7 @@
     --color-sidebar-bg:         var(--primitive-neutral-950);
     --color-sidebar-text:       var(--primitive-neutral-400);
     --color-sidebar-text-active: 0 0% 100%;
-    --color-sidebar-item-active: 190 48% 17%;
+    --color-sidebar-item-active: 252 75% 57%;
     --color-sidebar-item-hover:  0 0% 12%;
 
     /* Easing functions */
@@ -242,11 +241,11 @@
     --color-info:               204 55% 52%;
 
     /* Brand and accent shift lighter in dark mode so they stay legible
-       on dark surfaces (Deep Teal itself is too close to the canvas) */
-    --color-brand:              187 32% 48%;
-    --color-brand-subtle:       190 40% 14%;
-    --color-accent:             38 85% 65%;
-    --color-accent-subtle:      38 60% 14%;
+       on dark surfaces (Violet itself is too dark on the canvas) */
+    --color-brand:              255 81% 67%;  /* #8968EF */
+    --color-brand-subtle:       252 40% 16%;
+    --color-accent:             31 97% 77%;
+    --color-accent-subtle:      31 50% 14%;
 
     /* Sidebar stays identical in dark mode — already dark */
   }
@@ -528,6 +527,61 @@
            placeholder:text-text-disabled transition-colors
            focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand;
   }
+}
+
+/* ── BEDDILO PUBLIC UI KIT ────────────────────────────────────────
+   The homepage's parts, shared by every Beddilo-branded page
+   (marketplace, booking, owners, sign-in, legal). DESIGN.md §6–8:
+   pills from the logo's bed slot, violet for actions, Plum text, peach
+   only with Plum text, 24 px framed cards. Combine with bd-focus (or
+   bd-focus-on-dark on violet/plum). */
+@layer components {
+  .bd-btn {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6
+           text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .bd-btn-sm { @apply min-h-[40px] px-4 text-[14px]; }
+  /* Main action: violet, white text (6.3:1) */
+  .bd-btn-primary { @apply bd-btn bg-bd-violet text-white hover:bg-bd-violet-700; }
+  /* Second action: white with a hairline ring */
+  .bd-btn-secondary {
+    @apply bd-btn bg-white text-bd-ink ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac hover:ring-bd-ink/25;
+  }
+  /* Quiet action: lilac with violet text */
+  .bd-btn-soft { @apply bd-btn bg-bd-lilac text-bd-violet hover:bg-bd-violet-100; }
+  /* The owners' call to action: peach with Plum text, never white */
+  .bd-btn-peach { @apply bd-btn bg-bd-peach text-bd-ink hover:bg-bd-peach-600; }
+  /* On violet or Plum: outline in white */
+  .bd-btn-on-dark { @apply bd-btn text-white ring-1 ring-inset ring-white/35 hover:bg-white/10; }
+
+  /* Framed card */
+  .bd-card { @apply rounded-[24px] bg-white ring-1 ring-bd-ink/[0.08]; }
+  /* Card that lifts on hover (links) */
+  .bd-card-link {
+    @apply bd-card transition-[box-shadow,transform] duration-300 ease-out
+           hover:-translate-y-0.5 hover:shadow-[0_20px_40px_-20px_rgba(34,20,48,0.4)]
+           motion-reduce:transition-none motion-reduce:hover:translate-y-0;
+  }
+  /* Soft panel */
+  .bd-panel { @apply rounded-[24px] bg-bd-lilac; }
+
+  /* Pill chip; add aria-current/aria-pressed styles where it selects */
+  .bd-chip {
+    @apply inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-bd-lilac px-3.5
+           text-[14px] font-semibold text-bd-ink transition-colors hover:bg-bd-violet-100;
+  }
+  .bd-chip-on { @apply bg-bd-violet text-white hover:bg-bd-violet-700; }
+
+  /* Text field on public pages: 16 px so phones don't zoom */
+  .bd-input {
+    @apply w-full rounded-2xl border-0 bg-white px-4 py-3 text-[16px] text-bd-ink ring-1 ring-inset ring-bd-ink/15
+           placeholder:text-bd-slate transition-shadow focus:outline-none focus:ring-2 focus:ring-bd-violet;
+  }
+
+  /* Headings */
+  .bd-h1 { @apply font-display text-bd-ink text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[52px]; }
+  .bd-h2 { @apply font-display text-bd-ink text-[24px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[34px]; }
+  .bd-h3 { @apply font-display text-bd-ink text-[18px] font-bold tracking-[-0.02em]; }
 }
 
 /* ═══════════════════════════════════════════════════════════════

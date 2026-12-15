@@ -38,13 +38,13 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
 
   return (
     <section aria-roledescription="carousel" aria-label={`Photos of ${name}`}>
-      <div className="relative overflow-hidden rounded-2xl bg-bd-lilac-200">
+      <div className="relative overflow-hidden rounded-[20px] bg-bd-lilac">
         <div
           ref={stripRef}
           tabIndex={count > 1 ? 0 : undefined}
           onKeyDown={count > 1 ? onKeyDown : undefined}
           aria-label={count > 1 ? 'Photos — use the arrow keys to move between them' : undefined}
-          className="bd-focus mp-no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-2xl"
+          className="bd-focus mp-no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[20px]"
         >
           {photos.map((src, i) => (
             <div
@@ -66,14 +66,14 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
 
         {count > 1 && (
           <>
-            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-bd-violet-950/70 px-2.5 py-1 text-[12px] font-semibold text-white">
+            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-bd-plum/80 px-3 py-1 text-[13px] font-semibold tabular-nums text-white backdrop-blur-sm">
               {index + 1} / {count}
             </span>
             <button
               type="button"
               onClick={() => go(index - 1)}
               aria-label="Previous photo"
-              className="bd-focus absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-bd-violet shadow-sm transition-colors hover:bg-white sm:flex"
+              className="bd-focus absolute left-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-bd-ink shadow-[0_6px_16px_-6px_rgba(34,20,48,0.45)] transition-colors hover:bg-white hover:text-bd-violet sm:flex"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -81,7 +81,7 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
               type="button"
               onClick={() => go(index + 1)}
               aria-label="Next photo"
-              className="bd-focus absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-bd-violet shadow-sm transition-colors hover:bg-white sm:flex"
+              className="bd-focus absolute right-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-bd-ink shadow-[0_6px_16px_-6px_rgba(34,20,48,0.45)] transition-colors hover:bg-white hover:text-bd-violet sm:flex"
             >
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -90,7 +90,7 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
       </div>
 
       {count > 1 && (
-        <ul className="mp-no-scrollbar mt-2 hidden gap-2 overflow-x-auto p-0.5 sm:flex">
+        <ul className="mp-no-scrollbar mt-1.5 hidden gap-1.5 overflow-x-auto p-0.5 sm:flex">
           {photos.map((src, i) => (
             <li key={`${src}-thumb-${i}`} className="shrink-0">
               <button
@@ -98,7 +98,7 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
                 onClick={() => go(i)}
                 aria-label={`Show photo ${i + 1}`}
                 aria-current={i === index ? 'true' : undefined}
-                className={`bd-focus block h-16 w-24 overflow-hidden rounded-lg ring-2 transition-opacity ${i === index ? 'ring-bd-violet' : 'opacity-75 ring-transparent hover:opacity-100'}`}
+                className={`bd-focus block h-16 w-24 overflow-hidden rounded-[14px] ring-2 ring-offset-2 ring-offset-white transition-opacity motion-reduce:transition-none ${i === index ? 'ring-bd-violet' : 'opacity-70 ring-transparent hover:opacity-100'}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />

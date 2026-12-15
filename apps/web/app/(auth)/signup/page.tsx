@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CheckCircle2, XCircle, Loader2, BadgeCheck } from 'lucide-react'
+import { CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 
 import { PasswordInput } from '@/components/ui/password-input'
 import {
@@ -17,6 +17,7 @@ import {
   FieldError,
   authInputClass,
   authLabelClass,
+  authPasswordToggleClass,
   authLinkClass,
   authPrimaryButtonClass,
   fieldA11y,
@@ -152,7 +153,7 @@ export default function SignupPage() {
           title="Check your email"
           subtitle={<>We&apos;ve sent a confirmation link. Click it to activate your account and start setting up your {nounSingular}.</>}
         />
-        <Link href="/login" className={`${authLinkClass} inline-block text-[14px]`}>
+        <Link href="/login" className={`${authLinkClass} inline-flex min-h-[44px] items-center text-[15px]`}>
           ← Back to sign in
         </Link>
       </div>
@@ -164,23 +165,24 @@ export default function SignupPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="space-y-3 text-center">
+      <div className="space-y-4">
         <AuthHeading
           title={selectedPlan === 'trial' || !selectedPlan ? 'Start your free trial' : 'Create your account'}
           subtitle={<>Set up your {nounSingular} in minutes. {selectedPlan === 'trial' || !selectedPlan ? 'No credit card required.' : 'You\u2019ll subscribe after email confirmation.'}</>}
         />
         {selectedPlan && (
-          <div className="mx-auto inline-flex items-center gap-1.5 rounded-md bg-bd-violet/10 px-2.5 py-1 text-[13px] font-semibold text-bd-violet">
-            <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          <p className="inline-flex min-h-[36px] items-center gap-2 rounded-full bg-bd-lilac px-3.5 text-[14px] font-semibold text-bd-ink">
+            {/* The peach "pillow": Beddilo's mark for the chosen option */}
+            <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
             {PLAN_LABEL[selectedPlan]}
-          </div>
+          </p>
         )}
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
         {/* Hostel name */}
         <div>
-          <label htmlFor="hostelName" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="hostelName" className={`${authLabelClass} mb-2`}>
             {nounCapitalized} name
           </label>
           <input
@@ -198,7 +200,7 @@ export default function SignupPage() {
           {/* Slug preview */}
           {slugPreview.length >= 2 && (
             <div
-              className="mt-2 flex items-center gap-1.5 rounded-lg bg-bd-mist px-3.5 py-2.5 text-[13px]"
+              className="mt-2.5 flex items-center gap-1.5 rounded-2xl bg-bd-lilac px-4 py-3 text-[14px]"
               aria-live="polite"
             >
               <span className="shrink-0 text-bd-slate">Your URL:</span>
@@ -206,7 +208,7 @@ export default function SignupPage() {
                 {slugPreview}.{appDomain}
               </span>
               {slugStatus === 'checking' && (
-                <Loader2 className="ml-auto h-3.5 w-3.5 shrink-0 animate-spin text-bd-slate" aria-label="Checking availability" />
+                <Loader2 className="ml-auto h-3.5 w-3.5 shrink-0 animate-spin text-bd-slate motion-reduce:animate-none" aria-label="Checking availability" />
               )}
               {slugStatus === 'available' && (
                 <span className="ml-auto inline-flex shrink-0 items-center gap-1 font-medium text-bd-success">
@@ -226,7 +228,7 @@ export default function SignupPage() {
 
         {/* Email */}
         <div>
-          <label htmlFor="email" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="email" className={`${authLabelClass} mb-2`}>
             Email
           </label>
           <input
@@ -243,10 +245,11 @@ export default function SignupPage() {
 
         {/* Password */}
         <div>
-          <label htmlFor="password" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="password" className={`${authLabelClass} mb-2`}>
             Password
           </label>
           <PasswordInput
+            buttonClassName={authPasswordToggleClass}
             id="password"
             autoComplete="new-password"
             {...register('password')}
@@ -254,12 +257,11 @@ export default function SignupPage() {
             aria-describedby={errors.password ? 'password-error' : 'password-hint'}
             className={authInputClass}
             placeholder="Create a password"
-           
           />
           {errors.password ? (
             <FieldError id="password" message={errors.password.message} />
           ) : (
-            <p id="password-hint" className="mt-1.5 text-[13px] text-bd-slate">
+            <p id="password-hint" className="mt-2 text-[14px] leading-snug text-bd-slate">
               At least 8 characters, with one uppercase letter and one number.
             </p>
           )}
@@ -267,17 +269,17 @@ export default function SignupPage() {
 
         {/* Confirm password */}
         <div>
-          <label htmlFor="confirmPassword" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="confirmPassword" className={`${authLabelClass} mb-2`}>
             Confirm password
           </label>
           <PasswordInput
+            buttonClassName={authPasswordToggleClass}
             id="confirmPassword"
             autoComplete="new-password"
             {...register('confirmPassword')}
             {...fieldA11y('confirmPassword', !!errors.confirmPassword)}
             className={authInputClass}
             placeholder="Re-enter your password"
-           
           />
           <FieldError id="confirmPassword" message={errors.confirmPassword?.message} />
         </div>
@@ -289,21 +291,21 @@ export default function SignupPage() {
           disabled={isSubmitting || slugStatus === 'taken'}
           className={authPrimaryButtonClass}
         >
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {isSubmitting ? 'Creating account\u2026' : 'Create account'}
         </button>
 
-        <p className="text-center text-[12px] leading-relaxed text-bd-slate">
+        <p className="text-center text-[13px] leading-relaxed text-bd-slate">
           By signing up you agree to our{' '}
-          <Link href="/terms" className="bd-focus rounded text-bd-ink underline underline-offset-2 hover:text-bd-violet">Terms</Link>
+          <Link href="/terms" className="bd-focus rounded font-medium text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-current">Terms</Link>
           {' '}and{' '}
-          <Link href="/privacy" className="bd-focus rounded text-bd-ink underline underline-offset-2 hover:text-bd-violet">Privacy Policy</Link>.
+          <Link href="/privacy" className="bd-focus rounded font-medium text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-current">Privacy Policy</Link>.
         </p>
       </form>
 
       <AuthDivider />
 
-      <p className="text-center text-[14px] text-bd-slate">
+      <p className="text-center text-[15px] text-bd-slate">
         Already have an account?{' '}
         <Link href="/login" className={authLinkClass}>
           Sign in

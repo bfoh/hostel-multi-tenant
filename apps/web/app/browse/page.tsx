@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { cache } from 'react'
-import { ChevronRight, SearchX, X } from 'lucide-react'
+import { ArrowRight, MapPin, SearchX, X } from 'lucide-react'
 import { searchListings, type MarketplaceVertical } from '@/lib/directory'
 import { StayCard } from '@/components/marketplace/stay-card'
-import { StaySearch, StayTabs, type StayFilter } from '@/components/marketplace/stay-search'
+import { type StayFilter } from '@/components/marketplace/stay-search'
+import { PageHero } from '@/components/marketplace/page-hero'
+import { SearchPanel } from '@/components/marketplace/search-panel'
 import { ListingSortSelect } from '@/components/public/listing-sort-select'
 import { FiltersDisclosure } from '@/components/public/filters-disclosure'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
@@ -16,11 +18,12 @@ import { browseCanonical, DEFAULT_SHARE_IMAGE, INDEX, NOINDEX_FOLLOW, type Brows
 
 /*
  * Search results, the second step of the booking path. Same grammar as the
- * homepage (brief: .impeccable/surfaces/app-page-tsx.md): the one "Where
- * are you going?" search, still holding what the visitor typed; the
- * kind-of-stay tabs; then the same large cards, with live beds free on
- * hostels. Name, town, region and price live under Filters, so results
- * start inside the first screen on a phone.
+ * homepage ("Studio", December 2026): the results heading on the compact
+ * slanted band, then the homepage's white search panel, still holding what
+ * the visitor typed, with the kind-of-stay switch; then the count, sort and
+ * town pills, and the same stay cards, with live beds free on hostels.
+ * Region and price live under Filters, so results start inside the first
+ * screen on a phone.
  */
 
 const GHANA_REGIONS = [
@@ -151,8 +154,9 @@ export default async function BrowseDirectoryPage({
   const towns = sp.city ? [] : townsWithListings(everyMatch)
   const townHref = (town: string | undefined) => `/browse${buildQuery(sp, { city: town, page: undefined })}`
 
-  const field = 'bd-focus min-h-[44px] w-full rounded-lg border border-bd-ink/15 bg-white px-3 text-[16px] text-bd-ink placeholder:text-bd-slate lg:text-[14px]'
-  const label = 'text-[13px] font-semibold text-bd-ink'
+  const field = 'bd-input bd-focus min-h-[48px]'
+  const label = 'text-[14px] font-semibold text-bd-ink'
+  const heading = `${noun.title}${place ? ` in ${place}` : ''}${where ? ` matching “${where}”` : ''}`
 
   return (
     <div className="relative min-h-screen bg-white text-bd-ink antialiased">
@@ -164,177 +168,185 @@ export default async function BrowseDirectoryPage({
         props={{ has_query: !!(sp.q?.trim() || where), town: sp.city?.trim().slice(0, 80) || undefined, results: total, page }}
       />
 
-      {/* ── Search + kind of stay ──────────────────────────────── */}
-      <div className="mx-auto max-w-6xl px-5 pb-3 pt-4 sm:px-6 sm:pb-5 sm:pt-6">
-        <div className="sm:mx-auto sm:max-w-2xl">
-          <StaySearch stay={businessType} towns={towns.map((t) => t.town)} defaultWhere={where} />
-        </div>
-      </div>
-      <StayTabs stay={businessType} hrefFor={tabHref} />
+      <main>
+        {/* ── Search + kind of stay, on the homepage's slanted band ── */}
+        <PageHero
+          id="results-heading"
+          size="compact"
+          title={heading}
+          lead={<span aria-live="polite">{total} {total === 1 ? noun.one : noun.many}</span>}
+        >
+          <SearchPanel
+            stay={businessType}
+            towns={towns}
+            defaultWhere={where}
+            hrefFor={tabHref}
+            showTowns={false}
+          />
+        </PageHero>
 
-      <main className="mx-auto max-w-6xl px-5 pb-16 pt-5 sm:px-6 sm:pt-7">
-        {/* ── Results heading — before the filters, so headings run in order ── */}
-        <h1 className="font-display text-[22px] font-bold leading-tight tracking-[-0.015em] text-bd-ink sm:text-[26px]">
-          {noun.title}{place ? ` in ${place}` : ''}{where ? ` matching “${where}”` : ''}
-        </h1>
-        <div className="mt-1 flex items-center justify-between gap-4">
-          <p className="text-[14px] text-bd-slate" aria-live="polite">
-            {total} {total === 1 ? noun.one : noun.many}
-          </p>
-          {total > 1 && <ListingSortSelect current={sort} />}
-        </div>
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-16">
+          {/* ── Town pills, and the sort beside them on wide screens ── */}
+          <div className="flex items-start justify-between gap-6">
+            {(towns.length > 1 || sp.city || where || sp.q) ? (
+              <nav aria-label="Narrow the search" className="-mx-4 min-w-0 flex-1 sm:mx-0">
+                <ul className="mp-no-scrollbar flex gap-2 overflow-x-auto px-4 py-0.5 sm:flex-wrap sm:px-0">
+                  {[
+                    { value: where, key: 'where', what: 'search' },
+                    { value: sp.q, key: 'q', what: 'property name' },
+                  ].filter((f) => f.value).map((f) => (
+                    <li key={f.key} className="shrink-0">
+                      <Link
+                        href={`/browse${buildQuery(sp, { [f.key]: undefined, page: undefined })}`}
+                        className="bd-chip bd-chip-on bd-focus h-11 pl-4 pr-3"
+                      >
+                        “{f.value}” <X className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Remove {f.what}</span>
+                      </Link>
+                    </li>
+                  ))}
+                  {sp.city ? (
+                    <li className="shrink-0">
+                      <Link href={townHref(undefined)} className="bd-chip bd-chip-on bd-focus h-11 pl-4 pr-3">
+                        <MapPin className="h-4 w-4" aria-hidden="true" />
+                        {displayPlace(sp.city)} <X className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Remove town filter</span>
+                      </Link>
+                    </li>
+                  ) : towns.length > 1 && towns.map((t) => (
+                    <li key={t.town} className="shrink-0">
+                      <Link href={townHref(t.town)} className="bd-chip bd-focus h-11 pl-3.5 pr-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-bd-violet" aria-hidden="true" />
+                        {t.town}
+                        <span className="grid h-7 min-w-[1.75rem] place-items-center rounded-full bg-white px-1.5 text-[12px] tabular-nums text-bd-violet">
+                          <span className="sr-only">, </span>{t.count}<span className="sr-only"> {t.count === 1 ? noun.one : noun.many}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : <span />}
+            {total > 1 && <div className="hidden lg:block"><ListingSortSelect current={sort} /></div>}
+          </div>
 
-        {(towns.length > 1 || sp.city || where || sp.q) && (
-          <nav aria-label="Narrow the search" className="-mx-5 mt-4 sm:-mx-6">
-            <ul className="mp-no-scrollbar flex gap-2 overflow-x-auto px-5 pb-1 sm:px-6">
-              {[
-                { value: where, key: 'where', what: 'search' },
-                { value: sp.q, key: 'q', what: 'property name' },
-              ].filter((f) => f.value).map((f) => (
-                <li key={f.key} className="shrink-0">
-                  <Link
-                    href={`/browse${buildQuery(sp, { [f.key]: undefined, page: undefined })}`}
-                    className="bd-focus inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full bg-bd-ink px-4 text-[14px] font-medium text-white"
-                  >
-                    “{f.value}” <X className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Remove {f.what}</span>
-                  </Link>
-                </li>
-              ))}
-              {sp.city ? (
-                <li className="shrink-0">
-                  <Link
-                    href={townHref(undefined)}
-                    className="bd-focus inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-bd-ink px-4 text-[14px] font-medium text-white"
-                  >
-                    {displayPlace(sp.city)} <X className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Remove town filter</span>
-                  </Link>
-                </li>
-              ) : towns.length > 1 && towns.map((t) => (
-                <li key={t.town} className="shrink-0">
-                  <Link
-                    href={townHref(t.town)}
-                    className="bd-focus inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-bd-ink/15 bg-white px-4 text-[14px] font-medium text-bd-ink transition-colors hover:border-bd-ink/40"
-                  >
-                    {t.town} <span className="text-bd-slate">{t.count}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+          <div className="mt-5 gap-8 sm:mt-6 lg:flex lg:items-start">
+            {/* ── Filters ─────────────────────────────────────────── */}
+            {showFilters && <aside className="mb-5 w-full shrink-0 lg:sticky lg:top-24 lg:mb-0 lg:w-64">
+              <FiltersDisclosure
+                activeCount={activeFilters}
+                toolbar={total > 1 ? <ListingSortSelect current={sort} /> : undefined}
+              >
+                <form action="/browse" method="get" className="bd-panel p-5">
+                  <h2 className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">Filters</h2>
+                  {sp.type && <input type="hidden" name="type" value={sp.type} />}
+                  {where && <input type="hidden" name="where" value={where} />}
+                  {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
+                  {sp.q && <input type="hidden" name="q" value={sp.q} />}
+                  {sp.city && <input type="hidden" name="city" value={sp.city} />}
 
-        <div className="mt-5 gap-10 lg:flex">
-          {/* ── Filters ─────────────────────────────────────────── */}
-          {showFilters && <aside className="mb-6 w-full shrink-0 lg:mb-0 lg:w-60">
-            <FiltersDisclosure activeCount={activeFilters}>
-              <form action="/browse" method="get" className="rounded-xl border border-bd-ink/10 bg-white p-4 lg:border-0 lg:p-0">
-                <h2 className="text-[16px] font-semibold text-bd-ink">Filters</h2>
-                {sp.type && <input type="hidden" name="type" value={sp.type} />}
-                {where && <input type="hidden" name="where" value={where} />}
-                {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
-                {sp.q && <input type="hidden" name="q" value={sp.q} />}
-                {sp.city && <input type="hidden" name="city" value={sp.city} />}
+                  <div className="mt-4 grid gap-5">
+                    <label className="grid gap-1.5">
+                      <span className={label}>Region</span>
+                      <select name="region" defaultValue={sp.region ?? ''} className={`${field} cursor-pointer`}>
+                        <option value="">All regions</option>
+                        {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                      </select>
+                    </label>
+                    {priceUnit && priceBounds && (
+                      <fieldset className="grid gap-1.5">
+                        <legend className={label}>Price per {priceUnit} (GH₵)</legend>
+                        <p className="text-[13px] text-bd-slate">
+                          {priceBounds.lo === priceBounds.hi
+                            ? `From GH₵${priceBounds.lo.toLocaleString('en-GH')}`
+                            : `Prices run GH₵${priceBounds.lo.toLocaleString('en-GH')}–GH₵${priceBounds.hi.toLocaleString('en-GH')}`}
+                        </p>
+                        <div className="mt-1 flex items-center gap-2">
+                          <input name="min" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.min ?? '' : ''} placeholder="Min" aria-label={`Lowest price per ${priceUnit} in GH₵`} className={`${field} tabular-nums`} />
+                          <span className="text-bd-slate" aria-hidden="true">–</span>
+                          <input name="max" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.max ?? '' : ''} placeholder="Max" aria-label={`Highest price per ${priceUnit} in GH₵`} className={`${field} tabular-nums`} />
+                        </div>
+                      </fieldset>
+                    )}
+                  </div>
 
-                <div className="mt-4 grid gap-4">
-                  <label className="grid gap-1.5">
-                    <span className={label}>Region</span>
-                    <select name="region" defaultValue={sp.region ?? ''} className={`${field} cursor-pointer`}>
-                      <option value="">All regions</option>
-                      {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </label>
-                  {priceUnit && priceBounds && (
-                    <fieldset className="grid gap-1.5">
-                      <legend className={label}>Price per {priceUnit} (GH₵)</legend>
-                      <p className="text-[12px] text-bd-slate">
-                        {priceBounds.lo === priceBounds.hi
-                          ? `From GH₵${priceBounds.lo.toLocaleString('en-GH')}`
-                          : `Prices run GH₵${priceBounds.lo.toLocaleString('en-GH')}–GH₵${priceBounds.hi.toLocaleString('en-GH')}`}
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <input name="min" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.min ?? '' : ''} placeholder="Min" aria-label={`Lowest price per ${priceUnit} in GH₵`} className={field} />
-                        <span className="text-bd-slate" aria-hidden="true">–</span>
-                        <input name="max" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.max ?? '' : ''} placeholder="Max" aria-label={`Highest price per ${priceUnit} in GH₵`} className={field} />
-                      </div>
-                    </fieldset>
+                  <div className="mt-6 flex items-center gap-4">
+                    <button type="submit" className="bd-btn-primary bd-focus flex-1">
+                      Show results
+                    </button>
+                    {activeFilters > 0 && (
+                      <Link href={`/browse${buildQuery({ type: sp.type, where, q: sp.q, city: sp.city, sort: sp.sort }, {})}`} className="bd-focus inline-flex min-h-[44px] items-center rounded-full px-2 text-[15px] font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet">
+                        Clear
+                      </Link>
+                    )}
+                  </div>
+                </form>
+              </FiltersDisclosure>
+            </aside>}
+
+            {/* ── Results ─────────────────────────────────────────── */}
+            <div className="min-w-0 flex-1">
+              {results.length === 0 ? (
+                <div className="bd-panel flex flex-col items-center justify-center px-6 py-12 text-center sm:py-16">
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-white text-bd-violet">
+                    <SearchX className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-4 font-display text-[20px] font-bold leading-tight tracking-[-0.02em] text-bd-ink sm:text-[24px]">
+                    {hasSearch ? `No ${noun.many} match this search` : `No ${noun.many} are listed yet`}
+                  </h2>
+                  {hasSearch && (
+                    <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-bd-slate">Try a nearby town, another kind of stay or fewer filters.</p>
                   )}
-                </div>
-
-                <div className="mt-5 flex items-center gap-3">
-                  <button type="submit" className="bd-focus min-h-[44px] flex-1 rounded-lg bg-bd-violet px-4 text-[14px] font-semibold text-white transition-colors hover:bg-bd-violet-900">
-                    Show results
-                  </button>
-                  {activeFilters > 0 && (
-                    <Link href={`/browse${buildQuery({ type: sp.type, where, q: sp.q, city: sp.city, sort: sp.sort }, {})}`} className="bd-focus rounded-md text-[14px] font-semibold text-bd-violet underline underline-offset-4">
-                      Clear
+                  {hasSearch ? (
+                    <Link
+                      href={businessType === 'hostel' ? '/browse' : `/browse?type=${businessType}`}
+                      className="bd-btn-secondary bd-focus mt-6"
+                    >
+                      Clear search
+                    </Link>
+                  ) : businessType !== 'all' && (
+                    <Link href="/browse?type=all" className="bd-btn-secondary bd-focus mt-6">
+                      See all places to stay
                     </Link>
                   )}
                 </div>
-              </form>
-            </FiltersDisclosure>
-          </aside>}
+              ) : (
+                <>
+                  <h2 className="sr-only">Results</h2>
+                  <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
+                    {results.map((l) => (
+                      <li key={l.slug}><StayCard listing={l} /></li>
+                    ))}
+                  </ul>
+                </>
+              )}
 
-          {/* ── Results ─────────────────────────────────────────── */}
-          <div className="min-w-0 flex-1">
-            {results.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-bd-mist px-6 py-14 text-center">
-                <SearchX className="h-6 w-6 text-bd-slate" aria-hidden="true" />
-                <h2 className="font-semibold text-bd-ink">
-                  {hasSearch ? `No ${noun.many} match this search` : `No ${noun.many} are listed yet`}
-                </h2>
-                {hasSearch && (
-                  <p className="max-w-xs text-[14px] text-bd-slate">Try a nearby town, another kind of stay or fewer filters.</p>
-                )}
-                {hasSearch ? (
-                  <Link
-                    href={businessType === 'hostel' ? '/browse' : `/browse?type=${businessType}`}
-                    className="bd-focus mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-bd-ink/20 bg-white px-4 text-[14px] font-semibold text-bd-ink hover:border-bd-ink/40"
-                  >
-                    Clear search
-                  </Link>
-                ) : businessType !== 'all' && (
-                  <Link
-                    href="/browse?type=all"
-                    className="bd-focus mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-bd-ink/20 bg-white px-4 text-[14px] font-semibold text-bd-ink hover:border-bd-ink/40"
-                  >
-                    See all places to stay
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <>
-                <h2 className="sr-only">Results</h2>
-                <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
-                  {results.map((l) => (
-                    <li key={l.slug}><StayCard listing={l} /></li>
+              {totalPages > 1 && (
+                <nav aria-label="Pages" className="mt-10 flex flex-wrap items-center justify-center gap-2">
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                    <Link
+                      key={p}
+                      href={`/browse${buildQuery(sp, { page: String(p) })}`}
+                      aria-current={p === page ? 'page' : undefined}
+                      className={`bd-focus flex h-11 min-w-[44px] items-center justify-center rounded-full px-3 text-[15px] font-semibold tabular-nums transition-colors ${
+                        p === page ? 'bg-bd-violet text-white' : 'bg-white text-bd-ink ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'
+                      }`}
+                    >
+                      {p}
+                    </Link>
                   ))}
-                </ul>
-              </>
-            )}
+                </nav>
+              )}
 
-            {totalPages > 1 && (
-              <nav aria-label="Pages" className="mt-10 flex flex-wrap items-center justify-center gap-2">
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                  <Link
-                    key={p}
-                    href={`/browse${buildQuery(sp, { page: String(p) })}`}
-                    aria-current={p === page ? 'page' : undefined}
-                    className={`bd-focus flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-3 text-[14px] font-medium transition-colors ${
-                      p === page ? 'bg-bd-violet text-white' : 'border border-bd-ink/15 text-bd-ink hover:border-bd-ink/40'
-                    }`}
-                  >
-                    {p}
-                  </Link>
-                ))}
-              </nav>
-            )}
-
-            <p className="mt-12 flex flex-wrap items-center justify-center gap-1.5 text-[14px] text-bd-slate">
-              {businessType === 'all' ? 'Run a hostel, hotel or apartment?' : `Run ${businessType === 'apartment' ? 'an' : 'a'} ${noun.one}?`}
-              <Link href="/list-your-property" className="bd-focus inline-flex items-center rounded font-semibold text-bd-violet hover:underline">
-                List it on Beddilo <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </p>
+              {/* ── Owners: one quiet line, the peach pillow as its marker ── */}
+              <div className="mt-12 flex flex-col items-start gap-3 rounded-[24px] p-5 ring-1 ring-bd-ink/[0.08] sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                <p className="flex items-center gap-2.5 text-[15px] font-semibold text-bd-ink">
+                  <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+                  {businessType === 'all' ? 'Run a hostel, hotel or apartment?' : `Run ${businessType === 'apartment' ? 'an' : 'a'} ${noun.one}?`}
+                </p>
+                <Link href="/list-your-property" className="bd-btn-peach bd-btn-sm bd-focus min-h-[44px]">
+                  List it on Beddilo <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </main>

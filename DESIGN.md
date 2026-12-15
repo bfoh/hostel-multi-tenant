@@ -121,6 +121,8 @@ Rules:
 - **Lexend** (`font-display`), bold, for headings: round and friendly like the logo's letters, and easy to read on small phones. Page headline 32 px on phones and 46 px on wide screens, section headings 24 to 30 px, letter spacing −0.03em to −0.015em, line height 1.05 to 1.2.
 - **Inter** (`font-sans`) for everything else: body 16 to 18 px with line height 1.5 to 1.6, labels and buttons 14 to 15 px semibold, captions 13 px at the smallest.
 - Both include the cedi sign (₵). Check any new typeface for it before adopting it.
+- Fonts are bundled with the site (`apps/web/app/fonts`, loaded with `next/font/local`), subset to Latin and Latin Extended, so builds never depend on Google Fonts.
+- Shared public parts: the UI kit classes in `globals.css` (`bd-btn-*`, `bd-card`, `bd-panel`, `bd-chip`, `bd-input`, `bd-h1`–`bd-h3`), `PageHero` (the slanted band) and `SearchPanel`. New Beddilo-branded pages use these rather than their own buttons and cards.
 - Form fields are at least 16 px, or phones zoom in on focus.
 - Sentence case everywhere, including buttons and headings. No all-caps paragraphs.
 - Prices use tabular figures (`tabular-nums`) so columns line up.

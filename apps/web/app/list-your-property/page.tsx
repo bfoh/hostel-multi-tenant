@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { BedDouble, Building2, Home, ArrowRight } from 'lucide-react'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
+import { PageHero } from '@/components/marketplace/page-hero'
 import { bareRootDomain, verticalRootDomain } from '@/lib/tenant/host-classification'
 import { SITE_URL } from '@/lib/brand'
 import { INDEX } from '@/lib/seo'
@@ -67,76 +68,83 @@ export default function ListYourPropertyPage() {
   ] as const
 
   return (
-    <div className="relative min-h-screen bg-white text-bd-ink">
+    <div className="relative min-h-screen bg-white text-bd-ink antialiased">
       <MarketplaceNav />
 
-      <section className="bg-bd-violet">
-        <div className="mx-auto max-w-6xl px-5 pb-24 pt-10 sm:px-6 sm:pb-28 sm:pt-16">
-          <h1 className="max-w-2xl font-display text-[30px] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[44px]">
-            List your property on Beddilo
-          </h1>
-          <p className="mt-3 max-w-xl text-[16px] leading-relaxed text-white/80 sm:mt-4 sm:text-[18px]">
-            Reach guests and students looking for a place to stay, and run bookings, rooms and payments from one dashboard.
+      <main>
+        {/* ── The homepage's slanted band; the chooser sits on a white
+               panel that overlaps its edge, as the search does there ── */}
+        <PageHero
+          id="list-heading"
+          size="compact"
+          title="List your property on Beddilo"
+          lead="Reach guests and students looking for a place to stay, and run bookings, rooms and payments from one dashboard."
+        >
+          <div className="rounded-[24px] bg-white p-4 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-7">
+            <h2 id="property-type-heading" className="bd-h3 px-1 sm:px-0 sm:text-[22px]">
+              What would you like to list?
+            </h2>
+            <ul aria-labelledby="property-type-heading" className="mt-4 grid gap-3 sm:mt-5 sm:grid-cols-3 sm:gap-4">
+              {OPTIONS.map((opt) => {
+                const Icon = opt.icon
+                const card = (
+                  <div className="flex h-full items-center gap-4 p-4 sm:flex-col sm:items-start sm:gap-0 sm:p-6">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-bd-lilac text-bd-violet transition-colors group-hover:bg-bd-violet-100 sm:h-14 sm:w-14">
+                      <Icon className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={1.7} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1 sm:mt-5 sm:flex-none">
+                      <span className="flex items-center gap-2">
+                        <span className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink sm:text-[20px]">{opt.label}</span>
+                        {!opt.enabled && (
+                          <span className="rounded-full bg-bd-lilac px-2.5 py-0.5 text-[12px] font-semibold text-bd-slate">
+                            Coming soon
+                          </span>
+                        )}
+                      </span>
+                      <p className="mt-0.5 text-[14px] leading-snug text-bd-slate sm:mt-1.5 sm:text-[15px] sm:leading-relaxed">{opt.description}</p>
+                    </div>
+                    {opt.enabled && (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[15px] font-semibold text-bd-violet sm:mt-auto sm:pt-5">
+                        <span className="hidden sm:inline">Get started</span>
+                        <span className="grid h-10 w-10 place-items-center rounded-full bg-bd-violet text-white transition-colors group-hover:bg-bd-violet-700 sm:h-auto sm:w-auto sm:bg-transparent sm:text-bd-violet sm:group-hover:bg-transparent">
+                          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                )
+
+                return (
+                  <li key={opt.key}>
+                    {opt.enabled && opt.href ? (
+                      <Link
+                        href={opt.href}
+                        aria-label={`List ${opt.label.toLowerCase()} — get started`}
+                        className="bd-card-link bd-focus group block h-full"
+                      >
+                        {card}
+                      </Link>
+                    ) : (
+                      <div className="bd-card h-full cursor-default opacity-70">{card}</div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </PageHero>
+
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-8">
+          <p className="flex items-center gap-2.5 px-1 text-[15px] text-bd-slate sm:px-0">
+            <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+            <span>
+              Already have an account?{' '}
+              <Link href="/login" className="bd-focus rounded-sm font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet">
+                Sign in
+              </Link>
+            </span>
           </p>
         </div>
-      </section>
-
-      <main className="relative z-10 mx-auto -mt-14 max-w-6xl px-4 pb-16 sm:-mt-16 sm:px-6 sm:pb-24">
-        <div className="rounded-xl border border-bd-ink/10 bg-white p-4 shadow-[0_18px_40px_-20px_rgba(26,16,51,0.35)] sm:p-6">
-          <h2 id="property-type-heading" className="text-[17px] font-semibold">
-            What would you like to list?
-          </h2>
-          <ul aria-labelledby="property-type-heading" className="mt-4 grid gap-3 sm:grid-cols-3">
-            {OPTIONS.map((opt) => {
-              const Icon = opt.icon
-              const card = (
-                <div className="flex h-full items-center gap-4 rounded-lg border border-bd-ink/12 p-4 transition-colors group-hover:border-bd-violet group-hover:bg-bd-mist sm:flex-col sm:items-start sm:p-5">
-                  <Icon className="h-7 w-7 shrink-0 text-bd-violet" strokeWidth={1.6} aria-hidden="true" />
-                  <div className="min-w-0 flex-1 sm:flex-none">
-                    <span className="flex items-center gap-2">
-                      <span className="text-[17px] font-semibold">{opt.label}</span>
-                      {!opt.enabled && (
-                        <span className="rounded-md bg-bd-mist px-2 py-0.5 text-[12px] font-medium text-bd-slate">
-                          Coming soon
-                        </span>
-                      )}
-                    </span>
-                    <p className="mt-0.5 text-[14px] leading-snug text-bd-slate sm:mt-1 sm:leading-relaxed">{opt.description}</p>
-                  </div>
-                  {opt.enabled && (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-bd-violet sm:mt-auto sm:pt-2">
-                      <span className="hidden sm:inline">Get started</span>
-                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-                    </span>
-                  )}
-                </div>
-              )
-
-              return (
-                <li key={opt.key}>
-                  {opt.enabled && opt.href ? (
-                    <Link
-                      href={opt.href}
-                      aria-label={`List ${opt.label.toLowerCase()} — get started`}
-                      className="bd-focus group block h-full rounded-lg"
-                    >
-                      {card}
-                    </Link>
-                  ) : (
-                    <div className="h-full cursor-default opacity-70">{card}</div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-
-        <p className="mt-6 text-[15px] text-bd-slate">
-          Already have an account?{' '}
-          <Link href="/login" className="bd-focus rounded-sm font-semibold text-bd-violet underline underline-offset-4 hover:text-bd-violet-600">
-            Sign in
-          </Link>
-        </p>
       </main>
 
       <MarketplaceFooter />

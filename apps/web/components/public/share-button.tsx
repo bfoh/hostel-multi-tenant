@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { Share2, Check } from 'lucide-react'
-import { MP } from '@/lib/marketplace-theme'
 
 /**
  * Uses the native share sheet where available (mobile browsers, the
@@ -34,12 +33,11 @@ export function ShareButton({ title, className }: { title: string; className?: s
     <button
       type="button"
       onClick={handleShare}
-      className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-neutral-50 ${className ?? ''}`}
-      style={{ border: `1px solid ${MP.border}`, color: copied ? MP.primary : MP.textSecondary }}
-      aria-label={copied ? 'Link copied' : 'Share this hostel'}
+      className={`bd-focus flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-inset ring-bd-ink/15 transition-colors hover:bg-bd-lilac hover:ring-bd-ink/25 ${copied ? 'text-bd-violet' : 'text-bd-ink'} ${className ?? ''}`}
+      aria-label={copied ? 'Link copied' : 'Share this property'}
       title={copied ? 'Link copied' : 'Share'}
     >
-      {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+      {copied ? <Check className="h-[18px] w-[18px]" aria-hidden="true" /> : <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />}
     </button>
   )
 }

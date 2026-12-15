@@ -24,6 +24,7 @@ import {
   AuthPage,
   authInputClass,
   authLabelClass,
+  authPasswordToggleClass,
   authPrimaryButtonClass,
 } from '@/components/auth/auth-ui'
 
@@ -83,7 +84,7 @@ export default function SetPasswordPage() {
 
   return (
     <AuthPage>
-      <div className="space-y-5">
+      <div className="space-y-6">
         <AuthHeading
           title="Set a password"
           subtitle={
@@ -94,10 +95,11 @@ export default function SetPasswordPage() {
           }
         />
 
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form onSubmit={submit} className="space-y-5" noValidate>
           <div>
-            <label htmlFor="password" className={`${authLabelClass} mb-1.5`}>New password</label>
+            <label htmlFor="password" className={`${authLabelClass} mb-2`}>New password</label>
             <PasswordInput
+              buttonClassName={authPasswordToggleClass}
               id="password"
               autoComplete="new-password"
               autoFocus
@@ -107,14 +109,15 @@ export default function SetPasswordPage() {
               aria-describedby="password-hint"
               className={authInputClass}
             />
-            <p id="password-hint" className="mt-1.5 text-[13px] text-bd-slate">
+            <p id="password-hint" className="mt-2 text-[14px] leading-snug text-bd-slate">
               At least 8 characters, with one uppercase letter and one number.
             </p>
           </div>
 
           <div>
-            <label htmlFor="confirm" className={`${authLabelClass} mb-1.5`}>Confirm password</label>
+            <label htmlFor="confirm" className={`${authLabelClass} mb-2`}>Confirm password</label>
             <PasswordInput
+              buttonClassName={authPasswordToggleClass}
               id="confirm"
               autoComplete="new-password"
               value={confirm}
@@ -127,7 +130,7 @@ export default function SetPasswordPage() {
           {error && <AuthAlert>{error}</AuthAlert>}
 
           <button type="submit" disabled={busy} className={authPrimaryButtonClass}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {busy ? 'Saving…' : 'Save password and continue'}
           </button>
         </form>

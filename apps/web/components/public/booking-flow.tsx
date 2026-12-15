@@ -119,17 +119,15 @@ function FreeBeds({ status }: { status: AvailabilityStatus | null }) {
 
 function RoomPicker({
   categories,
-  brandColor,
   businessType,
   onSelect,
 }: {
   categories: Category[]
-  brandColor: string
   businessType: string
   onSelect: (cat: Category) => void
 }) {
   return (
-    <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
       {categories.map(cat => {
         const status = roomTypeAvailability(cat, businessType)
         // Same rule as preselectedCategory: no free beds or rooms, no booking.
@@ -141,9 +139,9 @@ function RoomPicker({
         const hasPhoto = cat.image_urls.length > 0
 
         return (
-          <li key={cat.id} className={`flex flex-col ${hasPhoto ? '' : 'rounded-xl border border-bd-ink/10 p-4'}`}>
+          <li key={cat.id} className="bd-card flex flex-col overflow-hidden">
             {hasPhoto && (
-              <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-bd-mist">
+              <div className="relative aspect-[3/2] overflow-hidden bg-bd-lilac">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={cat.image_urls[0]}
@@ -153,36 +151,37 @@ function RoomPicker({
                   className="h-full w-full object-cover"
                 />
                 {cat.image_urls.length > 1 && (
-                  <span className="absolute bottom-2.5 right-2.5 rounded-md bg-white/90 px-2 py-0.5 text-[12px] font-medium text-bd-ink">
+                  <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-[12px] font-semibold text-bd-ink">
                     {cat.image_urls.length} photos
                   </span>
                 )}
               </div>
             )}
 
-            <div className={`flex flex-1 flex-col ${hasPhoto ? 'mt-4' : ''}`}>
-              <div className="flex items-start justify-between gap-3">
-                <h3 className={`text-[18px] font-semibold leading-snug ${sold ? 'text-bd-slate' : 'text-bd-ink'}`}>{cat.name}</h3>
-                <span className="shrink-0 pt-0.5"><FreeBeds status={status} /></span>
+            <div className="flex flex-1 flex-col p-5">
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                <h3 className={`font-display text-[18px] font-bold leading-snug tracking-[-0.02em] ${sold ? 'text-bd-slate' : 'text-bd-ink'}`}>{cat.name}</h3>
+                <span className="shrink-0 pt-1"><FreeBeds status={status} /></span>
               </div>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[14px] text-bd-slate">
-                <Users className="h-3.5 w-3.5" aria-hidden="true" /> {meta}
+              <p className="mt-1 flex items-center gap-1.5 text-[14px] text-bd-slate">
+                <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {meta}
                 {!hasPhoto && <span> · No photos yet</span>}
               </p>
               {cat.description && (
-                <p className="mt-2 line-clamp-2 text-[14px] leading-relaxed text-bd-slate">{cat.description}</p>
+                <p className="mt-2.5 line-clamp-2 text-[14px] leading-relaxed text-bd-slate">{cat.description}</p>
               )}
               {cat.amenities.length > 0 && (
-                <p className="mt-2 text-[14px] text-bd-ink/80">
+                <p className="mt-2.5 text-[14px] text-bd-ink/80">
                   {cat.amenities.slice(0, 4).map(amenityLabel).join(' · ')}
                   {cat.amenities.length > 4 && <span className="text-bd-slate"> · +{cat.amenities.length - 4} more</span>}
                 </p>
               )}
 
-              <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
+              <div className="mt-auto pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-bd-ink/[0.08] pt-4">
                 <Price amount={cat.base_rate} unit={cat.rate_unit} size="lg" />
                 {sold ? (
-                  <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-bd-mist px-4 text-[14px] font-semibold text-bd-slate">
+                  <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-bd-lilac px-4 text-[14px] font-semibold text-bd-slate">
                     <Clock className="h-4 w-4" aria-hidden="true" /> Fully booked
                   </span>
                 ) : (
@@ -190,12 +189,12 @@ function RoomPicker({
                     type="button"
                     onClick={() => onSelect(cat)}
                     aria-label={`Book ${cat.name}`}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                    style={{ backgroundColor: brandColor, outlineColor: brandColor }}
+                    className="bd-btn-primary bd-focus shrink-0 px-5"
                   >
                     Book <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
+              </div>
               </div>
             </div>
           </li>
@@ -223,39 +222,65 @@ interface FormData {
   notes: string
 }
 
+/* Shared field styles: 16 px text so phones don't zoom (DESIGN.md §7). */
+const FIELD = 'bd-input min-h-[48px]'
+const LABEL = 'mb-1.5 block text-[14px] font-semibold text-bd-ink'
+const OPTIONAL = <span className="font-normal text-bd-slate">(optional)</span>
+const REQUIRED = <span className="text-bd-danger" aria-hidden="true">*</span>
+
+/* A framed card section with its legend as the card's heading. The legend
+   floats so it sits inside the card's padding rather than on its edge. */
+function Section({
+  legend,
+  children,
+  className = '',
+}: {
+  legend: React.ReactNode
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <fieldset className={`bd-card min-w-0 p-5 sm:p-6 ${className}`}>
+      <legend className="float-left w-full font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">
+        {legend}
+      </legend>
+      <div className="clear-both pt-4">{children}</div>
+    </fieldset>
+  )
+}
+
 function CardSelector<T extends string | number>({
   options,
   value,
   onChange,
-  brandColor,
 }: {
   options: { value: T; label: string; desc?: string; icon: string }[]
   value: T | null
   onChange: (val: T) => void
-  brandColor: string
 }) {
   return (
-    <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
       {options.map(opt => {
         const isSelected = value === opt.value
         return (
           <button
             key={String(opt.value)}
             type="button"
+            aria-pressed={isSelected}
             onClick={() => onChange(opt.value === value ? null as any : opt.value)}
-            className="flex flex-col text-left p-4 rounded-xl border transition-all duration-200 focus:outline-none hover:shadow-sm"
-            style={{
-              borderColor: isSelected ? brandColor : '#E5E7EB',
-              backgroundColor: isSelected ? `${brandColor}0a` : '#FFFFFF',
-              boxShadow: isSelected ? `0 0 0 1px ${brandColor}` : undefined,
-            }}
+            className={`bd-focus flex min-h-[48px] flex-col rounded-2xl p-3.5 text-left transition-colors motion-reduce:transition-none ${
+              isSelected
+                ? 'bg-bd-violet-50 ring-2 ring-inset ring-bd-violet'
+                : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'
+            }`}
           >
-            <div className="flex items-center gap-2">
-              <span className="text-xl">{opt.icon}</span>
-              <span className="text-sm font-semibold text-gray-800">{opt.label}</span>
-            </div>
+            <span className="flex items-center gap-2">
+              <span className="text-xl" aria-hidden="true">{opt.icon}</span>
+              <span className="text-[15px] font-semibold text-bd-ink">{opt.label}</span>
+              {isSelected && <Check className="ml-auto h-4 w-4 shrink-0 text-bd-violet" aria-hidden="true" />}
+            </span>
             {opt.desc && (
-              <span className="mt-1 text-[11px] text-gray-500 leading-normal">{opt.desc}</span>
+              <span className="mt-1 text-[13px] leading-snug text-bd-slate">{opt.desc}</span>
             )}
           </button>
         )
@@ -268,31 +293,29 @@ function CompactSelector<T extends string | number>({
   options,
   value,
   onChange,
-  brandColor,
 }: {
   options: { value: T; label: string; icon: string }[]
   value: T | null
   onChange: (val: T) => void
-  brandColor: string
 }) {
   return (
-    <div className="grid gap-2 grid-cols-2 sm:grid-cols-3">
+    <div className="flex flex-wrap gap-2">
       {options.map(opt => {
         const isSelected = value === opt.value
         return (
           <button
             key={String(opt.value)}
             type="button"
+            aria-pressed={isSelected}
             onClick={() => onChange(opt.value === value ? null as any : opt.value)}
-            className="flex items-center gap-2 text-left px-3 py-2.5 rounded-xl border transition-all duration-200 focus:outline-none hover:shadow-sm"
-            style={{
-              borderColor: isSelected ? brandColor : '#E5E7EB',
-              backgroundColor: isSelected ? `${brandColor}0a` : '#FFFFFF',
-              boxShadow: isSelected ? `0 0 0 1px ${brandColor}` : undefined,
-            }}
+            className={`bd-focus inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-left transition-colors motion-reduce:transition-none ${
+              isSelected
+                ? 'bg-bd-violet-50 ring-2 ring-inset ring-bd-violet'
+                : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'
+            }`}
           >
-            <span className="text-lg">{opt.icon}</span>
-            <span className="text-xs font-semibold text-gray-700">{opt.label}</span>
+            <span className="text-lg" aria-hidden="true">{opt.icon}</span>
+            <span className="text-[14px] font-semibold text-bd-ink">{opt.label}</span>
           </button>
         )
       })}
@@ -302,14 +325,12 @@ function CompactSelector<T extends string | number>({
 
 function DetailsForm({
   category,
-  brandColor,
   roommate_matching_enabled,
   onBack,
   onSubmit,
   loading,
 }: {
   category: Category
-  brandColor: string
   roommate_matching_enabled: boolean
   onBack: () => void
   onSubmit: (data: FormData & { matching_profile: OccupantMatchingProfile | null }) => void
@@ -349,31 +370,31 @@ function DetailsForm({
     { value: 1, label: 'Casual', desc: 'Relaxed about tidy spaces', icon: '🛋️' },
     { value: 2, label: 'Moderate', desc: 'Tidy but not obsessed', icon: '🧸' },
     { value: 3, label: 'Clean', desc: 'Keep things organized', icon: '🧼' },
-    { value: 4, label: 'Very Neat', desc: 'Regular cleaning schedule', icon: '✨' },
+    { value: 4, label: 'Very neat', desc: 'Regular cleaning schedule', icon: '✨' },
     { value: 5, label: 'Spotless', desc: 'Highly organized/meticulous', icon: '🧹' },
   ]
 
   const sleepOptions = [
-    { value: 'early_bird', label: 'Early Bird', desc: 'Sleep early, wake up early', icon: '🌅' },
-    { value: 'night_owl', label: 'Night Owl', desc: 'Sleep late, wake up late', icon: '🦉' },
+    { value: 'early_bird', label: 'Early bird', desc: 'Sleep early, wake up early', icon: '🌅' },
+    { value: 'night_owl', label: 'Night owl', desc: 'Sleep late, wake up late', icon: '🦉' },
     { value: 'flexible', label: 'Flexible', desc: 'Varies day-to-day', icon: '🔄' },
   ]
 
   const studyOptions = [
-    { value: 'in_room_quiet', label: 'Quiet Room', desc: 'Need silence in room', icon: '🤫' },
-    { value: 'in_room_background_noise', label: 'BG Noise', desc: 'Fine with normal noise', icon: '🎧' },
-    { value: 'library', label: 'Library/Desk', desc: 'Usually study elsewhere', icon: '🏫' },
+    { value: 'in_room_quiet', label: 'Quiet room', desc: 'Need silence in room', icon: '🤫' },
+    { value: 'in_room_background_noise', label: 'BG noise', desc: 'Fine with normal noise', icon: '🎧' },
+    { value: 'library', label: 'Library/desk', desc: 'Usually study elsewhere', icon: '🏫' },
   ]
 
   const guestOptions = [
-    { value: 'none', label: 'No Guests', desc: 'Prefer a guest-free room', icon: '🚫' },
+    { value: 'none', label: 'No guests', desc: 'Prefer a guest-free room', icon: '🚫' },
     { value: 'rare', label: 'Occasional', desc: 'Rare/short visits only', icon: '👥' },
     { value: 'frequent', label: 'Frequent', desc: 'Host friends/study groups', icon: '🎉' },
   ]
 
   const noiseOptions = [
     { value: 1, label: 'Silent', desc: 'Need absolute quiet to rest', icon: '🔇' },
-    { value: 2, label: 'Low Noise', desc: 'Can handle quiet talk', icon: '🔉' },
+    { value: 2, label: 'Low noise', desc: 'Can handle quiet talk', icon: '🔉' },
     { value: 3, label: 'Moderate', desc: 'Average noise levels', icon: '🔊' },
     { value: 4, label: 'Loud', desc: 'Can handle active room', icon: '⚡' },
     { value: 5, label: 'Heavy', desc: 'Can sleep through anything', icon: '🎸' },
@@ -381,8 +402,8 @@ function DetailsForm({
 
   const acOptions = [
     { value: 'ac_cold', label: 'Cold AC', desc: 'AC running cold preferred', icon: '❄️' },
-    { value: 'fan_only', label: 'Fan Only', desc: 'Prefer fan or natural breeze', icon: '🌀' },
-    { value: 'no_preference', label: 'No Preference', desc: 'Either is perfectly fine', icon: '🍃' },
+    { value: 'fan_only', label: 'Fan only', desc: 'Prefer fan or natural breeze', icon: '🌀' },
+    { value: 'no_preference', label: 'No preference', desc: 'Either is perfectly fine', icon: '🍃' },
   ]
 
   const religionOptions = [
@@ -391,13 +412,13 @@ function DetailsForm({
     { value: 'traditional', label: 'Traditional', icon: '⛩️' },
     { value: 'other', label: 'Other', icon: '🕊️' },
     { value: 'none', label: 'None', icon: '🤷' },
-    { value: 'prefer_not_to_say', label: 'Skip/Private', icon: '🤐' },
+    { value: 'prefer_not_to_say', label: 'Skip/private', icon: '🤐' },
   ]
 
   const religiosityOptions = [
     { value: 'devout', label: 'Devout', desc: 'Faith shapes my daily routine', icon: '🔥' },
     { value: 'moderate', label: 'Moderate', desc: 'Observe core habits/holidays', icon: '⚖️' },
-    { value: 'not_religious', label: 'Not Religious', desc: 'Values are secular/non-practicing', icon: '🌊' },
+    { value: 'not_religious', label: 'Not religious', desc: 'Values are secular/non-practicing', icon: '🌊' },
   ]
 
   const relationshipOptions = [
@@ -435,384 +456,414 @@ function DetailsForm({
     })
   }
 
+  const surveyLabel = 'block text-[14px] font-semibold text-bd-ink'
+  const datesChosen = !!form.check_in_date && form.check_out_date > form.check_in_date
+  const units = datesChosen ? billableUnits(category.rate_unit, form.check_in_date, form.check_out_date) : 0
+
+  /* Phones: room, then the form, then the price summary and the button.
+     Wide screens: the form on the left; the room and a summary that stays
+     in view on the right. */
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      onSubmit={handleSubmit}
+      className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-10 lg:gap-y-5"
+    >
       {/* Selected room summary */}
-      <div
-        className="rounded-xl border border-bd-ink/10 border-l-4 bg-white px-4 py-3"
-        style={{ borderLeftColor: brandColor }}
-      >
-        <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Selected room</p>
-        <p className="mt-0.5 font-semibold text-gray-900">{category.name}</p>
-        <p className="text-sm text-gray-500">
-          {formatGHS(category.base_rate)} {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}
+      <div className="bd-panel p-5 lg:col-start-2 lg:row-start-1">
+        <p className="text-[13px] font-semibold text-bd-slate">Selected room</p>
+        <p className="mt-1 font-display text-[20px] font-bold leading-snug tracking-[-0.02em] text-bd-ink">{category.name}</p>
+        <p className="mt-0.5 text-[15px] tabular-nums text-bd-slate">
+          <span className="font-semibold text-bd-ink">{formatGHS(category.base_rate)}</span>{' '}
+          {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}
         </p>
       </div>
 
-      {/* Stay dates */}
-      <fieldset className="rounded-xl border border-bd-ink/10 bg-white p-5">
-        <legend className="px-1 text-[15px] font-semibold text-bd-ink">Stay dates</legend>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Check-in date <span className="text-red-500">*</span></label>
-            <input
-              type="date"
-              required
-              min={today}
-              value={form.check_in_date}
-              onChange={e => set('check_in_date', e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-              style={{ ['--tw-ring-color' as string]: brandColor }}
-            />
+      <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        {/* Stay dates */}
+        <Section legend="Stay dates">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bk-check-in" className={LABEL}>Check-in date {REQUIRED}</label>
+              <input
+                id="bk-check-in"
+                type="date"
+                required
+                min={today}
+                value={form.check_in_date}
+                onChange={e => set('check_in_date', e.target.value)}
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor="bk-check-out" className={LABEL}>Check-out date {REQUIRED}</label>
+              <input
+                id="bk-check-out"
+                type="date"
+                required
+                min={dayAfter(form.check_in_date || today)}
+                value={form.check_out_date}
+                onChange={e => set('check_out_date', e.target.value)}
+                className={FIELD}
+              />
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Check-out date <span className="text-red-500">*</span></label>
-            <input
-              type="date"
-              required
-              min={dayAfter(form.check_in_date || today)}
-              value={form.check_out_date}
-              onChange={e => set('check_out_date', e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
+        </Section>
+
+        {/* Personal info */}
+        <Section legend="Your details">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bk-first-name" className={LABEL}>First name {REQUIRED}</label>
+              <input
+                id="bk-first-name"
+                type="text"
+                required
+                maxLength={100}
+                autoComplete="given-name"
+                value={form.first_name}
+                onChange={e => set('first_name', e.target.value)}
+                placeholder="Kwame"
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor="bk-last-name" className={LABEL}>Last name {REQUIRED}</label>
+              <input
+                id="bk-last-name"
+                type="text"
+                required
+                maxLength={100}
+                autoComplete="family-name"
+                value={form.last_name}
+                onChange={e => set('last_name', e.target.value)}
+                placeholder="Mensah"
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor="bk-phone" className={LABEL}>Phone number {REQUIRED}</label>
+              <input
+                id="bk-phone"
+                type="tel"
+                required
+                minLength={9}
+                maxLength={20}
+                autoComplete="tel"
+                value={form.phone}
+                onChange={e => set('phone', e.target.value)}
+                placeholder="0244000000"
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor="bk-email" className={LABEL}>Email address {OPTIONAL}</label>
+              <input
+                id="bk-email"
+                type="email"
+                maxLength={200}
+                autoComplete="email"
+                value={form.email}
+                onChange={e => set('email', e.target.value)}
+                placeholder="kwame@example.com"
+                className={FIELD}
+              />
+            </div>
           </div>
-        </div>
-        {form.check_in_date && form.check_out_date > form.check_in_date && (() => {
-          const units = billableUnits(category.rate_unit, form.check_in_date, form.check_out_date)
-          return (
-            <p className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-gray-100 pt-3 text-sm text-gray-600" aria-live="polite">
-              <span>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</span>
-              <span className="font-semibold text-gray-900">Total {formatGHS(category.base_rate * units)}</span>
+        </Section>
+
+        {/* Student info */}
+        <Section legend={<>Student info <span className="font-sans text-[14px] font-normal tracking-normal text-bd-slate">(optional)</span></>}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bk-institution" className={LABEL}>Institution / University</label>
+              <input
+                id="bk-institution"
+                type="text"
+                maxLength={200}
+                value={form.institution}
+                onChange={e => set('institution', e.target.value)}
+                placeholder="University of Ghana"
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor="bk-student-id" className={LABEL}>Student ID</label>
+              <input
+                id="bk-student-id"
+                type="text"
+                maxLength={50}
+                value={form.student_id}
+                onChange={e => set('student_id', e.target.value)}
+                placeholder="10123456"
+                className={FIELD}
+              />
+            </div>
+          </div>
+        </Section>
+
+        {/* Identification */}
+        <Section legend={<>Identification <span className="font-sans text-[14px] font-normal tracking-normal text-bd-slate">(optional)</span></>}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bk-gender" className={LABEL}>Gender</label>
+              <select
+                id="bk-gender"
+                value={form.gender}
+                onChange={e => set('gender', e.target.value)}
+                className={FIELD}
+              >
+                <option value="">Select...</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="prefer_not_to_say">Prefer not to say</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="bk-dob" className={LABEL}>Date of birth</label>
+              <input
+                id="bk-dob"
+                type="date"
+                value={form.date_of_birth}
+                onChange={e => set('date_of_birth', e.target.value)}
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor="bk-id-type" className={LABEL}>ID type</label>
+              <select
+                id="bk-id-type"
+                value={form.national_id_type}
+                onChange={e => set('national_id_type', e.target.value)}
+                className={FIELD}
+              >
+                <option value="">Select...</option>
+                <option value="ghana_card">Ghana Card</option>
+                <option value="passport">Passport</option>
+                <option value="voters_id">Voter&apos;s ID</option>
+                <option value="nhis">NHIS</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="bk-id-number" className={LABEL}>ID number</label>
+              <input
+                id="bk-id-number"
+                type="text"
+                maxLength={50}
+                value={form.national_id_number}
+                onChange={e => set('national_id_number', e.target.value)}
+                placeholder="GHA-XXXXXXXXX-X"
+                className={FIELD}
+              />
+            </div>
+          </div>
+        </Section>
+
+        {/* Roommate Matching Questionnaire (Optional) */}
+        {roommate_matching_enabled && category.capacity > 1 && (
+          <Section
+            legend={
+              <span className="flex items-start gap-2">
+                <UsersRound className="mt-0.5 h-5 w-5 shrink-0 text-bd-ink" aria-hidden="true" />
+                <span>
+                  Roommate matching survey{' '}
+                  <span className="font-sans text-[14px] font-normal tracking-normal text-bd-slate">(optional)</span>
+                </span>
+              </span>
+            }
+          >
+            <p className="text-[14px] leading-relaxed text-bd-slate">
+              Answer these optional lifestyle questions to help us place you in a room with compatible roommates.
             </p>
-          )
-        })()}
-      </fieldset>
 
-      {/* Personal info */}
-      <fieldset className="rounded-xl border border-bd-ink/10 bg-white p-5">
-        <legend className="px-1 text-[15px] font-semibold text-bd-ink">Your details</legend>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">First name <span className="text-red-500">*</span></label>
-            <input
-              type="text"
-              required
-              maxLength={100}
-              value={form.first_name}
-              onChange={e => set('first_name', e.target.value)}
-              placeholder="Kwame"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Last name <span className="text-red-500">*</span></label>
-            <input
-              type="text"
-              required
-              maxLength={100}
-              value={form.last_name}
-              onChange={e => set('last_name', e.target.value)}
-              placeholder="Mensah"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Phone number <span className="text-red-500">*</span></label>
-            <input
-              type="tel"
-              required
-              minLength={9}
-              maxLength={20}
-              value={form.phone}
-              onChange={e => set('phone', e.target.value)}
-              placeholder="0244000000"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Email address <span className="text-gray-400 font-normal">(optional)</span></label>
-            <input
-              type="email"
-              maxLength={200}
-              value={form.email}
-              onChange={e => set('email', e.target.value)}
-              placeholder="kwame@example.com"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-        </div>
-      </fieldset>
-
-      {/* Student info */}
-      <fieldset className="rounded-xl border border-bd-ink/10 bg-white p-5">
-        <legend className="px-1 text-[15px] font-semibold text-bd-ink">Student info <span className="text-gray-400 font-normal text-xs">(optional)</span></legend>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Institution / University</label>
-            <input
-              type="text"
-              maxLength={200}
-              value={form.institution}
-              onChange={e => set('institution', e.target.value)}
-              placeholder="University of Ghana"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Student ID</label>
-            <input
-              type="text"
-              maxLength={50}
-              value={form.student_id}
-              onChange={e => set('student_id', e.target.value)}
-              placeholder="10123456"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-        </div>
-      </fieldset>
-
-      {/* Identification */}
-      <fieldset className="rounded-xl border border-bd-ink/10 bg-white p-5">
-        <legend className="px-1 text-[15px] font-semibold text-bd-ink">Identification <span className="text-gray-400 font-normal text-xs">(optional)</span></legend>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Gender</label>
-            <select
-              value={form.gender}
-              onChange={e => set('gender', e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            >
-              <option value="">Select...</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="prefer_not_to_say">Prefer not to say</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">Date of birth</label>
-            <input
-              type="date"
-              value={form.date_of_birth}
-              onChange={e => set('date_of_birth', e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">ID type</label>
-            <select
-              value={form.national_id_type}
-              onChange={e => set('national_id_type', e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            >
-              <option value="">Select...</option>
-              <option value="ghana_card">Ghana Card</option>
-              <option value="passport">Passport</option>
-              <option value="voters_id">Voter's ID</option>
-              <option value="nhis">NHIS</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-[13px] font-medium text-bd-ink">ID number</label>
-            <input
-              type="text"
-              maxLength={50}
-              value={form.national_id_number}
-              onChange={e => set('national_id_number', e.target.value)}
-              placeholder="GHA-XXXXXXXXX-X"
-              className="min-h-[44px] w-full rounded-lg border border-bd-ink/20 bg-white px-3 py-2 text-[16px] text-bd-ink focus:outline-none focus:ring-2 focus:ring-offset-0 sm:text-[15px]"
-            />
-          </div>
-        </div>
-      </fieldset>
-
-      {/* Roommate Matching Questionnaire (Optional) */}
-      {roommate_matching_enabled && category.capacity > 1 && (
-        <fieldset className="rounded-xl border border-bd-ink/10 bg-white p-5 sm:p-6 space-y-6">
-          <legend className="px-1 text-[15px] font-semibold text-bd-ink flex items-center gap-1.5">
-            <UsersRound className="h-4 w-4 text-indigo-500" />
-            Roommate Matching Survey (Optional)
-          </legend>
-          <p className="text-xs text-gray-500 -mt-2">
-            Answer these optional lifestyle questions to help us place you in a room with compatible roommates.
-          </p>
-
-          <div className="space-y-5">
-            {/* Cleanliness */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-700">Cleanliness & Tidiness</label>
-              <CardSelector
-                options={cleanlinessOptions}
-                value={matchingProfile.cleanliness}
-                onChange={val => setMatchingProfile(p => ({ ...p, cleanliness: val }))}
-                brandColor={brandColor}
-              />
-            </div>
-
-            {/* Sleep Schedule */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-700">Sleep Schedule</label>
-              <CardSelector
-                options={sleepOptions}
-                value={matchingProfile.sleep_schedule}
-                onChange={val => setMatchingProfile(p => ({ ...p, sleep_schedule: val as any }))}
-                brandColor={brandColor}
-              />
-            </div>
-
-            {/* Study Preference */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-700">Study Preference</label>
-              <CardSelector
-                options={studyOptions}
-                value={matchingProfile.study_preference}
-                onChange={val => setMatchingProfile(p => ({ ...p, study_preference: val as any }))}
-                brandColor={brandColor}
-              />
-            </div>
-
-            {/* Guest Frequency */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-700">Guest Frequency</label>
-              <CardSelector
-                options={guestOptions}
-                value={matchingProfile.guest_frequency}
-                onChange={val => setMatchingProfile(p => ({ ...p, guest_frequency: val as any }))}
-                brandColor={brandColor}
-              />
-            </div>
-
-            {/* Noise Tolerance */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-700">Noise Tolerance</label>
-              <CardSelector
-                options={noiseOptions}
-                value={matchingProfile.noise_tolerance}
-                onChange={val => setMatchingProfile(p => ({ ...p, noise_tolerance: val }))}
-                brandColor={brandColor}
-              />
-            </div>
-
-            {/* AC & Air Preference */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gray-700">Air Conditioning Preference</label>
-              <CardSelector
-                options={acOptions}
-                value={matchingProfile.ac_preference}
-                onChange={val => setMatchingProfile(p => ({ ...p, ac_preference: val as any }))}
-                brandColor={brandColor}
-              />
-            </div>
-
-            <div className="border-t border-gray-100 pt-4 grid gap-4 sm:grid-cols-2">
-              {/* Religion */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-gray-700">Religion</label>
-                <CompactSelector
-                  options={religionOptions}
-                  value={matchingProfile.religion}
-                  onChange={val => setMatchingProfile(p => ({ ...p, religion: val as any }))}
-                  brandColor={brandColor}
-                />
-              </div>
-
-              {/* Relationship Status */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-gray-700">Relationship/Marital Status</label>
-                <CompactSelector
-                  options={relationshipOptions}
-                  value={matchingProfile.relationship_status}
-                  onChange={val => setMatchingProfile(p => ({ ...p, relationship_status: val as any }))}
-                  brandColor={brandColor}
-                />
-              </div>
-            </div>
-
-            {/* Religiosity Level */}
-            {matchingProfile.religion && matchingProfile.religion !== 'none' && matchingProfile.religion !== 'prefer_not_to_say' && (
-              <div className="space-y-2 border-t border-gray-100 pt-4">
-                <label className="block text-xs font-semibold text-gray-700">Level of Religiosity</label>
+            <div className="mt-6 space-y-6">
+              {/* Cleanliness */}
+              <div className="space-y-2.5">
+                <label className={surveyLabel}>Cleanliness &amp; tidiness</label>
                 <CardSelector
-                  options={religiosityOptions}
-                  value={matchingProfile.religiosity_level}
-                  onChange={val => setMatchingProfile(p => ({ ...p, religiosity_level: val as any }))}
-                  brandColor={brandColor}
+                  options={cleanlinessOptions}
+                  value={matchingProfile.cleanliness}
+                  onChange={val => setMatchingProfile(p => ({ ...p, cleanliness: val }))}
                 />
               </div>
-            )}
 
-            {/* Hobbies */}
-            <div className="space-y-2 border-t border-gray-100 pt-4">
-              <label className="block text-xs font-semibold text-gray-700">Hobbies & Interests (Select multiple)</label>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {hobbyOptions.map(hobby => {
-                  const isSelected = matchingProfile.hobbies?.includes(hobby)
-                  return (
-                    <button
-                      key={hobby}
-                      type="button"
-                      onClick={() => toggleHobby(hobby)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 focus:outline-none"
-                      style={{
-                        borderColor: isSelected ? brandColor : '#E5E7EB',
-                        backgroundColor: isSelected ? `${brandColor}15` : '#F9FAFB',
-                        color: isSelected ? brandColor : '#4B5563',
-                      }}
-                    >
-                      {hobby}
-                    </button>
-                  )
-                })}
+              {/* Sleep Schedule */}
+              <div className="space-y-2.5">
+                <label className={surveyLabel}>Sleep schedule</label>
+                <CardSelector
+                  options={sleepOptions}
+                  value={matchingProfile.sleep_schedule}
+                  onChange={val => setMatchingProfile(p => ({ ...p, sleep_schedule: val as any }))}
+                />
+              </div>
+
+              {/* Study Preference */}
+              <div className="space-y-2.5">
+                <label className={surveyLabel}>Study preference</label>
+                <CardSelector
+                  options={studyOptions}
+                  value={matchingProfile.study_preference}
+                  onChange={val => setMatchingProfile(p => ({ ...p, study_preference: val as any }))}
+                />
+              </div>
+
+              {/* Guest Frequency */}
+              <div className="space-y-2.5">
+                <label className={surveyLabel}>Guest frequency</label>
+                <CardSelector
+                  options={guestOptions}
+                  value={matchingProfile.guest_frequency}
+                  onChange={val => setMatchingProfile(p => ({ ...p, guest_frequency: val as any }))}
+                />
+              </div>
+
+              {/* Noise Tolerance */}
+              <div className="space-y-2.5">
+                <label className={surveyLabel}>Noise tolerance</label>
+                <CardSelector
+                  options={noiseOptions}
+                  value={matchingProfile.noise_tolerance}
+                  onChange={val => setMatchingProfile(p => ({ ...p, noise_tolerance: val }))}
+                />
+              </div>
+
+              {/* AC & Air Preference */}
+              <div className="space-y-2.5">
+                <label className={surveyLabel}>Air conditioning preference</label>
+                <CardSelector
+                  options={acOptions}
+                  value={matchingProfile.ac_preference}
+                  onChange={val => setMatchingProfile(p => ({ ...p, ac_preference: val as any }))}
+                />
+              </div>
+
+              <div className="grid gap-6 border-t border-bd-ink/[0.08] pt-6 sm:grid-cols-2">
+                {/* Religion */}
+                <div className="space-y-2.5">
+                  <label className={surveyLabel}>Religion</label>
+                  <CompactSelector
+                    options={religionOptions}
+                    value={matchingProfile.religion}
+                    onChange={val => setMatchingProfile(p => ({ ...p, religion: val as any }))}
+                  />
+                </div>
+
+                {/* Relationship Status */}
+                <div className="space-y-2.5">
+                  <label className={surveyLabel}>Relationship/marital status</label>
+                  <CompactSelector
+                    options={relationshipOptions}
+                    value={matchingProfile.relationship_status}
+                    onChange={val => setMatchingProfile(p => ({ ...p, relationship_status: val as any }))}
+                  />
+                </div>
+              </div>
+
+              {/* Religiosity Level */}
+              {matchingProfile.religion && matchingProfile.religion !== 'none' && matchingProfile.religion !== 'prefer_not_to_say' && (
+                <div className="space-y-2.5 border-t border-bd-ink/[0.08] pt-6">
+                  <label className={surveyLabel}>Level of religiosity</label>
+                  <CardSelector
+                    options={religiosityOptions}
+                    value={matchingProfile.religiosity_level}
+                    onChange={val => setMatchingProfile(p => ({ ...p, religiosity_level: val as any }))}
+                  />
+                </div>
+              )}
+
+              {/* Hobbies */}
+              <div className="space-y-2.5 border-t border-bd-ink/[0.08] pt-6">
+                <label className={surveyLabel}>Hobbies &amp; interests (select multiple)</label>
+                <div className="flex flex-wrap gap-2">
+                  {hobbyOptions.map(hobby => {
+                    const isSelected = matchingProfile.hobbies?.includes(hobby)
+                    return (
+                      <button
+                        key={hobby}
+                        type="button"
+                        aria-pressed={!!isSelected}
+                        onClick={() => toggleHobby(hobby)}
+                        className={`bd-chip bd-focus h-11 px-4 ${isSelected ? 'bd-chip-on' : ''}`}
+                      >
+                        {hobby}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-        </fieldset>
-      )}
+          </Section>
+        )}
 
-      {/* Notes */}
-      <div>
-        <label className="mb-1 block text-[13px] font-medium text-bd-ink">Additional notes <span className="text-gray-400 font-normal">(optional)</span></label>
-        <textarea
-          maxLength={500}
-          rows={3}
-          value={form.notes}
-          onChange={e => set('notes', e.target.value)}
-          placeholder="Any special requests or information…"
-          className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-offset-0 resize-none"
-        />
+        {/* Notes */}
+        <div>
+          <label htmlFor="bk-notes" className={LABEL}>Additional notes {OPTIONAL}</label>
+          <textarea
+            id="bk-notes"
+            maxLength={500}
+            rows={3}
+            value={form.notes}
+            onChange={e => set('notes', e.target.value)}
+            placeholder="Any special requests or information…"
+            className="bd-input resize-none"
+          />
+        </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1.5 rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back
-        </button>
-        <button
-          type="submit"
-          disabled={loading}
-          className="flex-1 flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-opacity disabled:opacity-60"
-          style={{ backgroundColor: brandColor }}
-        >
-          {loading ? (
-            <>
-              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-              </svg>
-              Submitting…
-            </>
+      {/* Price summary and actions — stays in view on wide screens */}
+      <div className="bd-card self-start p-5 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
+        <h3 className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">Price summary</h3>
+        <div className="mt-3 text-[15px] tabular-nums" aria-live="polite">
+          {datesChosen ? (
+            <dl className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                <dt>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</dt>
+                <dd>{formatGHS(category.base_rate * units)}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 border-t border-bd-ink/[0.08] pt-3">
+                <dt className="font-semibold text-bd-ink">Total</dt>
+                <dd className="font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">
+                  {formatGHS(category.base_rate * units)}
+                </dd>
+              </div>
+            </dl>
           ) : (
-            <>
-              Confirm booking
-              <ChevronRight className="h-4 w-4" />
-            </>
+            <p className="text-bd-slate">
+              {formatGHS(category.base_rate)} {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}. Choose your check-out date to see the total.
+            </p>
           )}
-        </button>
+        </div>
+
+        {/* Actions */}
+        <div className="mt-5 flex gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="bd-btn-secondary bd-focus shrink-0 px-5"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Back
+          </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className="bd-btn-primary bd-focus flex-1 px-5"
+          >
+            {loading ? (
+              <>
+                <svg className="h-4 w-4 animate-spin motion-reduce:animate-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+                Submitting…
+              </>
+            ) : (
+              <>
+                Confirm booking
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </form>
   )
@@ -842,12 +893,10 @@ interface BookingResult {
 function Confirmation({
   result,
   tenantName,
-  brandColor,
   phone,
 }: {
   result: BookingResult
   tenantName: string
-  brandColor: string
   phone: string
 }) {
   function formatDate(d: string) {
@@ -864,17 +913,17 @@ function Confirmation({
   const canPayOnline = !!result.payment?.authorization_url
 
   return (
-    <div className="text-center space-y-6">
-      {/* Success icon */}
-      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full" style={{ backgroundColor: `${brandColor}15` }}>
-        <Check className="h-8 w-8" style={{ color: brandColor }} />
-      </div>
+    <div className="mx-auto max-w-xl">
+      <div className="text-center">
+        {/* Success icon */}
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-bd-violet-50">
+          <Check className="h-8 w-8 text-bd-violet" strokeWidth={2.4} aria-hidden="true" />
+        </div>
 
-      <div>
-        <h2 className="text-xl font-bold text-gray-900">
-          {result.pay_at_hostel ? 'Reservation Confirmed!' : 'Booking Received!'}
+        <h2 className="mt-5 font-display text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[32px]">
+          {result.pay_at_hostel ? 'Reservation confirmed' : 'Booking received'}
         </h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mx-auto mt-2 max-w-md text-[16px] leading-relaxed text-bd-slate">
           {result.pay_at_hostel
             ? 'Your room is reserved — pay in person when you arrive at the hostel.'
             : canPayOnline
@@ -884,12 +933,12 @@ function Confirmation({
       </div>
 
       {/* Booking card */}
-      <div className="rounded-2xl border border-gray-200 bg-white shadow-sm text-left overflow-hidden">
-        <div className="px-5 py-3" style={{ backgroundColor: `${brandColor}10` }}>
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Booking reference</p>
-          <p className="text-2xl font-bold tracking-wider" style={{ color: brandColor }}>{result.booking_ref}</p>
+      <div className="bd-card mt-7 overflow-hidden text-left">
+        <div className="bg-bd-lilac px-5 py-4 sm:px-6">
+          <p className="text-[13px] font-semibold text-bd-slate">Booking reference</p>
+          <p className="mt-0.5 break-all font-display text-[26px] font-bold tracking-[0.02em] text-bd-ink">{result.booking_ref}</p>
         </div>
-        <div className="px-5 py-4 space-y-3 text-sm">
+        <dl className="divide-y divide-bd-ink/[0.08] px-5 text-[15px] sm:px-6">
           <Row label="Room type" value={result.room_type} />
           <Row label="Check-in" value={formatDate(result.check_in_date)} />
           <Row label="Check-out" value={formatDate(result.check_out_date)} />
@@ -906,47 +955,44 @@ function Confirmation({
             label="Status"
             value={result.pay_at_hostel ? 'Confirmed' : 'Pending payment'}
             pill
-            pillColor={result.pay_at_hostel ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}
+            pillColor={result.pay_at_hostel ? 'bg-bd-success/10 text-bd-success' : 'bg-bd-peach-100 text-bd-ink'}
           />
-        </div>
+        </dl>
       </div>
 
       {/* Online payment CTA */}
       {canPayOnline && (
         <a
           href={result.payment!.authorization_url}
-          className="flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
-          style={{ backgroundColor: brandColor }}
+          className="bd-btn-primary bd-focus mt-6 w-full text-[16px]"
         >
           Pay {formatGHS(result.payment!.amount)} now
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </a>
       )}
 
       {/* Actions */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className={`flex flex-col gap-3 sm:flex-row ${canPayOnline ? 'mt-3' : 'mt-6'}`}>
         <a
           href={`https://wa.me/${waNumber}?text=${waText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 flex items-center justify-center gap-2 rounded-xl border-2 px-5 py-2.5 text-sm font-semibold transition-colors hover:opacity-90"
-          style={{ borderColor: brandColor, color: brandColor }}
+          className="bd-btn-secondary bd-focus flex-1"
         >
-          <Share2 className="h-4 w-4" />
+          <Share2 className="h-4 w-4" aria-hidden="true" />
           Share via WhatsApp
         </a>
         <a
           href={`tel:`}
-          className="flex-1 flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-          style={{ backgroundColor: brandColor }}
+          className="bd-btn-soft bd-focus flex-1"
         >
-          <Phone className="h-4 w-4" />
+          <Phone className="h-4 w-4" aria-hidden="true" />
           Contact hostel
         </a>
       </div>
 
-      <p className="text-xs text-gray-400">
-        Save your booking reference <strong>{result.booking_ref}</strong> — you&apos;ll need it at check-in.
+      <p className="mt-6 rounded-2xl bg-bd-lilac px-4 py-3 text-center text-[14px] leading-relaxed text-bd-slate">
+        Save your booking reference <strong className="font-semibold text-bd-ink">{result.booking_ref}</strong> — you&apos;ll need it at check-in.
       </p>
     </div>
   )
@@ -966,12 +1012,12 @@ function Row({
   pillColor?: string
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-gray-500">{label}</span>
+    <div className="flex items-center justify-between gap-4 py-3">
+      <dt className="shrink-0 text-bd-slate">{label}</dt>
       {pill ? (
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pillColor}`}>{value}</span>
+        <dd className={`rounded-full px-3 py-1 text-[13px] font-semibold ${pillColor}`}>{value}</dd>
       ) : (
-        <span className={bold ? 'font-bold text-gray-900' : 'text-gray-900'}>{value}</span>
+        <dd className={`text-right tabular-nums ${bold ? 'font-bold text-bd-ink' : 'text-bd-ink'}`}>{value}</dd>
       )}
     </div>
   )
@@ -979,18 +1025,19 @@ function Row({
 
 /* ── Progress indicator ────────────────────────────────────────────────── */
 
-function Steps({ current, brandColor }: { current: number; brandColor: string }) {
+function Steps({ current }: { current: number }) {
   const steps = ['Choose room', 'Your details', 'Confirmation']
   return (
-    <ol className="mb-8 grid grid-cols-3 gap-2" aria-label="Booking progress">
+    <ol className="mb-8 grid grid-cols-3 gap-2 sm:gap-3" aria-label="Booking progress">
       {steps.map((label, i) => {
         const idx = i + 1
         const reached = idx <= current
+        const isCurrent = idx === current
         return (
-          <li key={idx} aria-current={idx === current ? 'step' : undefined}>
-            <div className="h-1 rounded-full bg-bd-ink/10" style={reached ? { backgroundColor: brandColor } : undefined} />
-            <p className={`mt-2 flex items-center gap-1.5 text-[13px] ${idx === current ? 'font-semibold text-bd-ink' : 'text-bd-slate'}`}>
-              {idx < current && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          <li key={idx} aria-current={isCurrent ? 'step' : undefined}>
+            <div className={`h-1.5 rounded-full ${reached ? 'bg-bd-violet' : 'bg-bd-ink/10'}`} />
+            <p className={`mt-2.5 flex items-center gap-1.5 text-[13px] sm:text-[14px] ${isCurrent ? 'font-semibold text-bd-ink' : 'text-bd-slate'}`}>
+              {idx < current && <Check className="h-3.5 w-3.5 shrink-0 text-bd-violet" strokeWidth={2.6} aria-hidden="true" />}
               <span className="hidden sm:inline">Step {idx}: </span>{label}
             </p>
           </li>
@@ -999,6 +1046,9 @@ function Steps({ current, brandColor }: { current: number; brandColor: string })
     </ol>
   )
 }
+
+/* Calm notices: a word and a tint, never colour alone (DESIGN.md §6). */
+const NOTICE = 'mb-6 rounded-2xl px-4 py-3.5 text-[15px] leading-relaxed'
 
 /* ── Main component ────────────────────────────────────────────────────── */
 
@@ -1084,31 +1134,31 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
 
   return (
     <div>
-      <Steps current={step} brandColor={tenant.brandColor} />
+      <Steps current={step} />
 
       {payStatus === 'success' && (
-        <div className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-          ✓ Payment received. Your booking is confirmed — see your inbox/SMS for the receipt.
+        <div role="status" className={`${NOTICE} bg-bd-success/10 text-bd-ink`}>
+          <span className="font-semibold text-bd-success">✓</span> Payment received. Your booking is confirmed — see your inbox/SMS for the receipt.
         </div>
       )}
       {payStatus === 'resolution' && (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
           Payment was received after the booking hold expired. The hostel has been notified and will contact you to restore the booking or arrange a refund.
         </div>
       )}
       {payStatus === 'failed' && (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
           Payment was not completed. Start a new booking or contact the hostel to pay manually.
         </div>
       )}
       {payStatus === 'error' && (
-        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" className={`${NOTICE} bg-bd-danger/[0.07] text-bd-danger`}>
           Something went wrong while verifying your payment. Please contact the hostel with your booking reference.
         </div>
       )}
 
       {error && (
-        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" className={`${NOTICE} bg-bd-danger/[0.07] text-bd-danger`}>
           {error}
         </div>
       )}
@@ -1116,7 +1166,6 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
       {step === 1 && (
         <RoomPicker
           categories={categories}
-          brandColor={tenant.brandColor}
           businessType={tenant.businessType ?? 'hostel'}
           onSelect={cat => {
             setSelectedCategory(cat)
@@ -1129,7 +1178,6 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
       {step === 2 && selectedCategory && (
         <DetailsForm
           category={selectedCategory}
-          brandColor={tenant.brandColor}
           roommate_matching_enabled={tenant.roommate_matching_enabled ?? false}
           loading={loading}
           onBack={() => setStep(1)}
@@ -1141,7 +1189,6 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
         <Confirmation
           result={result}
           tenantName={tenant.name}
-          brandColor={tenant.brandColor}
           phone={submittedPhone}
         />
       )}

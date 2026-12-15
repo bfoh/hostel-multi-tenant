@@ -18,6 +18,7 @@ import {
   authInputClass,
   authLabelClass,
   authLinkClass,
+  authPasswordToggleClass,
   authPrimaryButtonClass,
   fieldA11y,
 } from '@/components/auth/auth-ui'
@@ -106,16 +107,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <AuthHeading title="Welcome back" subtitle="Sign in to your dashboard or resident portal." />
 
       {resetSuccess && (
         <AuthAlert tone="success">Password updated successfully. Sign in with your new password.</AuthAlert>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
         <div>
-          <label htmlFor="email" className={`${authLabelClass} mb-1.5`}>
+          <label htmlFor="email" className={`${authLabelClass} mb-2`}>
             Email
           </label>
           <input
@@ -132,22 +133,22 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between gap-3">
+          <div className="mb-1 flex items-center justify-between gap-3">
             <label htmlFor="password" className={authLabelClass}>
               Password
             </label>
-            <Link href="/forgot-password" className={`${authLinkClass} text-[13px]`}>
+            <Link href="/forgot-password" className={`${authLinkClass} -my-2 inline-flex min-h-[40px] items-center text-[14px]`}>
               Forgot password?
             </Link>
           </div>
           <PasswordInput
+            buttonClassName={authPasswordToggleClass}
             id="password"
             autoComplete="current-password"
             {...register('password')}
             {...fieldA11y('password', !!errors.password)}
             className={authInputClass}
             placeholder="Your password"
-           
           />
           <FieldError id="password" message={errors.password?.message} />
         </div>
@@ -160,7 +161,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={resendConfirmation}
                 disabled={resendState !== 'idle'}
-                className="bd-focus mt-1.5 rounded text-[13px] font-semibold underline underline-offset-2 disabled:opacity-70"
+                className="bd-focus -mx-1 mt-1 inline-flex min-h-[40px] items-center rounded-full px-1 text-[14px] font-semibold underline underline-offset-4 disabled:opacity-70"
               >
                 {resendState === 'sending'
                   ? 'Sending…'
@@ -173,14 +174,14 @@ export default function LoginPage() {
         )}
 
         <button type="submit" disabled={isSubmitting} className={authPrimaryButtonClass}>
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {isSubmitting ? 'Signing in…' : 'Log in'}
         </button>
       </form>
 
       <AuthDivider />
 
-      <p className="text-center text-[14px] text-bd-slate">
+      <p className="text-center text-[15px] text-bd-slate">
         Don&apos;t have an account?{' '}
         <Link href="/signup" className={authLinkClass}>
           Sign up
@@ -188,13 +189,15 @@ export default function LoginPage() {
       </p>
 
       {/* Resident hint — one line until opened, so the form stays the focus. */}
-      <details className="group rounded-lg border border-bd-ink/10 bg-bd-mist">
-        <summary className="bd-focus flex min-h-[48px] cursor-pointer list-none items-center gap-2.5 rounded-lg px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-          <GraduationCap className="h-5 w-5 shrink-0 text-bd-violet" strokeWidth={1.75} aria-hidden="true" />
-          <span className="flex-1 text-[14px] font-semibold text-bd-ink">Student or resident?</span>
-          <ChevronDown className="h-4 w-4 text-bd-slate transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+      <details className="group rounded-[20px] bg-bd-lilac">
+        <summary className="bd-focus flex min-h-[56px] cursor-pointer list-none items-center gap-3 rounded-[20px] px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bd-peach text-bd-ink">
+            <GraduationCap className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <span className="flex-1 text-[15px] font-semibold text-bd-ink">Student or resident?</span>
+          <ChevronDown className="mr-1 h-5 w-5 text-bd-violet transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
         </summary>
-        <p className="px-4 pb-4 pl-[46px] text-[14px] leading-relaxed text-bd-slate">
+        <p className="px-4 pb-4 pl-[60px] text-[15px] leading-relaxed text-bd-slate">
           Sign in here with the details your property manager sent you &mdash;
           you&apos;ll be taken to your portal automatically.
         </p>

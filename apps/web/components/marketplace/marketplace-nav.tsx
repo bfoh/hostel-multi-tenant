@@ -68,7 +68,7 @@ export function MarketplaceNav({ stayLinks = true }: {
               <Link
                 key={l.label}
                 href={l.href}
-                className="bd-focus rounded-md px-3 py-2 text-[15px] font-medium text-bd-ink transition-colors hover:bg-bd-mist"
+                className="bd-focus rounded-full px-3.5 py-2 text-[15px] font-medium text-bd-ink transition-colors hover:bg-bd-lilac"
               >
                 {l.label}
               </Link>
@@ -79,13 +79,13 @@ export function MarketplaceNav({ stayLinks = true }: {
         <div className="flex items-center gap-2">
           <Link
             href={OWNER_LINK.href}
-            className="bd-focus hidden rounded-md px-3 py-2 text-[14px] font-medium text-bd-slate transition-colors hover:bg-bd-mist hover:text-bd-ink lg:inline-flex"
+            className="bd-focus hidden rounded-full px-3.5 py-2 text-[14px] font-medium text-bd-slate transition-colors hover:bg-bd-lilac hover:text-bd-ink lg:inline-flex"
           >
             {OWNER_LINK.label}
           </Link>
           <Link
             href="/login"
-            className="bd-focus hidden min-h-[40px] items-center rounded-lg border border-bd-ink/20 px-4 text-[14px] font-semibold text-bd-ink transition-colors hover:border-bd-ink/40 hover:bg-bd-mist lg:inline-flex"
+            className="bd-focus hidden min-h-[40px] items-center rounded-full px-5 text-[14px] font-semibold text-bd-ink ring-1 ring-inset ring-bd-ink/15 transition-colors hover:bg-bd-lilac hover:ring-bd-ink/25 lg:inline-flex"
           >
             Log in
           </Link>
@@ -98,7 +98,7 @@ export function MarketplaceNav({ stayLinks = true }: {
               aria-expanded={open}
               aria-controls="marketplace-mobile-menu"
               onClick={() => setOpen((v) => !v)}
-              className="bd-focus inline-flex h-11 w-11 items-center justify-center rounded-lg text-bd-ink transition-colors hover:bg-bd-mist"
+              className="bd-focus inline-flex h-11 w-11 items-center justify-center rounded-full text-bd-ink transition-colors hover:bg-bd-lilac"
             >
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -133,7 +133,7 @@ export function MarketplaceNav({ stayLinks = true }: {
                         key={l.label}
                         href={l.href}
                         onClick={() => setOpen(false)}
-                        className="bd-focus flex min-h-[48px] items-center rounded-lg px-3 text-[16px] font-medium text-bd-ink hover:bg-bd-mist"
+                        className="bd-focus flex min-h-[48px] items-center rounded-full px-4 text-[16px] font-medium text-bd-ink hover:bg-bd-lilac"
                       >
                         {l.label}
                       </Link>
@@ -142,14 +142,14 @@ export function MarketplaceNav({ stayLinks = true }: {
                       <Link
                         href="/login"
                         onClick={() => setOpen(false)}
-                        className="bd-focus flex min-h-[48px] items-center justify-center rounded-lg border border-bd-ink/20 text-[15px] font-semibold text-bd-ink"
+                        className="bd-focus bd-btn-secondary w-full"
                       >
                         Log in
                       </Link>
                       <Link
                         href="/list-your-property"
                         onClick={() => setOpen(false)}
-                        className="bd-focus flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-bd-violet text-[15px] font-semibold text-white hover:bg-bd-violet-900"
+                        className="bd-focus bd-btn-primary w-full"
                       >
                         List your property <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </Link>

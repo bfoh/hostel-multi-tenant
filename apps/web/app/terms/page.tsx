@@ -80,7 +80,7 @@ export default function TermsPage() {
           You retain ownership of the data you enter. For your occupant and staff records you are the
           data controller and are responsible for having a lawful basis to collect and process that data
           and for informing your occupants. We process it on your behalf as described in our{' '}
-          <a href="/privacy" style={{ textDecoration: 'underline' }}>Privacy Policy</a>.
+          <a href="/privacy" className="bd-focus">Privacy Policy</a>.
         </p>
       </Section>
 
