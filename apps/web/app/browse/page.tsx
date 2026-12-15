@@ -13,6 +13,7 @@ import { MP } from '@/lib/marketplace-theme'
 import { displayPlace, townsWithListings } from '@/lib/listing-display'
 
 const VERTICALS = [
+  { type: 'all', label: 'All stays' },
   { type: 'hostel', label: 'Student hostels' },
   { type: 'hotel', label: 'Hotels' },
   { type: 'apartment', label: 'Apartments' },
@@ -42,21 +43,25 @@ function buildQuery(sp: Record<string, string | undefined>, overrides: Record<st
 export default async function BrowseDirectoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; city?: string; region?: string; q?: string; page?: string; sort?: string; view?: string; min?: string; max?: string }>
+  searchParams: Promise<{ type?: string; city?: string; region?: string; q?: string; where?: string; page?: string; sort?: string; view?: string; min?: string; max?: string }>
 }) {
   const sp = await searchParams
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
   const sort = (['name', 'price_asc', 'price_desc'].includes(sp.sort ?? '') ? sp.sort : 'name') as 'name' | 'price_asc' | 'price_desc'
   const view = sp.view === 'grid' ? 'grid' : 'list'
 
-  // Vertical comes from the hero search's tab (?type=hostel|hotel|apartment).
-  const businessType: MarketplaceVertical =
-    sp.type === 'hotel' ? 'hotel' : sp.type === 'apartment' ? 'apartment' : 'hostel'
-  const nounSingular = businessType === 'hotel' ? 'hotel' : businessType === 'apartment' ? 'apartment' : 'hostel'
-  const nounPlural = businessType === 'hotel' ? 'Hotels' : businessType === 'apartment' ? 'Apartments' : 'Hostels'
+  // Kind of stay from the homepage search or tabs (?type=all|hostel|hotel|
+  // apartment); a bare /browse is student hostels, as the nav links expect.
+  const businessType: MarketplaceVertical | 'all' =
+    sp.type === 'all' ? 'all' : sp.type === 'hotel' ? 'hotel' : sp.type === 'apartment' ? 'apartment' : 'hostel'
+  const nounSingular = businessType === 'all' ? 'place to stay' : businessType === 'hotel' ? 'hotel' : businessType === 'apartment' ? 'apartment' : 'hostel'
+  const nounMany = businessType === 'all' ? 'places to stay' : `${nounSingular}s`
+  const nounPlural = businessType === 'all' ? 'Places to stay' : businessType === 'hotel' ? 'Hotels' : businessType === 'apartment' ? 'Apartments' : 'Hostels'
+  // The homepage's one "Where are you going?" box: a town or a name.
+  const where = sp.where?.trim() || undefined
 
   const { listings: allResults } = await searchListings({
-    businessType, city: sp.city, region: sp.region, q: sp.q, sort, limit: 1000,
+    businessType, city: sp.city, region: sp.region, q: sp.q, where, sort, limit: 1000,
   })
 
   const min = sp.min ? Number(sp.min) : null
@@ -70,7 +75,7 @@ export default async function BrowseDirectoryPage({
 
   const activeFilters = [sp.min, sp.max, sp.region].filter(Boolean).length
   const place = sp.region || displayPlace(sp.city)
-  const hasSearch = !!(sp.q || sp.city || sp.region || sp.min || sp.max)
+  const hasSearch = !!(sp.q || where || sp.city || sp.region || sp.min || sp.max)
   // Switching type keeps where the visitor is looking, but not a property
   // name or price range that belonged to the other type.
   const verticalHref = (type: string) =>
@@ -91,9 +96,9 @@ export default async function BrowseDirectoryPage({
       <MarketplaceNav />
       <TrackView
         event="results_view"
-        eventKey={JSON.stringify([businessType, sp.q ?? '', sp.city ?? '', sp.region ?? '', sp.min ?? '', sp.max ?? '', page])}
-        vertical={businessType}
-        props={{ has_query: !!sp.q?.trim(), town: sp.city?.trim().slice(0, 80) || undefined, results: filtered.length, page }}
+        eventKey={JSON.stringify([businessType, sp.q ?? '', where ?? '', sp.city ?? '', sp.region ?? '', sp.min ?? '', sp.max ?? '', page])}
+        vertical={businessType === 'all' ? undefined : businessType}
+        props={{ has_query: !!(sp.q?.trim() || where), town: sp.city?.trim().slice(0, 80) || undefined, results: filtered.length, page }}
       />
 
       {/* ── Stay type + search bar ──────────────────────────────── */}
@@ -133,6 +138,7 @@ export default async function BrowseDirectoryPage({
                 placeholder={
                   businessType === 'hotel' ? 'Hotel or guesthouse name' :
                   businessType === 'apartment' ? 'Apartment or short-let name' :
+                  businessType === 'all' ? 'Property name' :
                   'Hostel name'
                 }
                 className="w-full bg-transparent text-[16px] outline-none placeholder:text-bd-slate sm:text-[15px]"
@@ -199,6 +205,7 @@ export default async function BrowseDirectoryPage({
             <form action="/browse" method="get" className="mt-4 space-y-5">
               {sp.type && <input type="hidden" name="type" value={sp.type} />}
               {sp.q && <input type="hidden" name="q" value={sp.q} />}
+              {where && <input type="hidden" name="where" value={where} />}
               {sp.city && <input type="hidden" name="city" value={sp.city} />}
               {sp.region && <input type="hidden" name="region" value={sp.region} />}
 
@@ -259,10 +266,10 @@ export default async function BrowseDirectoryPage({
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div>
               <h1 className="font-display text-[22px] font-bold tracking-[-0.01em] sm:text-[26px]" style={{ color: MP.ink }}>
-                {nounPlural}{place ? ` in ${place}` : ''}
+                {nounPlural}{place ? ` in ${place}` : ''}{where ? ` matching “${where}”` : ''}
               </h1>
               <p className="mt-0.5 text-[14px]" style={{ color: MP.textSecondary }} aria-live="polite">
-                {filtered.length} {filtered.length === 1 ? nounSingular : `${nounSingular}s`} found
+                {filtered.length} {filtered.length === 1 ? nounSingular : nounMany} found
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -312,7 +319,7 @@ export default async function BrowseDirectoryPage({
           {hostels.length === 0 ? (
             <div className="mt-5 flex flex-col items-center justify-center gap-3 rounded-xl px-6 py-14 text-center" style={{ background: MP.surfaceSoft }}>
               <SearchX className="h-6 w-6" style={{ color: MP.textSecondary }} aria-hidden="true" />
-              <p className="font-medium" style={{ color: MP.ink }}>No {nounSingular}s found</p>
+              <p className="font-medium" style={{ color: MP.ink }}>No {nounMany} found</p>
               <p className="max-w-xs text-sm" style={{ color: MP.textSecondary }}>
                 {hasSearch ? 'Nothing matches this search yet. Try a nearby town or fewer filters.' : 'New listings are on the way — check back soon.'}
               </p>
@@ -355,7 +362,7 @@ export default async function BrowseDirectoryPage({
           )}
 
           <div className="mt-10 flex items-center justify-center gap-1.5 text-[13px]" style={{ color: MP.textSecondary }}>
-            Run {businessType === 'apartment' ? 'an' : 'a'} {nounSingular}?
+            {businessType === 'all' ? 'Run a hostel, hotel or apartment?' : `Run ${businessType === 'apartment' ? 'an' : 'a'} ${nounSingular}?`}
             <Link href="/list-your-property" className="font-semibold hover:underline" style={{ color: MP.primary }}>
               List it on Beddilo <ChevronRight className="inline h-3 w-3" aria-hidden="true" />
             </Link>

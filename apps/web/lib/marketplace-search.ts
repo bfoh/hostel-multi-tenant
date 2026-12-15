@@ -1,12 +1,12 @@
 /**
- * Search rules shared by the homepage hero search (a Client Component) and
- * the server-rendered homepage and /browse. Kept out of the 'use client'
+ * Search rules shared by the marketplace pages. Kept out of any 'use client'
  * module: a value imported from one into a Server Component arrives as a
- * client reference, not the value (the Featured section once read
+ * client reference, not the value (the homepage once read
  * SEARCH_BUSINESS_TYPE as undefined that way).
  *
- * /browse filters on the property name (?q=) and the town (?city=) only —
- * there is no date or guest search because the directory doesn't filter on
+ * /browse filters on the property name (?q=), the town (?city=) and, from
+ * the homepage's one search box, either of them (?where=) — there is no
+ * date or guest search because the directory doesn't filter on
  * availability or capacity; dates and guests are chosen on each property's
  * own booking page.
  */
@@ -31,7 +31,7 @@ export const NAME_FIELD: Record<TabKey, { label: string; placeholder: string }> 
 
 /** /browse URL for a search. Empty fields are dropped; hostel is /browse's
  *  default type, so it is left out. */
-export function browseSearchHref({ type, q, city }: { type?: Vertical; q?: string; city?: string }): string {
+export function browseSearchHref({ type, q, city }: { type?: Vertical | 'all'; q?: string; city?: string }): string {
   const params = new URLSearchParams()
   if (q?.trim()) params.set('q', q.trim())
   if (city?.trim()) params.set('city', city.trim())
@@ -42,7 +42,7 @@ export function browseSearchHref({ type, q, city }: { type?: Vertical; q?: strin
 
 /** /browse URL for one town in a vertical — the homepage's popular
  *  searches and town tiles. */
-export function townSearchHref(town: string, type?: Vertical): string {
+export function townSearchHref(town: string, type?: Vertical | 'all'): string {
   return browseSearchHref({ type, city: town })
 }
 

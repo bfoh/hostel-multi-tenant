@@ -1,6 +1,5 @@
 /**
- * Homepage search (lib/marketplace-search.ts, used by
- * components/marketplace/hero-search.tsx): the tab each category searches,
+ * Marketplace search rules (lib/marketplace-search.ts): the tab each category searches,
  * the /browse URL a search or a popular town builds, and arrow-key movement
  * across the category tabs.
  */

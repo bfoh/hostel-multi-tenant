@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { bedsFreeByTenant } from '@/lib/marketplace-public'
 import type { BusinessType } from '@/lib/tenant/host-classification'
 
 /**
@@ -36,19 +37,41 @@ export interface DirectoryListing {
    *  tenant's logo. */
   hero_image_url: string | null
   created_at:     string
+  /** Live beds across the property's rooms (room_occupancy_v, rooms under
+   *  maintenance or blocked count as not free), only when the search asked
+   *  for it with withAvailability and only for hostels: hotel and apartment
+   *  availability depends on dates, which the directory doesn't take. */
+  beds?: { available: number; total: number } | null
 }
 
 export interface DirectorySearchParams {
   /** Which vertical to search — every caller is a specific vertical's
    *  marketplace page, so this is required rather than defaulting. */
-  businessType: MarketplaceVertical
+  businessType: MarketplaceVertical | 'all'
   city?:   string | null
   region?: string | null
   q?:      string | null
+  /** One free-text box ("Where are you going?"): matches the town or the
+   *  property name. */
+  where?:  string | null
   page?:   number
   limit?:  number
-  sort?:   'name' | 'price_asc' | 'price_desc' | 'newest'
+  /** 'featured': newest first, but listings with a real photo lead. */
+  sort?:   'name' | 'price_asc' | 'price_desc' | 'newest' | 'featured'
+  /** Add live beds free to the returned hostel listings (one extra query). */
+  withAvailability?: boolean
 }
+
+/**
+ * Text for a PostgREST or() filter value: letters, digits, spaces and the
+ * punctuation place and property names use. Everything else (commas,
+ * brackets, quotes, wildcards) would change the filter's meaning, so it
+ * becomes a space.
+ */
+export function cleanSearchText(text: string): string {
+  return text.replace(/[^\p{L}\p{N}\s'.&-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+}
+
 
 /**
  * Public, cross-tenant listing search shared by /api/public/directory, the
@@ -67,7 +90,7 @@ export interface DirectorySearchParams {
 export async function searchListings(
   params: DirectorySearchParams,
 ): Promise<{ listings: DirectoryListing[]; total: number }> {
-  const { businessType, city, region, q, page = 1, limit = 20, sort = 'name' } = params
+  const { businessType, city, region, q, where, page = 1, limit = 20, sort = 'name', withAvailability = false } = params
   const offset = (Math.max(1, page) - 1) * limit
 
   const supabase = createAdminClient()
@@ -86,18 +109,21 @@ export async function searchListings(
 
   if (businessType === 'hostel') {
     query = query.eq('business_type', 'hostel')
-  } else {
+  } else if (businessType !== 'all') {
     query = query.eq('business_type', 'hotel').eq('accommodation_type', businessType)
   }
 
   if (city)   query = query.ilike('address_city', `%${city}%`)
   if (region) query = query.eq('address_region', region)
   if (q)      query = query.ilike('name', `%${q}%`)
+  const whereText = where ? cleanSearchText(where) : ''
+  if (whereText) query = query.or(`address_city.ilike.*${whereText}*,name.ilike.*${whereText}*`)
 
   const { data, error } = await query.order('name').limit(1000)
   if (error) throw new Error(error.message)
 
   const byTenant = new Map<string, DirectoryListing>()
+  const tenantIds = new Map<DirectoryListing, string>()
 
   for (const row of (data ?? []) as any[]) {
     const categories = (Array.isArray(row.room_categories) ? row.room_categories : [row.room_categories])
@@ -127,14 +153,29 @@ export async function searchListings(
         hero_image_url: row.hero_image_url ?? firstPhoto,
         created_at: row.created_at,
       })
+      tenantIds.set(byTenant.get(row.id)!, row.id)
     }
   }
 
   let all = Array.from(byTenant.values())
   if (sort === 'price_asc')  all = all.sort((a, b) => a.from_rate - b.from_rate)
   if (sort === 'price_desc') all = all.sort((a, b) => b.from_rate - a.from_rate)
-  if (sort === 'newest')     all = all.sort((a, b) => b.created_at.localeCompare(a.created_at))
+  if (sort === 'newest' || sort === 'featured') all = all.sort((a, b) => b.created_at.localeCompare(a.created_at))
+  if (sort === 'featured')   all = [...all.filter((l) => l.hero_image_url), ...all.filter((l) => !l.hero_image_url)]
   // 'name' is already the DB sort order
 
-  return { listings: all.slice(offset, offset + limit), total: all.length }
+  const listings = all.slice(offset, offset + limit)
+  if (withAvailability) await addBedsFree(listings, tenantIds)
+  return { listings, total: all.length }
+}
+
+/** Fills listing.beds for the hostels in `listings`. A failed lookup
+ *  leaves beds unset, so the cards show no availability rather than a
+ *  wrong number. */
+async function addBedsFree(listings: DirectoryListing[], tenantIds: Map<DirectoryListing, string>) {
+  const hostels = listings.filter((l) => l.business_type === 'hostel')
+  if (hostels.length === 0) return
+  const byTenant = await bedsFreeByTenant(hostels.map((l) => tenantIds.get(l)!))
+  if (!byTenant) return
+  for (const l of hostels) l.beds = byTenant.get(tenantIds.get(l)!) ?? null
 }

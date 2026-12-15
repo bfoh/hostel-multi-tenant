@@ -99,6 +99,10 @@ const SAFE_BY_DESIGN_PREFIXES = [
   'app/api/payments/paystack/webhook/route.ts',
   // Slug-resolved public surfaces
   'app/api/public/',
+  // Public marketplace reads across listed properties only: free beds for
+  // tenant ids the directory already filtered to listed properties, and
+  // approved, featured reviews of listed properties. See the file's header.
+  'lib/marketplace-public.ts',
   'app/(public)/checkin/',
   // Globally-keyed session lookups
   'lib/auth/occupant-session.ts',

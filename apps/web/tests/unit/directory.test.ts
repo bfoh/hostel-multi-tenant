@@ -18,7 +18,7 @@ interface RecordedCall {
 function createFakeQuery(rows: unknown[]) {
   const calls: RecordedCall[] = []
   const chain: any = {}
-  for (const op of ['select', 'eq', 'in', 'ilike', 'order']) {
+  for (const op of ['select', 'eq', 'in', 'ilike', 'or', 'order']) {
     chain[op] = (...args: unknown[]) => {
       calls.push({ op, args })
       return chain
@@ -28,16 +28,27 @@ function createFakeQuery(rows: unknown[]) {
     calls.push({ op: 'limit', args })
     return Promise.resolve({ data: rows, error: null })
   }
+  // The free-beds lookup awaits the query without .limit().
+  chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows, error: null })
   return { chain, calls }
 }
 
 const queries: { chain: any; calls: RecordedCall[] }[] = []
 /** Rows the next fake query resolves with (reset to [] after each use). */
 let nextRows: unknown[] = []
+/** Rows room_occupancy_v resolves with. */
+let occupancyRows: unknown[] = []
+const tables: string[] = []
 
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
-    from: () => {
+    from: (table: string) => {
+      tables.push(table)
+      if (table === 'room_occupancy_v') {
+        const q = createFakeQuery(occupancyRows)
+        queries.push(q)
+        return q.chain
+      }
       const q = createFakeQuery(nextRows)
       nextRows = []
       queries.push(q)
@@ -46,7 +57,13 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 
-const { searchListings } = await import('@/lib/directory')
+const { searchListings, cleanSearchText } = await import('@/lib/directory')
+
+const baseTenant = {
+  tagline: null, logo_url: null, hero_image_url: null, primary_color: null,
+  address_city: 'Accra', address_region: 'Greater Accra', accommodation_type: 'hotel',
+}
+const room = (rate: number) => ({ base_rate: rate, rate_unit: 'semester', is_active: true, image_urls: [], sort_order: 0 })
 
 describe('searchListings', () => {
   it('filters by the requested business_type', async () => {
@@ -137,5 +154,89 @@ describe('searchListings', () => {
     expect(bySlug.acacia.from_rate_unit).toBe('night')
     expect(bySlug.baobab.from_rate).toBe(300000)
     expect(bySlug.baobab.from_rate_unit).toBe('semester')
+  })
+
+  it('searches every kind of stay for "all", with no business_type filter', async () => {
+    queries.length = 0
+    await searchListings({ businessType: 'all' })
+
+    const calls = queries[0].calls
+    expect(calls.some((c) => c.op === 'eq' && (c.args[0] === 'business_type' || c.args[0] === 'accommodation_type'))).toBe(false)
+    expect(calls).toContainEqual({ op: 'eq', args: ['listed_publicly', true] })
+  })
+
+  it('matches the "where" text against the town or the property name', async () => {
+    queries.length = 0
+    await searchListings({ businessType: 'all', where: 'Kumasi' })
+
+    expect(queries[0].calls).toContainEqual({ op: 'or', args: ['address_city.ilike.*Kumasi*,name.ilike.*Kumasi*'] })
+  })
+
+  it('drops characters that would change the or() filter', async () => {
+    queries.length = 0
+    await searchListings({ businessType: 'hostel', where: 'a),name.eq.x,(b*' })
+
+    const or = queries[0].calls.find((c) => c.op === 'or')!
+    expect(or.args[0]).toBe('address_city.ilike.*a name.eq.x b*,name.ilike.*a name.eq.x b*')
+  })
+
+  it('skips the where filter when nothing searchable is left', async () => {
+    queries.length = 0
+    await searchListings({ businessType: 'hostel', where: ' ,() ' })
+
+    expect(queries[0].calls.some((c) => c.op === 'or')).toBe(false)
+  })
+
+  it('puts listings with a photo first for the featured sort, newest first within each', async () => {
+    nextRows = [
+      { ...baseTenant, id: 't1', slug: 'old-photo', name: 'Old photo', business_type: 'hostel', created_at: '2026-01-01', hero_image_url: 'https://x/p.jpg', room_categories: [room(1)] },
+      { ...baseTenant, id: 't2', slug: 'new-plain', name: 'New plain', business_type: 'hostel', created_at: '2026-06-01', room_categories: [room(1)] },
+      { ...baseTenant, id: 't3', slug: 'newer-photo', name: 'Newer photo', business_type: 'hostel', created_at: '2026-03-01', hero_image_url: 'https://x/q.jpg', room_categories: [room(1)] },
+    ]
+    const { listings } = await searchListings({ businessType: 'hostel', sort: 'featured' })
+    expect(listings.map((l) => l.slug)).toEqual(['newer-photo', 'old-photo', 'new-plain'])
+  })
+
+  it('adds live beds free to hostels when asked, not counting rooms under maintenance or blocked', async () => {
+    tables.length = 0
+    nextRows = [
+      { ...baseTenant, id: 't1', slug: 'acacia', name: 'Acacia', business_type: 'hostel', created_at: '2026-01-01', room_categories: [room(1)] },
+      { ...baseTenant, id: 't2', slug: 'lodge', name: 'Lodge', business_type: 'hotel', created_at: '2026-01-01', room_categories: [room(1)] },
+    ]
+    occupancyRows = [
+      { tenant_id: 't1', free_beds: 3, capacity: 4, manual_status: null },
+      { tenant_id: 't1', free_beds: 2, capacity: 2, manual_status: 'maintenance' },
+      { tenant_id: 't1', free_beds: 1, capacity: 2, manual_status: 'blocked' },
+    ]
+    const { listings } = await searchListings({ businessType: 'all', withAvailability: true })
+    const bySlug = Object.fromEntries(listings.map((l) => [l.slug, l]))
+
+    expect(bySlug.acacia.beds).toEqual({ available: 3, total: 8 })
+    expect(bySlug.lodge.beds).toBeUndefined()
+    occupancyRows = []
+  })
+
+  it('does not look up availability unless asked', async () => {
+    tables.length = 0
+    nextRows = [{ ...baseTenant, id: 't1', slug: 'acacia', name: 'Acacia', business_type: 'hostel', created_at: '2026-01-01', room_categories: [room(1)] }]
+    const { listings } = await searchListings({ businessType: 'hostel' })
+
+    expect(tables).not.toContain('room_occupancy_v')
+    expect(listings[0].beds).toBeUndefined()
+  })
+})
+
+describe('cleanSearchText', () => {
+  it('keeps letters, digits, spaces and name punctuation', () => {
+    expect(cleanSearchText("St. Mary's Hostel - Block 2 & 3")).toBe("St. Mary's Hostel - Block 2 & 3")
+    expect(cleanSearchText('Ayeduase')).toBe('Ayeduase')
+  })
+
+  it('turns filter syntax and wildcards into spaces', () => {
+    expect(cleanSearchText('a,b(c)"d*e%f\\g')).toBe('a b c d e f g')
+  })
+
+  it('caps the length', () => {
+    expect(cleanSearchText('x'.repeat(200))).toHaveLength(80)
   })
 })
