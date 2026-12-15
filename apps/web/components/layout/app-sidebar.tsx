@@ -146,39 +146,39 @@ export function AppSidebar({
     <aside
       className={cn(
         'sidebar-transition flex h-screen flex-col',
-        'bg-sidebar-bg border-r border-white/[0.08]',
+        'bg-[#000000] border-r border-[rgba(214,235,253,0.19)]',
         collapsed ? 'w-sidebar-collapsed' : 'w-sidebar'
       )}
     >
       {/* ── Logo / hostel name ──────────────────────────────────── */}
       <div
-        className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-[rgba(255,255,255,0.10)]"
+        className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-[rgba(214,235,253,0.10)]"
         style={{ paddingTop: 'env(safe-area-inset-top)', height: 'calc(4rem + env(safe-area-inset-top))' }}
       >
         {!collapsed && (
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(255,255,255,0.19)] overflow-hidden">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(214,235,253,0.19)] overflow-hidden">
               {tenantLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={tenantLogo} alt="" className="h-8 w-8 object-cover" />
               ) : tenantName ? (
-                <span className="font-display text-sm font-bold text-white">{initials(tenantName)}</span>
+                <span className="font-display text-sm font-bold text-[#f0f0f0]">{initials(tenantName)}</span>
               ) : (
                 <BuildingIcon />
               )}
             </div>
-            <span className="truncate text-sm font-semibold text-white tracking-[-0.01em]">
+            <span className="truncate text-sm font-semibold text-[#f0f0f0] tracking-[-0.01em]">
               {tenantName ?? 'My Property'}
             </span>
           </div>
         )}
         {collapsed && (
-          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-lg bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(255,255,255,0.19)] overflow-hidden">
+          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-lg bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(214,235,253,0.19)] overflow-hidden">
             {tenantLogo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={tenantLogo} alt="" className="h-8 w-8 object-cover" />
             ) : tenantName ? (
-              <span className="font-display text-sm font-bold text-white">{initials(tenantName)}</span>
+              <span className="font-display text-sm font-bold text-[#f0f0f0]">{initials(tenantName)}</span>
             ) : (
               <BuildingIcon />
             )}
@@ -187,7 +187,7 @@ export function AppSidebar({
         {!collapsed && (
           <button
             onClick={() => setCollapsed(true)}
-            className="ml-auto rounded-md p-1 text-[#A79DB8] hover:text-[#CFC7DB] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-200"
+            className="ml-auto rounded-md p-1 text-[#80868a] hover:text-[#a1a4a5] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-200"
             aria-label="Collapse sidebar"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -201,7 +201,7 @@ export function AppSidebar({
         {/* Operations — all roles */}
         <section>
           {!collapsed && (
-            <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#A79DB8]">
+            <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
               Operations
             </p>
           )}
@@ -217,12 +217,12 @@ export function AppSidebar({
         {canSeeDrafts && (
           <section>
             {!collapsed && (
-              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#A79DB8]">
+              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
                 Finance
               </p>
             )}
             {collapsed && (
-              <div className="my-2 mx-2 border-t border-[rgba(255,255,255,0.12)]" />
+              <div className="my-2 mx-2 border-t border-[rgba(214,235,253,0.12)]" />
             )}
             <ul className="space-y-0.5">
               <NavLink item={draftsItem} pathname={pathname} collapsed={collapsed} />
@@ -234,12 +234,12 @@ export function AppSidebar({
         {isAdmin ? (
           <section>
             {!collapsed && (
-              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#A79DB8]">
+              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
                 Admin
               </p>
             )}
             {collapsed && (
-              <div className="my-2 mx-2 border-t border-[rgba(255,255,255,0.12)]" />
+              <div className="my-2 mx-2 border-t border-[rgba(214,235,253,0.12)]" />
             )}
             <ul className="space-y-0.5">
               {adminItems.map((item) => (
@@ -250,12 +250,12 @@ export function AppSidebar({
         ) : (
           !collapsed && (
             <section>
-              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#A79DB8]">
+              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
                 Admin
               </p>
               <div className="flex items-center gap-2.5 rounded-md px-2 py-2 opacity-40 cursor-not-allowed select-none">
-                <Lock className="h-4 w-4 shrink-0 text-[#A79DB8]" />
-                <span className="text-xs text-[#A79DB8]">Admin access only</span>
+                <Lock className="h-4 w-4 shrink-0 text-[#80868a]" />
+                <span className="text-xs text-[#80868a]">Admin access only</span>
               </div>
             </section>
           )
@@ -263,7 +263,7 @@ export function AppSidebar({
       </nav>
 
       {/* ── Bottom nav + user ────────────────────────────────────── */}
-      <div className="border-t border-[rgba(255,255,255,0.12)] px-2 py-2">
+      <div className="border-t border-[rgba(214,235,253,0.12)] px-2 py-2">
         {/* Settings — admin only */}
         {isAdmin && (
           <ul className="space-y-0.5 mb-1">
@@ -281,13 +281,13 @@ export function AppSidebar({
             collapsed && 'justify-center'
           )}
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bd-peach text-xs font-semibold text-bd-ink">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(214,235,253,0.15)] text-xs font-medium text-[#a1a4a5]">
             {initials(user.email ?? 'U')}
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1 overflow-hidden">
-              <p className="truncate text-xs font-medium text-white">{user.email}</p>
-              <p className="truncate text-[10px] text-[#A79DB8] capitalize">{tenantRole}</p>
+              <p className="truncate text-xs font-medium text-[#f0f0f0]">{user.email}</p>
+              <p className="truncate text-[10px] text-[#80868a] capitalize">{tenantRole}</p>
             </div>
           )}
         </Link>
@@ -296,7 +296,7 @@ export function AppSidebar({
         {collapsed && (
           <button
             onClick={() => setCollapsed(false)}
-            className="mt-1 flex w-full items-center justify-center rounded-md p-1 text-[#A79DB8] hover:text-[#CFC7DB] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-200"
+            className="mt-1 flex w-full items-center justify-center rounded-md p-1 text-[#80868a] hover:text-[#a1a4a5] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-200"
             aria-label="Expand sidebar"
           >
             <ChevronRight className="h-4 w-4" />
@@ -322,8 +322,8 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
           'relative flex items-center gap-3 rounded-md px-2 py-[7px] text-[13px] transition-all duration-200',
           collapsed && 'justify-center px-2',
           isActive
-            ? 'bg-bd-violet text-white font-medium shadow-[0_8px_18px_-8px_rgba(98,64,227,0.9)]'
-            : 'text-[#CFC7DB] hover:text-white hover:bg-white/[0.07]'
+            ? 'bg-[rgba(255,255,255,0.08)] text-[#f0f0f0] font-medium shadow-[inset_0_0_0_1px_rgba(214,235,253,0.12)]'
+            : 'text-[#a1a4a5] hover:text-[#f0f0f0] hover:bg-[rgba(255,255,255,0.05)]'
         )}
         title={collapsed ? item.label : undefined}
       >
@@ -341,7 +341,7 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
         {item.badge != null && (
           typeof item.badge === 'string'
             ? !collapsed && (
-                <span className="ml-auto rounded-full bg-bd-peach/15 px-1.5 py-0.5 text-[10px] font-semibold text-bd-peach">
+                <span className="ml-auto rounded-full bg-[rgba(255,128,31,0.15)] px-1.5 py-0.5 text-[10px] font-medium text-[#ff801f]">
                   {item.badge}
                 </span>
               )

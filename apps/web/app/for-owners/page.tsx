@@ -490,7 +490,7 @@ export default async function ForOwnersPage({
             <div className="rounded-[28px] bg-bd-lilac p-1.5 ring-1 ring-bd-ink/[0.06] sm:p-3">
               <div className="aspect-[1920/1040] overflow-hidden rounded-[20px] bg-white ring-1 ring-bd-ink/[0.08]">
                 <Image
-                  src="/owner-dashboard-2.jpg"
+                  src="/owner-dashboard-3.jpg"
                   alt="Beddilo owner dashboard showing occupancy, monthly revenue, pending bookings and recent bookings, with sample data"
                   width={1920}
                   height={1200}

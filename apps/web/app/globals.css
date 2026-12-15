@@ -79,19 +79,17 @@
     --primitive-info-800: 204  64% 26%;
 
     /* Harmattan Grays — Warm-toned neutrals */
-    /* Neutrals carry a trace of the brand's plum so greys sit with violet
-       instead of fighting it; 950 is the deep plum of the app sidebar. */
-    --primitive-neutral-50:  252 33% 98%;   /* #F9F8FC */
-    --primitive-neutral-100: 252 24% 96%;   /* #F3F2F8 */
-    --primitive-neutral-200: 252 16% 91%;   /* #E6E4EE */
-    --primitive-neutral-300: 254 12% 83%;   /* #D1CFDB */
-    --primitive-neutral-400: 258 8%  64%;   /* #A39EAD */
-    --primitive-neutral-500: 262 7%  47%;   /* #7A7084 */
-    --primitive-neutral-600: 266 10% 36%;   /* #5B5266 */
-    --primitive-neutral-700: 268 16% 25%;   /* #423650 */
-    --primitive-neutral-800: 270 30% 15%;   /* #261B32 */
-    --primitive-neutral-900: 270 36% 10%;   /* #1A1023 */
-    --primitive-neutral-950: 259 52% 11%;   /* #160D2B */
+    --primitive-neutral-50:  50  10% 98%;   /* #FAFAF8 */
+    --primitive-neutral-100: 50  8%  96%;   /* #F4F4F0 */
+    --primitive-neutral-200: 60  5%  91%;   /* #E8E8E2 */
+    --primitive-neutral-300: 60  4%  83%;   /* #D4D4CC */
+    --primitive-neutral-400: 40  3%  66%;   /* #A8A89E */
+    --primitive-neutral-500: 35  3%  48%;   /* #7A7A72 */
+    --primitive-neutral-600: 35  3%  35%;   /* #5A5A54 */
+    --primitive-neutral-700: 30  4%  23%;   /* #3C3C38 */
+    --primitive-neutral-800: 30  5%  16%;   /* #282824 */
+    --primitive-neutral-900: 30  5%  10%;   /* #1A1A18 */
+    --primitive-neutral-950: 0   0%  6%;    /* #0F0F0E */
 
     /* ── BEDDILO PLATFORM PALETTE ──────────────────────────────
        Fixed brand colors for the public marketplace, owner marketing
@@ -154,21 +152,23 @@
 
   /* ── SEMANTIC TOKENS — LIGHT MODE ──────────────────────────── */
   :root {
-    /* Brand (Beddilo Violet default — a tenant's primary_color
-       overrides these at runtime, see app/layout.tsx) */
-    --color-brand:              252 75% 57%;  /* #6240E3 */
-    --color-brand-hover:        251 62% 48%;  /* #4F2FC6 */
-    --color-brand-active:       252 62% 38%;  /* #3F259E */
-    --color-brand-subtle:       253 90% 97%;  /* #F3F0FE */
-    --color-brand-subtle-hover: 252 90% 94%;  /* #E6E0FD */
+    /* Brand (Deep Teal default for the owner app and property pages — a
+       tenant's primary_color overrides these at runtime, see
+       app/layout.tsx). Beddilo's own public pages use the --bd-* violet
+       tokens instead; the owner app deliberately stays teal. */
+    --color-brand:              190 48% 17%;  /* #173B42 */
+    --color-brand-hover:        190 50% 13%;
+    --color-brand-active:       190 52% 10%;
+    --color-brand-subtle:       185 24% 95%;
+    --color-brand-subtle-hover: 185 20% 89%;
     --color-brand-fg:           0 0% 100%;
 
-    /* Accent (Beddilo Pillow Peach — tenant can override). Peach is too
-       light for white text, so its foreground is Plum. */
-    --color-accent:             31 97% 77%;   /* #FDC58A */
-    --color-accent-hover:       30 92% 70%;   /* #F9B26A */
-    --color-accent-subtle:      31 100% 95%;  /* #FFF4E8 */
-    --color-accent-fg:          271 41% 13%;  /* #221430 */
+    /* Accent (Sunny Amber — tenant can override). Amber is too
+       light for white text, so its foreground is Deep Teal. */
+    --color-accent:             38 85% 65%;   /* #F2B95A */
+    --color-accent-hover:       36 75% 57%;
+    --color-accent-subtle:      39 87% 91%;
+    --color-accent-fg:          190 48% 17%;
 
     /* Status (FIXED — do not override per tenant) */
     --color-success:            var(--primitive-green-700);
@@ -202,7 +202,7 @@
     /* Text */
     --color-text-primary:       var(--primitive-neutral-800);
     --color-text-secondary:     var(--primitive-neutral-600);
-    --color-text-tertiary:      262 7% 43%;  /* neutral-500 (47%) is ~4.6:1; 43% gives margin for WCAG AA on tinted surfaces */
+    --color-text-tertiary:      35 3% 44%;   /* neutral-500 (48%) was 4.2:1 on white; 44% clears WCAG AA 4.5:1 */
     --color-text-disabled:      var(--primitive-neutral-400);
     --color-text-inverse:       0 0% 100%;
 
@@ -210,7 +210,7 @@
     --color-sidebar-bg:         var(--primitive-neutral-950);
     --color-sidebar-text:       var(--primitive-neutral-400);
     --color-sidebar-text-active: 0 0% 100%;
-    --color-sidebar-item-active: 252 75% 57%;
+    --color-sidebar-item-active: 190 48% 17%;
     --color-sidebar-item-hover:  0 0% 12%;
 
     /* Easing functions */
@@ -222,19 +222,19 @@
 
   /* ── SEMANTIC TOKENS — DARK MODE ────────────────────────────── */
   .dark {
-    --color-bg:                 262 30% 7%;   /* deep plum, matching the sidebar */
-    --color-surface:            262 22% 10%;
-    --color-surface-raised:     262 18% 14%;
-    --color-surface-sunken:     262 30% 5%;
+    --color-bg:                 12 10% 8%;
+    --color-surface:            12 8%  11%;
+    --color-surface-raised:     12 8%  14%;
+    --color-surface-sunken:     12 6%  7%;
 
-    --color-border:             262 14% 20%;
-    --color-border-muted:       262 14% 15%;
-    --color-border-strong:      262 12% 29%;
+    --color-border:             30 6%  20%;
+    --color-border-muted:       30 6%  16%;
+    --color-border-strong:      30 6%  28%;
 
-    --color-text-primary:       260 30% 95%;
-    --color-text-secondary:     260 10% 68%;
-    --color-text-tertiary:      260 7%  57%;  /* ~5.4:1 on the dark surface; clears AA */
-    --color-text-disabled:      260 6%  36%;
+    --color-text-primary:       30 10% 92%;
+    --color-text-secondary:     30 6%  62%;
+    --color-text-tertiary:      30 4%  54%;  /* 44% was ~3.5:1 on the dark surface; 54% clears AA */
+    --color-text-disabled:      30 4%  35%;
 
     /* Status: slightly lighter/desaturated in dark mode */
     --color-success:            150 45% 38%;
@@ -243,12 +243,12 @@
     --color-info:               204 55% 52%;
 
     /* Brand and accent shift lighter in dark mode so they stay legible
-       on dark surfaces (Violet itself is too dark on the canvas) */
-    --color-brand:              255 81% 67%;  /* #8968EF */
-    --color-brand-subtle:       252 40% 16%;
-    --color-accent:             31 97% 77%;
-    --color-accent-subtle:      31 50% 14%;
-    /* Status tints for dark mode; the light 50-tints glared on plum. */
+       on dark surfaces (Deep Teal itself is too close to the canvas) */
+    --color-brand:              187 32% 48%;
+    --color-brand-subtle:       190 40% 14%;
+    --color-accent:             38 85% 65%;
+    --color-accent-subtle:      38 60% 14%;
+    /* Status tints for dark mode; the light 50-tints glared on the dark surface. */
     --color-success-subtle:     152 40% 13%;
     --color-danger-subtle:      0 45% 15%;
     --color-warning-subtle:     36 50% 13%;
