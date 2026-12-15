@@ -25,7 +25,11 @@ const NAV_OFFSET = 'calc(4rem + 1px + env(safe-area-inset-top))'
  * slightly-different copies, with the mobile hamburger menu folded in
  * (previously a separate MobileNav component).
  */
-export function MarketplaceNav() {
+export function MarketplaceNav({ stayLinks = true }: {
+  /** The stay-type links beside the logo. Off on the homepage, whose own
+   *  kind-of-stay tabs sit just below and would repeat them. */
+  stayLinks?: boolean
+} = {}) {
   const [open, setOpen] = useState(false)
   // The mobile menu overlay/panel are portaled to document.body (see below) —
   // they can only mount client-side, after document exists.
@@ -59,7 +63,7 @@ export function MarketplaceNav() {
             <BeddiloWordmark className="h-7 w-auto sm:h-8" title="" />
           </Link>
 
-          <div className="hidden items-center gap-1 lg:flex">
+          <div className={stayLinks ? 'hidden items-center gap-1 lg:flex' : 'hidden'}>
             {NAV_LINKS.map((l) => (
               <Link
                 key={l.label}

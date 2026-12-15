@@ -76,11 +76,21 @@ export function stayVertical(businessType: string, accommodationType?: string | 
   return accommodationType === 'apartment' ? 'apartment' : 'hotel'
 }
 
-/** Up to two initials for the no-photo tile: "Adenta Heights Hostel" → "AH",
- *  ignoring a leading "The". */
+/** Words that say what kind of place it is, not which one: left out of
+ *  the initials so "Adepa Hostel" and "Abrempong" don't both read "A…". */
+const GENERIC_NAME_WORDS = /^(hostels?|hotels?|lodges?|apartments?|guest-?houses?|inns?|suites)$/i
+
+/** Two letters for the no-photo tile. The initials of the first two
+ *  distinctive words ("Adenta Heights Hostel" → "AH"), or the first two
+ *  letters of a one-word name ("Abrempong" → "AB", "Adepa Hostel" →
+ *  "AD"), ignoring a leading "The" and words like Hostel or Lodge. */
 export function listingInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter((w) => !/^the$/i.test(w) && /[\p{L}\p{N}]/u.test(w))
-  return words.slice(0, 2).map((w) => w.match(/[\p{L}\p{N}]/u)![0].toUpperCase()).join('') || '?'
+  const distinctive = words.filter((w) => !GENERIC_NAME_WORDS.test(w))
+  const use = distinctive.length > 0 ? distinctive : words
+  if (use.length === 0) return '?'
+  if (use.length === 1) return (use[0].match(/[\p{L}\p{N}]/gu) ?? []).slice(0, 2).join('').toUpperCase()
+  return use.slice(0, 2).map((w) => w.match(/[\p{L}\p{N}]/u)![0].toUpperCase()).join('')
 }
 
 /**

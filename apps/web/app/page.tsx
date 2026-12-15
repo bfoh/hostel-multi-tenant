@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Beddilo — Find your stay. Feel at home.',
   description:
-    'Discover hotels, student hostels, apartments and beautiful getaways — all in one place. See real-time availability and book directly with the property.',
+    'Hostels, hotels and apartments across Ghana, booked directly with the property. Compare rooms and prices, then pay by MoMo or card.',
   keywords: [
     'accommodation booking',
     'book hotels',
@@ -57,13 +57,13 @@ export const metadata: Metadata = {
     siteName: 'Beddilo',
     title: 'Beddilo — Find your stay. Feel at home.',
     description:
-      'Discover hotels, student hostels, apartments and beautiful getaways — all in one place.',
+      'Hostels, hotels and apartments across Ghana, booked directly with the property.',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Beddilo — Find your stay. Feel at home.',
     description:
-      'Discover hotels, student hostels, apartments and beautiful getaways — all in one place.',
+      'Hostels, hotels and apartments across Ghana, booked directly with the property.',
   },
   robots: {
     index: true,
@@ -186,7 +186,7 @@ export default async function LandingPage({
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
       <AuthErrorRedirect />
 
-      <MarketplaceNav />
+      <MarketplaceNav stayLinks={false} />
       <TrackView event="home_view" eventKey={stay} vertical={stay === 'all' ? undefined : stay} />
 
       {/* ── SEARCH ─────────────────────────────────────────────── */}

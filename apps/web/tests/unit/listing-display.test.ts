@@ -34,9 +34,21 @@ describe('listingInitials', () => {
   it('uses up to two initials and skips a leading "The"', () => {
     expect(listingInitials('Adenta Heights Hostel')).toBe('AH')
     expect(listingInitials('The Royal Avenue Suites')).toBe('RA')
-    expect(listingInitials('acacia')).toBe('A')
     expect(listingInitials('  ')).toBe('?')
     expect(listingInitials('Osu & Co Lofts')).toBe('OC')
+  })
+
+  it('leaves out words that only name the kind of place', () => {
+    expect(listingInitials('Adepa Hostel')).toBe('AD')
+    expect(listingInitials('One Morale Hostel')).toBe('OM')
+    expect(listingInitials('Matrix apartments')).toBe('MA')
+    expect(listingInitials('Hostel')).toBe('HO')
+  })
+
+  it('uses two letters of a one-word name', () => {
+    expect(listingInitials('Abrempong')).toBe('AB')
+    expect(listingInitials('acacia')).toBe('AC')
+    expect(listingInitials('K')).toBe('K')
   })
 })
 
