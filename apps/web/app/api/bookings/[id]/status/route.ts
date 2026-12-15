@@ -56,7 +56,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from('bookings')
     .select(
       `
-      id, booking_ref, status, room_id, occupant_id, check_in_date, check_out_date, final_amount, paid_amount, review_token,
+      id, booking_ref, status, room_id, occupant_id, check_in_date, check_out_date, final_amount, paid_amount, review_token, review_requested_at,
       occupants(first_name, last_name, email, phone),
       rooms(room_number, room_categories(name)),
       tenants(name, primary_color, logo_url, contact_phone, slug, business_type)
@@ -82,7 +82,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     actual_check_in?: string
     actual_check_out?: string
     review_token?: string
+    review_requested_at?: string
   } = { status: nextStatus }
+
+  // Was the guest already sent the rate-your-stay link (by the daily
+  // review-request job)? Then the checkout SMS goes without it.
+  const alreadyAskedForReview = !!(booking as { review_requested_at?: string | null }).review_requested_at
+  const guestPhone = (() => {
+    const o = Array.isArray(booking.occupants) ? booking.occupants[0] : booking.occupants
+    return (o as { phone?: string | null } | null)?.phone ?? null
+  })()
 
   // One-tap portal link — generated once, the first time it's needed
   // (confirmation or checkout, whichever comes first) and reused for the
@@ -96,6 +105,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       reviewToken = crypto.randomUUID()
       updatePayload.review_token = reviewToken
     }
+    // The checkout SMS below carries the review link; record it so the
+    // daily job doesn't ask again.
+    if (guestPhone && !alreadyAskedForReview) updatePayload.review_requested_at = new Date().toISOString()
   } else if (nextStatus === 'confirmed' && !reviewToken) {
     reviewToken = crypto.randomUUID()
     updatePayload.review_token = reviewToken
@@ -256,7 +268,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           bookingRef,
           hostelName,
           tenantId,
-          reviewUrl: portalUrl,
+          reviewUrl: alreadyAskedForReview ? undefined : portalUrl,
         }).catch(() => {})
       }
     }

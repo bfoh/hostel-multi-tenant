@@ -15,3 +15,16 @@ describe('withReviewLink', () => {
     expect(withReviewLink('Safe travels!', undefined)).toBe('Safe travels!')
   })
 })
+
+import { reviewRequestMessage } from '@/lib/sms'
+
+describe('reviewRequestMessage', () => {
+  it('thanks the guest and gives the link, without claiming a checkout', () => {
+    const msg = reviewRequestMessage({ firstName: 'Ama', hostelName: 'Acacia Court', reviewUrl: url })
+    expect(msg).toBe(`Hi Ama, thanks for staying at Acacia Court. How was it? Rate your stay in a minute: ${url}`)
+    expect(msg).not.toMatch(/checked out/i)
+  })
+  it('copes with a missing first name', () => {
+    expect(reviewRequestMessage({ firstName: '  ', hostelName: 'X', reviewUrl: url })).toMatch(/^Hi, thanks/)
+  })
+})

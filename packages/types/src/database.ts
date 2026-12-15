@@ -659,6 +659,7 @@ export type Database = {
           paystack_reference: string | null
           group_id: string | null
           review_token: string | null
+          review_requested_at: string | null
           created_at: string
           updated_at: string
         }
@@ -702,6 +703,7 @@ export type Database = {
           paystack_reference?: string | null
           group_id?: string | null
           review_token?: string | null
+          review_requested_at?: string | null
         }
         Update: {
           status?: BookingStatus
@@ -737,6 +739,7 @@ export type Database = {
           paystack_reference?: string | null
           group_id?: string | null
           review_token?: string | null
+          review_requested_at?: string | null
         }
         Relationships: [
           {

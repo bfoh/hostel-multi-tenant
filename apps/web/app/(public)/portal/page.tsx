@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
+import { stayIsOver } from '@/lib/bookings/stay-over'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { OccupantPortal } from '@/components/public/occupant-portal'
 
@@ -32,7 +33,7 @@ async function resolveReviewToken(tenantId: string, token: string) {
   const supabase = createAdminClient()
   const { data: booking } = await supabase
     .from('bookings')
-    .select('booking_ref, status, occupants(phone)')
+    .select('booking_ref, status, check_out_date, occupants(phone)')
     .eq('tenant_id', tenantId)
     .eq('review_token', token)
     .maybeSingle()
@@ -43,7 +44,7 @@ async function resolveReviewToken(tenantId: string, token: string) {
   // Same one-tap link is sent at confirmation and again at checkout — jump
   // straight to "Rate your stay" once it's actually over, otherwise land on
   // the booking overview (Local Guide is one tab away either way).
-  return { ref: booking.booking_ref, phone: occ.phone, tab: booking.status === 'checked_out' ? 'feedback' as const : 'booking' as const }
+  return { ref: booking.booking_ref, phone: occ.phone, tab: stayIsOver(booking.status, (booking as { check_out_date?: string | null }).check_out_date) ? 'feedback' as const : 'booking' as const }
 }
 
 export default async function PortalPage({

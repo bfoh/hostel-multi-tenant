@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { stayIsOver } from '@/lib/bookings/stay-over'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { z } from 'zod'
 
@@ -35,7 +36,7 @@ export async function POST(
   // Verify booking ownership
   const { data: booking } = await supabase
     .from('bookings')
-    .select('id, status, occupant_id, occupants(phone)')
+    .select('id, status, check_out_date, occupant_id, occupants(phone)')
     .eq('tenant_id', tenant.id)
     .eq('booking_ref', parsed.data.booking_ref)
     .single()
@@ -46,7 +47,7 @@ export async function POST(
   if (occupant?.phone !== parsed.data.phone)
     return NextResponse.json({ error: 'Phone number does not match' }, { status: 403 })
 
-  if (booking.status !== 'checked_out')
+  if (!stayIsOver(booking.status, (booking as { check_out_date?: string | null }).check_out_date))
     return NextResponse.json({ error: 'Feedback can only be submitted after check-out' }, { status: 400 })
 
   const { data, error } = await (supabase.from('occupant_feedback') as any)

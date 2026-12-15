@@ -83,6 +83,20 @@ export function withReviewLink(message: string, reviewUrl?: string): string {
   return `${message.trimEnd()} How was your stay? Rate it in a minute: ${reviewUrl}`
 }
 
+/**
+ * The daily review request (app/api/cron/review-requests). Fixed wording,
+ * not a property template: some of these guests were never formally
+ * checked out, so "you've checked out" would be wrong.
+ */
+export function reviewRequestMessage(params: { firstName: string; hostelName: string; reviewUrl: string }): string {
+  const hi = params.firstName.trim() ? `Hi ${params.firstName.trim()}, ` : 'Hi, '
+  return `${hi}thanks for staying at ${params.hostelName}. How was it? Rate your stay in a minute: ${params.reviewUrl}`
+}
+
+export async function sendReviewRequestSms(params: { phone: string; firstName: string; hostelName: string; reviewUrl: string }) {
+  await send(params.phone, reviewRequestMessage(params))
+}
+
 /* ── Typed message templates ─────────────────────────────────────── */
 
 export async function sendBookingConfirmation(params: {

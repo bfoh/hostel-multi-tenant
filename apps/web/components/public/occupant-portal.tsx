@@ -1,5 +1,6 @@
 'use client'
 
+import { stayIsOver } from '@/lib/bookings/stay-over'
 import { useEffect, useState } from 'react'
 import {
   Search, BedDouble, Calendar, CreditCard,
@@ -532,7 +533,7 @@ export function OccupantPortal({ tenant, payStatus, initialRef, initialPhone, in
                 { id: 'notices',     icon: Bell,      label: 'Notices' },
               { id: 'feedback',    icon: Star,      label: 'Rate Stay' },
               ] as const).map((tab) => {
-                if (tab.id === 'feedback' && result?.status !== 'checked_out') return null
+                if (tab.id === 'feedback' && !stayIsOver(result?.status, result?.check_out_date)) return null
                 return (
                 <button
                   key={tab.id}
