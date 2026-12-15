@@ -2,28 +2,30 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowRight, Check, HandCoins, CalendarCheck, KeyRound, Tag } from 'lucide-react'
+import { ArrowRight, Check, Star } from 'lucide-react'
 
 import { createClient } from '@/lib/supabase/server'
 import { AuthErrorRedirect } from '@/components/auth/auth-error-redirect'
-import { ListingCard } from '@/components/public/listing-card'
-import { searchListings, type MarketplaceVertical } from '@/lib/directory'
-import { photosFirst, townsWithListings } from '@/lib/listing-display'
-import { townSearchHref, type TabKey } from '@/lib/marketplace-search'
+import { searchListings } from '@/lib/directory'
+import { featuredReviews } from '@/lib/marketplace-public'
+import { townsWithListings } from '@/lib/listing-display'
+import { townSearchHref } from '@/lib/marketplace-search'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
-import { HeroSearch } from '@/components/marketplace/hero-search'
-import { KindsOfStay, KINDS_PHOTOS, PhotoCredits } from '@/components/marketplace/kinds-of-stay'
+import { StayCard } from '@/components/marketplace/stay-card'
+import { StaySearch, StayTabs, type StayFilter } from '@/components/marketplace/stay-search'
 import { classifyHost, platformDomainEnv } from '@/lib/tenant/host-classification'
 import { TrackView } from '@/components/analytics/track-view'
 import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO — Marketplace homepage (hostels, hotels, apartments)
-   A light ivory hero with a one-row search, the kinds of stay, then real
-   listings with town filters, why to book here and an owner invitation.
-   Only real listings and real claims; the place photos are credited and
-   never shown as a property.
+   Listings first, the way Airbnb and Booking.com work on a phone: a short
+   heading, one "Where are you going?" search, kind-of-stay tabs, then real
+   property cards straight away. Below them: towns, guest reviews (only once
+   real featured reviews exist), how booking works, and one invitation to
+   property owners. Only real listings and real claims.
+   Brief: .impeccable/surfaces/app-page-tsx.md.
    Served on the platform domain (SITE_URL in lib/brand.ts): gh-hostels.com
    until the move to beddilo.com (docs/runbooks/domain-move.md).
    ────────────────────────────────────────────────────────────────────────── */
@@ -97,37 +99,41 @@ const orgLd = {
   },
 }
 
-const TAB_NOUN: Record<TabKey, { one: string; many: string; heading: string }> = {
-  hostels: { one: 'hostel', many: 'hostels', heading: 'Student hostels' },
-  hotels: { one: 'hotel', many: 'hotels', heading: 'Hotels' },
-  apartments: { one: 'apartment', many: 'apartments', heading: 'Apartments' },
+/** What each tab's listings are called. */
+const STAY_NOUN: Record<StayFilter, { one: string; many: string }> = {
+  all: { one: 'place to stay', many: 'places to stay' },
+  hostel: { one: 'hostel', many: 'hostels' },
+  hotel: { one: 'hotel', many: 'hotels' },
+  apartment: { one: 'apartment', many: 'apartments' },
 }
 
-/* Every claim here is backed by how the platform actually works: guest
-   payments settle to the property's own Paystack subaccount with no
-   platform commission (lib/paystack.ts), availability is read from the
-   property's own booking system, and each listing belongs to the tenant
-   that runs it. No verification, security or price guarantees. */
-const BENEFITS = [
+/** ?stay= from the tabs, or the old ?tab= links (hostels/hotels/apartments). */
+function parseStay(stay?: string, tab?: string): StayFilter {
+  const v = stay ?? (tab ? tab.replace(/s$/, '') : undefined)
+  return v === 'hostel' || v === 'hotel' || v === 'apartment' ? v : 'all'
+}
+
+/* How booking works, from how the platform actually works: guest payments
+   settle to the property's own Paystack subaccount with no platform
+   commission (lib/paystack.ts), pay on arrival is a per-property setting,
+   availability is read from the property's own booking system, and prices
+   carry their billing unit. No verification, security or price promises. */
+const BOOKING_FACTS = [
   {
-    icon: HandCoins,
-    title: 'Book directly',
-    body: 'You pay the property itself. Beddilo adds no booking commission to your rate.',
+    title: 'No booking fee',
+    body: 'You pay the property’s own price. Beddilo adds nothing on top.',
   },
   {
-    icon: CalendarCheck,
-    title: 'Live availability',
-    body: 'Rooms and beds come straight from each property’s own booking system.',
+    title: 'Paid to the property',
+    body: 'MoMo or card through Paystack goes straight to the property. Some also let you pay when you arrive.',
   },
   {
-    icon: KeyRound,
-    title: 'Listed by the property',
-    body: 'Every listing is run by the people who manage the property, not a reseller.',
+    title: 'Rooms as they really are',
+    body: 'Beds and rooms come from the system the property runs on, so what’s free here is free there.',
   },
   {
-    icon: Tag,
-    title: 'Clear pricing',
-    body: 'Prices show how they’re billed: per night, per month or per semester.',
+    title: 'Prices with their terms',
+    body: 'Every price says how it’s billed: a night, a month or a semester.',
   },
 ] as const
 
@@ -140,10 +146,13 @@ const OWNER_POINTS = [
   'Your listing stays up after the trial',
 ] as const
 
+/** The review section only appears once there are this many real ones. */
+const MIN_REVIEWS = 3
+
 export default async function LandingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ stay?: string; tab?: string }>
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -157,33 +166,20 @@ export default async function LandingPage({
 
   if (user && isAppDomain) redirect('/dashboard')
 
-  // The hero search's tab selection round-trips through ?tab= (see
-  // hero-search.tsx's selectTab) so the server-rendered sections below can
-  // follow it — they have no other way to see that client-side state.
-  const { tab: rawTab } = await searchParams
-  const tab: TabKey = rawTab === 'hotels' || rawTab === 'apartments' ? rawTab : 'hostels'
-  // Computed inline rather than via SEARCH_BUSINESS_TYPE, which once
-  // resolved to undefined here when it was imported from the client
-  // component (now it lives in lib/marketplace-search.ts).
-  const featuredBusinessType: MarketplaceVertical =
-    tab === 'hotels' ? 'hotel' : tab === 'apartments' ? 'apartment' : 'hostel'
-  const noun = TAB_NOUN[tab]
-  const browseAllHref = featuredBusinessType === 'hostel' ? '/browse' : `/browse?type=${featuredBusinessType}`
+  const { stay: rawStay, tab: rawTab } = await searchParams
+  const stay = parseStay(rawStay, rawTab)
+  const noun = STAY_NOUN[stay]
+  const browseAllHref = `/browse?type=${stay}`
 
-  // Every listing in the vertical (a regional directory — small): the newest
-  // with real photos lead the featured row, the rest still fill it, and
-  // their towns become the popular searches, the town filters and the town
-  // field's suggestions, so each of those finds at least one property. The
-  // other two verticals only need their totals, for the kinds of stay.
-  const [{ listings, total }, ...others] = await Promise.all([
-    searchListings({ businessType: featuredBusinessType, limit: 200, sort: 'newest' }),
-    ...(['hostel', 'hotel', 'apartment'] as const)
-      .filter((v) => v !== featuredBusinessType)
-      .map(async (v) => [v, (await searchListings({ businessType: v, limit: 1 })).total] as const),
+  // Every listing of the selected kind (a regional directory — small) for
+  // the count and the towns; the first eight, photos first, with live beds
+  // free, for the cards.
+  const [{ listings: everyListing, total }, { listings: featured }, reviews] = await Promise.all([
+    searchListings({ businessType: stay, limit: 1000, sort: 'newest' }),
+    searchListings({ businessType: stay, limit: 8, sort: 'featured', withAvailability: true }),
+    featuredReviews(),
   ])
-  const counts = Object.fromEntries([[featuredBusinessType, total], ...others]) as Record<MarketplaceVertical, number>
-  const featured = photosFirst(listings).slice(0, 8)
-  const towns = townsWithListings(listings)
+  const towns = townsWithListings(everyListing)
 
   return (
     <div className="relative min-h-screen bg-white text-bd-ink antialiased">
@@ -191,146 +187,158 @@ export default async function LandingPage({
       <AuthErrorRedirect />
 
       <MarketplaceNav />
-      <TrackView event="home_view" vertical={featuredBusinessType} />
+      <TrackView event="home_view" eventKey={stay} vertical={stay === 'all' ? undefined : stay} />
 
-      {/* ── HERO — light ivory, one-row search. No photo of a property:
-           listing photos only ever come from owners. ─────────────── */}
-      <section aria-labelledby="hero-heading" className="border-b border-bd-ink/10 bg-bd-ivory-50">
-        <div className="mx-auto max-w-6xl px-5 pb-10 pt-10 sm:px-6 sm:pb-14 sm:pt-16">
-          <p className="text-[15px] font-semibold text-bd-teal">A world of stays</p>
-          <h1 id="hero-heading" className="mt-2 max-w-3xl font-display text-[32px] font-bold leading-[1.1] tracking-[-0.02em] sm:text-[46px]">
-            Find a place to stay in Ghana
-          </h1>
-          <p className="mt-3 max-w-2xl text-[17px] leading-relaxed text-bd-slate sm:text-[18px]">
-            Student hostels near campus, hotels and apartments. Compare rooms and
-            prices, then book directly with the property.
-          </p>
-          <div className="mt-7 max-w-4xl">
-            <HeroSearch initialTab={tab} destinations={towns.map((t) => t.town)} />
-          </div>
-          {towns.length > 0 && (
-            <nav aria-label={`Popular ${noun.many} searches`} className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px]">
-              <span className="text-bd-slate">Popular:</span>
-              {towns.slice(0, 6).map((t) => (
-                <Link
-                  key={t.town}
-                  href={townSearchHref(t.town, featuredBusinessType)}
-                  className="bd-focus rounded font-medium text-bd-ink underline decoration-bd-ink/25 underline-offset-4 hover:decoration-bd-ink"
-                >
-                  {t.town}
-                </Link>
-              ))}
-            </nav>
-          )}
+      {/* ── SEARCH ─────────────────────────────────────────────── */}
+      <section aria-labelledby="hero-heading" className="mx-auto max-w-6xl px-5 pb-5 pt-6 sm:px-6 sm:pb-8 sm:pt-12 sm:text-center">
+        <h1 id="hero-heading" className="font-display text-[26px] font-bold leading-[1.1] tracking-[-0.025em] text-bd-teal sm:text-[40px]">
+          Places to stay in Ghana
+        </h1>
+        <p className="mt-1.5 text-[15px] leading-snug text-bd-slate sm:mt-3 sm:text-[17px]">
+          Hostels, hotels and apartments, booked directly with the property.
+        </p>
+        <div className="mt-5 sm:mx-auto sm:mt-7 sm:max-w-2xl sm:text-left">
+          <StaySearch stay={stay} towns={towns.map((t) => t.town)} />
         </div>
       </section>
 
-      {/* ── KINDS OF STAY — place photos, live counts ─────────────── */}
-      <section aria-labelledby="kinds-heading" className="mx-auto max-w-6xl px-5 pt-14 sm:px-6 sm:pt-20">
-        <h2 id="kinds-heading" className="font-display text-[24px] font-bold tracking-[-0.015em] sm:text-[30px]">
-          Explore your kind of stay
-        </h2>
-        <KindsOfStay counts={counts} />
-      </section>
+      <StayTabs stay={stay} />
 
-      {/* ── LISTINGS — real listings for the selected tab ─────────── */}
-      <section aria-labelledby="featured-heading" className="mx-auto max-w-6xl px-5 pt-14 sm:px-6 sm:pt-20">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 id="featured-heading" className="font-display text-[24px] font-bold tracking-[-0.015em] sm:text-[30px]">
-              {noun.heading} on Beddilo
-            </h2>
-            {total > 0 && (
-              <p className="mt-1 text-[15px] text-bd-slate">
-                {total} {total === 1 ? noun.one : noun.many}
-                {towns.length > 0 && ` in ${towns.length} town${towns.length === 1 ? '' : 's'}`}, newest first
-              </p>
-            )}
-          </div>
-          {total > 0 && (
-            <Link
-              href={browseAllHref}
-              className="bd-focus group hidden shrink-0 items-center gap-1.5 rounded-md text-[15px] font-semibold text-bd-teal hover:underline hover:underline-offset-4 sm:inline-flex"
-            >
-              See all {noun.many}
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+      {/* ── LISTINGS ───────────────────────────────────────────── */}
+      <section aria-labelledby="listings-heading" className="mx-auto max-w-6xl px-5 pt-5 sm:px-6 sm:pt-8">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 id="listings-heading" className={total > 0 ? 'text-[14px] font-medium text-bd-slate' : 'sr-only'}>
+            {total > 0
+              ? `${total} ${total === 1 ? noun.one : noun.many}${towns.length > 0 ? ` in ${towns.length} town${towns.length === 1 ? '' : 's'}` : ''}`
+              : `No ${noun.many} yet`}
+          </h2>
+          {total > featured.length && (
+            <Link href={browseAllHref} className="bd-focus group inline-flex shrink-0 items-center gap-1 rounded-md text-[14px] font-semibold text-bd-teal hover:underline hover:underline-offset-4">
+              See all <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
             </Link>
           )}
         </div>
-
-        {towns.length > 1 && (
-          <nav aria-label={`${noun.heading} by town`} className="mt-5 flex flex-wrap gap-2">
-            {towns.map((t) => (
-              <Link
-                key={t.town}
-                href={townSearchHref(t.town, featuredBusinessType)}
-                className="bd-focus inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-bd-ink/15 bg-white px-4 text-[14px] font-medium text-bd-ink transition-colors hover:border-bd-ink/40"
-              >
-                {t.town} <span className="text-bd-slate">{t.count}</span>
-              </Link>
-            ))}
-          </nav>
-        )}
 
         {featured.length > 0 ? (
           <>
-            {/* Phones: compact rows. Wider screens: a photo grid. */}
-            <ul className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-y-9 lg:grid-cols-4">
-              {featured.map((h, i) => (
-                // Four columns on wide screens: show one full row unless
-                // there are eight to fill two, never a half-empty row.
-                <li
-                  key={h.slug}
-                  className={`border-b border-bd-ink/10 pb-5 last:border-0 sm:border-0 sm:pb-0 ${i >= 4 && featured.length < 8 ? 'lg:hidden' : ''}`}
-                >
-                  <ListingCard listing={h} rowOnPhone />
+            {/* Four across only when the cards fill whole rows of four;
+                otherwise three, so six never leave a half-empty row. */}
+            <ul className={`mt-4 grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3 ${featured.length % 4 === 0 ? 'xl:grid-cols-4' : ''}`}>
+              {featured.map((l) => (
+                <li key={l.slug}>
+                  <StayCard listing={l} />
                 </li>
               ))}
             </ul>
-            <Link
-              href={browseAllHref}
-              className="bd-focus mt-6 flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg border border-bd-ink/20 text-[15px] font-semibold text-bd-ink sm:hidden"
-            >
-              See all {total} {total === 1 ? noun.one : noun.many} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <div className="mt-10 flex justify-center">
+              <Link
+                href={browseAllHref}
+                className="bd-focus inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-bd-ink/20 px-6 text-[15px] font-semibold text-bd-ink transition-colors hover:border-bd-ink/40 hover:bg-bd-mist sm:w-auto"
+              >
+                {total > featured.length ? `See all ${total} ${noun.many}` : `Search ${noun.many} by town or price`}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
           </>
         ) : (
-          <div className="mt-6 rounded-xl bg-bd-mist px-6 py-10 text-center">
+          <div className="mt-4 rounded-2xl bg-bd-mist px-6 py-12 text-center">
             <p className="text-[17px] font-semibold">No {noun.many} listed yet</p>
-            <p className="mt-1 text-[15px] text-bd-slate">
-              Run {tab === 'apartments' ? 'an' : 'a'} {noun.one}? Be the first to list it on Beddilo.
+            <p className="mx-auto mt-1 max-w-sm text-[15px] text-bd-slate">
+              {stay === 'all'
+                ? 'New places are on the way. Run one? List it on Beddilo.'
+                : `Run ${stay === 'apartment' ? 'an' : 'a'} ${noun.one}? Be the first to list it on Beddilo.`}
             </p>
-            <Link
-              href="/list-your-property"
-              className="bd-focus mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-bd-teal px-5 text-[15px] font-semibold text-white transition-colors hover:bg-bd-teal-900"
-            >
-              List your property <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              {stay !== 'all' && (
+                <Link href="/" scroll={false} className="bd-focus inline-flex min-h-[44px] items-center rounded-lg border border-bd-ink/20 bg-white px-5 text-[15px] font-semibold text-bd-ink hover:border-bd-ink/40">
+                  See all places to stay
+                </Link>
+              )}
+              <Link href="/list-your-property" className="bd-focus inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-bd-teal px-5 text-[15px] font-semibold text-white transition-colors hover:bg-bd-teal-900">
+                List your property <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         )}
       </section>
 
-      {/* ── WHY BEDDILO — only what the platform actually does ───── */}
-      <section aria-labelledby="why-heading" className="mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
-        <h2 id="why-heading" className="font-display text-[24px] font-bold tracking-[-0.015em] sm:text-[30px]">
-          Why book with Beddilo
-        </h2>
-        <ul className="mt-6 grid gap-x-8 gap-y-6 sm:mt-8 sm:grid-cols-2 lg:grid-cols-4">
-          {BENEFITS.map((item) => (
-            <li key={item.title} className="flex gap-4 sm:block">
-              <item.icon className="h-6 w-6 shrink-0 text-bd-teal" strokeWidth={1.75} aria-hidden="true" />
-              <div>
-                <h3 className="text-[16px] font-semibold sm:mt-3">{item.title}</h3>
-                <p className="mt-1 text-[15px] leading-relaxed text-bd-slate">{item.body}</p>
+      {/* ── TOWNS ──────────────────────────────────────────────── */}
+      {towns.length > 1 && (
+        <section aria-labelledby="towns-heading" className="mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
+          <h2 id="towns-heading" className="font-display text-[22px] font-bold tracking-[-0.015em] sm:text-[28px]">
+            {stay === 'all' ? 'Places to stay by town' : `${noun.many[0].toUpperCase()}${noun.many.slice(1)} by town`}
+          </h2>
+          <ul className="mt-5 grid grid-cols-2 gap-x-6 sm:grid-cols-3 lg:grid-cols-4">
+            {towns.map((t) => (
+              <li key={t.town} className="border-t border-bd-ink/10">
+                <Link href={townSearchHref(t.town, stay)} className="bd-focus group flex min-h-[64px] flex-col justify-center rounded-md py-2.5">
+                  <span className="text-[16px] font-semibold text-bd-ink group-hover:underline group-hover:underline-offset-2">{t.town}</span>
+                  <span className="text-[14px] text-bd-slate">
+                    {t.count} {t.count === 1 ? noun.one : noun.many}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* ── REVIEWS — only real, featured ones, and only enough of them ── */}
+      {reviews.length >= MIN_REVIEWS && (
+        <section aria-labelledby="reviews-heading" className="mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
+          <h2 id="reviews-heading" className="font-display text-[22px] font-bold tracking-[-0.015em] sm:text-[28px]">
+            What guests say
+          </h2>
+          <ul className="mt-6 grid gap-x-10 gap-y-8 md:grid-cols-3">
+            {reviews.slice(0, 3).map((r, i) => (
+              <li key={i}>
+                <figure>
+                  {r.rating != null && (
+                    <p className="flex gap-0.5 text-bd-amber-700" aria-label={`Rated ${r.rating} out of 5`}>
+                      {Array.from({ length: 5 }, (_, s) => (
+                        <Star key={s} className={`h-4 w-4 ${s < Math.round(r.rating!) ? 'fill-current' : 'opacity-30'}`} aria-hidden="true" />
+                      ))}
+                    </p>
+                  )}
+                  <blockquote className="mt-3 line-clamp-6 text-[16px] leading-relaxed text-bd-ink">“{r.comments}”</blockquote>
+                  <figcaption className="mt-3 text-[14px] text-bd-slate">
+                    {r.guest}, stayed at{' '}
+                    <Link href={`/listing/${r.slug}`} className="bd-focus rounded font-medium text-bd-ink underline decoration-bd-ink/25 underline-offset-4 hover:decoration-bd-ink">
+                      {r.property}
+                    </Link>
+                  </figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* ── HOW BOOKING WORKS — only what the platform actually does ── */}
+      <section aria-labelledby="booking-heading" className="mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
+        <div className="grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+          <div>
+            <h2 id="booking-heading" className="font-display text-[22px] font-bold leading-tight tracking-[-0.015em] sm:text-[28px]">
+              Book straight with the property
+            </h2>
+            <p className="mt-3 max-w-md text-[16px] leading-relaxed text-bd-slate">
+              Beddilo shows the rooms each property has free and sends your booking to them. They confirm it, and you pay them.
+            </p>
+          </div>
+          <dl className="grid gap-x-10 sm:grid-cols-2">
+            {BOOKING_FACTS.map((f) => (
+              <div key={f.title} className="border-t border-bd-ink/10 py-5">
+                <dt className="text-[16px] font-semibold text-bd-ink">{f.title}</dt>
+                <dd className="mt-1 text-[15px] leading-relaxed text-bd-slate">{f.body}</dd>
               </div>
-            </li>
-          ))}
-        </ul>
+            ))}
+          </dl>
+        </div>
       </section>
 
       {/* ── OWNERS — routes into the existing onboarding flow ─────── */}
       <section aria-labelledby="owners-heading" className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-24">
-        <div className="grid gap-8 rounded-2xl bg-bd-teal p-6 text-white sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:items-center lg:gap-14 lg:p-12">
+        <div className="grid gap-8 rounded-3xl bg-bd-teal p-6 text-white sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:items-center lg:gap-14 lg:p-12">
           <div>
             <h2 id="owners-heading" className="font-display text-[26px] font-bold leading-tight tracking-[-0.015em] text-white sm:text-[32px]">
               Run a hostel, hotel or apartment?
@@ -364,9 +372,6 @@ export default async function LandingPage({
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl px-5 pb-10 sm:px-6">
-        <PhotoCredits photos={KINDS_PHOTOS} />
-      </div>
       <MarketplaceFooter />
     </div>
   )
