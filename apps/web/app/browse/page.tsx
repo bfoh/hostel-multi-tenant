@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { cache } from 'react'
 import { ChevronRight, SearchX, X } from 'lucide-react'
 import { searchListings, type MarketplaceVertical } from '@/lib/directory'
 import { StayCard } from '@/components/marketplace/stay-card'
@@ -10,6 +11,8 @@ import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { TrackView } from '@/components/analytics/track-view'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { displayPlace, townsWithListings } from '@/lib/listing-display'
+import { SITE_URL } from '@/lib/brand'
+import { browseCanonical, DEFAULT_SHARE_IMAGE, INDEX, NOINDEX_FOLLOW, type BrowseParams } from '@/lib/seo'
 
 /*
  * Search results, the second step of the booking path. Same grammar as the
@@ -28,12 +31,8 @@ const GHANA_REGIONS = [
 
 const PAGE_SIZE = 18
 
-export const metadata: Metadata = {
-  title: { absolute: 'Find a place to stay — Beddilo' },
-  description: 'Search student hostels, hotels and apartments across Ghana and book directly with the property.',
-}
 
-function buildQuery(sp: Record<string, string | undefined>, overrides: Record<string, string | undefined>) {
+function buildQuery(sp: SearchParams, overrides: Record<string, string | undefined>) {
   const merged = { ...sp, ...overrides }
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(merged)) {
@@ -50,6 +49,52 @@ const NOUNS: Record<StayFilter, { one: string; many: string; title: string }> = 
   apartment: { one: 'apartment', many: 'apartments', title: 'Apartments' },
 }
 
+type SearchParams = BrowseParams
+
+/** What the URL asks for: kind of stay, place and search, before price. */
+function readSearch(sp: SearchParams) {
+  // Kind of stay from the homepage search or tabs (?type=all|hostel|hotel|
+  // apartment); a bare /browse is student hostels, as older links expect.
+  const businessType: MarketplaceVertical | 'all' =
+    sp.type === 'all' ? 'all' : sp.type === 'hotel' ? 'hotel' : sp.type === 'apartment' ? 'apartment' : 'hostel'
+  // The homepage's one "Where are you going?" box: a town or a name.
+  const where = sp.where?.trim() || undefined
+  return {
+    businessType,
+    noun: NOUNS[businessType],
+    where,
+    place: sp.region || displayPlace(sp.city),
+    filters: { businessType, city: sp.city, region: sp.region, q: sp.q, where },
+  }
+}
+
+/** Every listing a search matches, unpriced and unpaged: read once per
+ *  request, by the metadata and the page alike. */
+const everyMatchFor = cache((key: string) => searchListings({ ...JSON.parse(key), limit: 1000 }))
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<Metadata> {
+  const sp = await searchParams
+  const { noun, where, place, filters } = readSearch(sp)
+  const { listings } = await everyMatchFor(JSON.stringify(filters))
+  const { url, indexable } = browseCanonical(sp)
+  const count = listings.length
+  const title = `${noun.title} in ${place ?? 'Ghana'}${where ? ` matching “${where}”` : ''}`
+  const description = count > 0
+    ? `${count} ${count === 1 ? noun.one : noun.many} in ${place ?? 'Ghana'}. Compare rooms and prices, then book directly with the property and pay by MoMo or card.`
+    : `Search hostels, hotels and apartments across Ghana and book directly with the property.`
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: { absolute: `${title} — Beddilo` },
+    description,
+    alternates: { canonical: url },
+    // A landing page with nothing on it yet stays out of the index until it
+    // has listings; its links are still followed.
+    robots: indexable && count > 0 ? INDEX : NOINDEX_FOLLOW,
+    openGraph: { type: 'website', locale: 'en_GH', siteName: 'Beddilo', url, title, description, images: [DEFAULT_SHARE_IMAGE] },
+    twitter: { card: 'summary_large_image', title, description, images: [DEFAULT_SHARE_IMAGE] },
+  }
+}
+
 /** Whole cedis from a ?min= / ?max= value, or null. */
 function cedis(v: string | undefined): number | null {
   if (!v?.trim()) return null
@@ -60,25 +105,18 @@ function cedis(v: string | undefined): number | null {
 export default async function BrowseDirectoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; city?: string; region?: string; q?: string; where?: string; page?: string; sort?: string; min?: string; max?: string }>
+  searchParams: Promise<SearchParams>
 }) {
   const sp = await searchParams
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
   const sort = (['name', 'price_asc', 'price_desc'].includes(sp.sort ?? '') ? sp.sort : 'name') as 'name' | 'price_asc' | 'price_desc'
 
-  // Kind of stay from the homepage search or tabs (?type=all|hostel|hotel|
-  // apartment); a bare /browse is student hostels, as older links expect.
-  const businessType: MarketplaceVertical | 'all' =
-    sp.type === 'all' ? 'all' : sp.type === 'hotel' ? 'hotel' : sp.type === 'apartment' ? 'apartment' : 'hostel'
-  const noun = NOUNS[businessType]
-  // The homepage's one "Where are you going?" box: a town or a name.
-  const where = sp.where?.trim() || undefined
+  const { businessType, noun, where, place, filters } = readSearch(sp)
   const min = cedis(sp.min)
   const max = cedis(sp.max)
 
-  const filters = { businessType, city: sp.city, region: sp.region, q: sp.q, where }
   // Unpriced and unpaged, for the town chips and the price filter.
-  const { listings: everyMatch } = await searchListings({ ...filters, limit: 1000 })
+  const { listings: everyMatch } = await everyMatchFor(JSON.stringify(filters))
 
   // A price range only means something when every result is billed the
   // same way: GH₵350 a night and GH₵10,000 a semester can't share one.
@@ -100,7 +138,6 @@ export default async function BrowseDirectoryPage({
   // Filters holds region and price; the search box, town chips and the
   // pills below hold the rest.
   const activeFilters = [sp.region, priced && sp.min, priced && sp.max].filter(Boolean).length
-  const place = sp.region || displayPlace(sp.city)
   const hasSearch = !!(sp.q || where || sp.city || sp.region || priced)
   // With nothing listed and nothing searched, there is nothing to filter.
   const showFilters = total > 0 || hasSearch

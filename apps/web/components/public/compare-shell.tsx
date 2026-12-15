@@ -123,6 +123,7 @@ export function CompareShell(props: CompareShellProps) {
       </nav>
 
       {/* HERO */}
+      <main>
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 platform-mesh" aria-hidden="true" />
 
@@ -467,6 +468,7 @@ export function CompareShell(props: CompareShellProps) {
           </p>
         </div>
       </section>
+      </main>
 
       {/* FOOTER (slim) */}
       <footer style={{ borderTop: `1px solid ${HAIR}` }}>

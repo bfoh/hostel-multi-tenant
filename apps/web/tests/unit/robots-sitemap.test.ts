@@ -16,7 +16,9 @@ vi.mock('next/headers', () => ({
 
 vi.mock('@/lib/directory', () => ({
   searchListings: async ({ businessType }: { businessType: string }) => ({
-    listings: businessType === 'hostel' ? [{ slug: 'unity-hall' }] : [],
+    listings: businessType === 'hostel' || businessType === 'all'
+      ? [{ slug: 'unity-hall', address_city: 'accra', address_region: 'Greater Accra' }]
+      : [],
     total: businessType === 'hostel' ? 1 : 0,
   }),
 }))
@@ -118,5 +120,30 @@ describe('sitemap.xml', () => {
     ]))
     expect(urls.some((u) => u.includes('#'))).toBe(false)
     expect(urls).not.toContain('https://gh-hostels.com/book')
+  })
+
+  it('lists kinds of stay and towns that have listings, by their canonical URLs, once each', async () => {
+    requestHost = 'gh-hostels.com'
+    const urls = (await sitemap()).map((e) => e.url)
+    expect(urls).toEqual(expect.arrayContaining([
+      'https://gh-hostels.com/browse?type=all',
+      'https://gh-hostels.com/browse?city=Accra',
+      'https://gh-hostels.com/browse?type=all&city=Accra',
+    ]))
+    // No hotels or apartments listed: their empty pages are left out.
+    expect(urls.some((u) => u.includes('type=hotel') || u.includes('type=apartment'))).toBe(false)
+    expect(new Set(urls).size).toBe(urls.length)
+  })
+
+  it('stamps no made-up change dates or priorities', async () => {
+    requestHost = 'gh-hostels.com'
+    for (const entry of await sitemap()) {
+      expect(entry).toEqual({ url: entry.url })
+    }
+  })
+
+  it("names only the booking page on a property's own host", async () => {
+    requestHost = 'unity.hostels.gh-hostels.com'
+    expect(await sitemap()).toEqual([{ url: 'https://unity.hostels.gh-hostels.com/book' }])
   })
 })

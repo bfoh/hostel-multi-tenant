@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { cache } from 'react'
 import { TrackView } from '@/components/analytics/track-view'
 import { MapPin, Phone, Mail, Star, ArrowRight, ExternalLink, Users, BedDouble, Building2, Home, ImageOff } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -13,6 +14,9 @@ import { ShareButton } from '@/components/public/share-button'
 import { ListingGallery } from '@/components/public/listing-gallery'
 import { Price } from '@/components/public/price'
 import { MP } from '@/lib/marketplace-theme'
+import { SITE_URL } from '@/lib/brand'
+import { formatGHSPrice } from '@/lib/utils'
+import { DEFAULT_SHARE_IMAGE, INDEX, jsonLd } from '@/lib/seo'
 
 interface CmsContent {
   hero_heading?:    string | null
@@ -30,7 +34,8 @@ interface OccupancyRow {
   manual_status: string
 }
 
-async function getListing(slug: string) {
+// Read once per request, by the metadata and the page alike.
+const getListing = cache(async (slug: string) => {
   const supabase = createAdminClient()
 
   const { data: tenant } = await supabase
@@ -75,15 +80,47 @@ async function getListing(slug: string) {
   }
 
   return { tenant, categories: categories ?? [], beds, testimonials: testimonials ?? [] }
+})
+
+/** The property page's address on the platform's own domain, whichever
+ *  host served it. */
+const listingUrl = (slug: string) => `${SITE_URL}/listing/${encodeURIComponent(slug)}`
+
+/** "From GH₵5,500 per semester", or null with no rooms listed. */
+function fromPrice(categories: Array<{ base_rate: number; rate_unit: string | null }>): string | null {
+  if (categories.length === 0) return null
+  const c = categories.reduce((min, x) => (x.base_rate < min.base_rate ? x : min), categories[0])
+  return `From ${formatGHSPrice(c.base_rate)}${c.rate_unit ? ` per ${c.rate_unit}` : ''}`
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
   const result = await getListing(slug)
-  if (!result) return { title: 'Property Not Found' }
+  if (!result) return { title: 'Property not found' }
+  const { tenant, categories } = result
+  const name = displayName(tenant.name)
+  const place = listingLocation(tenant.address_city, tenant.address_region) || 'Ghana'
+  const kind = stayTypeLabel(tenant.business_type, tenant.accommodation_type)
+  const price = fromPrice(categories)
+  const url = listingUrl(tenant.slug)
+  const title = `${name}, ${place}`
+  // Facts from the page: what it is, where, from how much.
+  const description = [
+    tenant.tagline?.trim(),
+    `${kind} in ${place}.`,
+    price && `Rooms ${price.charAt(0).toLowerCase()}${price.slice(1)}.`,
+    'Book directly with the property.',
+  ].filter(Boolean).join(' ')
+  // The owner's own photo when there is one, otherwise the site's image.
+  const images = tenant.hero_image_url ? [{ url: tenant.hero_image_url, alt: `${name}, ${place}` }] : [DEFAULT_SHARE_IMAGE]
   return {
-    title: { absolute: `${displayName(result.tenant.name)} — Beddilo` },
-    description: result.tenant.tagline ?? `Book a room at ${displayName(result.tenant.name)} in ${displayPlace(result.tenant.address_city) ?? 'Ghana'}.`,
+    metadataBase: new URL(SITE_URL),
+    title: { absolute: `${name} — ${kind} in ${displayPlace(tenant.address_city) ?? place} — Beddilo` },
+    description,
+    alternates: { canonical: url },
+    robots: INDEX,
+    openGraph: { type: 'website', locale: 'en_GH', siteName: 'Beddilo', url, title, description, images },
+    twitter: { card: 'summary_large_image', title, description, images },
   }
 }
 
@@ -140,6 +177,43 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
     : null
   const lead = cms.hero_subheading || tenant.tagline
 
+  // Structured data: only what the page itself shows (no ratings — there
+  // are no aggregate reviews to back one).
+  const pageUrl = listingUrl(tenant.slug)
+  const price = fromPrice(categories)
+  const lodgingLd = {
+    '@context': 'https://schema.org',
+    '@type': vertical === 'hostel' ? 'Hostel' : vertical === 'hotel' ? 'Hotel' : 'LodgingBusiness',
+    '@id': `${pageUrl}#property`,
+    name,
+    url: pageUrl,
+    ...(lead ? { description: lead } : {}),
+    address: {
+      '@type': 'PostalAddress',
+      ...(tenant.address_line1?.trim() ? { streetAddress: tenant.address_line1.trim() } : {}),
+      ...(city ? { addressLocality: city } : {}),
+      ...(tenant.address_region ? { addressRegion: displayPlace(tenant.address_region) } : {}),
+      addressCountry: 'GH',
+    },
+    ...(gallery.length > 0 ? { image: gallery.slice(0, 3) } : {}),
+    ...(tenant.contact_phone ? { telephone: tenant.contact_phone } : {}),
+    ...(price ? { priceRange: price } : {}),
+    ...(facilities.length > 0
+      ? { amenityFeature: facilities.map((f) => ({ '@type': 'LocationFeatureSpecification', name: f, value: true })) }
+      : {}),
+  }
+  const crumbs = [
+    { name: 'Home', url: `${SITE_URL}/` },
+    { name: nounPlural, url: `${SITE_URL}${browseHref()}` },
+    ...(tenant.address_region ? [{ name: tenant.address_region, url: `${SITE_URL}${browseHref({ region: tenant.address_region })}` }] : []),
+    { name, url: pageUrl },
+  ]
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })),
+  }
+
   const sections = [
     { id: 'overview', label: 'Overview' },
     { id: 'rooms', label: 'Rooms & prices' },
@@ -178,6 +252,8 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
 
   return (
     <div className="relative min-h-screen" style={{ background: MP.bg }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(lodgingLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbLd) }} />
 
       <MarketplaceNav />
       <TrackView event="listing_view" vertical={vertical} slug={tenant.slug} />
@@ -203,7 +279,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
         </ol>
       </nav>
 
-      <div className="mx-auto max-w-6xl px-4 pb-12 sm:px-6 lg:pb-16">
+      <main className="mx-auto max-w-6xl px-4 pb-12 sm:px-6 lg:pb-16">
         {/* ── Summary ───────────────────────────────────────────── */}
         <header className="mt-2 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -513,7 +589,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
             </div>
           </aside>
         </div>
-      </div>
+      </main>
 
       {/* ── Phone booking bar — price + next step always in reach ── */}
       {cheapest && (

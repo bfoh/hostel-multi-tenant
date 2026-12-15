@@ -167,7 +167,7 @@ function RoomPicker({
               </div>
               <p className="mt-0.5 flex items-center gap-1.5 text-[14px] text-bd-slate">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" /> {meta}
-                {!hasPhoto && <span className="text-bd-slate/80"> · No photos yet</span>}
+                {!hasPhoto && <span> · No photos yet</span>}
               </p>
               {cat.description && (
                 <p className="mt-2 line-clamp-2 text-[14px] leading-relaxed text-bd-slate">{cat.description}</p>

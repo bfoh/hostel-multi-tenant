@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
 import { LegalLayout, Section, Bullets } from '@/components/public/legal-layout'
 import { SITE_DOMAIN, SITE_URL } from '@/lib/brand'
+import { INDEX } from '@/lib/seo'
 
 export const metadata: Metadata = {
   title: { absolute: 'Privacy Policy — Beddilo' },
   description: 'How Beddilo collects, uses and protects personal data.',
   alternates: { canonical: `${SITE_URL}/privacy` },
+  robots: INDEX,
 }
 
 export default function PrivacyPage() {

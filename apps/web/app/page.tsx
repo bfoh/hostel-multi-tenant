@@ -17,6 +17,7 @@ import { StaySearch, StayTabs, type StayFilter } from '@/components/marketplace/
 import { classifyHost, platformDomainEnv } from '@/lib/tenant/host-classification'
 import { TrackView } from '@/components/analytics/track-view'
 import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
+import { jsonLd } from '@/lib/seo'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO — Marketplace homepage (hostels, hotels, apartments)
@@ -183,12 +184,13 @@ export default async function LandingPage({
 
   return (
     <div className="relative min-h-screen bg-white text-bd-ink antialiased">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(orgLd) }} />
       <AuthErrorRedirect />
 
       <MarketplaceNav stayLinks={false} />
       <TrackView event="home_view" eventKey={stay} vertical={stay === 'all' ? undefined : stay} />
 
+      <main>
       {/* ── SEARCH ─────────────────────────────────────────────── */}
       <section aria-labelledby="hero-heading" className="mx-auto max-w-6xl px-5 pb-5 pt-6 sm:px-6 sm:pb-8 sm:pt-12 sm:text-center">
         <h1 id="hero-heading" className="font-display text-[26px] font-bold leading-[1.1] tracking-[-0.025em] text-bd-teal sm:text-[40px]">
@@ -371,6 +373,7 @@ export default async function LandingPage({
           </ul>
         </div>
       </section>
+      </main>
 
       <MarketplaceFooter />
     </div>

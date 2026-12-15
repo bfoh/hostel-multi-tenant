@@ -12,12 +12,6 @@ if (dsn) {
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1.0,
 
-    integrations: [
-      Sentry.replayIntegration({
-        maskAllText:   true,
-        blockAllMedia: true,
-      }),
-    ],
 
     ignoreErrors: [
       'ResizeObserver loop limit exceeded',
@@ -26,4 +20,18 @@ if (dsn) {
       'NetworkError when attempting to fetch resource',
     ],
   })
+
+  // Session replay (rrweb) is most of Sentry's weight in the browser and
+  // only records after an error (replaysOnErrorSampleRate), so it loads
+  // once the page is idle instead of on every first paint — Sentry's own
+  // lazy-loading pattern. An error before then is reported without a replay.
+  const loadReplay = () => {
+    import('@sentry/nextjs').then(({ replayIntegration }) => {
+      Sentry.addIntegration(replayIntegration({ maskAllText: true, blockAllMedia: true }))
+    }).catch(() => {})
+  }
+  if (typeof window !== 'undefined') {
+    if ('requestIdleCallback' in window) window.requestIdleCallback(loadReplay, { timeout: 10_000 })
+    else setTimeout(loadReplay, 5_000)
+  }
 }

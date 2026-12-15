@@ -4,10 +4,14 @@ import { BedDouble, Building2, Home, ArrowRight } from 'lucide-react'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { bareRootDomain, verticalRootDomain } from '@/lib/tenant/host-classification'
+import { SITE_URL } from '@/lib/brand'
+import { INDEX } from '@/lib/seo'
 
 export const metadata: Metadata = {
   title: { absolute: 'List Your Property — Beddilo' },
   description: 'List your hostel, hotel or apartment on Beddilo. Bring your property to more guests with a simpler way to manage and grow your accommodation business.',
+  alternates: { canonical: `${SITE_URL}/list-your-property` },
+  robots: INDEX,
 }
 
 /**
@@ -77,7 +81,7 @@ export default function ListYourPropertyPage() {
         </div>
       </section>
 
-      <div className="relative z-10 mx-auto -mt-14 max-w-6xl px-4 pb-16 sm:-mt-16 sm:px-6 sm:pb-24">
+      <main className="relative z-10 mx-auto -mt-14 max-w-6xl px-4 pb-16 sm:-mt-16 sm:px-6 sm:pb-24">
         <div className="rounded-xl border border-bd-ink/10 bg-white p-4 shadow-[0_18px_40px_-20px_rgba(11,31,35,0.35)] sm:p-6">
           <h2 id="property-type-heading" className="text-[17px] font-semibold">
             What would you like to list?
@@ -133,7 +137,7 @@ export default function ListYourPropertyPage() {
             Sign in
           </Link>
         </p>
-      </div>
+      </main>
 
       <MarketplaceFooter />
     </div>
