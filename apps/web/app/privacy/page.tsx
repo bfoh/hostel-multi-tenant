@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { LegalLayout, Section, Bullets } from '@/components/public/legal-layout'
-import { SITE_DOMAIN, SITE_URL } from '@/lib/brand'
+import { CONTACT_EMAIL, SITE_DOMAIN, SITE_URL } from '@/lib/brand'
 import { INDEX } from '@/lib/seo'
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <Section heading="1. Who we are">
         <p>
           Beddilo (&ldquo;we&rdquo;, &ldquo;us&rdquo;) is an accommodation platform operated by
-          [LEGAL ENTITY NAME], [COMPANY REGISTRATION NO.], of [REGISTERED ADDRESS, GHANA]. Beddilo was
+          Matrix Multi-Tech Limited, a private company limited by shares registered in Ghana (company no. CS255392018), of House No. GW-0220-9879, Amasaman Road, Amasaman, Accra, Greater Accra, Ghana (P.O. Box AT 1627, Achimota, Accra). Beddilo was
           previously called GH Hostels. This policy explains how we handle personal data when property
           operators (&ldquo;Customers&rdquo;), their residents and guests (&ldquo;Occupants&rdquo; and
           &ldquo;Guests&rdquo;), and visitors who search, enquire or book on our marketplace use
@@ -81,7 +81,10 @@ export default function PrivacyPage() {
         <p>
           We retain account and operational data for as long as your account is active and as needed to
           provide the service. After closure, data is retained only as required for legal, tax, or
-          legitimate-business purposes, then deleted or anonymised. [SPECIFY RETENTION PERIODS.]
+          legitimate-business purposes, then deleted or anonymised. In particular: when you delete your
+          account, we erase your personal details within 30 days; booking, invoice and payment records are
+          kept for 6 years to meet Ghanaian tax and accounting rules; messages and photos shared with a
+          property stay with that property until it removes them or closes its account.
         </p>
       </Section>
 
@@ -89,7 +92,7 @@ export default function PrivacyPage() {
         <p>
           Under the Ghana Data Protection Act, 2012 (Act 843), you may request access to, correction of,
           or deletion of your personal data, and may object to or restrict certain processing. To
-          exercise these rights, contact us at [PRIVACY CONTACT EMAIL]. Occupants should direct requests
+          exercise these rights, contact us at <a href={`mailto:${CONTACT_EMAIL.support}`}>{CONTACT_EMAIL.support}</a>. Occupants should direct requests
           to the property operator, who controls their records.
         </p>
         <p>
@@ -135,7 +138,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section heading="12. Contact">
-        <p>Questions about this policy: [PRIVACY CONTACT EMAIL] · [SUPPORT PHONE] · [REGISTERED ADDRESS] · Data Protection Commission registration no. [DPC REGISTRATION NO.].</p>
+        <p>Questions about this policy: <a href={`mailto:${CONTACT_EMAIL.support}`}>{CONTACT_EMAIL.support}</a> · <a href="tel:+233267671110">026 767 1110</a> · Matrix Multi-Tech Limited, House No. GW-0220-9879, Amasaman Road, Amasaman, Accra, Greater Accra, Ghana (P.O. Box AT 1627, Achimota, Accra).</p>
       </Section>
     </LegalLayout>
   )

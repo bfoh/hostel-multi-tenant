@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { LegalLayout, Section, Bullets } from '@/components/public/legal-layout'
-import { SITE_URL } from '@/lib/brand'
+import { CONTACT_EMAIL, SITE_URL } from '@/lib/brand'
 import { INDEX } from '@/lib/seo'
 
 export const metadata: Metadata = {
@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalLayout title="Terms of Service" lastUpdated="30 October 2026">
+    <LegalLayout title="Terms of Service" lastUpdated="15 December 2026">
       <Section heading="1. Agreement">
         <p>
           These Terms govern your use of the Beddilo platform (formerly GH Hostels) operated by
-          [LEGAL ENTITY NAME], [COMPANY REGISTRATION NO.] (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or using the service, you agree to
+          Matrix Multi-Tech Limited, a private company limited by shares registered in Ghana (company no. CS255392018) (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or using the service, you agree to
           these Terms. If you do not agree, do not use the service.
         </p>
       </Section>
@@ -51,7 +51,7 @@ export default function TermsPage() {
           'Paid plans (Starter and Growth for hostels; Hotel Starter and Hotel Growth for hotels and apartments) are billed in advance through Paystack on your chosen cycle — monthly, quarterly, every 6 months, or yearly.',
           'Longer billing cycles are discounted as shown at checkout. Prices are in Ghana Cedis (GH₵) and may exclude applicable taxes/levies.',
           'Subscriptions renew automatically at the end of each cycle until cancelled.',
-          'You can cancel anytime; access continues until the end of the paid period. Fees already paid are non-refundable except where required by law. [STATE YOUR REFUND POLICY.]',
+          'You can cancel anytime; access continues until the end of the paid period. Fees already paid are non-refundable except where required by law.',
           'We may change prices on reasonable prior notice; changes apply from your next renewal.',
         ]} />
       </Section>
@@ -100,11 +100,12 @@ export default function TermsPage() {
         </p>
       </Section>
 
+      {/* Liability cap and dispute venue: have a Ghanaian lawyer confirm both. */}
       <Section heading="12. Limitation of liability">
         <p>
           To the maximum extent permitted by law, we are not liable for indirect, incidental, or
           consequential losses. Our total liability for any claim is limited to the fees you paid in the
-          [12] months before the claim. [CONFIRM CAP WITH COUNSEL.]
+          12 months before the claim.
         </p>
       </Section>
 
@@ -113,7 +114,7 @@ export default function TermsPage() {
       </Section>
 
       <Section heading="14. Governing law">
-        <p>These Terms are governed by the laws of the Republic of Ghana, and disputes are subject to the courts of Ghana. [CONFIRM VENUE / ARBITRATION CLAUSE.]</p>
+        <p>These Terms are governed by the laws of the Republic of Ghana, and disputes are subject to the courts of Ghana.</p>
       </Section>
 
       <Section heading="15. Changes">
@@ -121,7 +122,7 @@ export default function TermsPage() {
       </Section>
 
       <Section heading="16. Contact">
-        <p>[LEGAL ENTITY NAME] · [REGISTERED ADDRESS] · [SUPPORT EMAIL] · [SUPPORT PHONE].</p>
+        <p>Matrix Multi-Tech Limited · House No. GW-0220-9879, Amasaman Road, Amasaman, Accra, Greater Accra, Ghana (P.O. Box AT 1627, Achimota, Accra) · <a href={`mailto:${CONTACT_EMAIL.support}`}>{CONTACT_EMAIL.support}</a> · <a href="tel:+233267671110">026 767 1110</a>.</p>
       </Section>
     </LegalLayout>
   )

@@ -23,7 +23,9 @@ export const SITE_URL = `https://${SITE_DOMAIN}`
 const EMAIL_DOMAIN = bareRootDomain(process.env.NEXT_PUBLIC_CONTACT_EMAIL_DOMAIN ?? 'gh-hostels.com')
 export const CONTACT_EMAIL = {
   hello: `hello@${EMAIL_DOMAIN}`,
-  support: `support@${EMAIL_DOMAIN}`,
+  // The company's monitored mailbox: account-deletion requests and the legal
+  // pages rely on it reaching a person.
+  support: 'support@matrixmultitech.net',
   sales: `sales@${EMAIL_DOMAIN}`,
 } as const
 

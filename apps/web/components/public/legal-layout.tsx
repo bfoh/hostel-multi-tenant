@@ -22,20 +22,7 @@ export function LegalLayout({
       <MarketplaceNav />
 
       <main>
-        <PageHero id="legal-heading" size="compact" title={title} lead={`Last updated: ${lastUpdated}`}>
-          {/* Template notice — remove once reviewed by counsel */}
-          <div className="max-w-3xl rounded-[24px] bg-white p-5 text-[14px] leading-relaxed text-bd-ink shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-6 sm:text-[15px]">
-            <p className="flex items-center gap-2.5 font-semibold text-bd-ink">
-              <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
-              Template — review before launch.
-            </p>
-            <p className="mt-1.5 text-bd-slate">
-              This is a starting draft. Replace the bracketed placeholders and have it reviewed by a
-              qualified lawyer (Ghana Data Protection Act, 2012 / Act 843 and consumer law) before
-              relying on it.
-            </p>
-          </div>
-        </PageHero>
+        <PageHero id="legal-heading" size="compact" title={title} lead={`Last updated: ${lastUpdated}`} />
 
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6 sm:pb-24 sm:pt-14">
           <div className="max-w-3xl space-y-9 px-1 sm:space-y-11 sm:px-0">{children}</div>
