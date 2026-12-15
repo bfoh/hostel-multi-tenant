@@ -40,12 +40,12 @@ export async function MinimalDashboardView({ tenantName }: { tenantName: string 
             </h1>
             <p className="mt-1 text-sm text-text-secondary">
               Your hostel stays listed on the Beddilo marketplace and guests can still
-              find and book it. Subscribe to unlock the full management dashboard again —
-              staff, occupants, maintenance, accounting, and more.
+              find and book it.<span className="hide-in-app"> Subscribe to unlock the full management dashboard again —
+              staff, occupants, maintenance, accounting, and more.</span>
             </p>
             <Link
               href="/settings/billing"
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-fg transition-colors hover:bg-brand-hover"
+              className="hide-in-app mt-3 inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-fg transition-colors hover:bg-brand-hover"
             >
               Reactivate your subscription
               <ArrowRight className="h-4 w-4" />

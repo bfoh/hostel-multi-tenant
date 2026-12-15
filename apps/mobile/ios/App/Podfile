@@ -1,6 +1,6 @@
-require_relative '../../../../node_modules/@capacitor/ios/scripts/pods_helpers'
+require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '13.0'
+platform :ios, '15.0'
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -9,21 +9,22 @@ use_frameworks!
 install! 'cocoapods', :disable_input_output_paths => true
 
 def capacitor_pods
-  pod 'Capacitor', :path => '../../../../node_modules/@capacitor/ios'
-  pod 'CapacitorCordova', :path => '../../../../node_modules/@capacitor/ios'
-  pod 'CapacitorApp', :path => '../../../../node_modules/@capacitor/app'
-  pod 'CapacitorCamera', :path => '../../../../node_modules/@capacitor/camera'
-  pod 'CapacitorHaptics', :path => '../../../../node_modules/@capacitor/haptics'
-  pod 'CapacitorPreferences', :path => '../../../../node_modules/@capacitor/preferences'
-  pod 'CapacitorPushNotifications', :path => '../../../../node_modules/@capacitor/push-notifications'
-  pod 'CapacitorSplashScreen', :path => '../../../../node_modules/@capacitor/splash-screen'
-  pod 'CapacitorStatusBar', :path => '../../../../node_modules/@capacitor/status-bar'
-  pod 'CapacitorNativeBiometric', :path => '../../../../node_modules/capacitor-native-biometric'
+  pod 'Capacitor', :path => '../../node_modules/@capacitor/ios'
+  pod 'CapacitorCordova', :path => '../../node_modules/@capacitor/ios'
+  pod 'CapacitorApp', :path => '../../node_modules/@capacitor/app'
+  pod 'CapacitorCamera', :path => '../../node_modules/@capacitor/camera'
+  pod 'CapacitorHaptics', :path => '../../node_modules/@capacitor/haptics'
+  pod 'CapacitorPreferences', :path => '../../node_modules/@capacitor/preferences'
+  pod 'CapacitorPushNotifications', :path => '../../node_modules/@capacitor/push-notifications'
+  pod 'CapacitorSplashScreen', :path => '../../node_modules/@capacitor/splash-screen'
+  pod 'CapgoCapacitorNativeBiometric', :path => '../../node_modules/@capgo/capacitor-native-biometric'
 end
 
 target 'App' do
   capacitor_pods
-  # Add your Pods here
+  # Push: FCM tokens for iOS (see AppDelegate.swift). Inert until
+  # App/GoogleService-Info.plist is added.
+  pod 'FirebaseMessaging'
 end
 
 post_install do |installer|

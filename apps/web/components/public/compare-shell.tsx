@@ -115,7 +115,7 @@ export function CompareShell(props: CompareShellProps) {
                 {ctaLabel}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href="/for-owners#pricing" className="bd-btn-secondary bd-focus">
+              <Link href="/for-owners#pricing" className="hide-in-app bd-btn-secondary bd-focus">
                 See pricing
               </Link>
             </div>
@@ -123,7 +123,7 @@ export function CompareShell(props: CompareShellProps) {
               <ul className="-ml-3 flex flex-wrap items-center gap-x-1 text-[14px] [&>li:first-child]:pl-3">
                 <li className="w-full text-bd-slate sm:mr-2 sm:w-auto">Beddilo for owners:</li>
                 {OWNER_LINKS.map((l) => (
-                  <li key={l.label}>
+                  <li key={l.label} className={l.href.endsWith('#pricing') ? 'hide-in-app' : undefined}>
                     <Link
                       href={l.href}
                       className="bd-focus inline-flex min-h-[44px] items-center rounded-full px-3 font-semibold text-bd-violet transition-colors hover:bg-bd-lilac"

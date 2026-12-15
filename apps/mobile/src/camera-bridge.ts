@@ -1,33 +1,32 @@
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
-import { Capacitor } from '@capacitor/core'
 import { log } from './log'
 
 /**
- * Expose a native camera API on `window.GHHostelsCamera` so the
- * webview-hosted portal can call it. Portal components feature-detect
- * `window.GHHostelsCamera?.isAvailable` and call `takePhoto()` instead
- * of using <input type="file" capture>.
+ * `window.GHHostelsCamera` (the name the web app feature-detects in
+ * apps/web/lib/native/use-camera.ts). Installed on every page: each page
+ * load gets a fresh `window`.
  */
 export function setupCameraBridge(): void {
-  if (!Capacitor.isNativePlatform()) return
-
   ;(window as any).GHHostelsCamera = {
     isAvailable: true,
     async takePhoto(): Promise<{ dataUrl: string; format: string } | null> {
       try {
         const photo = await Camera.getPhoto({
           quality:      80,
+          width:        2000, // keeps uploads small on mobile data
           allowEditing: false,
+          correctOrientation: true,
           resultType:   CameraResultType.DataUrl,
-          source:       CameraSource.Prompt, // user picks camera or library
+          source:       CameraSource.Prompt, // camera or library
+          promptLabelHeader: 'Add a photo',
+          promptLabelPhoto:  'Choose from library',
+          promptLabelPicture: 'Take a photo',
         })
         return { dataUrl: photo.dataUrl ?? '', format: photo.format }
       } catch (err) {
-        log.warn('camera: cancelled or failed', { err: String(err) })
+        log.info('camera: cancelled or failed', { err: String(err) })
         return null
       }
     },
   }
-
-  log.info('camera: bridge installed on window.GHHostelsCamera')
 }

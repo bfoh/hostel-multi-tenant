@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Beddilo Violet: the logo colour (launcher, splash icon, notifications). -->
+    <color name="beddilo_violet">#6240E3</color>
+    <color name="splash_background">#FFFFFF</color>
+    <color name="colorPrimary">#1C1917</color>
+    <color name="colorPrimaryDark">#1C1917</color>
+    <color name="colorAccent">#6240E3</color>
+</resources>

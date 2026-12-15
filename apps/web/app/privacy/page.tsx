@@ -92,6 +92,12 @@ export default function PrivacyPage() {
           exercise these rights, contact us at [PRIVACY CONTACT EMAIL]. Occupants should direct requests
           to the property operator, who controls their records.
         </p>
+        <p>
+          You can delete your Beddilo account yourself at any time, on the website or in the app
+          (Profile or More → Delete account), or at <a href="/account/delete">{SITE_DOMAIN}/account/delete</a>.
+          Your sign-in closes straight away and we erase your personal details within 30 days, except
+          records a property must keep by law.
+        </p>
       </Section>
 
       <Section heading="8. Security">

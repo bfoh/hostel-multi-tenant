@@ -1,65 +1,60 @@
-import {
-  PushNotifications,
-  type Token,
-  type PushNotificationSchema,
-  type ActionPerformed,
-} from '@capacitor/push-notifications'
+import { PushNotifications, type ActionPerformed, type Token } from '@capacitor/push-notifications'
 import { Capacitor } from '@capacitor/core'
+import { APP_VERSION, PORTAL_BASE, nativeInfo } from './config'
 import { log } from './log'
-import { KEYS, setPref } from './storage'
-
-const PORTAL_BASE = 'https://app.gh-hostels.com'
-const APP_VERSION = '0.1.0'
-
-type DeepLinkHandler = (path: string) => void
+import { KEYS, getPref, setPref } from './storage'
 
 /**
- * Request permission, register with APNs/FCM, POST the token to
- * /api/push/register, and wire tap-handlers to the deep-link callback.
+ * Every page: a tapped notification opens its `path`. A tap that cold-
+ * started the app is held by the plugin until this listener exists.
  */
-export async function setupPush(onDeepLink: DeepLinkHandler): Promise<void> {
-  if (!Capacitor.isNativePlatform()) {
-    log.info('push: not native, skipping')
+export function listenForPushTaps(onPath: (path: string) => void): void {
+  if (!nativeInfo().pushReady) return
+  void PushNotifications.addListener('pushNotificationActionPerformed', (action: ActionPerformed) => {
+    const path = action.notification.data?.path
+    onPath(typeof path === 'string' && path.startsWith('/') ? path : '/')
+  })
+}
+
+/**
+ * Once per app session, signed-in users only: ask permission (first time
+ * only; the OS remembers the answer) and send the device token to
+ * /api/push/register. Skipped when the build has no Firebase config.
+ */
+export async function registerForPush(): Promise<void> {
+  if (!nativeInfo().pushReady) {
+    log.info('push: no Firebase config in this build, skipping')
     return
   }
 
-  const perm = await PushNotifications.requestPermissions()
+  let perm = await PushNotifications.checkPermissions()
+  if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+    perm = await PushNotifications.requestPermissions()
+  }
   if (perm.receive !== 'granted') {
-    log.warn('push: permission not granted', { perm })
+    log.info('push: permission not granted', { receive: perm.receive })
     return
   }
 
-  await PushNotifications.register()
-
-  PushNotifications.addListener('registration', async (token: Token) => {
-    log.info('push: token received', { len: token.value.length })
-    await setPref(KEYS.PUSH_TOKEN, token.value)
-    const platform = Capacitor.getPlatform() as 'ios' | 'android'
+  await PushNotifications.addListener('registration', async (token: Token) => {
+    const previous = await getPref(KEYS.PUSH_TOKEN)
     try {
       const res = await fetch(`${PORTAL_BASE}/api/push/register`, {
         method:      'POST',
         credentials: 'include',
         headers:     { 'Content-Type': 'application/json' },
-        body:        JSON.stringify({ token: token.value, platform, app_version: APP_VERSION }),
+        body:        JSON.stringify({
+          token:       token.value,
+          platform:    Capacitor.getPlatform(),
+          app_version: APP_VERSION,
+        }),
       })
-      log.info('push: register response', { status: res.status })
+      if (res.ok && previous !== token.value) await setPref(KEYS.PUSH_TOKEN, token.value)
+      log.info('push: registered', { status: res.status })
     } catch (err) {
-      log.error('push: register failed', err)
+      log.error('push: register request failed', err)
     }
   })
-
-  PushNotifications.addListener('registrationError', (err) => {
-    log.error('push: registrationError', err)
-  })
-
-  PushNotifications.addListener('pushNotificationReceived', (n: PushNotificationSchema) => {
-    log.info('push: received (foreground)', { title: n.title })
-    // OS displays banner on Android automatically; iOS suppresses in foreground.
-  })
-
-  PushNotifications.addListener('pushNotificationActionPerformed', (action: ActionPerformed) => {
-    const path = (action.notification.data?.path as string | undefined) ?? '/'
-    log.info('push: tapped', { path })
-    onDeepLink(path)
-  })
+  await PushNotifications.addListener('registrationError', (err) => log.error('push: registrationError', err))
+  await PushNotifications.register()
 }

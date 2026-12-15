@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>You’re offline · Beddilo</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #fff; color: #1c1917; }
+    body {
+      font-family: Inter, system-ui, -apple-system, Roboto, "Segoe UI", sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 20px; padding: max(24px, env(safe-area-inset-top)) 28px max(24px, env(safe-area-inset-bottom));
+      box-sizing: border-box; text-align: center;
+    }
+    h1 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #57534e; max-width: 30ch; }
+    button {
+      min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px;
+      background: #1c1917; color: #fff; font: inherit; font-size: 16px; font-weight: 600;
+    }
+    button:active { transform: scale(0.98); }
+    button[disabled] { opacity: .6; }
+  </style>
+</head>
+<body>
+  <svg viewBox="-19.5 -25.5 772 772" width="64" height="64" aria-hidden="true"><rect x="-19.5" y="-25.5" width="772" height="772" rx="174" fill="#6240E3"/><path fill="#fff" fill-rule="evenodd" d="M137 172.5A74.5 74.5 0 0 1 286 172.5V250H409.5A186.5 186.5 0 0 1 409.5 623H197A60 60 0 0 1 137 563ZM250.5 383H464.5A62.5 62.5 0 0 1 464.5 508H250.5A62.5 62.5 0 0 1 250.5 383Z"/><path fill="#FDC58A" d="M241 402H310A46 46 0 0 1 310 494H241A46 46 0 0 1 241 402Z"/></svg>
+  <div>
+    <h1>You’re offline</h1>
+    <p>Beddilo needs an internet connection. Check your data or Wi-Fi, then try again.</p>
+  </div>
+  <button type="button" id="retry">Try again</button>
+  <script>
+    var APP = 'https://app.gh-hostels.com/';
+    var button = document.getElementById('retry');
+    function retry() {
+      button.disabled = true;
+      button.textContent = 'Connecting…';
+      location.replace(APP);
+    }
+    button.addEventListener('click', retry);
+    // Come back by itself as soon as the phone reconnects.
+    window.addEventListener('online', retry);
+  </script>
+</body>
+</html>

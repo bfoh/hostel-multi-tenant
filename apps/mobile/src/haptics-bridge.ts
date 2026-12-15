@@ -1,13 +1,7 @@
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
-import { Capacitor } from '@capacitor/core'
 
-/**
- * Install `window.GHHostelsHaptics` so the portal can trigger haptic
- * feedback (success on payment, light on add-to-cart, etc.) without
- * importing Capacitor itself.
- */
+/** `window.GHHostelsHaptics` (see apps/web/lib/native/haptics.ts). Installed on every page. */
 export function setupHapticsBridge(): void {
-  if (!Capacitor.isNativePlatform()) return
   ;(window as any).GHHostelsHaptics = {
     isAvailable: true,
     light:   () => Haptics.impact({ style: ImpactStyle.Light  }).catch(() => undefined),

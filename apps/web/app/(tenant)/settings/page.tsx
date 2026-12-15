@@ -11,6 +11,8 @@ import { NotificationsForm } from '@/components/settings/notifications-form'
 import { PasswordForm } from '@/components/settings/password-form'
 import { PushToggle } from '@/components/settings/push-toggle'
 import { BillingClient } from '@/components/settings/billing-client'
+import { PlanStatusInApp } from '@/components/settings/plan-status-in-app'
+import { isNativeApp } from '@/lib/native/in-app'
 import { ListingSettingsForm } from '@/components/settings/listing-settings-form'
 import { ListingCoverCard } from '@/components/settings/listing-cover-card'
 import { ListingPhotosCard } from '@/components/settings/listing-photos-card'
@@ -549,7 +551,14 @@ export default async function SettingsPage({
                   </p>
                 </div>
 
-                {billingData ? (
+                {billingData && (await isNativeApp()) ? (
+                  <PlanStatusInApp
+                    planLabel={billingData.plans.find((p) => p.name === (billingData.subscription?.plan_name ?? tenant?.plan))?.displayName ?? tenant?.plan ?? 'Starter'}
+                    status={billingData.subscription?.status ?? tenant?.status ?? 'trial'}
+                    trialEndsAt={tenant?.trial_ends_at ?? null}
+                    renewsAt={billingData.subscription?.next_payment_at ?? null}
+                  />
+                ) : billingData ? (
                   <>
                     <BillingClient
                       plans={billingData.plans}

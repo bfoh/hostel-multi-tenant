@@ -58,7 +58,7 @@ export function MarketplaceFooter() {
               <h2 className="text-[14px] font-semibold text-bd-ink">{col.heading}</h2>
               <ul className="mt-3 space-y-2.5 text-[14px]">
                 {col.links.map((l) => (
-                  <li key={l.label}>
+                  <li key={l.label} className={l.href.endsWith('#pricing') ? 'hide-in-app' : undefined}>
                     {l.href.startsWith('mailto:') ? (
                       <a href={l.href} className="bd-focus rounded-sm text-bd-slate transition-colors hover:text-bd-ink hover:underline">
                         {l.label}

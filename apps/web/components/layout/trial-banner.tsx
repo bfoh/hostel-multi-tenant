@@ -42,12 +42,12 @@ export async function TrialBanner() {
         <div className="flex items-center gap-2.5 min-w-0">
           <Clock className="h-4 w-4 shrink-0" />
           <p className="truncate">
-            Your trial ended — you&apos;re on the free listing plan. Subscribe to unlock full management tools.
+            Your trial ended — you&apos;re on the free listing plan.<span className="hide-in-app"> Subscribe to unlock full management tools.</span>
           </p>
         </div>
         <Link
           href="/settings/billing"
-          className="shrink-0 inline-flex items-center rounded-md bg-danger px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/90"
+          className="hide-in-app shrink-0 inline-flex items-center rounded-md bg-danger px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/90"
         >
           Choose a plan
         </Link>
@@ -89,7 +89,7 @@ export async function TrialBanner() {
       </div>
       <Link
         href="/settings/billing"
-        className="shrink-0 inline-flex items-center rounded-md bg-brand px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+        className="hide-in-app shrink-0 inline-flex items-center rounded-md bg-brand px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
       >
         Upgrade
       </Link>

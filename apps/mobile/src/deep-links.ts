@@ -1,44 +1,39 @@
 import { App, type URLOpenListenerEvent } from '@capacitor/app'
-import { Capacitor } from '@capacitor/core'
+import { PORTAL_BASE, isBeddiloHost } from './config'
 import { log } from './log'
 
-const PORTAL_BASE = 'https://app.gh-hostels.com'
-
 /**
- * Navigate the webview to a deep-link path inside the portal.
- * We drive the webview via window.location since Capacitor exposes the
- * loaded page as the same `window`.
+ * Send the WebView to a path on the app host (push taps, role routing).
+ * `replace` keeps the hop out of history, so Android's back button doesn't
+ * return to a page that would only redirect forward again.
  */
-export function navigateWebview(path: string): void {
-  if (!path.startsWith('/')) {
+export function navigateWebview(path: string, { replace = false } = {}): void {
+  if (!path.startsWith('/') || path.startsWith('//')) {
     log.warn('deep-link: refusing non-absolute path', { path })
     return
   }
-  // Safety net: main.js re-runs on every in-app navigation (it's injected
-  // as a WKUserScript — see MainViewController.swift), so anything that
-  // calls navigateWebview() on boot must not re-navigate to the page
-  // that's already loaded, or it loops.
-  if (window.location.pathname === path) {
-    log.info('deep-link: already on target path, skipping', { path })
-    return
+  const target = new URL(path, PORTAL_BASE)
+  if (window.location.host === target.host && window.location.pathname + window.location.search === path) {
+    return // already there (main.js runs on every page; don't loop)
   }
-  const target = `${PORTAL_BASE}${path}`
-  log.info('deep-link: navigating webview', { target })
-  window.location.assign(target)
+  log.info('deep-link: navigating', { path })
+  if (replace) window.location.replace(target.href)
+  else window.location.assign(target.href)
 }
 
 /**
- * Wire up iOS universal links / Android app links. For v1 (push-only deep
- * links) this is a no-op until a domain association file is published,
- * but we register the listener so future link openings work without code change.
+ * Links that open the app (App Links / Universal Links once the domain
+ * association files are published): stay on Beddilo hosts only.
  */
 export function setupDeepLinks(): void {
-  if (!Capacitor.isNativePlatform()) return
-  App.addListener('appUrlOpen', (event: URLOpenListenerEvent) => {
+  void App.addListener('appUrlOpen', (event: URLOpenListenerEvent) => {
     try {
       const url = new URL(event.url)
-      log.info('deep-link: appUrlOpen', { path: url.pathname })
-      navigateWebview(url.pathname + url.search)
+      if (url.protocol === 'https:' && isBeddiloHost(url.host)) {
+        if (url.href !== window.location.href) window.location.assign(url.href)
+      } else {
+        log.warn('deep-link: ignored', { url: event.url })
+      }
     } catch (err) {
       log.error('deep-link: parse failed', err)
     }

@@ -29,7 +29,7 @@ export default async function OwnerMobileTodayPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-bold text-slate-800">Today</h1>
-        <Link href="/owner-digest/history" className="text-sm font-medium text-blue-600">
+        <Link href="/owner-digest/history" className="text-sm font-semibold text-brand">
           History
         </Link>
       </div>
@@ -39,10 +39,9 @@ export default async function OwnerMobileTodayPage() {
       ) : (
         <div className="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
           <p className="text-sm text-slate-600">
-            Today&apos;s digest has not been computed yet. It will appear after the
-            tenant&apos;s configured digest time.
+            Today&apos;s summary isn&apos;t ready yet. It&apos;s prepared at the end of each day; check back later or open a past day.
           </p>
-          <Link href="/owner-digest/history" className="mt-4 inline-block text-sm font-medium text-blue-600">
+          <Link href="/owner-digest/history" className="mt-4 inline-block text-sm font-semibold text-brand">
             View past digests →
           </Link>
         </div>

@@ -1,3 +1,4 @@
+import { DeleteAccountLink } from '@/components/account/delete-account-link'
 import type { Metadata } from 'next'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getOccupantSession } from '@/lib/auth/occupant-session'
@@ -169,8 +170,10 @@ export default async function ProfilePage() {
         </button>
       </form>
 
-      <p className="pb-2 text-center text-[10px] text-slate-300">
-        v1.0 · Powered by HMS
+      <DeleteAccountLink />
+
+      <p className="pb-2 text-center text-xs text-slate-400">
+        Powered by Beddilo
       </p>
 
     </div>

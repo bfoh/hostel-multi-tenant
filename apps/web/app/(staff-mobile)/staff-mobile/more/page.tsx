@@ -1,3 +1,4 @@
+import { DeleteAccountLink } from '@/components/account/delete-account-link'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Link from 'next/link'
@@ -35,7 +36,7 @@ export default async function StaffMobileMorePage() {
   const tenantId   = h.get('x-tenant-id')
   const tenantRole = h.get('x-tenant-role') ?? ''
   const tenantName = h.get('x-tenant-name') ?? 'My Property'
-  const color       = h.get('x-tenant-color') ?? '#2F7D57'
+  const color       = h.get('x-tenant-color') ?? '#173B42'
   const nounSingular = h.get('x-tenant-business-type') === 'hotel' ? 'Hotel' : 'Hostel'
   if (!tenantId) redirect('/login')
 
@@ -128,6 +129,8 @@ export default async function StaffMobileMorePage() {
           Sign out
         </button>
       </form>
+
+      <DeleteAccountLink />
 
       <p className="pb-2 text-center text-[10px] text-slate-300">{tenantName} · Staff Portal</p>
     </div>

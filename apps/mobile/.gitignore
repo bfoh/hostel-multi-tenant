@@ -13,3 +13,4 @@ android/local.properties
 .env
 .env.local
 src/main.js
+www/

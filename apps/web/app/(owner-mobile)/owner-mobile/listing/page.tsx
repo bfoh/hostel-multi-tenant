@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export default async function OwnerMobileListingPage() {
   const h        = await headers()
   const tenantId = h.get('x-tenant-id')
-  const color    = h.get('x-tenant-color') ?? '#2F7D57'
+  const color    = h.get('x-tenant-color') ?? '#173B42'
   const nounSingular = h.get('x-tenant-business-type') === 'hotel' ? 'hotel' : 'hostel'
 
   const admin = createAdminClient()
@@ -44,8 +44,8 @@ export default async function OwnerMobileListingPage() {
         href="/rooms/categories"
         className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors active:bg-slate-50"
       >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50">
-          <ImageIcon className="h-4.5 w-4.5 text-blue-500" />
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle">
+          <ImageIcon className="h-4.5 w-4.5 text-brand" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-800">Room types &amp; photos</p>

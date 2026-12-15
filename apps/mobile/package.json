@@ -1,32 +1,32 @@
 {
-  "name": "@gh-hostels/mobile",
-  "version": "0.1.0",
+  "name": "@beddilo/mobile",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "ios": "npx cap run ios",
     "android": "npx cap run android",
-    "build": "esbuild src/main.ts --bundle --format=esm --outfile=src/main.js --platform=browser",
+    "build": "node scripts/build-www.mjs",
     "sync": "npm run build && npx cap sync",
+    "icons": "node scripts/make-icons.mjs",
     "open:ios": "npx cap open ios",
     "open:android": "npx cap open android",
+    "bundle:android": "npm run sync && cd android && ./gradlew bundleRelease",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@capacitor/app": "^6.0.0",
-    "@capacitor/camera": "^6.0.0",
-    "@capacitor/core": "^6.1.0",
-    "@capacitor/haptics": "^6.0.0",
-    "@capacitor/preferences": "^6.0.0",
-    "@capacitor/push-notifications": "^6.0.0",
-    "@capacitor/splash-screen": "^6.0.0",
-    "@capacitor/status-bar": "^6.0.0",
-    "capacitor-native-biometric": "^4.2.2"
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/camera": "^8.2.8",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/push-notifications": "^8.1.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capgo/capacitor-native-biometric": "^8.9.3"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.1.0",
-    "@capacitor/ios": "^6.1.0",
-    "@capacitor/android": "^6.1.0",
-    "@capacitor/assets": "^3.0.5",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
     "esbuild": "^0.24.0",
     "typescript": "^5.5.0"
   }

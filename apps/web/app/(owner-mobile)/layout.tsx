@@ -29,7 +29,7 @@ export default async function OwnerMobileLayout({ children }: { children: React.
 
   const tenantName  = h.get('x-tenant-name') ?? 'Beddilo'
   const tenantLogo  = h.get('x-tenant-logo')
-  const tenantColor = h.get('x-tenant-color') ?? '#2F7D57'
+  const tenantColor = h.get('x-tenant-color') ?? '#173B42'
 
   return (
     <div className="min-h-screen bg-[#F6F7F9]">

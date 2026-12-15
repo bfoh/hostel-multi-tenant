@@ -39,7 +39,7 @@ export default async function OwnerDigestTodayPage() {
     >
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Today</h1>
-        <Link href="/owner-digest/history" className="text-sm font-medium text-blue-600">
+        <Link href="/owner-digest/history" className="text-sm font-semibold text-brand">
           History
         </Link>
       </header>
@@ -49,12 +49,11 @@ export default async function OwnerDigestTodayPage() {
       ) : (
         <div className="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
           <p className="text-sm text-slate-600">
-            Today's digest has not been computed yet. It will appear after the
-            tenant's configured digest time.
+            Today&apos;s summary isn&apos;t ready yet. It&apos;s prepared at the end of each day; check back later or open a past day.
           </p>
           <Link
             href="/owner-digest/history"
-            className="mt-4 inline-block text-sm font-medium text-blue-600"
+            className="mt-4 inline-block text-sm font-semibold text-brand"
           >
             View past digests →
           </Link>

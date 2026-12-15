@@ -7,6 +7,7 @@ import { QueryProvider } from '@/components/providers/query-provider'
 import { AuthTokenHandler } from '@/components/providers/auth-token-handler'
 import { Toaster } from '@/components/ui/toaster'
 import { ServiceWorkerRegister } from '@/components/pwa/service-worker-register'
+import { isInAppUserAgent } from '@/lib/native/in-app'
 import '@/app/globals.css'
 
 // ── Font loading ─────────────────────────────────────────────────────────────
@@ -138,12 +139,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const tenantName = headersList.get('x-tenant-name')
   const tenantColor = headersList.get('x-tenant-color')
   const tenantLogo = headersList.get('x-tenant-logo')
+  const inApp = isInAppUserAgent(headersList.get('user-agent'))
 
   return (
     <html
       lang="en"
       suppressHydrationWarning
-      className={`overflow-x-clip ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable} ${fontCedi.variable}`}
+      className={`overflow-x-clip${inApp ? ' in-app' : ''} ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable} ${fontCedi.variable}`}
     >
       <head>
         {/* Inject tenant primary color as CSS variable override */}

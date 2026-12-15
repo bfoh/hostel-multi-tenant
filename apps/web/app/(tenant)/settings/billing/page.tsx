@@ -9,6 +9,8 @@ import {
 } from '@/lib/platform-plans'
 import { listSubscriptions } from '@/lib/paystack'
 import { BillingClient } from '@/components/settings/billing-client'
+import { PlanStatusInApp } from '@/components/settings/plan-status-in-app'
+import { isNativeApp } from '@/lib/native/in-app'
 
 export const metadata: Metadata = { title: 'Billing' }
 export const dynamic = 'force-dynamic'
@@ -16,6 +18,7 @@ export const dynamic = 'force-dynamic'
 export default async function BillingPage() {
   const tenantId = await getServerTenantId()
   const businessType = (await getServerBusinessType())
+  const inApp = await isNativeApp()
 
   // Tier-level metadata (interval-agnostic)
   const plans = listPlatformPlans('monthly', businessType).map((p) => ({
@@ -166,6 +169,14 @@ export default async function BillingPage() {
         </p>
       </div>
 
+      {inApp ? (
+        <PlanStatusInApp
+          planLabel={plans.find((p) => p.name === (subscription?.plan_name ?? tenantPlan))?.displayName ?? tenantPlan}
+          status={subscription?.status ?? tenantStatus}
+          trialEndsAt={trialEndsAt}
+          renewsAt={subscription?.next_payment_at ?? null}
+        />
+      ) : (
       <BillingClient
         plans={plans}
         pricing={pricing}
@@ -175,8 +186,9 @@ export default async function BillingPage() {
         tenantStatus={tenantStatus}
         trialEndsAt={trialEndsAt}
       />
+      )}
 
-      <div className="rounded-xl border border-border bg-surface-sunken p-5 text-xs text-text-secondary space-y-2">
+      <div className="hide-in-app rounded-xl border border-border bg-surface-sunken p-5 text-xs text-text-secondary space-y-2">
         <p className="font-medium text-text-primary">Billing notes</p>
         <ul className="space-y-1 list-disc pl-4">
           <li>Subscriptions are billed by card through Paystack on your chosen cycle — monthly, quarterly, every 6 months, or yearly. Longer cycles are discounted up to 15%.</li>

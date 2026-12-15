@@ -473,7 +473,7 @@ export default async function ForOwnersPage({
                   Start 30-day free trial
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
-                <a href="#pricing" className="bd-btn-secondary bd-focus">
+                <a href="#pricing" className="hide-in-app bd-btn-secondary bd-focus">
                   See pricing
                 </a>
               </div>
@@ -593,7 +593,7 @@ export default async function ForOwnersPage({
         <section
           id="pricing"
           aria-labelledby="pricing-heading"
-          className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24"
+          className="hide-in-app mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24"
         >
           <div className="max-w-2xl px-1 sm:px-0">
             <h2 id="pricing-heading" className="bd-h2">

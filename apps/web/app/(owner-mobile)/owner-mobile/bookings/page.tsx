@@ -16,7 +16,7 @@ export default async function OwnerMobileBookingsPage() {
 
   const h        = await headers()
   const tenantId = h.get('x-tenant-id')
-  const color    = h.get('x-tenant-color') ?? '#2F7D57'
+  const color    = h.get('x-tenant-color') ?? '#173B42'
   if (!tenantId) redirect('/login')
 
   const bookings = (await getBookings()) as any[]

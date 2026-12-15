@@ -1,70 +1,141 @@
 PODS:
-  - Capacitor (6.2.2):
+  - Capacitor (8.7.1):
     - CapacitorCordova
-  - CapacitorApp (6.0.3):
+  - CapacitorApp (8.1.2):
     - Capacitor
-  - CapacitorCamera (6.1.3):
+  - CapacitorCamera (8.2.8):
     - Capacitor
-  - CapacitorCordova (6.2.2)
-  - CapacitorHaptics (6.0.3):
+    - IONCameraLib (~> 2.0.0)
+  - CapacitorCordova (8.7.1)
+  - CapacitorHaptics (8.0.2):
     - Capacitor
-  - CapacitorNativeBiometric (0.0.1):
+  - CapacitorPreferences (8.0.1):
     - Capacitor
-  - CapacitorPreferences (6.0.4):
+  - CapacitorPushNotifications (8.1.3):
     - Capacitor
-  - CapacitorPushNotifications (6.0.5):
+  - CapacitorSplashScreen (8.0.2):
     - Capacitor
-  - CapacitorSplashScreen (6.0.4):
+  - CapgoCapacitorNativeBiometric (7.1.13):
     - Capacitor
-  - CapacitorStatusBar (6.0.3):
-    - Capacitor
+  - FirebaseCore (12.19.3):
+    - FirebaseCoreInternal (~> 12.19.0)
+    - GoogleUtilities/Environment (~> 8.1)
+    - GoogleUtilities/Logger (~> 8.1)
+  - FirebaseCoreInternal (12.19.0):
+    - "GoogleUtilities/NSData+zlib (~> 8.1)"
+  - FirebaseInstallations (12.19.0):
+    - FirebaseCore (~> 12.19.0)
+    - GoogleUtilities/Environment (~> 8.1)
+    - GoogleUtilities/UserDefaults (~> 8.1)
+    - PromisesObjC (~> 2.4)
+  - FirebaseMessaging (12.19.0):
+    - FirebaseCore (~> 12.19.0)
+    - FirebaseInstallations (~> 12.19.0)
+    - GoogleDataTransport (~> 10.1)
+    - GoogleUtilities/AppDelegateSwizzler (~> 8.1)
+    - GoogleUtilities/Environment (~> 8.1)
+    - GoogleUtilities/Reachability (~> 8.1)
+    - GoogleUtilities/UserDefaults (~> 8.1)
+    - nanopb (~> 3.30910.0)
+  - GoogleDataTransport (10.1.1):
+    - nanopb (~> 3.30910.0)
+    - PromisesObjC (~> 2.4)
+  - GoogleUtilities/AppDelegateSwizzler (8.1.5):
+    - GoogleUtilities/Environment
+    - GoogleUtilities/Logger
+    - GoogleUtilities/Network
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Environment (8.1.5):
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Logger (8.1.5):
+    - GoogleUtilities/Environment
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Network (8.1.5):
+    - GoogleUtilities/Logger
+    - "GoogleUtilities/NSData+zlib"
+    - GoogleUtilities/Privacy
+    - GoogleUtilities/Reachability
+  - "GoogleUtilities/NSData+zlib (8.1.5)":
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Privacy (8.1.5)
+  - GoogleUtilities/Reachability (8.1.5):
+    - GoogleUtilities/Logger
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/UserDefaults (8.1.5):
+    - GoogleUtilities/Logger
+    - GoogleUtilities/Privacy
+  - IONCameraLib (2.0.0)
+  - nanopb (3.30910.0):
+    - nanopb/decode (= 3.30910.0)
+    - nanopb/encode (= 3.30910.0)
+  - nanopb/decode (3.30910.0)
+  - nanopb/encode (3.30910.0)
+  - PromisesObjC (2.4.1)
 
 DEPENDENCIES:
-  - "Capacitor (from `../../../../node_modules/@capacitor/ios`)"
-  - "CapacitorApp (from `../../../../node_modules/@capacitor/app`)"
-  - "CapacitorCamera (from `../../../../node_modules/@capacitor/camera`)"
-  - "CapacitorCordova (from `../../../../node_modules/@capacitor/ios`)"
-  - "CapacitorHaptics (from `../../../../node_modules/@capacitor/haptics`)"
-  - CapacitorNativeBiometric (from `../../../../node_modules/capacitor-native-biometric`)
-  - "CapacitorPreferences (from `../../../../node_modules/@capacitor/preferences`)"
-  - "CapacitorPushNotifications (from `../../../../node_modules/@capacitor/push-notifications`)"
-  - "CapacitorSplashScreen (from `../../../../node_modules/@capacitor/splash-screen`)"
-  - "CapacitorStatusBar (from `../../../../node_modules/@capacitor/status-bar`)"
+  - "Capacitor (from `../../node_modules/@capacitor/ios`)"
+  - "CapacitorApp (from `../../node_modules/@capacitor/app`)"
+  - "CapacitorCamera (from `../../node_modules/@capacitor/camera`)"
+  - "CapacitorCordova (from `../../node_modules/@capacitor/ios`)"
+  - "CapacitorHaptics (from `../../node_modules/@capacitor/haptics`)"
+  - "CapacitorPreferences (from `../../node_modules/@capacitor/preferences`)"
+  - "CapacitorPushNotifications (from `../../node_modules/@capacitor/push-notifications`)"
+  - "CapacitorSplashScreen (from `../../node_modules/@capacitor/splash-screen`)"
+  - "CapgoCapacitorNativeBiometric (from `../../node_modules/@capgo/capacitor-native-biometric`)"
+  - FirebaseMessaging
+
+SPEC REPOS:
+  trunk:
+    - FirebaseCore
+    - FirebaseCoreInternal
+    - FirebaseInstallations
+    - FirebaseMessaging
+    - GoogleDataTransport
+    - GoogleUtilities
+    - IONCameraLib
+    - nanopb
+    - PromisesObjC
 
 EXTERNAL SOURCES:
   Capacitor:
-    :path: "../../../../node_modules/@capacitor/ios"
+    :path: "../../node_modules/@capacitor/ios"
   CapacitorApp:
-    :path: "../../../../node_modules/@capacitor/app"
+    :path: "../../node_modules/@capacitor/app"
   CapacitorCamera:
-    :path: "../../../../node_modules/@capacitor/camera"
+    :path: "../../node_modules/@capacitor/camera"
   CapacitorCordova:
-    :path: "../../../../node_modules/@capacitor/ios"
+    :path: "../../node_modules/@capacitor/ios"
   CapacitorHaptics:
-    :path: "../../../../node_modules/@capacitor/haptics"
-  CapacitorNativeBiometric:
-    :path: "../../../../node_modules/capacitor-native-biometric"
+    :path: "../../node_modules/@capacitor/haptics"
   CapacitorPreferences:
-    :path: "../../../../node_modules/@capacitor/preferences"
+    :path: "../../node_modules/@capacitor/preferences"
   CapacitorPushNotifications:
-    :path: "../../../../node_modules/@capacitor/push-notifications"
+    :path: "../../node_modules/@capacitor/push-notifications"
   CapacitorSplashScreen:
-    :path: "../../../../node_modules/@capacitor/splash-screen"
-  CapacitorStatusBar:
-    :path: "../../../../node_modules/@capacitor/status-bar"
+    :path: "../../node_modules/@capacitor/splash-screen"
+  CapgoCapacitorNativeBiometric:
+    :path: "../../node_modules/@capgo/capacitor-native-biometric"
 
 SPEC CHECKSUMS:
-  Capacitor: e5e90f2d4b63d72129511b1afb8247f2f06ad8b7
-  CapacitorApp: 22c94146dfaae1159ab7059cbd51e76d9f2d45ec
-  CapacitorCamera: 36dd808d7a49f946c1743b41d518208777e1fbd9
-  CapacitorCordova: c2c76283b5c00cf6073bab0b1311e3b10bd17254
-  CapacitorHaptics: 1618db3e2d11f252c20127838b184dbc893194bc
-  CapacitorNativeBiometric: b47637a8cd349bdac014424bb4ddcae9ee5d4919
-  CapacitorPreferences: 877e40a640ee4311d4f7e334227a7b40052b9039
-  CapacitorPushNotifications: 83974a7be0f6829c26148f6ed65745b96a7d16bd
-  CapacitorSplashScreen: f65292695df7d7b24a22954a6cfbaecadd1718a4
-  CapacitorStatusBar: 38665f1a18c55677098367a29f6b42126b72dc65
+  Capacitor: 7dec053f0335f7597c51fcb4c0fb13d8c2fb8e08
+  CapacitorApp: 542f92c179e3e08ed5d787846bcfa1b377e9745e
+  CapacitorCamera: 9650945ce7ecec759b68eee5df899646cf520329
+  CapacitorCordova: f92923f1220293d3ea658126657856f5b7c84ba2
+  CapacitorHaptics: 4e1e84c2b74fb5918e403fb8f0e73a07d05937df
+  CapacitorPreferences: 0fa33b3affebf12d96358b491ed7c2b39bec3270
+  CapacitorPushNotifications: c988f0ebfd23a09e6369a44b74088ae1a2aff8b4
+  CapacitorSplashScreen: 120117d1b2264bba31a6e6f998f51e510144dd12
+  CapgoCapacitorNativeBiometric: 20ce115dc65be809242ecc76456c0c146ebccc1d
+  FirebaseCore: ab948de5d99e69aeed3cd6f5ace263ce795b2559
+  FirebaseCoreInternal: 656b1c2fd5a1c5976183dc54b73deda78fb26ee3
+  FirebaseInstallations: f70a49eed611f5602f373e40974b3b01556ac217
+  FirebaseMessaging: c15f48126adbe8b4d3238a5e1fa24bab3ad3e472
+  GoogleDataTransport: a24e58982ab3ba2f64d79613e027fe7f57e88539
+  GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
+  IONCameraLib: 729cae576e1a952602ce750a9790b6dc7d7e2e95
+  nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
+  PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
 
-PODFILE CHECKSUM: 98f3f66b557e4c0bb24b63909327626d00902e5a
+PODFILE CHECKSUM: 16799b3396ba8d11b62e665c4c8ce201d28eadab
 
 COCOAPODS: 1.17.0
