@@ -77,6 +77,12 @@ async function resolveSmsBody(
   return renderTemplate(fallback, vars)
 }
 
+/** Append the rate-your-stay link to a checkout message, once. */
+export function withReviewLink(message: string, reviewUrl?: string): string {
+  if (!reviewUrl || message.includes(reviewUrl)) return message
+  return `${message.trimEnd()} How was your stay? Rate it in a minute: ${reviewUrl}`
+}
+
 /* ── Typed message templates ─────────────────────────────────────── */
 
 export async function sendBookingConfirmation(params: {
@@ -361,6 +367,8 @@ export async function sendCheckedOutSms(params: {
   bookingRef: string
   hostelName: string
   tenantId?: string
+  /** Link to rate the stay (the guest portal's review form). */
+  reviewUrl?: string
 }) {
   const fallback =
     "Hi {{first_name}}, you've checked out of {{hostel_name}}. Ref: {{booking_ref}}. " +
@@ -373,11 +381,15 @@ export async function sendCheckedOutSms(params: {
       first_name: params.firstName,
       booking_ref: params.bookingRef,
       hostel_name: params.hostelName,
+      review_url: params.reviewUrl ?? '',
     },
     params.tenantId
   )
 
-  await send(params.phone, msg)
+  // SMS reaches every guest (email is optional at booking), so the review
+  // link rides on it, after the property's own wording unless a custom
+  // template already placed {{review_url}}.
+  await send(params.phone, withReviewLink(msg, params.reviewUrl))
 }
 
 /**

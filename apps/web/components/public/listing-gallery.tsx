@@ -52,13 +52,14 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
               role="group"
               aria-roledescription="slide"
               aria-label={`${i + 1} of ${count}`}
-              className="aspect-[4/3] w-full shrink-0 snap-center sm:aspect-[16/9] lg:aspect-[5/2]"
+              className="relative aspect-[4/3] w-full shrink-0 snap-center sm:aspect-[16/9] lg:aspect-[5/2]"
             >
               <ListingPhoto
                 src={src}
                 alt={`${name}, photo ${i + 1} of ${count}`}
                 name={name}
                 sizes="(min-width: 1152px) 1104px, 100vw"
+                priority={i === 0}
               />
             </div>
           ))}

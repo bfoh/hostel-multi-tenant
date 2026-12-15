@@ -1,6 +1,8 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { getBookingRevenueBreakdown } from '@/lib/data/booking-finance'
+import { listingPhotoProgress, type ListingPhotoProgress } from '@/lib/listing-photos'
+import type { DirectoryListing } from '@/lib/directory'
 
 /**
  * Occupancy summary: total rooms, occupied rooms, pct.
@@ -231,4 +233,57 @@ export async function getRevenueBreakdown() {
     cashPct:    total > 0 ? Math.round((cash    / total) * 100) : 0,
     digitalPct: total > 0 ? Math.round((digital / total) * 100) : 0,
   }
+}
+
+/**
+ * The owner's marketplace listing as guests see it, plus how far its photos
+ * are (see lib/listing-photos.ts). `listing` is the same shape the
+ * marketplace cards use, so the dashboard can show the real card; it is
+ * null when the property has no active room type yet (no card to show).
+ */
+export async function getListingPhotoStatus(): Promise<{
+  listed: boolean
+  progress: ListingPhotoProgress
+  listing: DirectoryListing | null
+} | null> {
+  const tenantId = await getServerTenantId()
+  if (!tenantId) return null
+
+  const admin = createAdminClient()
+  const [{ data: t }, { data: cats }] = await Promise.all([
+    admin
+      .from('tenants')
+      .select('slug, name, tagline, logo_url, hero_image_url, primary_color, address_city, address_region, business_type, accommodation_type, created_at, listed_publicly')
+      .eq('id', tenantId)
+      .maybeSingle(),
+    admin
+      .from('room_categories')
+      .select('name, base_rate, rate_unit, image_urls, sort_order')
+      .eq('tenant_id', tenantId)
+      .eq('is_active', true)
+      .order('sort_order'),
+  ])
+  if (!t) return null
+
+  const categories = (cats ?? []) as { name: string; base_rate: number; rate_unit: string; image_urls: string[] | null }[]
+  const progress = listingPhotoProgress(t.hero_image_url, categories)
+
+  let listing: DirectoryListing | null = null
+  if (categories.length > 0) {
+    const minRate = Math.min(...categories.map((c) => c.base_rate))
+    const firstPhoto = categories.map((c) => (c.image_urls ?? [])[0]).find(Boolean) ?? null
+    listing = {
+      slug: t.slug, name: t.name, tagline: t.tagline, logo_url: t.logo_url,
+      primary_color: t.primary_color, address_city: t.address_city, address_region: t.address_region,
+      business_type: t.business_type as DirectoryListing['business_type'],
+      accommodation_type: (t as { accommodation_type?: string | null }).accommodation_type ?? null,
+      from_rate: minRate,
+      from_rate_unit: categories.find((c) => c.base_rate === minRate)?.rate_unit ?? 'semester',
+      category_count: categories.length,
+      hero_image_url: t.hero_image_url ?? firstPhoto,
+      created_at: t.created_at,
+    }
+  }
+
+  return { listed: t.listed_publicly !== false, progress, listing }
 }

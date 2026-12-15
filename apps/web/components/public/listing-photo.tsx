@@ -1,8 +1,21 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
 import { ImageOff } from 'lucide-react'
 import { listingInitials } from '@/lib/listing-display'
+
+/** Owner uploads live in Supabase Storage's public buckets, which
+ *  next.config.ts allows the image optimiser to fetch. Anything else (an
+ *  old URL on another host) is shown as-is rather than failing the render. */
+export function isOptimisableUpload(src: string): boolean {
+  try {
+    const u = new URL(src)
+    return u.protocol === 'https:' && u.hostname.endsWith('.supabase.co') && u.pathname.startsWith('/storage/v1/object/public/')
+  } catch {
+    return false
+  }
+}
 
 /**
  * Listing photo with a fallback. Only ever shows the property's own
@@ -17,6 +30,7 @@ export function ListingPhoto({
   name,
   className = '',
   sizes,
+  priority = false,
 }: {
   src: string
   alt: string
@@ -24,6 +38,9 @@ export function ListingPhoto({
   name: string
   className?: string
   sizes?: string
+  /** Load early with high priority: only for photos in the first screen
+   *  (they decide the page's Largest Contentful Paint). */
+  priority?: boolean
 }) {
   const [failed, setFailed] = useState(false)
   const imgRef = useRef<HTMLImageElement>(null)
@@ -46,17 +63,40 @@ export function ListingPhoto({
     )
   }
 
+  const imgClass = `h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none ${className}`
+
+  // Owner photos are often full-size phone shots or PNG screenshots (one
+  // live cover was 2.5 MB). next/image resizes them per screen and serves
+  // AVIF/WebP; the parent box must be positioned (it fills it).
+  if (isOptimisableUpload(src)) {
+    return (
+      <Image
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes ?? '100vw'}
+        quality={70}
+        // Next 16 deprecates `priority`; its docs prefer these two.
+        loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : 'auto'}
+        onError={() => setFailed(true)}
+        className={imgClass}
+      />
+    )
+  }
+
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       ref={imgRef}
       src={src}
       alt={alt}
-      sizes={sizes}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
       decoding="async"
       onError={() => setFailed(true)}
-      className={`h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none ${className}`}
+      className={`absolute inset-0 ${imgClass}`}
     />
   )
 }

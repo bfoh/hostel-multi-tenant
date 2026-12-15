@@ -1,9 +1,19 @@
 import Link from 'next/link'
-import { getSetupChecklist } from '@/lib/data/dashboard'
+import { headers } from 'next/headers'
+import { getSetupChecklist, getListingPhotoStatus } from '@/lib/data/dashboard'
 import { getServerBusinessType } from '@/lib/auth/tenant'
+import { ListingPhotosPrompt } from '@/components/dashboard/listing-photos-prompt'
 
 export async function SetupChecklist() {
-  const [status, businessType] = await Promise.all([getSetupChecklist(), getServerBusinessType()])
+  // Owners and managers can upload listing photos (Settings → Public
+  // listing); other roles never see the photo step.
+  const role = (await headers()).get('x-tenant-role')
+  const canEditPhotos = role === 'owner' || role === 'manager'
+  const [status, businessType, photos] = await Promise.all([
+    getSetupChecklist(),
+    getServerBusinessType(),
+    canEditPhotos ? getListingPhotoStatus() : Promise.resolve(null),
+  ])
   const nounSingular = businessType === 'hotel' ? 'hotel' : 'hostel'
 
   const steps = [
@@ -40,6 +50,26 @@ export async function SetupChecklist() {
       cta: 'Create booking',
     },
   ]
+
+  // Photos only matter once the property is on the marketplace with at
+  // least one room type (otherwise there is no card for guests to see).
+  const photoStep = photos?.listed && photos.listing
+    ? {
+        key: 'hasPhotos',
+        done: photos.progress.complete,
+        label: `Add photos of your ${nounSingular}`,
+        description: photos.progress.nextStep || 'Guests trust listings they can see.',
+        href: '/settings/listing',
+        cta: 'Add photos',
+      }
+    : null
+
+  // Setup done except the photos: show the fuller photo prompt (with the
+  // guest's view of the listing) in the checklist's place.
+  if (photoStep && !photoStep.done && steps.every((s) => s.done)) {
+    return <ListingPhotosPrompt progress={photos!.progress} listing={photos!.listing!} />
+  }
+  if (photoStep) steps.push(photoStep)
 
   const completedCount = steps.filter((s) => s.done).length
 

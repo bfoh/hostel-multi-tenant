@@ -220,9 +220,9 @@ export default async function LandingPage({
         {featured.length > 0 ? (
           <>
             <ul className={`mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:gap-5 lg:grid-cols-3 ${featured.length % 4 === 0 ? 'xl:grid-cols-4' : ''}`}>
-              {featured.map((l) => (
+              {featured.map((l, i) => (
                 <li key={l.slug}>
-                  <StayCard listing={l} />
+                  <StayCard listing={l} priority={i < 2} />
                 </li>
               ))}
             </ul>

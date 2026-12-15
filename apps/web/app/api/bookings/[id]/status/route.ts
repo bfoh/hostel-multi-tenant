@@ -56,8 +56,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from('bookings')
     .select(
       `
-      id, status, room_id, occupant_id, check_in_date, check_out_date, final_amount, paid_amount, review_token,
-      occupants(first_name, last_name, email),
+      id, booking_ref, status, room_id, occupant_id, check_in_date, check_out_date, final_amount, paid_amount, review_token,
+      occupants(first_name, last_name, email, phone),
       rooms(room_number, room_categories(name)),
       tenants(name, primary_color, logo_url, contact_phone, slug, business_type)
     `
@@ -141,6 +141,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     : null
   const tenant = Array.isArray(booking.tenants) ? booking.tenants[0] : booking.tenants
 
+  // Guest portal link carrying the review token: the confirmation email's
+  // "manage booking" link and, at checkout, the rate-your-stay link in both
+  // the email and the SMS.
+  let portalUrl: string | undefined
+  if (reviewToken && tenant?.slug && tenant.business_type) {
+    const rootDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN)
+    const host = tenantHost(tenant.slug, tenant.business_type as BusinessType, rootDomain)
+    portalUrl = `https://${host}/portal?reviewToken=${reviewToken}`
+  }
+
   if (occ?.email && tenant) {
     const guestName = `${occ.first_name} ${occ.last_name}`
     const hostelName = tenant.name
@@ -150,14 +160,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       new Date(d + 'T00:00:00').toLocaleDateString('en-GH', { dateStyle: 'long' })
     const formatGHS = (p: number) =>
       new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(p / 100)
-    const bookingRef = id.slice(0, 8).toUpperCase()
+    const bookingRef = (booking as { booking_ref?: string | null }).booking_ref ?? id.slice(0, 8).toUpperCase()
 
-    let portalUrl: string | undefined
-    if (reviewToken && tenant.slug && tenant.business_type) {
-      const rootDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN)
-      const host = tenantHost(tenant.slug, tenant.business_type as BusinessType, rootDomain)
-      portalUrl = `https://${host}/portal?reviewToken=${reviewToken}`
-    }
 
     if (nextStatus === 'confirmed') {
       sendEmail({
@@ -222,7 +226,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (tenant) {
     const guestName = occ ? `${occ.first_name} ${occ.last_name}` : 'Guest'
     const hostelName = tenant.name
-    const bookingRef = id.slice(0, 8).toUpperCase()
+    const bookingRef = (booking as { booking_ref?: string | null }).booking_ref ?? id.slice(0, 8).toUpperCase()
     const roomLabel = cat?.name ?? room?.room_number ?? ''
 
     if (occ?.phone) {
@@ -252,6 +256,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           bookingRef,
           hostelName,
           tenantId,
+          reviewUrl: portalUrl,
         }).catch(() => {})
       }
     }

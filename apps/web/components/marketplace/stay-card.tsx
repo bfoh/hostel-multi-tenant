@@ -34,7 +34,11 @@ export function coverFor(slug: string) {
   return COVERS[h % COVERS.length]
 }
 
-export function StayCard({ listing }: { listing: DirectoryListing }) {
+export function StayCard({ listing, priority = false }: {
+  listing: DirectoryListing
+  /** First-screen card: its photo loads early (see ListingPhoto). */
+  priority?: boolean
+}) {
   const name = displayName(listing.name)
   const location = listingLocation(listing.address_city, listing.address_region)
   const kind = stayTypeLabel(listing.business_type, listing.accommodation_type)
@@ -53,7 +57,8 @@ export function StayCard({ listing }: { listing: DirectoryListing }) {
             src={listing.hero_image_url}
             alt={`${name}, ${location || 'property photo'}`}
             name={name}
-            sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 50vw"
+            sizes="(min-width: 1280px) 400px, (min-width: 1024px) 33vw, 50vw"
+            priority={priority}
           />
         ) : (
           <NoPhotoCover listing={listing} name={name} />
@@ -100,7 +105,7 @@ function NoPhotoCover({ listing, name }: { listing: DirectoryListing; name: stri
       {listing.logo_url ? (
         <span className="flex h-[52%] max-h-24 items-center justify-center overflow-hidden rounded-2xl bg-white p-3 shadow-[0_1px_4px_rgba(34,20,48,0.12)]" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={listing.logo_url} alt="" loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
+          <img src={listing.logo_url} alt="" loading="lazy" decoding="async" width={96} height={96} className="max-h-full max-w-full object-contain" />
         </span>
       ) : (
         <span

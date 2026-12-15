@@ -312,8 +312,8 @@ export default async function BrowseDirectoryPage({
                 <>
                   <h2 className="sr-only">Results</h2>
                   <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
-                    {results.map((l) => (
-                      <li key={l.slug}><StayCard listing={l} /></li>
+                    {results.map((l, i) => (
+                      <li key={l.slug}><StayCard listing={l} priority={i < 2} /></li>
                     ))}
                   </ul>
                 </>
