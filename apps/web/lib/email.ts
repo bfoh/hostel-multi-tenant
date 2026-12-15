@@ -770,7 +770,7 @@ export function newTenantLeadHtml(opts: {
     }
   `
 
-  return baseTemplate('Beddilo — Ops', '#173B42', content, null)
+  return baseTemplate('Beddilo — Ops', '#6240E3', content, null)
 }
 
 /* ── Password reset email ───────────────────────────────────────────────── */

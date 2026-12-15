@@ -152,7 +152,7 @@ export default async function PublicBookingPage({
   const categories =
     tenant.online_booking_enabled === false ? [] : await getRoomCategories(tenant.id)
   // The property's own colour; Beddilo's Deep Teal when it hasn't set one.
-  const brandColor = tenant.primary_color ?? '#173B42'
+  const brandColor = tenant.primary_color ?? '#6240E3'
   const cms: CmsContent = tenant.website_content ?? {}
   const address = [tenant.address_line1, tenant.address_city, tenant.address_region].filter(Boolean).join(', ')
   const heading = 'font-display text-[22px] font-bold tracking-[-0.01em] text-bd-ink sm:text-[26px]'

@@ -20,7 +20,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
 
     const defaultBtn =
       tone === 'dark'
-        ? 'text-bd-ivory/70 hover:text-bd-ivory focus-visible:ring-bd-amber'
+        ? 'text-bd-lilac/70 hover:text-bd-lilac focus-visible:ring-bd-peach'
         : 'text-text-secondary hover:text-text-primary focus-visible:ring-brand'
 
     return (

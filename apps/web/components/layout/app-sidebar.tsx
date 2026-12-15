@@ -356,5 +356,5 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
 // Platform fallback when a tenant has neither a logo nor a name yet.
 
 function BuildingIcon() {
-  return <BeddiloMark tone="ivory" variant="small" title="" className="h-8 w-8" />
+  return <BeddiloMark tone="light" variant="small" title="" className="h-8 w-8" />
 }

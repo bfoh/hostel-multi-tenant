@@ -468,7 +468,7 @@ export default async function ForOwnersPage({
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
                 href={signupHref}
-                className="bd-focus inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-bd-teal px-6 text-[15px] font-semibold text-white transition-colors hover:bg-bd-teal-900"
+                className="bd-focus inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-bd-violet px-6 text-[15px] font-semibold text-white transition-colors hover:bg-bd-violet-900"
               >
                 Start 30-day free trial
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -518,7 +518,7 @@ export default async function ForOwnersPage({
           <ul className="mt-10 grid gap-x-8 gap-y-8 sm:mt-12 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
             {FEATURES.map((f) => (
               <li key={f.title} className="border-t border-bd-ink/10 pt-5">
-                <f.icon className="h-6 w-6 text-bd-teal" strokeWidth={1.75} aria-hidden="true" />
+                <f.icon className="h-6 w-6 text-bd-violet" strokeWidth={1.75} aria-hidden="true" />
                 <h3 className="mt-4 text-[16px] font-semibold">{f.title}</h3>
                 <p className="mt-1.5 text-[15px] leading-relaxed text-bd-slate">{f.desc}</p>
               </li>
@@ -539,7 +539,7 @@ export default async function ForOwnersPage({
               </p>
               <Link
                 href="/compare/spreadsheet"
-                className="bd-focus mt-5 inline-flex min-h-[44px] items-center gap-1.5 rounded text-[15px] font-semibold text-bd-teal hover:underline hover:underline-offset-4"
+                className="bd-focus mt-5 inline-flex min-h-[44px] items-center gap-1.5 rounded text-[15px] font-semibold text-bd-violet hover:underline hover:underline-offset-4"
               >
                 Compare in detail <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
@@ -558,7 +558,7 @@ export default async function ForOwnersPage({
                       <th scope="col" className="px-4 py-3.5 font-semibold text-bd-slate sm:px-5">Feature</th>
                       <th scope="col" className="px-3 py-3.5 text-center font-semibold text-bd-slate">Spreadsheets</th>
                       <th scope="col" className="px-3 py-3.5 text-center font-semibold text-bd-slate">Older software</th>
-                      <th scope="col" className="bg-bd-teal/[0.06] px-3 py-3.5 text-center font-semibold text-bd-ink">Beddilo</th>
+                      <th scope="col" className="bg-bd-violet/[0.06] px-3 py-3.5 text-center font-semibold text-bd-ink">Beddilo</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -567,7 +567,7 @@ export default async function ForOwnersPage({
                         <th scope="row" className="px-4 py-3.5 font-normal sm:px-5">{row.label}</th>
                         <td className="px-3 py-3.5 text-center"><CompareMark value={row.spreadsheet} /></td>
                         <td className="px-3 py-3.5 text-center"><CompareMark value={row.traditional} /></td>
-                        <td className="bg-bd-teal/[0.06] px-3 py-3.5 text-center"><CompareMark value={row.gh} highlight /></td>
+                        <td className="bg-bd-violet/[0.06] px-3 py-3.5 text-center"><CompareMark value={row.gh} highlight /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -608,7 +608,7 @@ export default async function ForOwnersPage({
                 <ul className="mt-6 flex-1 space-y-3">
                   {TRIAL_POINTS.map((point) => (
                     <li key={point} className="flex items-start gap-2.5 text-[15px]">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-teal" strokeWidth={2.5} aria-hidden="true" />
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" strokeWidth={2.5} aria-hidden="true" />
                       {point}
                     </li>
                   ))}
@@ -633,7 +633,7 @@ export default async function ForOwnersPage({
               </h2>
               <p className="mt-3 text-[16px] leading-relaxed text-bd-slate">
                 Something else on your mind? Email{' '}
-                <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-focus whitespace-nowrap rounded font-semibold text-bd-teal underline underline-offset-2">
+                <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-focus whitespace-nowrap rounded font-semibold text-bd-violet underline underline-offset-2">
                   {CONTACT_EMAIL.sales}
                 </a>
                 .
@@ -657,7 +657,7 @@ export default async function ForOwnersPage({
         </section>
 
         {/* ── CLOSING CTA ─────────────────────────────────────────── */}
-        <section aria-labelledby="cta-heading" className="bg-bd-teal text-white">
+        <section aria-labelledby="cta-heading" className="bg-bd-violet text-white">
           <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-14 sm:px-6 sm:py-20 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
               <h2 id="cta-heading" className="font-display text-white text-[28px] font-bold leading-tight tracking-[-0.015em] sm:text-[36px]">
@@ -671,7 +671,7 @@ export default async function ForOwnersPage({
             <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
               <Link
                 href={signupHref}
-                className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-white px-6 text-[15px] font-semibold text-bd-teal transition-colors hover:bg-bd-mist"
+                className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-white px-6 text-[15px] font-semibold text-bd-violet transition-colors hover:bg-bd-mist"
               >
                 Start free trial <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
@@ -698,7 +698,7 @@ function CompareMark({ value, highlight }: { value: CompareValue; highlight?: bo
     return (
       <>
         <Check
-          className={`mx-auto h-5 w-5 ${highlight ? 'text-bd-teal' : 'text-bd-slate'}`}
+          className={`mx-auto h-5 w-5 ${highlight ? 'text-bd-violet' : 'text-bd-slate'}`}
           strokeWidth={2.5}
           aria-hidden="true"
         />

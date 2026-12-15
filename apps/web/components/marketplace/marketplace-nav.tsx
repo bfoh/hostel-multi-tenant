@@ -59,7 +59,7 @@ export function MarketplaceNav({ stayLinks = true }: {
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-10">
-          <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 rounded-md p-1 text-bd-teal">
+          <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 rounded-md p-1 text-bd-plum">
             <BeddiloWordmark className="h-7 w-auto sm:h-8" title="" />
           </Link>
 
@@ -149,7 +149,7 @@ export function MarketplaceNav({ stayLinks = true }: {
                       <Link
                         href="/list-your-property"
                         onClick={() => setOpen(false)}
-                        className="bd-focus flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-bd-teal text-[15px] font-semibold text-white hover:bg-bd-teal-900"
+                        className="bd-focus flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-bd-violet text-[15px] font-semibold text-white hover:bg-bd-violet-900"
                       >
                         List your property <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </Link>

@@ -190,7 +190,7 @@ export default function LoginPage() {
       {/* Resident hint — one line until opened, so the form stays the focus. */}
       <details className="group rounded-lg border border-bd-ink/10 bg-bd-mist">
         <summary className="bd-focus flex min-h-[48px] cursor-pointer list-none items-center gap-2.5 rounded-lg px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-          <GraduationCap className="h-5 w-5 shrink-0 text-bd-teal" strokeWidth={1.75} aria-hidden="true" />
+          <GraduationCap className="h-5 w-5 shrink-0 text-bd-violet" strokeWidth={1.75} aria-hidden="true" />
           <span className="flex-1 text-[14px] font-semibold text-bd-ink">Student or resident?</span>
           <ChevronDown className="h-4 w-4 text-bd-slate transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
         </summary>

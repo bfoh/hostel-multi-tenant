@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google'
+import { Inter, Lexend, JetBrains_Mono } from 'next/font/google'
 import { headers } from 'next/headers'
 
 import { TenantProvider } from '@/components/providers/tenant-provider'
@@ -16,10 +16,9 @@ const fontSans = Inter({
   display: 'swap',
 })
 
-const fontDisplay = Plus_Jakarta_Sans({
+const fontDisplay = Lexend({
   subsets: ['latin', 'latin-ext'],
   variable: '--font-display',
-  weight: ['400', '500', '600', '700', '800'],
   display: 'swap',
 })
 
@@ -75,7 +74,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F7F2E9' },
+    { media: '(prefers-color-scheme: light)', color: '#F7F5FB' },
     { media: '(prefers-color-scheme: dark)', color: '#0F0F0E' },
   ],
   width: 'device-width',

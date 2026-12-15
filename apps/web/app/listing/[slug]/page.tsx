@@ -301,7 +301,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
             {bookingOpen && (
               <a
                 href="#rooms"
-                className="bd-focus hidden min-h-[44px] items-center gap-2 rounded-lg px-5 text-[14px] font-semibold text-white transition-colors hover:bg-bd-teal-900 sm:inline-flex"
+                className="bd-focus hidden min-h-[44px] items-center gap-2 rounded-lg px-5 text-[14px] font-semibold text-white transition-colors hover:bg-bd-violet-900 sm:inline-flex"
                 style={{ background: MP.primary }}
               >
                 See rooms <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -315,7 +315,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
           {gallery.length > 0 ? (
             <ListingGallery photos={gallery} name={name} />
           ) : (
-            <p className="flex items-center gap-2 rounded-lg bg-bd-ivory px-3 py-2.5 text-[14px] text-bd-slate">
+            <p className="flex items-center gap-2 rounded-lg bg-bd-lilac px-3 py-2.5 text-[14px] text-bd-slate">
               <ImageOff className="h-4 w-4 shrink-0" aria-hidden="true" />
               No photos yet. Contact the property if you&apos;d like to see the rooms.
             </p>
@@ -331,7 +331,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
           <ul className="mp-no-scrollbar flex gap-5 overflow-x-auto text-[14px] font-medium" style={{ color: MP.textSecondary }}>
             {sections.map((s) => (
               <li key={s.id} className="shrink-0">
-                <a href={`#${s.id}`} className="bd-focus block whitespace-nowrap border-b-2 border-transparent py-3 transition-colors hover:border-bd-teal/30 hover:text-bd-teal">
+                <a href={`#${s.id}`} className="bd-focus block whitespace-nowrap border-b-2 border-transparent py-3 transition-colors hover:border-bd-violet/30 hover:text-bd-violet">
                   {s.label}
                 </a>
               </li>
@@ -430,7 +430,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                               ) : (
                                 <a
                                   href={`${bookUrl}?room=${encodeURIComponent(c.id)}`}
-                                  className="bd-focus inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 text-[14px] font-semibold text-white transition-colors hover:bg-bd-teal-900"
+                                  className="bd-focus inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 text-[14px] font-semibold text-white transition-colors hover:bg-bd-violet-900"
                                   style={{ background: MP.primary }}
                                 >
                                   {isHostel ? 'Select room' : 'Check availability'}
@@ -562,7 +562,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                   {bookingOpen ? (
                     <a
                       href="#rooms"
-                      className="bd-focus mt-4 flex min-h-[44px] items-center justify-center gap-2 rounded-lg text-[15px] font-semibold text-white transition-colors hover:bg-bd-teal-900"
+                      className="bd-focus mt-4 flex min-h-[44px] items-center justify-center gap-2 rounded-lg text-[15px] font-semibold text-white transition-colors hover:bg-bd-violet-900"
                       style={{ background: MP.primary }}
                     >
                       See rooms &amp; prices
@@ -601,7 +601,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
             <Price amount={cheapest.base_rate} unit={cheapest.rate_unit} from />
             <a
               href={bookingOpen ? '#rooms' : contactActions ? '#contact' : '#rooms'}
-              className="bd-focus inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-5 text-[15px] font-semibold text-white transition-colors hover:bg-bd-teal-900"
+              className="bd-focus inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-5 text-[15px] font-semibold text-white transition-colors hover:bg-bd-violet-900"
               style={{ background: MP.primary }}
             >
               {bookingOpen ? 'See rooms' : 'Contact'}

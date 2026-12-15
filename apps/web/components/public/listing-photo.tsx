@@ -37,8 +37,8 @@ export function ListingPhoto({
 
   if (failed) {
     return (
-      <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 bg-bd-ivory-200 ${className}`}>
-        <span className="font-display text-[22px] font-bold text-bd-teal/45" aria-hidden="true">{listingInitials(name)}</span>
+      <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 bg-bd-lilac-200 ${className}`}>
+        <span className="font-display text-[22px] font-bold text-bd-violet/45" aria-hidden="true">{listingInitials(name)}</span>
         <span className="flex items-center gap-1 text-[12px] font-medium text-bd-slate">
           <ImageOff className="h-3.5 w-3.5" aria-hidden="true" /> Photo unavailable
         </span>

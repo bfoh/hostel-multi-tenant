@@ -16,17 +16,17 @@ import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
 export const authInputClass =
   'w-full rounded-lg border border-bd-ink/30 bg-white px-3.5 py-3 text-[16px] text-bd-ink sm:text-[15px] ' +
   'placeholder:text-bd-slate/80 transition-colors duration-200 ' +
-  'hover:border-bd-ink/50 focus:border-bd-teal focus:outline-none focus:ring-2 focus:ring-bd-teal/20 ' +
+  'hover:border-bd-ink/50 focus:border-bd-violet focus:outline-none focus:ring-2 focus:ring-bd-violet/20 ' +
   'aria-[invalid=true]:border-bd-danger aria-[invalid=true]:focus:ring-bd-danger/20'
 
 export const authLabelClass = 'block text-[14px] font-semibold text-bd-ink'
 
 export const authLinkClass =
-  'bd-focus rounded font-semibold text-bd-teal underline-offset-2 transition-colors hover:text-bd-teal-900 hover:underline'
+  'bd-focus rounded font-semibold text-bd-violet underline-offset-2 transition-colors hover:text-bd-violet-900 hover:underline'
 
 export const authPrimaryButtonClass =
-  'bd-focus inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-bd-teal px-4 text-[15px] font-semibold text-white ' +
-  'transition-colors hover:bg-bd-teal-900 disabled:cursor-not-allowed disabled:opacity-60'
+  'bd-focus inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-bd-violet px-4 text-[15px] font-semibold text-white ' +
+  'transition-colors hover:bg-bd-violet-900 disabled:cursor-not-allowed disabled:opacity-60'
 
 /** aria props linking an input to its <FieldError>. */
 export function fieldA11y(id: string, hasError: boolean) {
@@ -93,7 +93,7 @@ export function AuthStatusIcon({
   tone?: 'default' | 'danger'
   children: React.ReactNode
 }) {
-  const styles = tone === 'danger' ? 'bg-bd-danger/10 text-bd-danger' : 'bg-bd-teal/10 text-bd-teal'
+  const styles = tone === 'danger' ? 'bg-bd-danger/10 text-bd-danger' : 'bg-bd-violet/10 text-bd-violet'
   return (
     <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${styles}`}>
       {children}
@@ -103,7 +103,7 @@ export function AuthStatusIcon({
 
 const cardClass =
   'w-full max-w-[440px] rounded-xl border border-bd-ink/10 bg-white p-6 sm:p-8 ' +
-  'shadow-[0_1px_2px_rgba(18,36,41,0.04),0_12px_32px_-16px_rgba(18,36,41,0.14)]'
+  'shadow-[0_1px_2px_rgba(34,20,48,0.04),0_12px_32px_-16px_rgba(34,20,48,0.14)]'
 
 /**
  * Whole page for auth screens outside app/(auth) — invite, set password,
@@ -116,7 +116,7 @@ export function AuthPage({ children }: { children: React.ReactNode }) {
       className="flex min-h-[100dvh] flex-col items-center justify-center bg-bd-mist px-4 py-12 text-bd-ink"
       style={{ paddingTop: 'max(3rem, env(safe-area-inset-top))', paddingBottom: 'max(3rem, env(safe-area-inset-bottom))' }}
     >
-      <BeddiloWordmark className="mb-7 h-8 w-auto text-bd-teal" />
+      <BeddiloWordmark className="mb-7 h-8 w-auto text-bd-plum" />
       <div className={cardClass}>{children}</div>
     </div>
   )
@@ -126,7 +126,7 @@ export function AuthPage({ children }: { children: React.ReactNode }) {
 export function AuthLoading({ label }: { label?: string }) {
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-bd-mist px-4" role="status">
-      <Loader2 className="h-7 w-7 animate-spin text-bd-teal motion-reduce:animate-none" aria-hidden="true" />
+      <Loader2 className="h-7 w-7 animate-spin text-bd-violet motion-reduce:animate-none" aria-hidden="true" />
       {label
         ? <p className="text-[14px] font-medium text-bd-slate">{label}</p>
         : <span className="sr-only">Loading</span>}

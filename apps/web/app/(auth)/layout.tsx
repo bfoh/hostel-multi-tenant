@@ -6,7 +6,7 @@ import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
 
 export const metadata: Metadata = { title: 'Sign in' }
 
-const TEAL = '#173B42'
+const TEAL = '#6240E3'
 
 /**
  * Auth layout — a white card on the marketplace's mist page, the same look
@@ -22,7 +22,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
 
   return (
     <div
-      className="flex min-h-[100dvh] flex-col bg-bd-mist text-bd-ink selection:bg-bd-teal/20"
+      className="flex min-h-[100dvh] flex-col bg-bd-mist text-bd-ink selection:bg-bd-violet/20"
       style={{
         // Clears the notch/status bar and home indicator inside the native
         // app, where viewport-fit=cover (see app/layout.tsx) makes env()
@@ -78,14 +78,14 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
                 <span className="font-display text-[17px] font-bold text-bd-ink">{tenantName}</span>
               </div>
             ) : (
-              <Link href="/" aria-label="Beddilo home" className="bd-focus rounded-lg p-1 text-bd-teal">
+              <Link href="/" aria-label="Beddilo home" className="bd-focus rounded-lg p-1 text-bd-plum">
                 <BeddiloWordmark className="h-8 w-auto" title="" />
               </Link>
             )}
           </div>
 
           {/* Card */}
-          <div className="rounded-xl border border-bd-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(18,36,41,0.04),0_12px_32px_-16px_rgba(18,36,41,0.14)] sm:p-8">
+          <div className="rounded-xl border border-bd-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(34,20,48,0.04),0_12px_32px_-16px_rgba(34,20,48,0.14)] sm:p-8">
             {children}
           </div>
 

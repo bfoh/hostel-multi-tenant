@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og'
 import { SITE_DOMAIN } from '@/lib/brand'
+import { B_OUTER, LETTERS, PEACH, PILLOW, SLOT, VIOLET } from '@/components/brand/beddilo-logo'
 
 export const runtime = 'edge'
 
@@ -8,9 +9,9 @@ export const alt =
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
-const TEAL = '#173B42'
-const IVORY = '#F7F2E9'
-const AMBER = '#F2B95A'
+const TEAL = '#6240E3'
+const IVORY = '#F7F5FB'
+const AMBER = '#FDC58A'
 
 export default async function OpengraphImage() {
   return new ImageResponse(
@@ -26,28 +27,18 @@ export default async function OpengraphImage() {
           background:
             'radial-gradient(circle at 88% 0%, rgba(242,185,90,0.28), transparent 50%),' +
             'radial-gradient(circle at 0% 100%, rgba(234,128,107,0.24), transparent 55%),' +
-            `linear-gradient(160deg, #1E4950 0%, ${TEAL} 50%, #0B1F23 100%)`,
+            `linear-gradient(160deg, #4F2FC6 0%, ${TEAL} 50%, #1A1033 100%)`,
           color: IVORY,
           fontFamily: 'sans-serif',
         }}
       >
-        {/* Wordmark — same geometry as components/brand/beddilo-logo.tsx */}
+        {/* Logo — geometry from components/brand/beddilo-logo.tsx */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <svg width="309" height="80" viewBox="0 0 247 64" fill="none">
-            <g stroke={IVORY} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4.5 6.5V59.5H29.5Q35.5 59.5 35.5 53.5V44A15.5 15.5 0 0 0 4.5 44" />
-              <path d="M48.5 44H79.5A15.5 15.5 0 1 0 72.89 56.7" />
-              <circle cx="108" cy="44" r="15.5" />
-              <path d="M123.5 6.5V59.5" />
-              <circle cx="152" cy="44" r="15.5" />
-              <path d="M167.5 6.5V59.5" />
-              <path d="M182.5 28.5V59.5" />
-              <path d="M197.5 6.5V59.5" />
-              <circle cx="227" cy="44" r="15.5" />
-            </g>
-            <circle cx="182.5" cy="11" r="5.5" fill={IVORY} />
-            <rect x="14" y="41.5" width="12" height="4.5" rx="2.2" fill={AMBER} />
-            <rect x="12.5" y="48" width="15" height="7" rx="2" fill={AMBER} />
+          <svg width="350" height="95" viewBox="137 98 1929 525">
+            <path fill="#FFFFFF" d={SLOT} />
+            <path fill={VIOLET} fillRule="evenodd" d={B_OUTER + SLOT} />
+            <path fill={PEACH} d={PILLOW} />
+            <path fill={IVORY} d={LETTERS} />
           </svg>
           <div style={{ display: 'flex', fontSize: 20, letterSpacing: 8, color: AMBER, fontWeight: 600 }}>
             A WORLD OF STAYS
@@ -105,7 +96,7 @@ function Pill({ text }: { text: string }) {
         padding: '8px 18px',
         borderRadius: 999,
         border: '1px solid rgba(242,185,90,0.5)',
-        background: 'rgba(11,31,35,0.45)',
+        background: 'rgba(26,16,51,0.45)',
         fontSize: 20,
         color: IVORY,
       }}

@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Beddilo — a world of stays. Bookings, payments, accounting and payroll for your property.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#173B42',
-    theme_color: '#173B42',
+    background_color: '#6240E3',
+    theme_color: '#6240E3',
     orientation: 'portrait-primary',
     icons: [
       {

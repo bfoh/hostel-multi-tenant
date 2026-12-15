@@ -105,32 +105,32 @@ const config: Config = {
         background: 'hsl(var(--color-bg))',
         // Beddilo platform palette — fixed, never overridden by a tenant
         bd: {
-          teal: {
-            DEFAULT: bd('teal'),
-            50: bd('teal-50'),
-            100: bd('teal-100'),
-            200: bd('teal-200'),
-            300: bd('teal-300'),
-            400: bd('teal-400'),
-            500: bd('teal-500'),
-            600: bd('teal-600'),
-            700: bd('teal-700'),
-            800: bd('teal'),
-            900: bd('teal-900'),
-            950: bd('teal-950'),
+          violet: {
+            DEFAULT: bd('violet'),
+            50: bd('violet-50'),
+            100: bd('violet-100'),
+            200: bd('violet-200'),
+            300: bd('violet-300'),
+            400: bd('violet-400'),
+            500: bd('violet-500'),
+            600: bd('violet-600'),
+            700: bd('violet-700'),
+            800: bd('violet-700'),
+            900: bd('violet-900'),
+            950: bd('violet-950'),
           },
-          ivory: {
-            DEFAULT: bd('ivory'),
-            50: bd('ivory-50'),
-            200: bd('ivory-200'),
-            300: bd('ivory-300'),
+          lilac: {
+            DEFAULT: bd('lilac'),
+            50: bd('lilac-50'),
+            200: bd('lilac-200'),
+            300: bd('lilac-300'),
           },
-          amber: {
-            DEFAULT: bd('amber'),
-            100: bd('amber-100'),
-            300: bd('amber-300'),
-            600: bd('amber-600'),
-            700: bd('amber-700'),
+          peach: {
+            DEFAULT: bd('peach'),
+            100: bd('peach-100'),
+            300: bd('peach-300'),
+            600: bd('peach-600'),
+            700: bd('peach-700'),
           },
           coral: {
             DEFAULT: bd('coral'),
@@ -138,6 +138,7 @@ const config: Config = {
             300: bd('coral-300'),
             700: bd('coral-700'),
           },
+          plum: bd('plum'),
           slate: bd('slate'),
           ink: bd('ink'),
           mist: bd('mist'),
@@ -148,7 +149,7 @@ const config: Config = {
 
       // ── FONTS ───────────────────────────────────────────────────
       fontFamily: {
-        display: ['var(--font-display)', 'Plus Jakarta Sans', 'sans-serif'],
+        display: ['var(--font-display)', 'Lexend', 'sans-serif'],
         sans: ['var(--font-sans)', 'Inter', 'sans-serif'],
         mono: ['var(--font-mono)', 'JetBrains Mono', 'monospace'],
       },

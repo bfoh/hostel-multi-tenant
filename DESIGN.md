@@ -69,71 +69,76 @@ Taglines in use:
 
 ## 5. Logo
 
-The logo is a lowercase **beddilo** wordmark. Its "b" is an arched doorway with an amber bed inside: a place to come home to. The same "b" is the app icon.
+The logo is a violet lowercase **b** beside the word **Beddilo**. The b's counter is a bed: a white slot with a peach pillow at the head. The b alone is the app icon. Supplied by the owner in December 2026 (`logo.png` at the repository root) and redrawn as vectors: the b from exact geometry, the letters traced from the original.
+
+Colours: Beddilo Violet `#6240E3` (the b), Pillow Peach `#FDC58A` (the pillow), Plum `#221430` (the letters). They are the `--bd-violet`, `--bd-peach` and `--bd-plum` tokens.
 
 Files:
 
-- `public/logo.svg`: wordmark, Deep Teal letters, amber bed
-- `public/logo-mark.svg` and `public/logo-mark-light.svg`: app icon on Deep Teal or ivory, for 33 px and up
-- `public/icons/icon-small.svg`: simplified icon for 32 px and below (favicon, browser tab, notification badge). The bed becomes a single amber block so it stays readable.
-- `components/brand/beddilo-logo.tsx`: the same shapes as React components. `BeddiloWordmark` (letters use `currentColor`), `BeddiloMark` (`variant="small"` at 32 px and below), `BeddiloPronunciation` (the bed·DEE·lo line) and `BeddiloSay` (wordmark and cue together, for use outside a link)
+- `public/logo.svg`: full logo, Plum letters, for light backgrounds
+- `public/logo-light.svg`: full logo, white letters, for dark backgrounds
+- `public/logo-mark.svg`: app icon, white b on a violet tile; `public/logo-mark-light.svg`: violet b on a white tile
+- `public/icons/icon.svg` and the PNGs in `public/icons/`: app and home-screen icons (192, 512, maskable 512, Apple touch 180, notification badge 96)
+- `public/icons/icon-small.svg`: small cut for 32 px and below (favicon, browser tab): a taller slot and no pillow, so the bed still reads
+- `components/brand/beddilo-logo.tsx`: the same shapes as React components. `BeddiloWordmark` (the full logo; letters use `currentColor`), `BeddiloMark` (`tone="brand"` or `"light"`, `variant="small"` at 32 px and below), `BeddiloPronunciation` and `BeddiloSay`
 
 Rules:
 
-- **Colour:** Deep Teal letters on white or ivory; ivory letters on Deep Teal. The bed is always amber. No other colours, gradients, outlines or shadows.
-- **On photos:** only on a solid white, ivory or teal panel, never straight on the picture.
-- **Clear space:** at least the height of the "o" on every side.
-- **Smallest size:** wordmark 20 px tall (about 80 px wide); full app icon 33 px; below that, the small icon.
-- **Don't** stretch it, rotate it, rebuild it in a font, swap the bed for another symbol, or set "Beddilo" in a font beside the wordmark as if it were a second logo.
-- **Pronunciation lockup:** the wordmark with bed·DEE·lo underneath in Inter, slate. Use it where the cue belongs (section 1), not in the site header.
+- **Colour:** the b is always violet with a white slot and a peach pillow, on any background. Letters are Plum on light backgrounds and white on dark ones. No gradients, outlines or shadows.
+- **On photos:** only on a solid panel, never straight on the picture.
+- **Clear space:** at least the width of the b's stem on every side.
+- **Smallest size:** full logo 20 px tall; full app icon 33 px; below that, the small cut.
+- **Don't** stretch it, rotate it, recolour the b, retype "Beddilo" in a font, or separate the pillow from the slot.
+- **Pronunciation lockup:** the logo with bed·DEE·lo underneath. Use it where the cue belongs (section 1), not in the site header.
 
 ## 6. Colour
 
-Three brand colours, with a warm neutral canvas. Ratios are WCAG contrast; body text needs 4.5:1, large text and icons 3:1.
+Built from the logo's three colours, on white pages so listings and photos lead. Ratios are WCAG contrast; body text needs 4.5:1, large text and icons 3:1. Approved by the owner in December 2026.
 
 | Token | Hex | Role |
 |---|---|---|
-| `bd-teal` | #173B42 | Deep Teal: brand colour, primary buttons, headings on light, dark bands. 12.1:1 on white |
-| `bd-ivory` | #F7F2E9 | Warm Ivory: page canvas and hero backgrounds. Teal on ivory 10.8:1 |
-| `bd-amber` | #F2B95A | Sunny Amber: the bed in the logo, the main call to action on teal. Teal text on amber 6.8:1 |
-| `bd-coral` | #EA806B | Muted Coral: small touches of warmth (illustration, highlights), never text on light |
-| `bd-ink` | #122429 | Body and heading text on white. 16:1 |
-| `bd-slate` | #52646A | Secondary text. 6.2:1 on white, 5.6:1 on ivory |
-| `bd-mist` | #F6F4F0 | Soft panels on white pages |
-| `bd-success` | #1F7A55 | Confirmed, available. 5.3:1 on white |
+| `bd-violet` | #6240E3 | Beddilo Violet: every action (primary buttons, links, selected tabs and chips, the search button). White on violet 6.3:1; violet text on white 6.3:1 |
+| `bd-ink` / `bd-plum` | #221430 | Plum: headings and body text, the dark footer. 17:1 on white |
+| `bd-peach` | #FDC58A | Pillow Peach: warmth in small amounts (the owners' call to action, highlights). Plum text on peach 11:1 |
+| `bd-lilac` | #F7F5FB | Lilac Mist: soft section backgrounds and photo covers that are still empty |
+| `bd-slate` | #5B5266 | Secondary text. 7.4:1 on white |
+| `bd-mist` | #F7F5FB | Soft panels on white pages (same as Lilac Mist) |
+| `bd-success` | #0B7A3B | Beds-free green: live availability only. 5.6:1 on white |
+| `bd-coral` | #EA806B | Small touches of warmth; text uses `bd-coral-700` |
 | `bd-danger` | #B42318 | Errors. 6.6:1 on white |
 
-Every brand colour has a tint scale in `globals.css` (`bd-teal-50` to `-950`, and so on).
+Violet has a full scale in `globals.css` (`bd-violet-50` to `-950`; `-700` #4F2FC6 is hover); peach and lilac have tints.
 
 Rules:
 
-- **Amber is never text on a light background** (1.8:1 on white). For amber-coloured text on light, use `bd-amber-700` (#8A5A10, 5.9:1). For coral, use `bd-coral-700` (#A8452F, 5.9:1).
-- **One amber button per screen.** Amber means "the main thing to do here". Elsewhere, primary buttons are teal.
-- Mostly white and ivory, with teal for structure and amber as the spark. A page that looks mostly teal or mostly amber is off-brand.
-- Colour never carries meaning on its own: pair it with a word or icon (Available, Fully booked).
+- **Peach is never text, and never takes violet or white text** (violet on peach is 4.4:1, below AA). Peach buttons use Plum text. For peach-coloured text on light, use `bd-peach-700` (#9A4F0E).
+- **Violet means "you can press this".** Headings are Plum, not violet.
+- Roughly: mostly white, Plum text, violet for every action, a little lilac, a spark of peach. A page that looks mostly violet is off-brand.
+- Colour never carries meaning on its own: pair it with a word or icon (4 beds free, Fully booked).
 
 ## 7. Type
 
-- **Plus Jakarta Sans** (`font-display`), bold, for headings: page headline 32 px on phones and 46 px on wide screens, section headings 24 to 30 px, letter spacing −0.02em to −0.015em, line height 1.1 to 1.2.
+- **Lexend** (`font-display`), bold, for headings: round and friendly like the logo's letters, and easy to read on small phones. Page headline 32 px on phones and 46 px on wide screens, section headings 24 to 30 px, letter spacing −0.03em to −0.015em, line height 1.05 to 1.2.
 - **Inter** (`font-sans`) for everything else: body 16 to 18 px with line height 1.5 to 1.6, labels and buttons 14 to 15 px semibold, captions 13 px at the smallest.
+- Both include the cedi sign (₵). Check any new typeface for it before adopting it.
 - Form fields are at least 16 px, or phones zoom in on focus.
 - Sentence case everywhere, including buttons and headings. No all-caps paragraphs.
 - Prices use tabular figures (`tabular-nums`) so columns line up.
 
 ## 8. Shape, space and components
 
-- **Radius:** 8 px (`rounded-lg`) for buttons and inputs, 12 to 16 px (`rounded-xl`, `rounded-2xl`) for cards and bands, fully round for tabs, chips and filters.
+- **Radius:** pills, taken from the bed slot in the logo: fully round buttons, chips, filters and the search bar. 20 px on cards and photo covers. The selected chip can carry a small peach "pillow" as Beddilo's signature detail.
 - **Touch targets:** at least 44 px tall; primary buttons 48 px.
-- **Focus:** every interactive element uses `bd-focus` (teal ring) or `bd-focus-on-dark` (amber ring on teal). Never remove the outline.
+- **Focus:** every interactive element uses `bd-focus` (violet ring) or `bd-focus-on-dark` (peach ring on dark). Never remove the outline.
 - **Shadows:** barely there, used to lift the search box and menus, not to decorate cards.
 - **Spacing:** generous. Sections breathe; content width stays at 72 rem (`max-w-6xl`) or less.
-- **Stay cards:** one card everywhere a property is listed (homepage and search results, `components/marketplace/stay-card.tsx`): a 4:3 cover, then name and kind, town, and the starting price with its billing unit.
+- **Stay cards:** one card everywhere a property is listed (homepage and search results, `components/marketplace/stay-card.tsx`): a white framed card (24 px corners, hairline ring, lifts on hover) with the cover first, then name, town, kind of stay and the starting price with its billing unit. Two across on phones, so four show in the first screen.
 - **Availability:** said the same way on the property page and the booking page, from one rule (`roomTypeAvailability` in `apps/web/lib/listing-display.ts`): "2 beds available" in green for hostels, "Fully booked" in slate, said once, where the button would be. No red and no "only 1 left": we're calm about money and never fake urgency.
 
 ## 9. Photos and illustration
 
 - **Property photos come only from the property.** We never show a stock or AI photo as if it were a real room.
-- **No photos yet:** a property without photos gets a flat ivory cover with its initials large in teal (or its logo on a white tile), its kind and room-type count, and the words "No photos yet". A room without photos gets no picture box at all.
+- **No photos yet:** a property without photos gets a designed cover in one of four brand colourings (peach, lilac, violet or plum, picked from its slug so it keeps its colour): the logo's bed slot with the property's initials lying in it, or the owner's logo on a white tile; along the bottom, its room-type count and "No photos yet". A room without photos gets no picture box at all.
 - **Place photos** (a campus, a beach, a street) are allowed for "kinds of stay" and town pages, always credited and never presented as a property.
 - Show real rooms in daylight, real people only with their permission. No generic stock smiles.
 - Illustration and Adinkra patterns are an accent, at low contrast, never behind text.

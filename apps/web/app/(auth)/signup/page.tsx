@@ -170,7 +170,7 @@ export default function SignupPage() {
           subtitle={<>Set up your {nounSingular} in minutes. {selectedPlan === 'trial' || !selectedPlan ? 'No credit card required.' : 'You\u2019ll subscribe after email confirmation.'}</>}
         />
         {selectedPlan && (
-          <div className="mx-auto inline-flex items-center gap-1.5 rounded-md bg-bd-teal/10 px-2.5 py-1 text-[13px] font-semibold text-bd-teal">
+          <div className="mx-auto inline-flex items-center gap-1.5 rounded-md bg-bd-violet/10 px-2.5 py-1 text-[13px] font-semibold text-bd-violet">
             <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
             {PLAN_LABEL[selectedPlan]}
           </div>
@@ -295,9 +295,9 @@ export default function SignupPage() {
 
         <p className="text-center text-[12px] leading-relaxed text-bd-slate">
           By signing up you agree to our{' '}
-          <Link href="/terms" className="bd-focus rounded text-bd-ink underline underline-offset-2 hover:text-bd-teal">Terms</Link>
+          <Link href="/terms" className="bd-focus rounded text-bd-ink underline underline-offset-2 hover:text-bd-violet">Terms</Link>
           {' '}and{' '}
-          <Link href="/privacy" className="bd-focus rounded text-bd-ink underline underline-offset-2 hover:text-bd-teal">Privacy Policy</Link>.
+          <Link href="/privacy" className="bd-focus rounded text-bd-ink underline underline-offset-2 hover:text-bd-violet">Privacy Policy</Link>.
         </p>
       </form>
 

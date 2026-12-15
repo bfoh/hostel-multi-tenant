@@ -6,10 +6,10 @@ import { BeddiloMark, BeddiloWordmark } from '@/components/brand/beddilo-logo'
 import { CONTACT_EMAIL } from '@/lib/brand'
 
 // Beddilo dark palette — teal-950 canvas, ivory type, amber accents.
-const TEAL = '#173B42'
-const AMBER = '#F2B95A'
-const IVORY = '#F7F2E9'
-const INK = '#0B1F23'
+const TEAL = '#6240E3'
+const AMBER = '#FDC58A'
+const IVORY = '#F7F5FB'
+const INK = '#1A1033'
 
 const HAIR = 'rgba(247, 242, 233, 0.12)'
 const HAIR_STRONG = 'rgba(247, 242, 233, 0.22)'
@@ -62,7 +62,7 @@ export function CompareShell(props: CompareShellProps) {
 
   return (
     <div
-      className="min-h-screen text-bd-ivory selection:bg-bd-amber/40 antialiased"
+      className="min-h-screen text-bd-lilac selection:bg-bd-peach/40 antialiased"
       style={{ background: INK }}
     >
       <PlatformFX />
@@ -77,10 +77,10 @@ export function CompareShell(props: CompareShellProps) {
       {/* NAV */}
       <nav
         className="sticky top-0 z-50 backdrop-blur-2xl"
-        style={{ background: 'rgba(11,31,35,0.82)', borderBottom: `1px solid ${HAIR}`, paddingTop: 'env(safe-area-inset-top)' }}
+        style={{ background: 'rgba(26,16,51,0.82)', borderBottom: `1px solid ${HAIR}`, paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
-          <Link href="/" aria-label="Beddilo home" className="bd-focus-on-dark rounded-lg text-bd-ivory">
+          <Link href="/" aria-label="Beddilo home" className="bd-focus-on-dark rounded-lg text-bd-lilac">
             <BeddiloWordmark className="h-7 w-auto" title="" />
           </Link>
 
@@ -93,7 +93,7 @@ export function CompareShell(props: CompareShellProps) {
               <Link
                 key={l.label}
                 href={l.href}
-                className="text-[13px] font-medium tracking-[0.08em] uppercase text-bd-ivory/75 transition-colors duration-300 hover:text-bd-ivory"
+                className="text-[13px] font-medium tracking-[0.08em] uppercase text-bd-lilac/75 transition-colors duration-300 hover:text-bd-lilac"
               >
                 {l.label}
               </Link>
@@ -103,7 +103,7 @@ export function CompareShell(props: CompareShellProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/login"
-              className="text-[13px] font-medium text-bd-ivory/75 transition-colors hover:text-bd-ivory"
+              className="text-[13px] font-medium text-bd-lilac/75 transition-colors hover:text-bd-lilac"
             >
               Log in
             </Link>
@@ -185,7 +185,7 @@ export function CompareShell(props: CompareShellProps) {
             </Link>
             <Link
               href="/for-owners#pricing"
-              className="inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-ivory/10"
+              className="inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-lilac/10"
               style={{ border: `1px solid ${HAIR_STRONG}`, color: IVORY }}
             >
               See pricing
@@ -332,7 +332,7 @@ export function CompareShell(props: CompareShellProps) {
                     background: `${AMBER}22`,
                     color: AMBER,
                     border: `1px solid ${AMBER}33`,
-                    fontFamily: 'Plus Jakarta Sans, Inter, sans-serif',
+                    fontFamily: 'var(--font-display), Lexend, Inter, sans-serif',
                   }}
                 >
                   {String(i + 1).padStart(2, '0')}
@@ -341,7 +341,7 @@ export function CompareShell(props: CompareShellProps) {
                   className="mt-5 text-[17px] font-semibold tracking-tight"
                   style={{
                     color: IVORY,
-                    fontFamily: 'Plus Jakarta Sans, Inter, sans-serif',
+                    fontFamily: 'var(--font-display), Lexend, Inter, sans-serif',
                   }}
                 >
                   {r.title}
@@ -427,7 +427,7 @@ export function CompareShell(props: CompareShellProps) {
           aria-hidden="true"
         />
         <div className="relative mx-auto max-w-3xl px-6 text-center">
-          <BeddiloMark tone="ivory" title="" className="mx-auto h-14 w-14 platform-float" />
+          <BeddiloMark title="" className="mx-auto h-14 w-14 platform-float" />
           <h2
             className="mt-8 font-display text-[34px] font-bold leading-[1.05] tracking-[-0.03em] sm:text-[44px] md:text-[56px]"
             style={{ color: IVORY }}
@@ -454,7 +454,7 @@ export function CompareShell(props: CompareShellProps) {
             </Link>
             <a
               href={`mailto:${CONTACT_EMAIL.sales}`}
-              className="inline-flex items-center justify-center gap-2 rounded-full px-8 py-4 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-ivory/10"
+              className="inline-flex items-center justify-center gap-2 rounded-full px-8 py-4 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-lilac/10"
               style={{ border: `1px solid ${HAIR_STRONG}`, color: IVORY }}
             >
               Talk to sales
@@ -479,15 +479,15 @@ export function CompareShell(props: CompareShellProps) {
             © {new Date().getFullYear()} Beddilo. All rights reserved.
           </p>
           <div className="flex gap-6 text-[12px]" style={{ color: 'rgba(247,242,233,0.72)' }}>
-            <Link href="/" className="transition-colors hover:text-bd-ivory">
+            <Link href="/" className="transition-colors hover:text-bd-lilac">
               Home
             </Link>
-            <Link href="/for-owners#pricing" className="transition-colors hover:text-bd-ivory">
+            <Link href="/for-owners#pricing" className="transition-colors hover:text-bd-lilac">
               Pricing
             </Link>
             <a
               href={`mailto:${CONTACT_EMAIL.support}`}
-              className="transition-colors hover:text-bd-ivory"
+              className="transition-colors hover:text-bd-lilac"
             >
               Support
             </a>

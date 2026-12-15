@@ -45,7 +45,7 @@ export function MarketplaceFooter() {
       <div className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-14">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div className="col-span-2 md:col-span-1">
-            <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 inline-block rounded-md p-1 text-bd-teal">
+            <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 inline-block rounded-md p-1 text-bd-plum">
               <BeddiloWordmark className="h-7 w-auto" title="" />
             </Link>
             <BeddiloPronunciation className="mt-1" />

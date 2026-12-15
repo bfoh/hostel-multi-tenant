@@ -261,11 +261,11 @@ export default async function BrowseDirectoryPage({
                 </div>
 
                 <div className="mt-5 flex items-center gap-3">
-                  <button type="submit" className="bd-focus min-h-[44px] flex-1 rounded-lg bg-bd-teal px-4 text-[14px] font-semibold text-white transition-colors hover:bg-bd-teal-900">
+                  <button type="submit" className="bd-focus min-h-[44px] flex-1 rounded-lg bg-bd-violet px-4 text-[14px] font-semibold text-white transition-colors hover:bg-bd-violet-900">
                     Show results
                   </button>
                   {activeFilters > 0 && (
-                    <Link href={`/browse${buildQuery({ type: sp.type, where, q: sp.q, city: sp.city, sort: sp.sort }, {})}`} className="bd-focus rounded-md text-[14px] font-semibold text-bd-teal underline underline-offset-4">
+                    <Link href={`/browse${buildQuery({ type: sp.type, where, q: sp.q, city: sp.city, sort: sp.sort }, {})}`} className="bd-focus rounded-md text-[14px] font-semibold text-bd-violet underline underline-offset-4">
                       Clear
                     </Link>
                   )}
@@ -304,7 +304,7 @@ export default async function BrowseDirectoryPage({
             ) : (
               <>
                 <h2 className="sr-only">Results</h2>
-                <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
                   {results.map((l) => (
                     <li key={l.slug}><StayCard listing={l} /></li>
                   ))}
@@ -320,7 +320,7 @@ export default async function BrowseDirectoryPage({
                     href={`/browse${buildQuery(sp, { page: String(p) })}`}
                     aria-current={p === page ? 'page' : undefined}
                     className={`bd-focus flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-3 text-[14px] font-medium transition-colors ${
-                      p === page ? 'bg-bd-teal text-white' : 'border border-bd-ink/15 text-bd-ink hover:border-bd-ink/40'
+                      p === page ? 'bg-bd-violet text-white' : 'border border-bd-ink/15 text-bd-ink hover:border-bd-ink/40'
                     }`}
                   >
                     {p}
@@ -331,7 +331,7 @@ export default async function BrowseDirectoryPage({
 
             <p className="mt-12 flex flex-wrap items-center justify-center gap-1.5 text-[14px] text-bd-slate">
               {businessType === 'all' ? 'Run a hostel, hotel or apartment?' : `Run ${businessType === 'apartment' ? 'an' : 'a'} ${noun.one}?`}
-              <Link href="/list-your-property" className="bd-focus inline-flex items-center rounded font-semibold text-bd-teal hover:underline">
+              <Link href="/list-your-property" className="bd-focus inline-flex items-center rounded font-semibold text-bd-violet hover:underline">
                 List it on Beddilo <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </p>

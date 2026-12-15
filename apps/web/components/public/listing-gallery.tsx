@@ -38,7 +38,7 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
 
   return (
     <section aria-roledescription="carousel" aria-label={`Photos of ${name}`}>
-      <div className="relative overflow-hidden rounded-2xl bg-bd-ivory-200">
+      <div className="relative overflow-hidden rounded-2xl bg-bd-lilac-200">
         <div
           ref={stripRef}
           tabIndex={count > 1 ? 0 : undefined}
@@ -66,14 +66,14 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
 
         {count > 1 && (
           <>
-            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-bd-teal-950/70 px-2.5 py-1 text-[12px] font-semibold text-white">
+            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-bd-violet-950/70 px-2.5 py-1 text-[12px] font-semibold text-white">
               {index + 1} / {count}
             </span>
             <button
               type="button"
               onClick={() => go(index - 1)}
               aria-label="Previous photo"
-              className="bd-focus absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-bd-teal shadow-sm transition-colors hover:bg-white sm:flex"
+              className="bd-focus absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-bd-violet shadow-sm transition-colors hover:bg-white sm:flex"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -81,7 +81,7 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
               type="button"
               onClick={() => go(index + 1)}
               aria-label="Next photo"
-              className="bd-focus absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-bd-teal shadow-sm transition-colors hover:bg-white sm:flex"
+              className="bd-focus absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-bd-violet shadow-sm transition-colors hover:bg-white sm:flex"
             >
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -98,7 +98,7 @@ export function ListingGallery({ photos, name }: { photos: string[]; name: strin
                 onClick={() => go(i)}
                 aria-label={`Show photo ${i + 1}`}
                 aria-current={i === index ? 'true' : undefined}
-                className={`bd-focus block h-16 w-24 overflow-hidden rounded-lg ring-2 transition-opacity ${i === index ? 'ring-bd-teal' : 'opacity-75 ring-transparent hover:opacity-100'}`}
+                className={`bd-focus block h-16 w-24 overflow-hidden rounded-lg ring-2 transition-opacity ${i === index ? 'ring-bd-violet' : 'opacity-75 ring-transparent hover:opacity-100'}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />

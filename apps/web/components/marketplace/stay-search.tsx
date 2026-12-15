@@ -37,7 +37,7 @@ export function StaySearch({ stay, towns, defaultWhere }: {
       method="get"
       role="search"
       aria-label="Search places to stay"
-      className="flex items-center gap-2 rounded-full border border-bd-ink/10 bg-white py-2 pl-6 pr-2 shadow-[0_2px_14px_rgba(18,36,41,0.12)] transition-shadow focus-within:shadow-[0_4px_22px_rgba(18,36,41,0.2)]"
+      className="flex items-center gap-2 rounded-full border border-bd-ink/10 bg-white py-2 pl-6 pr-2 shadow-[0_2px_14px_rgba(34,20,48,0.12)] transition-shadow focus-within:shadow-[0_4px_22px_rgba(34,20,48,0.2)]"
     >
       <input type="hidden" name="type" value={stay} />
       <label className="flex min-w-0 flex-1 cursor-text flex-col">
@@ -60,7 +60,7 @@ export function StaySearch({ stay, towns, defaultWhere }: {
       <button
         type="submit"
         aria-label="Search"
-        className="bd-focus flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bd-teal text-white transition-colors hover:bg-bd-teal-900"
+        className="bd-focus flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bd-violet text-white transition-colors hover:bg-bd-violet-900"
       >
         <Search className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
       </button>

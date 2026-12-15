@@ -70,7 +70,7 @@ export default function ListYourPropertyPage() {
     <div className="relative min-h-screen bg-white text-bd-ink">
       <MarketplaceNav />
 
-      <section className="bg-bd-teal">
+      <section className="bg-bd-violet">
         <div className="mx-auto max-w-6xl px-5 pb-24 pt-10 sm:px-6 sm:pb-28 sm:pt-16">
           <h1 className="max-w-2xl font-display text-[30px] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[44px]">
             List your property on Beddilo
@@ -82,7 +82,7 @@ export default function ListYourPropertyPage() {
       </section>
 
       <main className="relative z-10 mx-auto -mt-14 max-w-6xl px-4 pb-16 sm:-mt-16 sm:px-6 sm:pb-24">
-        <div className="rounded-xl border border-bd-ink/10 bg-white p-4 shadow-[0_18px_40px_-20px_rgba(11,31,35,0.35)] sm:p-6">
+        <div className="rounded-xl border border-bd-ink/10 bg-white p-4 shadow-[0_18px_40px_-20px_rgba(26,16,51,0.35)] sm:p-6">
           <h2 id="property-type-heading" className="text-[17px] font-semibold">
             What would you like to list?
           </h2>
@@ -90,8 +90,8 @@ export default function ListYourPropertyPage() {
             {OPTIONS.map((opt) => {
               const Icon = opt.icon
               const card = (
-                <div className="flex h-full items-center gap-4 rounded-lg border border-bd-ink/12 p-4 transition-colors group-hover:border-bd-teal group-hover:bg-bd-mist sm:flex-col sm:items-start sm:p-5">
-                  <Icon className="h-7 w-7 shrink-0 text-bd-teal" strokeWidth={1.6} aria-hidden="true" />
+                <div className="flex h-full items-center gap-4 rounded-lg border border-bd-ink/12 p-4 transition-colors group-hover:border-bd-violet group-hover:bg-bd-mist sm:flex-col sm:items-start sm:p-5">
+                  <Icon className="h-7 w-7 shrink-0 text-bd-violet" strokeWidth={1.6} aria-hidden="true" />
                   <div className="min-w-0 flex-1 sm:flex-none">
                     <span className="flex items-center gap-2">
                       <span className="text-[17px] font-semibold">{opt.label}</span>
@@ -104,7 +104,7 @@ export default function ListYourPropertyPage() {
                     <p className="mt-0.5 text-[14px] leading-snug text-bd-slate sm:mt-1 sm:leading-relaxed">{opt.description}</p>
                   </div>
                   {opt.enabled && (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-bd-teal sm:mt-auto sm:pt-2">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-bd-violet sm:mt-auto sm:pt-2">
                       <span className="hidden sm:inline">Get started</span>
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
                     </span>
@@ -133,7 +133,7 @@ export default function ListYourPropertyPage() {
 
         <p className="mt-6 text-[15px] text-bd-slate">
           Already have an account?{' '}
-          <Link href="/login" className="bd-focus rounded-sm font-semibold text-bd-teal underline underline-offset-4 hover:text-bd-teal-600">
+          <Link href="/login" className="bd-focus rounded-sm font-semibold text-bd-violet underline underline-offset-4 hover:text-bd-violet-600">
             Sign in
           </Link>
         </p>

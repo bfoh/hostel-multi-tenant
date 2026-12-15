@@ -15,11 +15,11 @@
  */
 
 export const BEDDILO = {
-  teal:      '#173B42',
-  tealDeep:  '#102C31',
-  tealSoft:  '#2A5A61',
-  ivory:     '#F7F2E9',
-  amber:     '#F2B95A',
+  teal:      '#6240E3',
+  tealDeep:  '#2C1A6E',
+  tealSoft:  '#4F2FC6',
+  ivory:     '#F7F5FB',
+  amber:     '#FDC58A',
   coral:     '#EA806B',
 } as const
 
@@ -29,20 +29,20 @@ export const BEDDILO = {
 export const MP = {
   bg:            '#FFFFFF',
   surface:       '#FFFFFF',
-  surfaceSoft:   '#F6F4F0',
-  border:        'rgba(18, 36, 41, 0.12)',
-  borderStrong:  'rgba(18, 36, 41, 0.22)',
-  ink:           '#122429',
-  textSecondary: '#52646A',
+  surfaceSoft:   '#F7F5FB',
+  border:        'rgba(34, 20, 48, 0.12)',
+  borderStrong:  'rgba(34, 20, 48, 0.22)',
+  ink:           '#221430',
+  textSecondary: '#5B5266',
   /** Primary actions, links and active states. */
   primary:       BEDDILO.teal,
   primaryHover:  BEDDILO.tealDeep,
   primarySoft:   BEDDILO.tealSoft,
   /** Highlight fills — CTAs on dark, badges, chips. Pair with teal text. */
   accent:        BEDDILO.amber,
-  accentSoft:    '#F7D08F',
+  accentSoft:    '#FEDDB5',
   /** Amber dark enough for text/icons on ivory or white (≈5.3:1). */
-  accentText:    '#8A5A10',
+  accentText:    '#9A4F0E',
   coral:         BEDDILO.coral,
   /** Coral dark enough for text/icons on ivory or white (≈5.3:1). */
   coralText:     '#A8452F',

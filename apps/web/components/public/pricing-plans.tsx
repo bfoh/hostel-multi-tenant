@@ -76,7 +76,7 @@ export function PricingPlans({
             >
               {p.label}
               {p.discount > 0 && (
-                <span className={`ml-1.5 text-[12px] font-semibold ${active ? 'text-white/75' : 'text-bd-teal'}`}>
+                <span className={`ml-1.5 text-[12px] font-semibold ${active ? 'text-white/75' : 'text-bd-violet'}`}>
                   −{Math.round(p.discount * 100)}%
                 </span>
               )}
@@ -98,13 +98,13 @@ export function PricingPlans({
               key={plan.name}
               className={[
                 'flex flex-col rounded-xl border bg-white p-6 sm:p-7',
-                plan.highlight ? 'border-bd-teal ring-1 ring-bd-teal' : 'border-bd-ink/15',
+                plan.highlight ? 'border-bd-violet ring-1 ring-bd-violet' : 'border-bd-ink/15',
               ].join(' ')}
             >
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-[16px] font-semibold text-bd-ink">{plan.name}</h3>
                 {plan.highlight && (
-                  <span className="rounded-md bg-bd-teal/10 px-2 py-0.5 text-[12px] font-semibold text-bd-teal">
+                  <span className="rounded-md bg-bd-violet/10 px-2 py-0.5 text-[12px] font-semibold text-bd-violet">
                     Recommended
                   </span>
                 )}
@@ -122,7 +122,7 @@ export function PricingPlans({
                   <>
                     <span className="line-through">GH₵{fmt(base * period.months)}</span>{' '}
                     GH₵{fmt(total)} billed every {period.months} months ·{' '}
-                    <span className="font-semibold text-bd-teal">save GH₵{fmt(saved)}</span>
+                    <span className="font-semibold text-bd-violet">save GH₵{fmt(saved)}</span>
                   </>
                 ) : (
                   'Billed monthly'
@@ -131,7 +131,7 @@ export function PricingPlans({
               <ul className="mt-6 flex-1 space-y-3">
                 {plan.features.map((f) => (
                   <li key={f} className="flex items-start gap-2.5 text-[15px] text-bd-ink">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-teal" strokeWidth={2.5} aria-hidden="true" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" strokeWidth={2.5} aria-hidden="true" />
                     {f}
                   </li>
                 ))}
@@ -141,7 +141,7 @@ export function PricingPlans({
                 className={[
                   'bd-focus mt-8 inline-flex min-h-[48px] items-center justify-center rounded-lg px-5 text-[15px] font-semibold transition-colors',
                   plan.highlight
-                    ? 'bg-bd-teal text-white hover:bg-bd-teal-900'
+                    ? 'bg-bd-violet text-white hover:bg-bd-violet-900'
                     : 'border border-bd-ink/20 bg-white text-bd-ink hover:border-bd-ink/40',
                 ].join(' ')}
               >
