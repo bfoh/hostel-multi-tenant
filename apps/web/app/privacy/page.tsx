@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy Policy" lastUpdated="30 October 2026">
+    <LegalLayout title="Privacy Policy" lastUpdated="15 December 2026">
       <Section heading="1. Who we are">
         <p>
           Beddilo (&ldquo;we&rdquo;, &ldquo;us&rdquo;) is an accommodation platform operated by
@@ -104,6 +104,13 @@ export default function PrivacyPage() {
           We use cookies and browser storage for sign-in (a Supabase session), to remember which property
           you are using, and to remember things like a food-order basket or a dismissed notice. We do not
           use analytics or advertising cookies.
+        </p>
+        <p>
+          To learn how the marketplace is used, we count visits anonymously. For each view of a marketplace
+          page we record which page it was, the property if it is a property page, the type of device
+          (phone, tablet or computer) and the website that linked to it. For a search we record whether a
+          name was typed (not the name) and the town chosen. This uses no cookies or browser storage,
+          stores no IP address, and is never linked to you.
         </p>
       </Section>
 

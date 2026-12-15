@@ -7,6 +7,7 @@ import { ListingListRow } from '@/components/public/listing-list-row'
 import { ListingSortSelect } from '@/components/public/listing-sort-select'
 import { FiltersDisclosure } from '@/components/public/filters-disclosure'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
+import { TrackView } from '@/components/analytics/track-view'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { MP } from '@/lib/marketplace-theme'
 import { displayPlace, townsWithListings } from '@/lib/listing-display'
@@ -88,6 +89,12 @@ export default async function BrowseDirectoryPage({
     <div className="relative min-h-screen" style={{ background: MP.bg }}>
 
       <MarketplaceNav />
+      <TrackView
+        event="results_view"
+        eventKey={JSON.stringify([businessType, sp.q ?? '', sp.city ?? '', sp.region ?? '', sp.min ?? '', sp.max ?? '', page])}
+        vertical={businessType}
+        props={{ has_query: !!sp.q?.trim(), town: sp.city?.trim().slice(0, 80) || undefined, results: filtered.length, page }}
+      />
 
       {/* ── Stay type + search bar ──────────────────────────────── */}
       <div className="border-b border-bd-ink/10 bg-bd-ivory-50 pb-5 pt-5 sm:pb-6 sm:pt-7">

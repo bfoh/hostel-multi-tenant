@@ -44,6 +44,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: '/admin/tenants',       label: 'Tenants' },
             { href: '/admin/subscriptions', label: 'Subscriptions' },
             { href: '/admin/payouts',       label: 'Payouts' },
+            { href: '/admin/marketplace',   label: 'Marketplace' },
           ].map(({ href, label }) => (
             <a
               key={href}

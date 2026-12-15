@@ -1,0 +1,121 @@
+/**
+ * Migration 152: anonymous marketplace funnel events. Only the service role
+ * (POST /api/public/events and the platform admin page) may touch them, so
+ * the public anon key can neither read the counts nor forge events, and
+ * marketplace_funnel() adds public-form bookings from the bookings table.
+ */
+import type { Client } from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { startTestDb, type TestDb } from './harness'
+
+let db: TestDb
+let client: Client
+
+// Supabase's default privileges grant every new public table to anon and
+// authenticated; the plain test cluster has to be told to do the same, or
+// "no grants" would pass without the migration doing anything.
+const SUPABASE_DEFAULT_GRANTS = `
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+`
+
+beforeAll(async () => {
+  db = await startTestDb({
+    beforeExtraMigrations: SUPABASE_DEFAULT_GRANTS,
+    extraMigrationFiles: ['20240001000152_marketplace_events.sql'],
+  })
+  client = db.client
+}, 60_000)
+
+afterAll(async () => {
+  await db.teardown()
+})
+
+const privileges = async (role: string) =>
+  (await client.query(
+    `select array_remove(array[
+       case when has_table_privilege($1, 'marketplace_events', 'select') then 'select' end,
+       case when has_table_privilege($1, 'marketplace_events', 'insert') then 'insert' end,
+       case when has_table_privilege($1, 'marketplace_events', 'update') then 'update' end,
+       case when has_table_privilege($1, 'marketplace_events', 'delete') then 'delete' end], null) as p`, [role])).rows[0].p
+
+const canRunFunnel = async (role: string) =>
+  (await client.query(
+    `select has_function_privilege($1, 'marketplace_funnel(timestamptz, timestamptz)', 'execute') as ok`, [role])).rows[0].ok
+
+describe('marketplace_events (migration 152)', () => {
+  it('has RLS on', async () => {
+    const r = await client.query(`select relrowsecurity from pg_class where relname = 'marketplace_events'`)
+    expect(r.rows[0].relrowsecurity).toBe(true)
+  })
+
+  it.each(['anon', 'authenticated'])('%s has no privileges on it', async (role) => {
+    expect(await privileges(role)).toEqual([])
+  })
+
+  it('the service role can read and add, but not rewrite or delete', async () => {
+    expect(await privileges('service_role')).toEqual(['select', 'insert'])
+  })
+
+  it('the service role can actually insert a row and run the funnel', async () => {
+    await client.query('begin')
+    try {
+      await client.query('set local role service_role')
+      await client.query(`insert into marketplace_events (event, device) values ('home_view', 'mobile')`)
+      const { rows } = await client.query(`select step, total::int from marketplace_funnel(now() - interval '1 hour', now() + interval '1 hour')`)
+      expect(rows).toContainEqual({ step: 'home_view', total: 1 })
+    } finally {
+      await client.query('rollback')
+    }
+  })
+
+  it.each(['anon', 'authenticated'])('%s cannot run marketplace_funnel', async (role) => {
+    expect(await canRunFunnel(role)).toBe(false)
+  })
+
+  it('rejects an event name or device outside the list', async () => {
+    await expect(client.query(`insert into marketplace_events (event) values ('made_up')`)).rejects.toThrow()
+    await expect(client.query(`insert into marketplace_events (event, device) values ('home_view', 'fridge')`)).rejects.toThrow()
+  })
+
+  it('counts each screen and the public-form bookings, paid or not, in the period', async () => {
+    await client.query('begin')
+    try {
+      const { rows: [t] } = await client.query(
+        `insert into tenants (name, slug) values ('Unity Hall', 'unity-hall-funnel') returning id`)
+      const { rows: [cat] } = await client.query(
+        `insert into room_categories (tenant_id, name, type, base_rate) values ($1, 'Single', 'single', 80000) returning id`, [t.id])
+      const { rows: [room] } = await client.query(
+        `insert into rooms (tenant_id, category_id, room_number) values ($1, $2, '101') returning id`, [t.id, cat.id])
+      const { rows: [occ] } = await client.query(
+        `insert into occupants (tenant_id, first_name, last_name, phone) values ($1, 'Ama', 'Mensah', '0244000000') returning id`, [t.id])
+
+      await client.query(`
+        insert into marketplace_events (event, occurred_at) values
+          ('home_view', '2026-12-01'), ('home_view', '2026-12-02'), ('results_view', '2026-12-02'),
+          ('listing_view', '2026-12-03'), ('home_view', '2026-11-01')`)
+
+      const booking = (ref: string, source: string, paid: string) => client.query(
+        `insert into bookings (tenant_id, occupant_id, room_id, booking_ref, check_in_date, check_out_date,
+                               rate_per_unit, total_amount, source, payment_status, created_at)
+         values ($1, $2, $3, $4, '2027-01-10', '2027-05-10', 80000, 80000, $5, $6, '2026-12-05')`,
+        [t.id, occ.id, room.id, ref, source, paid])
+      await booking('BK-1', 'website', 'unpaid')
+      await booking('BK-2', 'website', 'partial')
+      await booking('BK-3', 'walk_in', 'paid')
+
+      const { rows } = await client.query(
+        `select step, total::int from marketplace_funnel('2026-12-01', '2027-01-01') order by step`)
+      expect(Object.fromEntries(rows.map((r) => [r.step, r.total]))).toEqual({
+        home_view: 2,
+        results_view: 1,
+        listing_view: 1,
+        booking_created: 2,
+        booking_paid: 1,
+      })
+    } finally {
+      await client.query('rollback')
+    }
+  })
+})

@@ -5,6 +5,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clo
 import { amenityLabel } from '@/lib/amenity-icons'
 import { Price } from '@/components/public/price'
 import { billableUnits } from '@/lib/bookings/stay-pricing'
+import { trackMarketplaceEvent } from '@/lib/analytics/track'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -1070,6 +1071,11 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
       setResult(json)
       setSubmittedPhone(data.phone)
       setStep(3)
+      trackMarketplaceEvent({
+        event: 'booking_submitted',
+        slug: tenant.slug,
+        props: { pay_mode: json.pay_at_hostel ? 'on_arrival' : 'online' },
+      })
     } catch {
       setError('Network error. Please check your connection and try again.')
     } finally {

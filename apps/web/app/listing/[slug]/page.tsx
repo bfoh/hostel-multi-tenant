@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { TrackView } from '@/components/analytics/track-view'
 import { MapPin, Phone, Mail, Star, ArrowRight, ExternalLink, Users, BedDouble, Building2, Home, ImageOff } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
@@ -179,6 +180,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
     <div className="relative min-h-screen" style={{ background: MP.bg }}>
 
       <MarketplaceNav />
+      <TrackView event="listing_view" vertical={vertical} slug={tenant.slug} />
 
       {/* ── Breadcrumb ──────────────────────────────────────────── */}
       <nav aria-label="Breadcrumb" className="mx-auto max-w-6xl px-4 pb-1 pt-3 text-[13px] sm:px-6" style={{ color: MP.textSecondary }}>

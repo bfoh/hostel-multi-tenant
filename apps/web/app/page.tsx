@@ -15,6 +15,7 @@ import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { HeroSearch } from '@/components/marketplace/hero-search'
 import { KindsOfStay, KINDS_PHOTOS, PhotoCredits } from '@/components/marketplace/kinds-of-stay'
 import { classifyHost, platformDomainEnv } from '@/lib/tenant/host-classification'
+import { TrackView } from '@/components/analytics/track-view'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO — Marketplace homepage (hostels, hotels, apartments)
@@ -193,6 +194,7 @@ export default async function LandingPage({
       <AuthErrorRedirect />
 
       <MarketplaceNav />
+      <TrackView event="home_view" vertical={featuredBusinessType} />
 
       {/* ── HERO — light ivory, one-row search. No photo of a property:
            listing photos only ever come from owners. ─────────────── */}

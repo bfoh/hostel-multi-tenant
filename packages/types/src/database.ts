@@ -3188,6 +3188,30 @@ export type Database = {
         Relationships: []
       }
 
+      marketplace_events: {
+        Row: {
+          id: number
+          occurred_at: string
+          event: 'home_view' | 'results_view' | 'listing_view' | 'book_view' | 'booking_submitted'
+          vertical: 'hostel' | 'hotel' | 'apartment' | null
+          tenant_id: string | null
+          device: 'mobile' | 'tablet' | 'desktop' | 'unknown'
+          referrer_host: string | null
+          props: Json
+        }
+        Insert: {
+          occurred_at?: string
+          event: 'home_view' | 'results_view' | 'listing_view' | 'book_view' | 'booking_submitted'
+          vertical?: 'hostel' | 'hotel' | 'apartment' | null
+          tenant_id?: string | null
+          device?: 'mobile' | 'tablet' | 'desktop' | 'unknown'
+          referrer_host?: string | null
+          props?: Json
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
+
       paystack_events: {
         Row: {
           id: string

@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { Phone, Mail, MapPin } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BookingFlow } from '@/components/public/booking-flow'
+import { TrackView } from '@/components/analytics/track-view'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
 
 export const dynamic = 'force-dynamic'
@@ -244,17 +245,20 @@ export default async function PublicBookingPage({
               )}
             </div>
           ) : (
-            <BookingFlow
-              categories={categories}
-              initialCategoryId={room ?? null}
-              tenant={{
-                id: tenant.id,
-                name: tenant.name,
-                slug: tenant.slug,
-                brandColor,
-                roommate_matching_enabled: tenant.roommate_matching_enabled ?? false,
-              }}
-            />
+            <>
+              <TrackView event="book_view" slug={tenant.slug} />
+              <BookingFlow
+                categories={categories}
+                initialCategoryId={room ?? null}
+                tenant={{
+                  id: tenant.id,
+                  name: tenant.name,
+                  slug: tenant.slug,
+                  brandColor,
+                  roommate_matching_enabled: tenant.roommate_matching_enabled ?? false,
+                }}
+              />
+            </>
           )}
         </section>
 
