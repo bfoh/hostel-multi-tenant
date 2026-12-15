@@ -4,9 +4,12 @@
  * render identically everywhere (SVG loaded via <img> can't use web fonts).
  *
  * The "b" bowl is an arched doorway with an amber bed inside it — the
- * same glyph is used in the wordmark and the app icon. Static copies of
- * these shapes live in public/logo.svg, public/logo-mark.svg and
- * public/icons/icon.svg (favicon, manifest, JSON-LD); keep them in sync.
+ * same glyph is used in the wordmark and the app icon. At 32 px and below
+ * the bed can't be drawn legibly, so the small icon fills the doorway with
+ * amber instead. Static copies of these shapes live in public/logo.svg,
+ * public/logo-mark.svg, public/icons/icon.svg (manifest, JSON-LD) and
+ * public/icons/icon-small.svg (favicon); keep them in sync. Usage rules
+ * are in the brand guide, DESIGN.md at the repository root.
  *
  * Letters use `currentColor`, so set the text color on the element
  * (Deep Teal on light surfaces, Warm Ivory on dark ones).
@@ -64,22 +67,31 @@ export function BeddiloWordmark({
   )
 }
 
+/** The small icon's "b", heavier again, with the doorway filled amber. */
+const SMALL_ICON_STROKE = 13
+const DOORWAY_PATH = 'M11 44A9 9 0 0 1 29 44V53H11Z'
+
 /**
  * The app icon: an ivory "b" on a Deep Teal rounded square (`tone="teal"`,
- * the default), or the reverse for use on dark backgrounds.
+ * the default), or the reverse for use on dark backgrounds. Use
+ * `variant="small"` wherever it is shown at 32 px or less.
  */
 export function BeddiloMark({
   className,
   tone = 'teal',
+  variant = 'full',
   title = 'Beddilo',
 }: {
   className?: string
   tone?: 'teal' | 'ivory'
+  /** `small` for 32 px and below: no bed detail, amber doorway. */
+  variant?: 'full' | 'small'
   /** Pass an empty string when the mark sits beside a visible name. */
   title?: string
 }) {
   const bg = tone === 'teal' ? '#173B42' : '#F7F2E9'
   const fg = tone === 'teal' ? '#F7F2E9' : '#173B42'
+  const small = variant === 'small'
   return (
     <svg
       viewBox="0 0 64 64"
@@ -90,17 +102,44 @@ export function BeddiloMark({
       xmlns="http://www.w3.org/2000/svg"
     >
       <rect width="64" height="64" rx="14" fill={bg} />
-      <g transform="translate(16.4 6.2) scale(0.78)">
+      <g transform={small ? 'translate(14.8 3.6) scale(0.86)' : 'translate(16.4 6.2) scale(0.78)'}>
         <path
           d={B_PATH}
           fill="none"
           stroke={fg}
-          strokeWidth={ICON_STROKE}
+          strokeWidth={small ? SMALL_ICON_STROKE : ICON_STROKE}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <Bed lift={1} />
+        {small ? <path d={DOORWAY_PATH} fill={BED_AMBER} /> : <Bed lift={1} />}
       </g>
     </svg>
+  )
+}
+
+/**
+ * The pronunciation cue, "bed·DEE·lo", as one line of text. For the places
+ * people meet the name for the first time (footer, About, press), not the
+ * site header. Screen readers hear "Beddilo is said bed-DEE-lo".
+ */
+export function BeddiloPronunciation({ className }: { className?: string }) {
+  return (
+    <p className={['text-[13px] font-medium tracking-[0.04em] text-bd-slate', className].filter(Boolean).join(' ')}>
+      <span className="sr-only">Beddilo is said bed-DEE-lo</span>
+      <span aria-hidden="true">
+        bed·<span className="font-semibold text-bd-ink">DEE</span>·lo
+      </span>
+    </p>
+  )
+}
+
+/** The pronunciation lockup: the wordmark with the cue under it, for use
+ *  outside a link (a link's own label would hide the cue). */
+export function BeddiloSay({ className }: { className?: string }) {
+  return (
+    <div className={['inline-flex flex-col items-start gap-1.5 text-bd-teal', className].filter(Boolean).join(' ')}>
+      <BeddiloWordmark className="h-7 w-auto" />
+      <BeddiloPronunciation className="pl-0.5" />
+    </div>
   )
 }

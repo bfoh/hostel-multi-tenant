@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 import { CompareShell, type CompareRow } from '@/components/public/compare-shell'
+import { SITE_URL } from '@/lib/brand'
 
-const SITE_URL = 'https://gh-hostels.com'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

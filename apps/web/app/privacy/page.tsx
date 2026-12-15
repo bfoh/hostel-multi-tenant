@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import { LegalLayout, Section, Bullets } from '@/components/public/legal-layout'
+import { SITE_DOMAIN, SITE_URL } from '@/lib/brand'
 
 export const metadata: Metadata = {
   title: { absolute: 'Privacy Policy — Beddilo' },
   description: 'How Beddilo collects, uses and protects personal data.',
-  alternates: { canonical: 'https://gh-hostels.com/privacy' },
+  alternates: { canonical: `${SITE_URL}/privacy` },
 }
 
 export default function PrivacyPage() {
@@ -17,7 +18,7 @@ export default function PrivacyPage() {
           previously called GH Hostels. This policy explains how we handle personal data when property
           operators (&ldquo;Customers&rdquo;), their residents and guests (&ldquo;Occupants&rdquo; and
           &ldquo;Guests&rdquo;), and visitors who search, enquire or book on our marketplace use
-          gh-hostels.com, its sub-domains and our mobile apps.
+          {SITE_DOMAIN}, its sub-domains and our mobile apps.
         </p>
         <p>
           For a Customer&apos;s own occupant, guest and staff records, the Customer is the data controller

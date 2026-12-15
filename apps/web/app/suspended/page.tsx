@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { AlertTriangle, Mail } from 'lucide-react'
+import { CONTACT_EMAIL } from '@/lib/brand'
 
 export const metadata: Metadata = {
   title: 'Account Suspended',
@@ -29,7 +30,7 @@ export default function MaintenancePage() {
         {/* Actions */}
         <div className="mt-8 space-y-3">
           <a
-            href="mailto:support@gh-hostels.com?subject=Account%20Suspended"
+            href={`mailto:${CONTACT_EMAIL.support}?subject=Account%20Suspended`}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-brand-fg shadow-sm transition-colors hover:bg-brand-hover"
           >
             <Mail className="h-4 w-4" />
@@ -47,8 +48,8 @@ export default function MaintenancePage() {
         {/* Footer hint */}
         <p className="mt-10 text-xs text-text-tertiary">
           If you believe this is an error, reach out to{' '}
-          <a href="mailto:support@gh-hostels.com" className="text-brand hover:underline">
-            support@gh-hostels.com
+          <a href={`mailto:${CONTACT_EMAIL.support}`} className="text-brand hover:underline">
+            {CONTACT_EMAIL.support}
           </a>
         </p>
       </div>

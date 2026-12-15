@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { SITE_DOMAIN } from '@/lib/brand'
 
 export const runtime = 'edge'
 
@@ -86,7 +87,7 @@ export default async function OpengraphImage() {
             <Pill text="Apartments" />
           </div>
           <div style={{ display: 'flex', fontSize: 20, color: AMBER, letterSpacing: 2, fontWeight: 600 }}>
-            gh-hostels.com
+            {SITE_DOMAIN}
           </div>
         </div>
       </div>

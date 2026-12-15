@@ -3,6 +3,7 @@ import { ArrowRight, Check, X, ChevronRight } from 'lucide-react'
 
 import { PlatformFX } from '@/components/public/platform-fx'
 import { BeddiloMark, BeddiloWordmark } from '@/components/brand/beddilo-logo'
+import { CONTACT_EMAIL } from '@/lib/brand'
 
 // Beddilo dark palette — teal-950 canvas, ivory type, amber accents.
 const TEAL = '#173B42'
@@ -451,7 +452,7 @@ export function CompareShell(props: CompareShellProps) {
               {ctaLabel} <ArrowRight className="h-4 w-4" />
             </Link>
             <a
-              href="mailto:sales@gh-hostels.com"
+              href={`mailto:${CONTACT_EMAIL.sales}`}
               className="inline-flex items-center justify-center gap-2 rounded-full px-8 py-4 text-[14px] font-medium transition-colors duration-300 hover:bg-bd-ivory/10"
               style={{ border: `1px solid ${HAIR_STRONG}`, color: IVORY }}
             >
@@ -483,7 +484,7 @@ export function CompareShell(props: CompareShellProps) {
               Pricing
             </Link>
             <a
-              href="mailto:support@gh-hostels.com"
+              href={`mailto:${CONTACT_EMAIL.support}`}
               className="transition-colors hover:text-bd-ivory"
             >
               Support

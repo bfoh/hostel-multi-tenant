@@ -12,6 +12,7 @@ import {
 import { PricingPlans, type Plan } from '@/components/public/pricing-plans'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
+import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO FOR OWNERS — Property management SaaS pitch for hostel and
@@ -23,7 +24,6 @@ import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
    for actions, and the real owner dashboard instead of illustrations.
    ────────────────────────────────────────────────────────────────────────── */
 
-const SITE_URL = 'https://gh-hostels.com'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -380,12 +380,11 @@ const orgLd = {
   foundingLocation: { '@type': 'Place', name: 'Accra, Ghana' },
   areaServed: { '@type': 'Country', name: 'Ghana' },
   sameAs: [
-    'https://twitter.com/gh_hostels',
-    'https://www.linkedin.com/company/gh-hostels',
+    ...SOCIAL_PROFILES,
   ],
   contactPoint: {
     '@type': 'ContactPoint',
-    email: 'support@gh-hostels.com',
+    email: CONTACT_EMAIL.support,
     contactType: 'customer support',
     areaServed: 'GH',
     availableLanguage: ['English', 'Twi'],
@@ -633,8 +632,8 @@ export default async function ForOwnersPage({
               </h2>
               <p className="mt-3 text-[16px] leading-relaxed text-bd-slate">
                 Something else on your mind? Email{' '}
-                <a href="mailto:sales@gh-hostels.com" className="bd-focus whitespace-nowrap rounded font-semibold text-bd-teal underline underline-offset-2">
-                  sales@gh-hostels.com
+                <a href={`mailto:${CONTACT_EMAIL.sales}`} className="bd-focus whitespace-nowrap rounded font-semibold text-bd-teal underline underline-offset-2">
+                  {CONTACT_EMAIL.sales}
                 </a>
                 .
               </p>
@@ -676,7 +675,7 @@ export default async function ForOwnersPage({
                 Start free trial <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <a
-                href="mailto:sales@gh-hostels.com"
+                href={`mailto:${CONTACT_EMAIL.sales}`}
                 className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center rounded-lg border border-white/30 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
               >
                 Talk to sales

@@ -16,6 +16,7 @@ import { HeroSearch } from '@/components/marketplace/hero-search'
 import { KindsOfStay, KINDS_PHOTOS, PhotoCredits } from '@/components/marketplace/kinds-of-stay'
 import { classifyHost, platformDomainEnv } from '@/lib/tenant/host-classification'
 import { TrackView } from '@/components/analytics/track-view'
+import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO — Marketplace homepage (hostels, hotels, apartments)
@@ -23,11 +24,10 @@ import { TrackView } from '@/components/analytics/track-view'
    listings with town filters, why to book here and an owner invitation.
    Only real listings and real claims; the place photos are credited and
    never shown as a property.
-   Served on gh-hostels.com — the brand changed, the domain did not (see
-   NEXT_PUBLIC_VERTICAL_DOMAINS_ENABLED in lib/tenant/host-classification.ts).
+   Served on the platform domain (SITE_URL in lib/brand.ts): gh-hostels.com
+   until the move to beddilo.com (docs/runbooks/domain-move.md).
    ────────────────────────────────────────────────────────────────────────── */
 
-const SITE_URL = 'https://gh-hostels.com'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -87,13 +87,10 @@ const orgLd = {
   description: 'Find and book hotels, student hostels and apartments — and software for the people who run them.',
   foundingLocation: { '@type': 'Place', name: 'Accra, Ghana' },
   areaServed: { '@type': 'Country', name: 'Ghana' },
-  sameAs: [
-    'https://twitter.com/gh_hostels',
-    'https://www.linkedin.com/company/gh-hostels',
-  ],
+  sameAs: [...SOCIAL_PROFILES],
   contactPoint: {
     '@type': 'ContactPoint',
-    email: 'support@gh-hostels.com',
+    email: CONTACT_EMAIL.support,
     contactType: 'customer support',
     areaServed: 'GH',
     availableLanguage: ['English'],

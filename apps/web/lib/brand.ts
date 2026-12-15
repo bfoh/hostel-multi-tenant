@@ -1,0 +1,34 @@
+import { bareRootDomain } from '@/lib/tenant/host-classification'
+
+/**
+ * Beddilo's name, public address and contact details in one place, so a
+ * domain move is a settings change (see docs/runbooks/domain-move.md and
+ * the brand guide, DESIGN.md at the repository root). Safe in browser code:
+ * it reads only NEXT_PUBLIC_ settings.
+ */
+
+export const BRAND_NAME = 'Beddilo'
+/** How the name is said; the stressed syllable in capitals. */
+export const BRAND_PRONUNCIATION = 'bed-DEE-lo'
+
+/** The marketplace's domain, e.g. "gh-hostels.com" today, "beddilo.com" after the move. */
+export const SITE_DOMAIN = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
+export const SITE_URL = `https://${SITE_DOMAIN}`
+
+/**
+ * Contact mailboxes. A separate switch from the site domain: change
+ * NEXT_PUBLIC_CONTACT_EMAIL_DOMAIN only once these mailboxes receive mail
+ * on the new domain, or messages to them bounce.
+ */
+const EMAIL_DOMAIN = bareRootDomain(process.env.NEXT_PUBLIC_CONTACT_EMAIL_DOMAIN ?? 'gh-hostels.com')
+export const CONTACT_EMAIL = {
+  hello: `hello@${EMAIL_DOMAIN}`,
+  support: `support@${EMAIL_DOMAIN}`,
+  sales: `sales@${EMAIL_DOMAIN}`,
+} as const
+
+/** Social profiles listed in search-engine structured data. */
+export const SOCIAL_PROFILES = [
+  'https://twitter.com/gh_hostels',
+  'https://www.linkedin.com/company/gh-hostels',
+] as const

@@ -43,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const brand = tenantName?.trim() || 'Beddilo'
   // Prefer an explicit favicon; fall back to the tenant's logo (browsers
   // gracefully downscale PNG/SVG for the tab icon); otherwise platform SVG.
-  const iconHref = tenantFavicon || tenantLogo || '/icons/icon.svg'
+  const iconHref = tenantFavicon || tenantLogo || '/icons/icon-small.svg'
   const appleIconHref = tenantLogo || tenantFavicon || '/icons/apple-touch-icon.png'
 
   return {

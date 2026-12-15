@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
+import { BeddiloPronunciation, BeddiloWordmark } from '@/components/brand/beddilo-logo'
+import { CONTACT_EMAIL } from '@/lib/brand'
 
 const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: string }> }> = [
   {
@@ -26,8 +27,8 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: stri
   {
     heading: 'Company',
     links: [
-      { label: 'Contact', href: 'mailto:hello@gh-hostels.com' },
-      { label: 'Support', href: 'mailto:support@gh-hostels.com' },
+      { label: 'Contact', href: `mailto:${CONTACT_EMAIL.hello}` },
+      { label: 'Support', href: `mailto:${CONTACT_EMAIL.support}` },
       { label: 'Log in', href: '/login' },
     ],
   },
@@ -47,6 +48,7 @@ export function MarketplaceFooter() {
             <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 inline-block rounded-md p-1 text-bd-teal">
               <BeddiloWordmark className="h-7 w-auto" title="" />
             </Link>
+            <BeddiloPronunciation className="mt-1" />
             <p className="mt-3 max-w-xs text-[14px] leading-relaxed text-bd-slate">
               Hostels, hotels and apartments across Ghana, booked directly with the property.
             </p>
@@ -78,7 +80,7 @@ export function MarketplaceFooter() {
           <div className="flex gap-6">
             <Link href="/privacy" className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Privacy</Link>
             <Link href="/terms" className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Terms</Link>
-            <a href="mailto:support@gh-hostels.com" className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Support</a>
+            <a href={`mailto:${CONTACT_EMAIL.support}`} className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Support</a>
           </div>
         </div>
       </div>

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import { LegalLayout, Section, Bullets } from '@/components/public/legal-layout'
+import { SITE_URL } from '@/lib/brand'
 
 export const metadata: Metadata = {
   title: { absolute: 'Terms of Service — Beddilo' },
   description: 'The terms that govern use of the Beddilo platform.',
-  alternates: { canonical: 'https://gh-hostels.com/terms' },
+  alternates: { canonical: `${SITE_URL}/terms` },
 }
 
 export default function TermsPage() {
