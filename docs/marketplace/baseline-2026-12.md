@@ -32,11 +32,24 @@ On both pages the main content is a line of text, so its 3.7 s comes from render
 
 There was no measurement before this branch. Migration 152 adds anonymous counts of homepage visits, search results, property pages, booking forms opened and bookings submitted. The admin page `/admin/marketplace` shows these next to bookings created and paid through the public form.
 
-The conversion baseline is the first 30 days of those counts after deploying. Record them here before the new homepage ships.
+The conversion baseline is the first 30 days of those counts after deploying. The counts and the redesign are on the same branch, so a true before-and-after needs the counts deployed first; [measurement.md](measurement.md#getting-a-real-before-and-after) sets out the two ways to deploy. Record the numbers here.
 
 ## Targets for the redesign
 
-- Main content in under 2.0 s on the mobile profile above, on every marketplace page
+- Main content in under 2.0 s on phones, on every marketplace page: in the lab profile above, and at the 75th percentile for real visitors once the dashboard has 30 or more loads per page
 - Performance score 90 or more, SEO 100, accessibility kept at 100
-- More than 60% of homepage visits go on to see search results
+- 60 or more searches per 100 homepage visits (the dashboard's search rate; see [measurement.md](measurement.md) for why it is read together with property-page views)
 - Booking forms opened per property page view, and bookings per form opened, both above the baseline
+
+## After the redesign, in the lab (15 Dec 2026)
+
+Lighthouse, mobile emulation, against a local production build of the branch with the six live listings (not production, so the server's response time is not comparable; robots.txt blocks `localhost`, which is the only SEO failure).
+
+| Page | Performance | Accessibility | Best practices | LCP | Blocking time |
+|---|---|---|---|---|---|
+| Homepage | 93 | 100 | 100 | 0.9 s | 330 ms |
+| Search results | 98 | 100 | 100 | 0.7 s | 150 ms |
+| Property page | 99 | 100 | 100 | 0.8 s | 110 ms |
+| Booking page | 87 | 100 | 100 | 0.6 s | 200 ms |
+
+Blocking time varied by up to 3× between identical runs on the test machine; for decisions, use the median of three runs. Page weight fell from 1,002 KiB to about 510–540 KiB. Real-visitor speed is now recorded too (migration 153); see [measurement.md](measurement.md).

@@ -81,6 +81,23 @@ describe('POST /api/public/events', () => {
     expect(inserts).toEqual([])
   })
 
+  it('stores one page-speed measurement with the page type, never the address', async () => {
+    await post({ event: 'web_vital', props: { metric: 'LCP', value: 1834, rating: 'good', route: 'listing', nav: 'navigate', release: 'e38e5fd' } })
+    expect(inserts).toEqual([{
+      event: 'web_vital', vertical: null, tenant_id: null, device: 'mobile', referrer_host: null,
+      props: { metric: 'LCP', value: 1834, rating: 'good', route: 'listing', nav: 'navigate', release: 'e38e5fd' },
+    }])
+  })
+
+  it('rejects a speed measurement with an address, an id or an unknown metric', async () => {
+    await post({ event: 'web_vital', props: { metric: 'LCP', value: 1834, rating: 'good', route: 'listing', url: '/listing/unity-hall?q=ama' } })
+    await post({ event: 'web_vital', props: { metric: 'LCP', value: 1834, rating: 'good', route: 'listing', id: 'v4-123' } })
+    await post({ event: 'web_vital', props: { metric: 'FID', value: 10, rating: 'good', route: 'home' } })
+    await post({ event: 'web_vital', props: { metric: 'LCP', value: 10, rating: 'good', route: 'dashboard' } })
+    await post({ event: 'web_vital', props: { metric: 'LCP', value: -1, rating: 'good', route: 'home' } })
+    expect(inserts).toEqual([])
+  })
+
   it('answers 204 to malformed and oversized bodies without storing anything', async () => {
     expect((await post('not json')).status).toBe(204)
     expect((await post({ event: 'home_view', referrer: 'x'.repeat(5000) })).status).toBe(204)
@@ -137,5 +154,28 @@ describe('funnel report rows', async () => {
     expect(parseFunnelPeriod('7')).toBe(7)
     expect(parseFunnelPeriod('365')).toBe(30)
     expect(parseFunnelPeriod(undefined)).toBe(30)
+  })
+})
+
+describe('plan targets', async () => {
+  const { planTargets } = await import('@/lib/analytics/funnel')
+
+  it('gives searches and booking starts per 100 homepage visits, and the change on the period before', () => {
+    const t = planTargets(
+      [{ step: 'home_view', total: '200' }, { step: 'results_search', total: '130' }, { step: 'book_view', total: 30 }],
+      [{ step: 'home_view', total: 180 }, { step: 'book_view', total: 24 }],
+    )
+    expect(t).toEqual({
+      homeVisits: 200,
+      searches: 130,
+      searchRate: 65,
+      bookingStarts: { current: 30, previous: 24, changePct: 25, per100Visits: 15 },
+    })
+  })
+
+  it('leaves rates empty rather than dividing by zero', () => {
+    const t = planTargets([], [])
+    expect(t.searchRate).toBeNull()
+    expect(t.bookingStarts).toEqual({ current: 0, previous: 0, changePct: null, per100Visits: null })
   })
 })

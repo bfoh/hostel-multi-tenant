@@ -64,10 +64,10 @@ export async function POST(req: NextRequest) {
 
     await admin.from('marketplace_events').insert({
       event: input.event,
-      vertical: input.vertical ?? null,
+      vertical: 'vertical' in input ? input.vertical ?? null : null,
       tenant_id: tenantId,
       device: deviceFromUserAgent(ua),
-      referrer_host: referrerHost(input.referrer),
+      referrer_host: 'referrer' in input ? referrerHost(input.referrer) : null,
       props: 'props' in input ? input.props : {},
     })
   } catch (err) {

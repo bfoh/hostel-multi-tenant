@@ -112,8 +112,11 @@ export default function PrivacyPage() {
           To learn how the marketplace is used, we count visits anonymously. For each view of a marketplace
           page we record which page it was, the property if it is a property page, the type of device
           (phone, tablet or computer) and the website that linked to it. For a search we record whether a
-          name was typed (not the name) and the town chosen. This uses no cookies or browser storage,
-          stores no IP address, and is never linked to you.
+          name was typed (not the name) and the town chosen. We also measure how quickly marketplace pages
+          load and respond on visitors&rsquo; devices: how long the main content takes to appear, how fast
+          the page reacts to a tap and how much the layout moves, with the type of page and device. This
+          uses no cookies or browser storage, stores no IP address or web address, and is never linked to
+          you.
         </p>
       </Section>
 

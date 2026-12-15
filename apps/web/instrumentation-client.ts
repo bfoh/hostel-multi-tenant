@@ -35,3 +35,8 @@ if (dsn) {
     else setTimeout(loadReplay, 5_000)
   }
 }
+
+// Lets Sentry time client-side navigations between pages (the SDK asks for
+// this export; without it only full page loads are traced). A no-op when
+// Sentry isn't configured.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart

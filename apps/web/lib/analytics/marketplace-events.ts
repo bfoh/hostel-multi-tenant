@@ -18,10 +18,27 @@ export const MARKETPLACE_EVENTS = [
   'listing_view',
   'book_view',
   'booking_submitted',
+  'web_vital',
 ] as const
 export type MarketplaceEvent = (typeof MARKETPLACE_EVENTS)[number]
 
 const vertical = z.enum(['hostel', 'hotel', 'apartment']).optional()
+
+/** The Core Web Vitals Google judges a page on. */
+export const WEB_VITAL_METRICS = ['LCP', 'INP', 'CLS'] as const
+export type WebVitalMetric = (typeof WEB_VITAL_METRICS)[number]
+/** Marketplace page types speed is measured on. */
+export const WEB_VITAL_ROUTES = ['home', 'browse', 'listing', 'book'] as const
+export type WebVitalRoute = (typeof WEB_VITAL_ROUTES)[number]
+
+/** The page type of a marketplace path, or null for any other page. */
+export function webVitalRoute(pathname: string): WebVitalRoute | null {
+  if (pathname === '/') return 'home'
+  if (pathname === '/browse') return 'browse'
+  if (/^\/listing\/[^/]+\/?$/.test(pathname)) return 'listing'
+  if (pathname === '/book') return 'book'
+  return null
+}
 const referrer = z.string().max(2048).optional()
 const slug = z.string().min(1).max(100).regex(/^[a-z0-9-]+$/)
 
@@ -61,6 +78,20 @@ export const marketplaceEventSchema = z.discriminatedUnion('event', [
     slug,
     props: z.object({
       pay_mode: z.enum(['online', 'on_arrival']),
+    }).strict(),
+  }).strict(),
+  // One Core Web Vital from one real page load (migration 153). The page
+  // type, never the URL; no id, so loads can't be strung together.
+  z.object({
+    event: z.literal('web_vital'),
+    props: z.object({
+      metric: z.enum(WEB_VITAL_METRICS),
+      // Milliseconds for LCP and INP; a unitless score for CLS.
+      value: z.number().finite().min(0).max(120_000),
+      rating: z.enum(['good', 'needs-improvement', 'poor']),
+      route: z.enum(WEB_VITAL_ROUTES),
+      nav: z.enum(['navigate', 'reload', 'back-forward', 'back-forward-cache', 'prerender', 'restore']).optional(),
+      release: z.string().regex(/^[a-f0-9]{7}$/).optional(),
     }).strict(),
   }).strict(),
 ])

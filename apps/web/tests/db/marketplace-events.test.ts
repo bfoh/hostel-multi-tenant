@@ -3,6 +3,7 @@
  * (POST /api/public/events and the platform admin page) may touch them, so
  * the public anon key can neither read the counts nor forge events, and
  * marketplace_funnel() adds public-form bookings from the bookings table.
+ * Migration 153 adds real-user page speed (web_vital) and the search count.
  */
 import type { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -23,7 +24,7 @@ alter default privileges in schema public grant all on functions to anon, authen
 beforeAll(async () => {
   db = await startTestDb({
     beforeExtraMigrations: SUPABASE_DEFAULT_GRANTS,
-    extraMigrationFiles: ['20240001000152_marketplace_events.sql'],
+    extraMigrationFiles: ['20240001000152_marketplace_events.sql', '20240001000153_marketplace_web_vitals.sql'],
   })
   client = db.client
 }, 60_000)
@@ -110,10 +111,85 @@ describe('marketplace_events (migration 152)', () => {
       expect(Object.fromEntries(rows.map((r) => [r.step, r.total]))).toEqual({
         home_view: 2,
         results_view: 1,
+        results_search: 0,
         listing_view: 1,
         booking_created: 2,
         booking_paid: 1,
       })
+    } finally {
+      await client.query('rollback')
+    }
+  })
+})
+
+describe('web vitals and searches (migration 153)', () => {
+  const PERIOD = `'2026-12-01', '2027-01-01'`
+
+  it('accepts a web_vital event, still nothing outside the list', async () => {
+    await client.query('begin')
+    try {
+      await client.query(`insert into marketplace_events (event, props) values ('web_vital', '{"metric":"LCP","route":"home","value":1200,"rating":"good"}')`)
+      await expect(client.query(`insert into marketplace_events (event) values ('made_up')`)).rejects.toThrow()
+    } finally {
+      await client.query('rollback')
+    }
+  })
+
+  it('counts first-page searches (a typed phrase or a chosen town), not browsing or later pages', async () => {
+    await client.query('begin')
+    try {
+      await client.query(`
+        insert into marketplace_events (event, occurred_at, props) values
+          ('results_view', '2026-12-02', '{"has_query":true,"results":2,"page":1}'),
+          ('results_view', '2026-12-02', '{"has_query":false,"town":"Accra","results":2,"page":1}'),
+          ('results_view', '2026-12-02', '{"has_query":false,"results":6,"page":1}'),
+          ('results_view', '2026-12-02', '{"has_query":true,"results":40,"page":2}'),
+          ('web_vital', '2026-12-02', '{"metric":"LCP","route":"browse","value":900,"rating":"good"}')`)
+      const { rows } = await client.query(`select step, total::int from marketplace_funnel(${PERIOD})`)
+      const totals = Object.fromEntries(rows.map((r) => [r.step, r.total]))
+      expect(totals.results_search).toBe(2)
+      expect(totals.results_view).toBe(4)
+      // Speed measurements are not a funnel step.
+      expect(totals.web_vital).toBeUndefined()
+    } finally {
+      await client.query('rollback')
+    }
+  })
+
+  it('reports p75 and ratings per page type, metric and device', async () => {
+    await client.query('begin')
+    try {
+      await client.query(`
+        insert into marketplace_events (event, device, occurred_at, props)
+        select 'web_vital', 'mobile', '2026-12-03',
+               jsonb_build_object('metric', 'LCP', 'route', 'home', 'value', v,
+                                  'rating', case when v <= 2500 then 'good' when v <= 4000 then 'needs-improvement' else 'poor' end)
+          from unnest(array[1000, 1500, 2000, 2600, 5000]) v`)
+      await client.query(`insert into marketplace_events (event, device, occurred_at, props)
+        values ('web_vital', 'desktop', '2026-12-03', '{"metric":"LCP","route":"home","value":700,"rating":"good"}')`)
+      const { rows } = await client.query(
+        `select route, metric, device, samples::int, p75, good::int, needs_improvement::int, poor::int
+           from marketplace_web_vitals(${PERIOD}) order by device`)
+      expect(rows).toEqual([
+        { route: 'home', metric: 'LCP', device: 'desktop', samples: 1, p75: 700, good: 1, needs_improvement: 0, poor: 0 },
+        { route: 'home', metric: 'LCP', device: 'mobile', samples: 5, p75: 2600, good: 3, needs_improvement: 1, poor: 1 },
+      ])
+    } finally {
+      await client.query('rollback')
+    }
+  })
+
+  it.each(['anon', 'authenticated'])('%s cannot run marketplace_web_vitals', async (role) => {
+    const { rows } = await client.query(
+      `select has_function_privilege($1, 'marketplace_web_vitals(timestamptz, timestamptz)', 'execute') as ok`, [role])
+    expect(rows[0].ok).toBe(false)
+  })
+
+  it('the service role can run marketplace_web_vitals', async () => {
+    await client.query('begin')
+    try {
+      await client.query('set local role service_role')
+      await expect(client.query(`select * from marketplace_web_vitals(${PERIOD})`)).resolves.toBeTruthy()
     } finally {
       await client.query('rollback')
     }

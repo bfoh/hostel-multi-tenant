@@ -45,3 +45,50 @@ export function parseFunnelPeriod(raw: string | undefined): FunnelPeriod {
   const n = Number(raw)
   return (FUNNEL_PERIODS as readonly number[]).includes(n) ? (n as FunnelPeriod) : 30
 }
+
+/** The redesign's search target: at least this many searches per 100
+ *  homepage visits (docs/marketplace/measurement.md). */
+export const SEARCH_RATE_TARGET = 60
+
+export interface PlanTargets {
+  homeVisits: number
+  searches: number
+  /** Searches per 100 homepage visits; null with no homepage visits. A
+   *  ratio of totals: it can pass 100 when visitors search again on /browse. */
+  searchRate: number | null
+  bookingStarts: {
+    current: number
+    previous: number
+    /** Change against the previous period of the same length, in percent;
+     *  null when the previous period had none. */
+    changePct: number | null
+    /** Booking forms opened per 100 homepage visits, this period. */
+    per100Visits: number | null
+  }
+}
+
+const totalOf = (totals: Array<{ step: string; total: number | string }>, step: string) =>
+  Number(totals.find((t) => t.step === step)?.total ?? 0) || 0
+const per100 = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 1000) / 10 : null)
+
+/** The plan's targets for one period, against the period before it. */
+export function planTargets(
+  current: Array<{ step: string; total: number | string }>,
+  previous: Array<{ step: string; total: number | string }>,
+): PlanTargets {
+  const homeVisits = totalOf(current, 'home_view')
+  const searches = totalOf(current, 'results_search')
+  const starts = totalOf(current, 'book_view')
+  const before = totalOf(previous, 'book_view')
+  return {
+    homeVisits,
+    searches,
+    searchRate: per100(searches, homeVisits),
+    bookingStarts: {
+      current: starts,
+      previous: before,
+      changePct: before > 0 ? Math.round(((starts - before) / before) * 1000) / 10 : null,
+      per100Visits: per100(starts, homeVisits),
+    },
+  }
+}

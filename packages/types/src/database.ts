@@ -3192,7 +3192,7 @@ export type Database = {
         Row: {
           id: number
           occurred_at: string
-          event: 'home_view' | 'results_view' | 'listing_view' | 'book_view' | 'booking_submitted'
+          event: 'home_view' | 'results_view' | 'listing_view' | 'book_view' | 'booking_submitted' | 'web_vital'
           vertical: 'hostel' | 'hotel' | 'apartment' | null
           tenant_id: string | null
           device: 'mobile' | 'tablet' | 'desktop' | 'unknown'
@@ -3201,7 +3201,7 @@ export type Database = {
         }
         Insert: {
           occurred_at?: string
-          event: 'home_view' | 'results_view' | 'listing_view' | 'book_view' | 'booking_submitted'
+          event: 'home_view' | 'results_view' | 'listing_view' | 'book_view' | 'booking_submitted' | 'web_vital'
           vertical?: 'hostel' | 'hotel' | 'apartment' | null
           tenant_id?: string | null
           device?: 'mobile' | 'tablet' | 'desktop' | 'unknown'
