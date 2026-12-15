@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "47109473823",
+    "project_id": "beddilo-app",
+    "storage_bucket": "beddilo-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:47109473823:android:307064fb2c7950013eb72a",
+        "android_client_info": {
+          "package_name": "com.beddilo.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyACxyUvtLZeGpEYRdr796WQ_rksbRDMiME"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -12,12 +12,15 @@ changes.
 1. **Privacy policy.** https://gh-hostels.com/privacy still contains bracketed
    placeholders such as `[LEGAL ENTITY NAME]` and `[PRIVACY CONTACT EMAIL]`.
    Both stores review this page, so fill them in first.
-2. **A review account.** Reviewers must be able to sign in. Create a demo
-   property owner account (for example `review@…`) with a few rooms and bookings
-   in it. Give its email and password in Play's "App access" section and in App
-   Store Connect's "Sign-in information".
-3. **Push notifications (optional for launch).** See [Push](#push-notifications).
-   The app works without push; it simply doesn't ask for notification permission.
+2. **The review account (done).** Reviewers sign in as `appreview@gh-hostels.com`.
+   The password is in `~/beddilo-signing/review-account.txt`, not in the repo. It
+   owns "Beddilo Demo Hostel", which is hidden from the marketplace and has SMS
+   and email turned off. It holds 12 rooms, 9 bookings, payments and 2
+   maintenance requests; the residents' phone numbers are fake. Paste the email
+   and password into Play's "App access" and App Store Connect's "Sign-in
+   information".
+3. **Push notifications.** These work on Android now. iPhone push needs one
+   more key from Apple; see [Push](#push-notifications).
 
 ## Store listing text (both stores)
 
@@ -154,24 +157,30 @@ Steps:
 ## Push notifications
 
 Push goes through Firebase Cloud Messaging for both platforms (the server sends
-with `apps/web/lib/push/native.ts`). It needs:
+with `apps/web/lib/push/native.ts`).
 
-1. **A Firebase project.** Create it at console.firebase.google.com, then add:
-   - an **Android app** with package `com.beddilo.app`. Download
-     `google-services.json` into `apps/mobile/android/app/`;
-   - an **iOS app** with bundle ID `com.beddilo.app`. Download
-     `GoogleService-Info.plist` into `apps/mobile/ios/App/App/` and add it to the
-     App target in Xcode (drag it in, tick "App").
-2. **An APNs key.** In the Apple Developer site → Keys → **+**, choose Apple Push
-   Notifications service. Upload the `.p8` to Firebase → Project settings → Cloud
-   Messaging → Apple app configuration.
-3. **Vercel environment variables** on the web app:
-   - `FCM_PROJECT_ID`;
-   - `FCM_SERVICE_ACCOUNT_JSON`: Firebase → Project settings → Service accounts →
-     Generate new private key, pasted as one line.
-4. **Rebuild both apps.** The shell turns push on by itself when these config files
-   are present: `BuildConfig.PUSH_READY` on Android, `FirebaseApp.configure()` on
-   iOS.
+**Done:**
+
+- Firebase project `beddilo-app` ("Beddilo", free Spark plan), with an Android
+  app and an iOS app, both `com.beddilo.app`.
+- `android/app/google-services.json` and `ios/App/App/GoogleService-Info.plist`
+  are in the repo. They identify the app and aren't secret.
+- The server key is `~/beddilo-signing/firebase-admin-beddilo-app.json`. It is
+  secret: keep it out of the repo and back it up with the signing key.
+- Vercel production has `FCM_PROJECT_ID` and `FCM_SERVICE_ACCOUNT_JSON`.
+- Tested on Android: signing in registers the phone, the notification arrives
+  with the Beddilo icon, and tapping it opens the page it links to, even when
+  Android had closed the app.
+
+**Still to do for iPhone** (needs the Apple Developer membership):
+
+1. In the Apple Developer site → Keys → **+**, choose Apple Push Notifications
+   service (APNs), then download the `.p8` file (it can be downloaded only once).
+2. In Firebase → Project settings → Cloud Messaging → Apple app configuration,
+   upload it with its Key ID and your Team ID.
+3. When archiving, check that Signing & Capabilities lists Push Notifications.
+   `App.entitlements` says `development`; Xcode switches it to production
+   when it exports the App Store build.
 
 ## How the shell works (for developers)
 

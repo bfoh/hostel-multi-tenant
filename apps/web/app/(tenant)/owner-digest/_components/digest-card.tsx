@@ -19,7 +19,7 @@ export function DigestCard({ report, yesterday }: Props) {
     : null
 
   return (
-    <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+    <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6 ring-1 ring-slate-200">
       <h2 className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
         Digest · {report.report_date}
       </h2>
@@ -59,7 +59,7 @@ export function DigestCard({ report, yesterday }: Props) {
         <KV k="Walk-ins"    v={`${report.walkin_count}`} />
       </Section>
 
-      <Section title="Revenue breakdown">
+      <Section title="Revenue breakdown" money>
         <KV k="Rooms"    v={formatGHS(report.revenue_rooms)} />
         <KV k="Food"     v={formatGHS(report.revenue_food)} />
         <KV k="POS"      v={formatGHS(report.revenue_pos)} />
@@ -67,7 +67,7 @@ export function DigestCard({ report, yesterday }: Props) {
         <KV k="Deposits" v={formatGHS(report.revenue_deposits)} />
       </Section>
 
-      <Section title="Cash">
+      <Section title="Cash" money>
         <KV k="Expected" v={formatGHS(report.cash_expected)} />
         <KV k="Counted"  v={formatGHS(report.cash_counted)} />
         <KV k="Variance" v={formatGHS(report.cash_variance)} tone={report.cash_variance < 0 ? 'bad' : undefined} />
@@ -87,11 +87,13 @@ export function DigestCard({ report, yesterday }: Props) {
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+// Money rows get one column on phones so a six-figure amount never runs into
+// its neighbour; counts stay two-up.
+function Section({ title, money, children }: { title: string; money?: boolean; children: React.ReactNode }) {
   return (
     <section className="mt-6">
       <h3 className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{title}</h3>
-      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm text-slate-700">{children}</ul>
+      <ul className={`mt-2 grid ${money ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'} gap-x-4 gap-y-1.5 text-sm text-slate-700`}>{children}</ul>
     </section>
   )
 }
@@ -102,9 +104,9 @@ function KV({ k, v, tone }: { k: string; v: string; tone?: 'bad' | 'warn' }) {
     tone === 'warn' ? 'text-amber-700' :
                       'text-slate-900'
   return (
-    <li className="flex items-baseline justify-between">
+    <li className="flex min-w-0 items-baseline justify-between gap-3">
       <span className="text-slate-500">{k}</span>
-      <span className={`font-medium ${colour}`}>{v}</span>
+      <span className={`text-right font-medium tabular-nums ${colour}`}>{v}</span>
     </li>
   )
 }
@@ -123,9 +125,9 @@ function Metric({
     deltaTone === 'bad'  ? 'text-red-600'     :
                            'text-slate-500'
   return (
-    <div>
+    <div className="min-w-0">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{value}</div>
+      <div className="mt-1 text-xl font-semibold leading-tight tracking-tight tabular-nums text-slate-900 [overflow-wrap:anywhere] sm:text-2xl">{value}</div>
       {sub   && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
       {delta && <div className={`mt-0.5 text-xs ${deltaColour}`}>{delta} vs. yesterday</div>}
     </div>
