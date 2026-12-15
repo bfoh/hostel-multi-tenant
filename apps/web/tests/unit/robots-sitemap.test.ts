@@ -90,6 +90,23 @@ describe('domain setting written as a URL', () => {
   })
 })
 
+describe('during a move to a new domain', () => {
+  it('keeps the old marketplace crawlable, so search engines can follow its redirects', async () => {
+    process.env.APP_DOMAIN = 'beddilo.com'
+    process.env.NEXT_PUBLIC_LEGACY_APP_DOMAINS = 'gh-hostels.com'
+    try {
+      requestHost = 'gh-hostels.com'
+      expect(disallowsEverything(await robots())).toBe(false)
+      requestHost = 'beddilo.com'
+      expect(disallowsEverything(await robots())).toBe(false)
+      requestHost = 'app.gh-hostels.com'
+      expect(disallowsEverything(await robots())).toBe(true)
+    } finally {
+      delete process.env.NEXT_PUBLIC_LEGACY_APP_DOMAINS
+    }
+  })
+})
+
 describe('sitemap.xml', () => {
   it('lists the marketplace pages and every listed property on the marketplace host', async () => {
     requestHost = 'gh-hostels.com'

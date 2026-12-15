@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { resolveTenant, resolveTenantBySlug } from '@/lib/tenant/resolve'
-import { classifyHost, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
+import { classifyHost, legacyRedirectUrl, platformDomainEnv, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
 import { isUnderPath } from '@/lib/path-prefix'
 
 const BYPASS_PATHS = [
@@ -37,6 +37,13 @@ const RESIDENT_API_PATHS = ['/api/occupant', '/api/messages', '/api/push', '/api
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const hostname = request.headers.get('host') ?? ''
+
+  // ── Old platform domain → the same page on the current one ─────────────
+  // Before every other rule, so an old address never renders anything.
+  // Off unless NEXT_PUBLIC_LEGACY_APP_DOMAINS is set; never applies to the
+  // mobile app's fixed host or /api (see legacyRedirectUrl).
+  const movedTo = legacyRedirectUrl(hostname, pathname, request.nextUrl.search, platformDomainEnv())
+  if (movedTo) return NextResponse.redirect(movedTo, 308)
 
   if (BYPASS_PATHS.some((p) => pathname.startsWith(p))) return NextResponse.next()
 

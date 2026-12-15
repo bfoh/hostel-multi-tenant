@@ -1,5 +1,5 @@
 import { Redis } from '@upstash/redis'
-import { VERTICALS, verticalRootDomain, type BusinessType } from './host-classification'
+import { VERTICALS, currentPlatformHost, legacyDomainsEnv, legacyRootDomains, verticalRootDomain, type BusinessType } from './host-classification'
 
 export interface TenantRecord {
   id: string
@@ -56,7 +56,14 @@ const CACHE_TTL = 300 // 5 minutes
  *   - anything else           → treated as a tenant's custom_domain
  */
 export async function resolveTenant(hostname: string): Promise<TenantRecord | null> {
-  const host = normaliseHostname(hostname)
+  // A host on an old platform domain resolves as its counterpart on the
+  // current one, so properties keep working mid-move (see
+  // host-classification.ts, "Moving the platform to a new domain").
+  const host = currentPlatformHost(
+    normaliseHostname(hostname),
+    ROOT_DOMAIN,
+    legacyRootDomains(legacyDomainsEnv(), ROOT_DOMAIN),
+  )
 
   // Platform-level hosts with no tenant of their own: apex, either bare
   // vertical root, the fixed mobile host, or local dev.

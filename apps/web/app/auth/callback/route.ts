@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { provisionTenant } from '@/lib/onboarding/provision-tenant'
+import { classifyHost } from '@/lib/tenant/host-classification'
 
 /**
  * Supabase Auth callback handler.
@@ -109,7 +110,8 @@ async function verifyAndRoute(
   // navigation, handing it off to the system browser instead of loading it
   // in-app. Keep app.<domain> requests on the current origin, same as
   // localhost — middleware already resolves tenant via JWT claims there.
-  const isFixedAppHost = hostname === `app.${appDomain}`
+  // Also true for the fixed host on an old platform domain during a move.
+  const isFixedAppHost = classifyHost(hostname, appDomain).isFixedAppHost
 
   if (!isLocalhost && !isFixedAppHost && slug) {
     // Production: redirect to slug.domain.com/onboarding

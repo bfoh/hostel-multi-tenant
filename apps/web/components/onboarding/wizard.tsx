@@ -10,6 +10,7 @@ import {
 import { ColorPickerField } from './color-picker'
 import { RoomPhotosField } from './room-photos-field'
 import { extractDominantColor } from '@/lib/color/extract-dominant-color'
+import { classifyHost } from '@/lib/tenant/host-classification'
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 
@@ -416,7 +417,8 @@ export function OnboardingWizard({ tenantId, businessType, initial }: Onboarding
   // (the actual in-app navigation) must stay on this host; the informational
   // "your working URLs" display below is a deliberate external-open link and
   // keeps showing the real subdomain regardless.
-  const isFixedAppHost = typeof window !== 'undefined' && window.location.hostname === `app.${appDomain}`
+  // Also true for the fixed host on an old platform domain during a move.
+  const isFixedAppHost = typeof window !== 'undefined' && classifyHost(window.location.hostname, appDomain).isFixedAppHost
 
   const isPaidPlan = finalPlan === 'starter' || finalPlan === 'growth' || finalPlan === 'hotel_starter' || finalPlan === 'hotel_growth'
 

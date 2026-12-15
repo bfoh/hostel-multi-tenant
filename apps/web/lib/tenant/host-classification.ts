@@ -1,3 +1,5 @@
+import { isUnderPath } from '@/lib/path-prefix'
+
 /**
  * Classifies an incoming request hostname relative to the platform's
  * configured app domain. Shared by middleware.ts's subdomain-redirect
@@ -83,13 +85,26 @@ export interface HostClassification {
    *  *should* redirect an authenticated user to their tenant subdomain.
    *  Always false for the apex, the fixed app host, and local dev. */
   isRedirectableRootDomain: boolean
+  /** The host every decision above was made from: the request host, or its
+   *  counterpart on the current domain when it is on an old one. */
+  platformHost: string
+  /** True when the request host is on an old platform domain
+   *  (NEXT_PUBLIC_LEGACY_APP_DOMAINS). */
+  isLegacyHost: boolean
 }
 
-export function classifyHost(hostname: string, appDomainEnv: string | undefined): HostClassification {
+export function classifyHost(
+  hostname: string,
+  appDomainEnv: string | undefined,
+  legacyEnv: string | undefined = legacyDomainsEnv(),
+): HostClassification {
   const hostBase  = hostname.split(':')[0].toLowerCase()
   const isLocalDev = hostBase === 'localhost' || hostBase === '127.0.0.1'
   const rootDomain = bareRootDomain(appDomainEnv)
-  const isFixedAppHost = hostBase === `app.${rootDomain}`
+  // A host on an old platform domain is classified as its equivalent on the
+  // current one, so a domain move changes no decision made from it.
+  const host = currentPlatformHost(hostBase, rootDomain, legacyRootDomains(legacyEnv, rootDomain))
+  const isFixedAppHost = host === `app.${rootDomain}`
 
   let businessType: BusinessType | null = null
   let isRedirectableRootDomain = false
@@ -97,7 +112,7 @@ export function classifyHost(hostname: string, appDomainEnv: string | undefined)
   if (!isLocalDev && !isFixedAppHost) {
     for (const type of VERTICALS) {
       const vRoot = verticalRootDomain(rootDomain, type)
-      if (hostBase === vRoot || hostBase === `www.${vRoot}`) {
+      if (host === vRoot || host === `www.${vRoot}`) {
         businessType = type
         isRedirectableRootDomain = true
         break
@@ -107,7 +122,68 @@ export function classifyHost(hostname: string, appDomainEnv: string | undefined)
 
   const isApexDomain =
     !isLocalDev && !isFixedAppHost && !isRedirectableRootDomain &&
-    (hostBase === rootDomain || hostBase === `www.${rootDomain}`)
+    (host === rootDomain || host === `www.${rootDomain}`)
 
-  return { hostBase, rootDomain, isLocalDev, isFixedAppHost, isApexDomain, businessType, isRedirectableRootDomain }
+  return {
+    hostBase, rootDomain, isLocalDev, isFixedAppHost, isApexDomain, businessType, isRedirectableRootDomain,
+    platformHost: host,
+    isLegacyHost: host !== hostBase,
+  }
+}
+
+// ── Moving the platform to a new domain ─────────────────────────────────────
+//
+// To move (e.g. gh-hostels.com → beddilo.com), set APP_DOMAIN and
+// NEXT_PUBLIC_APP_DOMAIN to the new domain and NEXT_PUBLIC_LEGACY_APP_DOMAINS
+// to the old one. Every host under the old domain is then classified as its
+// counterpart under the new one, and middleware permanently redirects
+// browsers there, except for the mobile app's fixed host (installed builds
+// are locked to it) and /api (payment callbacks, webhooks and the mobile
+// API, registered with outside services under the old address). See
+// docs/runbooks/domain-move.md.
+
+/** Old platform domains that still answer after a move, comma-separated.
+ *  NEXT_PUBLIC_ so the browser-side checks (onboarding wizard) agree. */
+export function legacyDomainsEnv(): string | undefined {
+  return process.env.NEXT_PUBLIC_LEGACY_APP_DOMAINS
+}
+
+/** The old root domains, cleaned like the current one, longest first so a
+ *  nested one wins. The current root is never treated as old. */
+export function legacyRootDomains(legacyEnv: string | undefined, rootDomain: string): string[] {
+  return (legacyEnv ?? '')
+    .split(',')
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .map((d) => bareRootDomain(d))
+    .filter((d) => d && d !== rootDomain)
+    .sort((a, b) => b.length - a.length)
+}
+
+/** A host under an old root, rewritten to the same host under the current
+ *  root (unity.hostels.gh-hostels.com → unity.hostels.beddilo.com). Any
+ *  other host, custom domains included, comes back unchanged. */
+export function currentPlatformHost(hostBase: string, rootDomain: string, legacyRoots: string[]): string {
+  for (const legacy of legacyRoots) {
+    if (hostBase === legacy) return rootDomain
+    if (hostBase.endsWith(`.${legacy}`)) return `${hostBase.slice(0, -legacy.length)}${rootDomain}`
+  }
+  return hostBase
+}
+
+/**
+ * Where a request on an old platform domain should permanently move to, or
+ * null to serve it where it is: any host not on an old domain, the mobile
+ * app's fixed host, and /api.
+ */
+export function legacyRedirectUrl(
+  hostname: string,
+  pathname: string,
+  search: string,
+  appDomainEnv: string | undefined,
+  legacyEnv: string | undefined = legacyDomainsEnv(),
+): string | null {
+  const c = classifyHost(hostname, appDomainEnv, legacyEnv)
+  if (!c.isLegacyHost || c.isFixedAppHost || isUnderPath(pathname, '/api')) return null
+  return `https://${c.platformHost}${pathname}${search}`
 }
