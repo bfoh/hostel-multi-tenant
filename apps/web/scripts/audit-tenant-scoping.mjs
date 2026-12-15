@@ -91,6 +91,9 @@ const SAFE_BY_DESIGN_PREFIXES = [
   'app/api/cron/',
   // Auth bootstrap — keyed on globally-unique user_id
   'app/auth/callback/route.ts',
+  // Account deletion — the signed-in person's own rows in every property
+  // they belong to, keyed on their user_id (App Store / Play requirement)
+  'app/api/account/delete/route.ts',
   // Occupant portal layout — looks up tenant from user_id (single record)
   'app/(occupant-portal)/layout.tsx',
   // Paystack callbacks/webhooks — tenant resolved from event payload or
