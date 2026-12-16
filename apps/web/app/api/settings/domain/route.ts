@@ -4,6 +4,7 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
 import { invalidateTenantCache } from '@/lib/tenant/resolve'
+import { checkDomain } from '@/lib/domains/status'
 
 const schema = z.object({
   custom_domain: z.string()
@@ -104,8 +105,9 @@ export async function PATCH(request: NextRequest) {
 }
 
 /**
- * GET /api/settings/domain/verify
- * Checks Vercel's verification status for the tenant's custom domain.
+ * GET /api/settings/domain
+ * Live status of the tenant's custom domain (lib/domains/status.ts), plus
+ * any extra TXT records Vercel asks for when the Vercel API is configured.
  */
 export async function GET(_req: NextRequest) {
   const tenantId = await getServerTenantId()
@@ -114,27 +116,25 @@ export async function GET(_req: NextRequest) {
   const supabase = await createTenantAdminClientFromHeaders()
   const { data: tenant } = await supabase
     .from('tenants')
-    .select('custom_domain')
+    .select('slug, custom_domain')
     .eq('id', tenantId)
     .maybeSingle()
 
-  if (!tenant?.custom_domain) return NextResponse.json({ verified: false, reason: 'No domain configured' })
+  if (!tenant?.custom_domain) return NextResponse.json({ domain: null, state: null })
 
+  const status = await checkDomain(tenant.custom_domain, tenant.slug)
+
+  let verification: Array<{ type: string; domain: string; value: string; reason: string }> = []
   const vercelToken = process.env.VERCEL_TOKEN
   const vercelTeamId = process.env.VERCEL_TEAM_ID
   const vercelProjectId = process.env.VERCEL_PROJECT_ID
-
-  if (!vercelToken || !vercelProjectId) {
-    return NextResponse.json({ verified: null, reason: 'Vercel API not configured — check DNS manually' })
+  if (status.state !== 'connected' && vercelToken && vercelProjectId) {
+    const url = `https://api.vercel.com/v10/projects/${vercelProjectId}/domains/${tenant.custom_domain}${vercelTeamId ? `?teamId=${vercelTeamId}` : ''}`
+    const vData = await fetch(url, { headers: { Authorization: `Bearer ${vercelToken}` }, signal: AbortSignal.timeout(5000) })
+      .then((r) => r.json())
+      .catch(() => ({}))
+    verification = Array.isArray(vData.verification) ? vData.verification : []
   }
 
-  const url = `https://api.vercel.com/v10/projects/${vercelProjectId}/domains/${tenant.custom_domain}${vercelTeamId ? `?teamId=${vercelTeamId}` : ''}`
-  const vRes = await fetch(url, { headers: { Authorization: `Bearer ${vercelToken}` } })
-  const vData = await vRes.json().catch(() => ({}))
-
-  return NextResponse.json({
-    verified: vData.verified ?? false,
-    misconfigured: vData.misconfigured ?? false,
-    verification: vData.verification ?? [],
-  })
+  return NextResponse.json({ ...status, verification }, { headers: { 'Cache-Control': 'no-store' } })
 }

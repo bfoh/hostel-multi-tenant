@@ -13,6 +13,7 @@ import { PushToggle } from '@/components/settings/push-toggle'
 import { BillingClient } from '@/components/settings/billing-client'
 import { PlanStatusInApp } from '@/components/settings/plan-status-in-app'
 import { isNativeApp } from '@/lib/native/in-app'
+import { DomainStatusLine } from '@/components/settings/domain-status-line'
 import { ListingSettingsForm } from '@/components/settings/listing-settings-form'
 import { ListingCoverCard } from '@/components/settings/listing-cover-card'
 import { ListingPhotosCard } from '@/components/settings/listing-photos-card'
@@ -439,7 +440,7 @@ export default async function SettingsPage({
                       <p className="font-medium text-text-primary">Custom Domain</p>
                       <p className="text-xs text-text-secondary">
                         {tenant.custom_domain
-                          ? <span className="font-mono text-success">{tenant.custom_domain}</span>
+                          ? <DomainStatusLine domain={tenant.custom_domain} />
                           : 'Connect your own domain to the booking page'}
                       </p>
                     </div>

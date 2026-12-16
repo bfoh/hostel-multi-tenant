@@ -4,12 +4,14 @@ import { ChevronLeft, Globe } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId, getServerBusinessType } from '@/lib/auth/tenant'
 import { DomainForm } from '@/components/settings/domain-form'
+import { bareRootDomain, tenantHost } from '@/lib/tenant/host-classification'
 
 export const metadata: Metadata = { title: 'Custom Domain' }
 
 export default async function DomainSettingsPage() {
   const tenantId = await getServerTenantId()
-  const isHotel = (await getServerBusinessType()) === 'hotel'
+  const businessType = await getServerBusinessType()
+  const isHotel = businessType === 'hotel'
 
   const supabase = createAdminClient()
   const { data: tenant } = await supabase
@@ -35,13 +37,13 @@ export default async function DomainSettingsPage() {
         <div>
           <h1 className="text-xl font-semibold text-text-primary">Custom Domain</h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Serve your public booking page and app on your own domain with automatic SSL.
+            Let guests reach your booking page at your own web address. Optional: guests can always book you on Beddilo.
           </p>
         </div>
       </div>
 
       <DomainForm
-        slug={tenant?.slug ?? ''}
+        defaultHost={tenantHost(tenant?.slug ?? '', businessType, bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN))}
         initialDomain={tenant?.custom_domain ?? null}
         isHotel={isHotel}
       />

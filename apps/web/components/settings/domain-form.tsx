@@ -1,44 +1,96 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Loader2, CheckCircle2, XCircle, AlertTriangle, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  Loader2, CheckCircle2, XCircle, Clock, RefreshCw, Trash2, ExternalLink, Info,
+} from 'lucide-react'
+import { dnsRecordFor, type DomainState } from '@/lib/domains/records'
 
 interface Props {
-  slug:          string
   initialDomain: string | null
+  /** The property's always-on Beddilo address, e.g. adepa.hostels.gh-hostels.com */
+  defaultHost:   string
   isHotel?:      boolean
 }
 
-type VerifyState = { verified: boolean | null; misconfigured?: boolean; verification?: Array<{ type: string; domain: string; value: string; reason: string }>; reason?: string; warning?: string }
+interface StatusResponse {
+  domain: string | null
+  state: DomainState | null
+  verification?: Array<{ type: string; domain: string; value: string; reason: string }>
+}
 
-export function DomainForm({ slug, initialDomain, isHotel }: Props) {
+const STATE_COPY: Record<DomainState, { tone: 'ok' | 'wait' | 'bad'; title: string; body: (d: string) => string }> = {
+  connected: {
+    tone: 'ok',
+    title: 'Connected',
+    body: (d) => `Guests can open your booking page at ${d}.`,
+  },
+  no_dns: {
+    tone: 'bad',
+    title: 'Not connected',
+    body: (d) => `${d} doesn't point anywhere yet. Add the DNS record below at the company you bought the domain from.`,
+  },
+  not_ready: {
+    tone: 'wait',
+    title: 'Almost there',
+    body: (d) => `${d} reaches Beddilo, but it isn't active yet. This usually takes a few minutes to an hour after the DNS record is added. If it stays like this for a day, contact Beddilo support so we can finish setting it up.`,
+  },
+  elsewhere: {
+    tone: 'bad',
+    title: 'Not connected',
+    body: (d) => `${d} is showing a different website. Change its DNS record to the one below.`,
+  },
+}
+
+const TONE = {
+  ok:   { box: 'border-success/30 bg-success/5',  text: 'text-success', Icon: CheckCircle2 },
+  wait: { box: 'border-warning/30 bg-warning/5',  text: 'text-warning', Icon: Clock },
+  bad:  { box: 'border-danger/30 bg-danger/5',    text: 'text-danger',  Icon: XCircle },
+}
+
+export function DomainForm({ initialDomain, defaultHost, isHotel }: Props) {
   const domainExample = isHotel ? 'yourhotel.com' : 'yourhostel.com'
-  const nounSingular = isHotel ? 'hotel' : 'hostel'
+  const [savedDomain, setSavedDomain] = useState(initialDomain ?? '')
   const [domain,      setDomain]      = useState(initialDomain ?? '')
   const [saving,      setSaving]      = useState(false)
   const [removing,    setRemoving]    = useState(false)
   const [error,       setError]       = useState('')
-  const [success,     setSuccess]     = useState('')
-  const [verifying,   setVerifying]   = useState(false)
-  const [verifyState, setVerifyState] = useState<VerifyState | null>(null)
+  const [notice,      setNotice]      = useState('')
+  const [checking,    setChecking]    = useState(false)
+  const [status,      setStatus]      = useState<StatusResponse | null>(null)
 
   useEffect(() => {
-    if (initialDomain) checkVerification()
+    if (initialDomain) checkStatus()
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
+  async function checkStatus() {
+    setChecking(true)
+    try {
+      const res = await fetch('/api/settings/domain', { cache: 'no-store' })
+      if (res.ok) setStatus(await res.json())
+    } finally {
+      setChecking(false)
+    }
+  }
+
   async function save() {
-    if (!domain.trim()) return
-    setSaving(true); setError(''); setSuccess('')
+    const value = domain.trim().toLowerCase()
+    if (!value) return
+    setSaving(true); setError(''); setNotice('')
     try {
       const res  = await fetch('/api/settings/domain', {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ custom_domain: domain.trim().toLowerCase() }),
+        body:    JSON.stringify({ custom_domain: value }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to save')
-      setSuccess(data.warning ?? 'Domain saved. Configure DNS as shown below, then click Verify.')
-      checkVerification()
+      if (!res.ok) {
+        const msg = typeof data.error === 'string' ? data.error : data.error?.custom_domain?.[0]
+        throw new Error(msg ?? 'Failed to save')
+      }
+      setSavedDomain(value)
+      setNotice('Domain saved. Add the DNS record below, then check the status.')
+      checkStatus()
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -47,18 +99,17 @@ export function DomainForm({ slug, initialDomain, isHotel }: Props) {
   }
 
   async function removeDomain() {
-    if (!confirm('Remove this custom domain?')) return
-    setRemoving(true); setError(''); setSuccess('')
+    if (!confirm('Remove this custom domain? Your Beddilo address keeps working.')) return
+    setRemoving(true); setError(''); setNotice('')
     try {
-      const res  = await fetch('/api/settings/domain', {
+      const res = await fetch('/api/settings/domain', {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ custom_domain: null }),
       })
       if (!res.ok) throw new Error('Failed to remove domain')
-      setDomain('')
-      setVerifyState(null)
-      setSuccess('Custom domain removed. Your site is now served from the default subdomain.')
+      setDomain(''); setSavedDomain(''); setStatus(null)
+      setNotice(`Custom domain removed. Your booking page stays at ${defaultHost}.`)
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -66,169 +117,167 @@ export function DomainForm({ slug, initialDomain, isHotel }: Props) {
     }
   }
 
-  async function checkVerification() {
-    setVerifying(true)
-    try {
-      const res  = await fetch('/api/settings/domain')
-      const data = await res.json()
-      setVerifyState(data)
-    } finally {
-      setVerifying(false)
-    }
-  }
-
-  const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
-  const defaultSubdomain = `${slug}.${appDomain}`
-  const saved = initialDomain || (success && domain)
+  const state = status?.domain === savedDomain ? status.state : null
+  const copy  = state ? STATE_COPY[state] : null
+  const tone  = copy ? TONE[copy.tone] : null
+  const record = savedDomain ? dnsRecordFor(savedDomain) : null
+  const changed = domain.trim().toLowerCase() !== savedDomain
 
   return (
     <div className="space-y-6">
-      {error   && <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>}
-      {success && <p className="rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm text-success">{success}</p>}
+      {error  && <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>}
+      {notice && <p className="rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm text-success">{notice}</p>}
 
-      {/* Default subdomain */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
+      {/* Always-on Beddilo address */}
+      <div className="rounded-xl border border-border bg-surface p-5 space-y-2">
         <div className="flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
-          <div>
-            <p className="text-sm font-semibold text-text-primary">Default subdomain</p>
-            <p className="text-sm font-mono text-brand">{defaultSubdomain}</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-text-primary">Your Beddilo address</p>
+            <a
+              href={`https://${defaultHost}/book`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 break-all font-mono text-sm text-brand hover:underline"
+            >
+              {defaultHost} <ExternalLink className="h-3 w-3 shrink-0" />
+            </a>
           </div>
         </div>
         <p className="text-xs text-text-secondary">
-          This subdomain is always active and requires no DNS configuration.
+          Always active, no setup needed. Guests who find you on the Beddilo marketplace book there,
+          whether or not you add a custom domain.
         </p>
       </div>
 
       {/* Custom domain */}
       <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
         <div>
-          <p className="text-sm font-semibold text-text-primary">Custom domain</p>
+          <p className="text-sm font-semibold text-text-primary">Custom domain <span className="font-normal text-text-tertiary">(optional)</span></p>
           <p className="mt-0.5 text-xs text-text-secondary">
-            Point your own domain (e.g. <span className="font-mono">admin.{domainExample}</span>) to fully white-label your {nounSingular} app — no &quot;gh-hostels&quot; in the URL.
+            Use your own address, e.g. <span className="font-mono">book.{domainExample}</span>, for guests who come to you directly.
           </p>
         </div>
 
         <div className="flex gap-2">
           <input
-            className="flex-1 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm font-mono text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm font-mono text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors"
             value={domain}
             onChange={e => setDomain(e.target.value)}
             placeholder={`book.${domainExample}`}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="url"
           />
           <button
             onClick={save}
-            disabled={saving || !domain.trim()}
+            disabled={saving || !domain.trim() || !changed}
             className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
           </button>
-          {initialDomain && (
+          {savedDomain && (
             <button
               onClick={removeDomain}
               disabled={removing}
               className="flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2.5 text-sm text-danger hover:bg-danger/10 transition-colors disabled:opacity-50"
               title="Remove custom domain"
+              aria-label="Remove custom domain"
             >
               {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
             </button>
           )}
         </div>
 
-        {/* Verification badge */}
-        {saved && (
-          <div className="flex items-center gap-2">
-            {verifyState === null || verifying ? (
-              <Loader2 className="h-4 w-4 animate-spin text-text-tertiary" />
-            ) : verifyState.verified ? (
-              <CheckCircle2 className="h-4 w-4 text-success" />
-            ) : (
-              <XCircle className="h-4 w-4 text-danger" />
-            )}
-            <span className="text-sm text-text-secondary">
-              {verifying
-                ? 'Checking…'
-                : verifyState?.verified
-                ? 'Domain verified and active'
-                : verifyState?.verified === null
-                ? verifyState.reason
-                : 'Not yet verified — configure DNS below'}
-            </span>
-            <button
-              onClick={checkVerification}
-              disabled={verifying}
-              className="ml-auto flex items-center gap-1 text-xs text-brand hover:underline"
-            >
-              <RefreshCw className="h-3 w-3" /> Refresh
-            </button>
+        {/* Live status */}
+        {savedDomain && (
+          <div
+            role="status"
+            className={`rounded-lg border px-4 py-3 ${tone ? tone.box : 'border-border bg-surface-raised'}`}
+          >
+            <div className="flex items-start gap-2.5">
+              {checking || !copy || !tone ? (
+                <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-text-tertiary" />
+              ) : (
+                <tone.Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone.text}`} />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className={`text-sm font-semibold ${!checking && tone ? tone.text : 'text-text-primary'}`}>
+                  {checking || !copy ? `Checking ${savedDomain}…` : copy.title}
+                </p>
+                {!checking && copy && (
+                  <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">{copy.body(savedDomain)}</p>
+                )}
+                {!checking && state === 'connected' && (
+                  <a
+                    href={`https://${savedDomain}/book`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                  >
+                    Open {savedDomain} <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+              <button
+                onClick={checkStatus}
+                disabled={checking}
+                className="flex shrink-0 items-center gap-1 text-xs font-medium text-brand hover:underline disabled:opacity-50"
+              >
+                <RefreshCw className="h-3 w-3" /> Check again
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      {/* DNS instructions */}
-      {domain && (
+      {/* DNS setup — until the domain works */}
+      {savedDomain && record && state !== 'connected' && (
         <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
-            <div>
-              <p className="text-sm font-semibold text-text-primary">DNS Configuration Required</p>
-              <p className="mt-0.5 text-xs text-text-secondary">
-                Add the following DNS record with your domain registrar (GoDaddy, Namecheap, Cloudflare, etc.).
-                DNS changes can take up to 48 hours to propagate.
-              </p>
-            </div>
+          <div>
+            <p className="text-sm font-semibold text-text-primary">DNS record to add</p>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              Add this record where you manage {savedDomain} (for example GoDaddy, Namecheap or Cloudflare).
+              Remove any other A or CNAME record with the same name. Changes usually take effect within an hour.
+            </p>
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-sm">
               <thead className="border-b border-border bg-surface-raised">
                 <tr>
-                  {['Type', 'Name / Host', 'Value / Points to', 'TTL'].map(h => (
+                  {['Type', 'Name / Host', 'Value / Points to'].map(h => (
                     <th key={h} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td className="px-3 py-2.5 font-mono text-xs font-bold text-text-primary">CNAME</td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-text-primary">
-                    {domain.split('.').length > 2
-                      ? domain.split('.')[0]  // subdomain: use just the left part
-                      : '@'
-                    }
-                  </td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-text-primary">cname.vercel-dns.com</td>
-                  <td className="px-3 py-2.5 text-xs text-text-secondary">3600</td>
+                  <td className="px-3 py-2.5 font-mono text-xs font-bold text-text-primary">{record.type}</td>
+                  <td className="px-3 py-2.5 font-mono text-xs text-text-primary">{record.name}</td>
+                  <td className="px-3 py-2.5 font-mono text-xs text-text-primary">{record.value}</td>
                 </tr>
+                {(status?.verification ?? []).map((v, i) => (
+                  <tr key={i} className="border-t border-border">
+                    <td className="px-3 py-2.5 font-mono text-xs font-bold text-text-primary">{v.type}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs text-text-primary break-all">{v.domain}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs text-text-primary break-all">{v.value}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
 
-          {verifyState?.verification && verifyState.verification.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-text-primary">Additional verification records required:</p>
-              {verifyState.verification.map((v, i) => (
-                <div key={i} className="rounded-lg border border-warning/20 bg-warning/5 px-3 py-2 text-xs space-y-1">
-                  <p className="font-mono font-bold text-text-primary">{v.type} — {v.domain}</p>
-                  <p className="font-mono text-text-secondary break-all">{v.value}</p>
-                  <p className="text-warning">{v.reason}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs text-text-secondary space-y-1">
-            <p className="font-medium text-text-primary">Using Cloudflare?</p>
-            <p>Set the CNAME proxy status to <span className="font-mono font-bold">DNS only</span> (grey cloud) — not Proxied (orange cloud) — so Vercel can issue your SSL certificate.</p>
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs text-text-secondary">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <p>
+              Using Cloudflare? Set the record to <span className="font-mono font-bold">DNS only</span> (grey cloud),
+              not Proxied, so a security certificate can be issued for your domain.
+            </p>
           </div>
         </div>
       )}
-
-      {/* VERCEL_TOKEN env note */}
-      <div className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-xs text-text-secondary space-y-1">
-        <p className="font-medium text-text-primary">Production setup</p>
-        <p>Set <span className="font-mono">VERCEL_TOKEN</span>, <span className="font-mono">VERCEL_PROJECT_ID</span>, and optionally <span className="font-mono">VERCEL_TEAM_ID</span> in your Vercel project environment variables to enable automatic domain registration via the Vercel API.</p>
-      </div>
     </div>
   )
 }
