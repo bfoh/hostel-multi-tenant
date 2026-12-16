@@ -129,21 +129,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       return NextResponse.json({ error: unavailableMessage(availability) }, { status: 409 })
     }
   } else {
-    // Bed-level availability via room_occupancy_v. A room qualifies when it has
-    // at least one free bed and isn't manually held for maintenance/blocked.
-    // Prefer partially-filled rooms (fewer free_beds first) so we fill rooms
-    // before opening empty ones — keeps occupancy compact.
-    const { data: roomCandidates } = await supabase
-      .from('room_occupancy_v')
-      .select('room_id, free_beds, manual_status')
-      .eq('tenant_id', tenant.id)
-      .eq('category_id', category.id)
-      .gt('free_beds', 0)
-      .not('manual_status', 'in', '("maintenance","blocked")')
-      .order('free_beds', { ascending: true })
+    // Rooms with space for these dates (migration 157): the same rule the
+    // database enforces on insert, by date, leaving out rooms on hold and
+    // rooms another site's calendar says are taken. Fullest room first, so
+    // rooms fill before empty ones open.
+    const { data: freeRooms, error: freeError } = await (supabase as any).rpc('room_free_for_dates', {
+      p_tenant_id: tenant.id,
+      p_category_id: category.id,
+      p_in: d.check_in_date,
+      p_out: d.check_out_date,
+    })
+    let roomCandidates = (freeRooms ?? []) as Array<{ room_id: string; free_beds: number }>
+    if (freeError) {
+      // Before migration 157: today's free beds, as before.
+      console.error('[book] room_free_for_dates failed, using room_occupancy_v:', freeError.message)
+      const { data: occupancy } = await supabase
+        .from('room_occupancy_v')
+        .select('room_id, free_beds, manual_status')
+        .eq('tenant_id', tenant.id)
+        .eq('category_id', category.id)
+        .gt('free_beds', 0)
+        .not('manual_status', 'in', '("maintenance","blocked")')
+        .order('free_beds', { ascending: true })
+      roomCandidates = ((occupancy ?? []) as Array<{ room_id: string | null; free_beds: number | null }>)
+        .map((r) => ({ room_id: r.room_id as string, free_beds: r.free_beds ?? 0 }))
+    }
 
-    if (!roomCandidates || roomCandidates.length === 0) {
-      return NextResponse.json({ error: 'No rooms available in this category' }, { status: 409 })
+    if (roomCandidates.length === 0) {
+      return NextResponse.json({ error: 'This room isn’t available for those dates. Try other dates or another room.' }, { status: 409 })
     }
 
 
@@ -307,7 +320,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     .select('id, booking_ref')
     .single()
 
-  if (bookingError?.message?.includes('connect_unavailable')) {
+  if (bookingError?.message?.includes('connect_unavailable') || bookingError?.message?.includes('room_blocked') || bookingError?.code === '23P01') {
     // Someone took the last room for these dates a moment ago.
     return NextResponse.json(
       { error: 'This room isn’t available for those dates any more. Try other dates or another room.' },

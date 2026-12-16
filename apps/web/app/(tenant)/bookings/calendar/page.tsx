@@ -85,7 +85,7 @@ async function getCalendarData(tenantId: string, windowStart: Date, days: number
   const startStr    = isoDate(windowStart)
   const endStr      = isoDate(windowEnd)
 
-  const [{ data: roomsRaw }, { data: bookingsRaw }] = await Promise.all([
+  const [{ data: roomsRaw }, { data: bookingsRaw }, { data: blocksRaw }] = await Promise.all([
     supabase
       .from('rooms')
       .select('id, room_number, block, status, room_categories(name)')
@@ -101,7 +101,28 @@ async function getCalendarData(tenantId: string, windowStart: Date, days: number
       .lte('check_in_date', endStr)
       .gte('check_out_date', startStr)
       .order('check_in_date'),
+
+    // Dates other sites' calendars say are taken (Settings → Calendar sync;
+    // none before migration 157 is applied).
+    (supabase as any)
+      .from('room_blocks')
+      .select('room_id, starts_on, ends_on, room_calendar_feeds(name)')
+      .eq('tenant_id', tenantId)
+      .lte('starts_on', endStr)
+      .gt('ends_on', startStr),
   ])
+
+  // roomId → date → the site it's booked on.
+  const elsewhere = new Map<string, Map<string, string>>()
+  for (const b of (blocksRaw ?? []) as Array<{ room_id: string; starts_on: string; ends_on: string; room_calendar_feeds: { name: string } | Array<{ name: string }> | null }>) {
+    const feed = Array.isArray(b.room_calendar_feeds) ? b.room_calendar_feeds[0] : b.room_calendar_feeds
+    const days = elsewhere.get(b.room_id) ?? new Map<string, string>()
+    for (let d = new Date(b.starts_on + 'T00:00:00'); isoDate(d) < b.ends_on; d = addDays(d, 1)) {
+      if (isoDate(d) > endStr) break
+      days.set(isoDate(d), feed?.name ?? 'another site')
+    }
+    elsewhere.set(b.room_id, days)
+  }
 
   const rooms: RoomRow[] = (roomsRaw ?? []).map(r => ({
     id:          r.id,
@@ -137,7 +158,7 @@ async function getCalendarData(tenantId: string, windowStart: Date, days: number
     }
   })
 
-  return { rooms, bars }
+  return { rooms, bars, elsewhere }
 }
 
 /* ── Page ────────────────────────────────────────────────────────────────── */
@@ -166,6 +187,7 @@ export default async function OccupancyCalendarPage({
   // what's visible.
   let rooms: RoomRow[]
   let bars: BookingBar[]
+  let elsewhere: Map<string, Map<string, string>>
   let windowStart: Date
   let windowDays: number
   let monthDate = parseMonthParam(rawMonth)
@@ -185,7 +207,7 @@ export default async function OccupancyCalendarPage({
     windowDays = Math.round((gridEnd.getTime() - windowStart.getTime()) / 86400000) + 1
   }
 
-  ;({ rooms, bars } = await getCalendarData(tenantId, windowStart, windowDays))
+  ;({ rooms, bars, elsewhere } = await getCalendarData(tenantId, windowStart, windowDays))
 
   const dayDates = Array.from({ length: windowDays }, (_, i) => addDays(windowStart, i))
   const prevFrom = isoDate(addDays(windowStart, -TIMELINE_DAYS))
@@ -318,6 +340,7 @@ export default async function OccupancyCalendarPage({
           rooms={rooms}
           blocks={blocks}
           barsByRoom={barsByRoom}
+          elsewhere={elsewhere}
           dayDates={dayDates}
           todayStr={todayStr}
         />
@@ -367,10 +390,11 @@ export default async function OccupancyCalendarPage({
 
 /* ── Timeline view (existing Gantt-style table) ─────────────────────────── */
 
-function TimelineView({ rooms, blocks, barsByRoom, dayDates, todayStr }: {
+function TimelineView({ rooms, blocks, barsByRoom, elsewhere, dayDates, todayStr }: {
   rooms: RoomRow[]
   blocks: string[]
   barsByRoom: Map<string, BookingBar[]>
+  elsewhere: Map<string, Map<string, string>>
   dayDates: Date[]
   todayStr: string
 }) {
@@ -460,6 +484,20 @@ function TimelineView({ rooms, blocks, barsByRoom, dayDates, todayStr }: {
                                   <p className="font-semibold truncate leading-tight">{bar.guest.split(' ')[0]}</p>
                                   <p className="text-[10px] opacity-80 truncate">{bar.booking_ref}</p>
                                 </Link>
+                              </td>
+                            )
+                          }
+
+                          const site = elsewhere.get(room.id)?.get(ds)
+                          if (site) {
+                            return (
+                              <td key={ds} className="border-b border-r border-border px-0.5 py-0.5">
+                                <span
+                                  className="flex h-full min-h-[44px] items-center justify-center rounded border border-dashed border-border bg-surface-sunken px-1 text-[10px] font-medium text-text-tertiary"
+                                  title={`Booked on ${site} (Calendar sync)`}
+                                >
+                                  <span className="truncate">{site}</span>
+                                </span>
                               </td>
                             )
                           }

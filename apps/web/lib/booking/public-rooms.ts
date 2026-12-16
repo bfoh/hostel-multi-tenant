@@ -38,6 +38,7 @@ export interface BookableCategory {
 }
 
 interface OccupancyRow {
+  room_id: string
   category_id: string
   capacity: number
   free_beds: number
@@ -47,7 +48,7 @@ interface OccupancyRow {
 export async function getBookableCategories(tenantId: string): Promise<BookableCategory[]> {
   const supabase = createAdminClient()
 
-  const [{ data: catData }, { data: occData }, overrides, connect] = await Promise.all([
+  const [{ data: catData }, { data: occData }, overrides, connect, { data: tenantRow }, { data: blockedToday }] = await Promise.all([
     supabase
       .from('room_categories')
       .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
@@ -56,12 +57,21 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
       .order('sort_order'),
     supabase
       .from('room_occupancy_v')
-      .select('category_id, capacity, free_beds, manual_status')
+      .select('room_id, category_id, capacity, free_beds, manual_status')
       .eq('tenant_id', tenantId),
     loadTenantRateOverrides(tenantId, supabase as any),
     getConnectSettings(tenantId, supabase as any),
+    supabase.from('tenants').select('business_type').eq('id', tenantId).maybeSingle(),
+    // Rooms another site's calendar says are taken tonight (migration 157;
+    // none before it is applied).
+    (supabase as any).from('room_blocks').select('room_id').eq('tenant_id', tenantId).lte('starts_on', todayISO()).gt('ends_on', todayISO()),
   ])
   const today = todayISO()
+  // Hotels and apartments are booked by date: a room taken tonight may be
+  // free on the guest's dates, which the booking page checks as they pick
+  // them. So a room type is bookable when it has any room not on hold.
+  const byDate = (tenantRow as { business_type?: string } | null)?.business_type === 'hotel'
+  const blocked = new Set(((blockedToday ?? []) as Array<{ room_id: string }>).map((r) => r.room_id))
   const external = connect.inventory_source === 'external'
   const calendars = external
     ? await loadCalendar(tenantId, today, addDays(today, PUBLIC_CALENDAR_DAYS), supabase as any)
@@ -70,9 +80,12 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
   const occByCat = new Map<string, { available: number; total: number }>()
   for (const row of (occData ?? []) as unknown as OccupancyRow[]) {
     const agg = occByCat.get(row.category_id) ?? { available: 0, total: 0 }
-    agg.total += row.capacity
-    if (row.manual_status !== 'maintenance' && row.manual_status !== 'blocked') {
-      agg.available += row.free_beds
+    const onHold = row.manual_status === 'maintenance' || row.manual_status === 'blocked'
+    if (byDate) {
+      if (!onHold) { agg.available += 1; agg.total += 1 }
+    } else {
+      agg.total += row.capacity
+      if (!onHold && !blocked.has(row.room_id)) agg.available += row.free_beds
     }
     occByCat.set(row.category_id, agg)
   }

@@ -356,8 +356,10 @@ function DetailsForm({
   onBack,
   onSubmit,
   loading,
+  slug,
 }: {
   category: Category
+  slug: string
   roommate_matching_enabled: boolean
   checkoutMode: 'online' | 'pay_at_property'
   onBack: () => void
@@ -498,7 +500,25 @@ function DetailsForm({
   const availability = calendar && datesChosen
     ? stayAvailability(calendar, category.rate_unit, form.check_in_date, form.check_out_date)
     : null
-  const unavailable = availability && !availability.ok ? unavailableMessage(availability) : null
+  // Without a calendar, ask the server whether a room is free for these
+  // dates (by date, including other sites' bookings), as the guest picks them.
+  const [serverCheck, setServerCheck] = useState<{ key: string; message: string | null } | null>(null)
+  const checkKey = `${category.id}|${form.check_in_date}|${form.check_out_date}`
+  useEffect(() => {
+    if (calendar || !datesChosen) return
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => {
+      const q = new URLSearchParams({ room_type: category.id, check_in: form.check_in_date, check_out: form.check_out_date })
+      fetch(`/api/public/${slug}/availability?${q}`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => { if (data) setServerCheck({ key: checkKey, message: data.available ? null : data.message }) })
+        .catch(() => {})
+    }, 350)
+    return () => { clearTimeout(timer); ctrl.abort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey, !!calendar, datesChosen, slug])
+  const serverUnavailable = !calendar && datesChosen && serverCheck?.key === checkKey ? serverCheck.message : null
+  const unavailable = availability && !availability.ok ? unavailableMessage(availability) : serverUnavailable
   const quote = datesChosen && !unavailable
     ? quoteStay({
         baseRate: category.base_rate,
@@ -1328,6 +1348,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
       {step === 2 && selectedCategory && (
         <DetailsForm
           category={selectedCategory}
+          slug={tenant.slug}
           roommate_matching_enabled={tenant.roommate_matching_enabled ?? false}
           checkoutMode={tenant.checkoutMode ?? 'pay_at_property'}
           loading={loading}

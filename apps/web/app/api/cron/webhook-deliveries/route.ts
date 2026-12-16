@@ -2,6 +2,11 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { deliverPendingWebhooks } from '@/lib/webhooks'
 import { alertUnacknowledgedBookings, pruneConnectRequests } from '@/lib/connect/ack-alerts'
+import { syncDueFeeds } from '@/lib/ical/sync'
+
+// Webhook posts and calendar fetches each stop at 10 seconds; leave room
+// for both in one run.
+export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
   return handle(req)
@@ -11,7 +16,8 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Also alerts owners about Beddilo Connect bookings not yet acknowledged.
+ * Also alerts owners about Beddilo Connect bookings not yet acknowledged,
+ * and syncs other sites' calendars that are due.
  *
  * Sends webhook events queued by the database triggers in migration 147.
  * Called every minute by Supabase Cron (migration 148). Overlapping runs are
@@ -39,7 +45,13 @@ async function handle(req: NextRequest) {
       return { alerted: 0 }
     })
     if (new Date().getUTCMinutes() === 7) await pruneConnectRequests().catch(() => {})
-    return NextResponse.json({ ...deliveries, connect_alerts: connect.alerted })
+    // Calendar sync (migration 157): fetch other sites' calendars that are
+    // due, a few per run.
+    const calendars = await syncDueFeeds(5).catch((err) => {
+      console.error('[ical] sync run failed', err)
+      return { synced: 0, failed: 0 }
+    })
+    return NextResponse.json({ ...deliveries, connect_alerts: connect.alerted, calendars })
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : String(error) },
