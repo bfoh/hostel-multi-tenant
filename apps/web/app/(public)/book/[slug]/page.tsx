@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
-import { ArrowLeft, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
+import { ArrowLeft, Lock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
@@ -11,6 +11,7 @@ import { BookingRooms } from '@/components/public/booking-rooms'
 import { getBookableCategories, whatsappHref } from '@/lib/booking/public-rooms'
 import { displayName, listingInitials, listingLocation, stayTypeLabel } from '@/lib/listing-display'
 import { checkoutMode } from '@/lib/booking/checkout-mode'
+import { EmbedRoot } from '@/components/public/embed-bridge'
 
 /**
  * Booking on Beddilo itself: gh-hostels.com/book/<slug>.
@@ -22,7 +23,8 @@ import { checkoutMode } from '@/lib/booking/checkout-mode'
  * including guests who booked on a property's own site — so the page serves
  * any property whose account is in good standing, listed on the marketplace
  * or not. The booking itself goes through the same flow and API as the
- * property's own /book page.
+ * property's own /book page. With ?embed=1 it is the booking widget that
+ * owners put on their own websites (public/widget.js).
  */
 
 export const dynamic = 'force-dynamic'
@@ -60,9 +62,9 @@ export default async function MarketplaceBookingPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ room?: string }>
+  searchParams: Promise<{ room?: string; embed?: string }>
 }) {
-  const [{ slug }, { room }] = await Promise.all([params, searchParams])
+  const [{ slug }, { room, embed }] = await Promise.all([params, searchParams])
   const tenant = await getProperty(slug)
   if (!tenant) notFound()
 
@@ -78,6 +80,47 @@ export default async function MarketplaceBookingPage({
   const heading = 'font-display text-[24px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[30px]'
   const contactLink =
     'bd-focus inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full px-1 text-[15px] font-medium text-bd-violet underline-offset-4 hover:underline'
+  const roomsTenant = {
+    id: tenant.id,
+    name,
+    slug: tenant.slug,
+    brandColor,
+    contactPhone: tenant.contact_phone,
+    contactEmail: tenant.contact_email,
+    roommateMatching: tenant.roommate_matching_enabled ?? false,
+    businessType: tenant.business_type,
+    checkoutMode: checkoutMode(tenant),
+  }
+
+  // Inside the booking widget on the property's own website
+  // (public/widget.js): just the booking, no marketplace menu or footer.
+  // Which sites may frame it is set in middleware (frame-ancestors).
+  if (embed === '1') {
+    return (
+      <EmbedRoot className="bg-white px-4 pb-6 pt-5 text-bd-ink antialiased sm:px-6">
+        <p className="font-display text-[15px] font-bold tracking-[-0.01em] text-bd-ink">
+          Book {name}
+          {location && <span className="font-sans font-normal text-bd-slate"> · {location}</span>}
+        </p>
+        <div className="mt-4">
+          <BookingRooms
+            headingClassName="font-display text-[22px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[26px]"
+            categories={categories}
+            initialCategoryId={room ?? null}
+            tenant={roomsTenant}
+            embedded
+          />
+        </div>
+        <p className="mt-8 flex items-center justify-center gap-1.5 text-[12px] text-bd-slate">
+          <Lock className="h-3 w-3" aria-hidden="true" />
+          Secure booking by{' '}
+          <a href="https://gh-hostels.com" target="_blank" rel="noopener noreferrer" className="font-semibold text-bd-ink hover:underline">
+            Beddilo
+          </a>
+        </p>
+      </EmbedRoot>
+    )
+  }
 
   return (
     <div className="relative min-h-screen bg-white text-bd-ink antialiased">
@@ -157,17 +200,7 @@ export default async function MarketplaceBookingPage({
             headingClassName={heading}
             categories={categories}
             initialCategoryId={room ?? null}
-            tenant={{
-              id: tenant.id,
-              name,
-              slug: tenant.slug,
-              brandColor,
-              contactPhone: tenant.contact_phone,
-              contactEmail: tenant.contact_email,
-              roommateMatching: tenant.roommate_matching_enabled ?? false,
-              businessType: tenant.business_type,
-              checkoutMode: checkoutMode(tenant),
-            }}
+            tenant={roomsTenant}
           />
         </div>
       </main>

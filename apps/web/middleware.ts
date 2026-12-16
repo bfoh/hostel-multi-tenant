@@ -3,6 +3,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { resolveTenant, resolveTenantBySlug } from '@/lib/tenant/resolve'
 import { classifyHost, legacyRedirectUrl, platformDomainEnv, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
 import { isUnderPath } from '@/lib/path-prefix'
+import { frameAncestors, widgetDomainsForSlug } from '@/lib/widget/frame-ancestors'
 
 const BYPASS_PATHS = [
   '/widget',
@@ -21,7 +22,7 @@ const BYPASS_PATHS = [
 // The last four are the generated PWA manifest and link-preview images plus
 // /.well-known probes: browsers and social crawlers fetch them logged out,
 // and a redirect to /login broke installs and link previews.
-const NO_AUTH_PATHS = ['/book', '/checkin', '/portal', '/order', '/visit', '/compare', '/privacy', '/terms', '/browse', '/listing', '/for-owners', '/list-your-property', '/offline', '/account/delete', '/api/account/delete', '/api/public', '/api/widget', '/api/mobile/role', '/api/mobile/tenant-theme', '/manifest.webmanifest', '/opengraph-image', '/twitter-image', '/.well-known']
+const NO_AUTH_PATHS = ['/book', '/checkin', '/portal', '/order', '/visit', '/compare', '/privacy', '/terms', '/browse', '/listing', '/for-owners', '/list-your-property', '/offline', '/account/delete', '/api/account/delete', '/api/public', '/api/mobile/role', '/api/mobile/tenant-theme', '/manifest.webmanifest', '/opengraph-image', '/twitter-image', '/.well-known']
 const AUTH_PATHS    = ['/login', '/signup', '/forgot-password', '/reset-password', '/invite', '/auth/invite']
 const PORTAL_PATHS  = ['/staff-portal', '/occupant-portal']
 // Reachable by a signed-in user who is not a member of the request's tenant:
@@ -50,6 +51,18 @@ export async function middleware(request: NextRequest) {
   // Skip static assets (images, fonts, videos served from /public)
   if (/\.(png|jpe?g|gif|svg|ico|webp|mp4|webm|woff2?|ttf|eot|css|js)$/i.test(pathname)) {
     return NextResponse.next()
+  }
+
+  // ── Booking widget: /book/<slug>?embed=1 inside an owner's website ─────
+  // Public, no session needed. Say which sites may frame it (the owner's
+  // allowed widget domains); everything else about the page is unchanged.
+  const embedSlug = request.nextUrl.searchParams.get('embed') === '1'
+    ? /^\/book\/([a-z0-9-]{1,100})\/?$/.exec(pathname)?.[1]
+    : undefined
+  if (embedSlug) {
+    const res = NextResponse.next()
+    res.headers.set('Content-Security-Policy', frameAncestors(await widgetDomainsForSlug(embedSlug)))
+    return res
   }
 
   // ── /admin/* must live on the platform domain only ─────────────────────

@@ -27,11 +27,14 @@ export function BookingRooms({
   categories,
   initialCategoryId,
   headingClassName,
+  embedded = false,
 }: {
   tenant: BookingRoomsTenant
   categories: BookableCategory[]
   initialCategoryId: string | null
   headingClassName: string
+  /** Inside the booking widget on the owner's website. */
+  embedded?: boolean
 }) {
   return (
     <section aria-labelledby="rooms-heading">
@@ -80,6 +83,7 @@ export function BookingRooms({
           <BookingFlow
             categories={categories}
             initialCategoryId={initialCategoryId}
+            embedded={embedded}
             tenant={{
               id: tenant.id,
               name: tenant.name,

@@ -7,6 +7,7 @@ import { Price } from '@/components/public/price'
 import { billableUnits } from '@/lib/bookings/stay-pricing'
 import { roomTypeAvailability, type AvailabilityStatus } from '@/lib/listing-display'
 import { trackMarketplaceEvent } from '@/lib/analytics/track'
+import { postToWidget } from '@/components/public/embed-bridge'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -48,6 +49,9 @@ interface BookingFlowProps {
    *  at the details step when that type exists and isn't sold out;
    *  otherwise the flow starts at the room picker as usual. */
   initialCategoryId?: string | null
+  /** Shown inside the booking widget on the owner's website: Paystack
+   *  opens in the whole window (via the widget), not inside the frame. */
+  embedded?: boolean
 }
 
 /** The category to open the flow on, under the same rule the room picker
@@ -926,9 +930,12 @@ export function Confirmation({
   result,
   tenantName,
   hostelPhone,
+  embedded = false,
 }: {
   result: BookingResult
   tenantName: string
+  /** In the booking widget: the Pay button opens Paystack in the whole window. */
+  embedded?: boolean
   /** The property's phone, if it has one. */
   hostelPhone: string | null
 }) {
@@ -1001,6 +1008,7 @@ export function Confirmation({
       {canPayOnline && (
         <a
           href={result.payment!.authorization_url}
+          target={embedded ? '_top' : undefined}
           className="bd-btn-primary bd-focus mt-6 w-full text-[16px]"
         >
           Pay {formatGHS(result.payment!.amount)} now
@@ -1091,7 +1099,7 @@ const NOTICE = 'mb-6 rounded-2xl px-4 py-3.5 text-[15px] leading-relaxed'
 
 /* ── Main component ────────────────────────────────────────────────────── */
 
-export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFlowProps) {
+export function BookingFlow({ categories, tenant, initialCategoryId, embedded = false }: BookingFlowProps) {
   const initialCategory = preselectedCategory(categories, initialCategoryId)
   const [step, setStep] = useState<1 | 2 | 3>(initialCategory ? 2 : 1)
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(initialCategory)
@@ -1099,6 +1107,11 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<BookingResult | null>(null)
   const [payStatus, setPayStatus] = useState<'success' | 'failed' | 'error' | 'resolution' | null>(null)
+
+  // In the widget, a new step starts at the top of the form.
+  useEffect(() => {
+    if (embedded) postToWidget({ type: 'top' })
+  }, [embedded, step])
 
   // Read the Paystack result after redirecting back.
   useEffect(() => {
@@ -1169,7 +1182,8 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
       setStep(3)
       const payUrl = json.payment?.authorization_url
       if (typeof payUrl === 'string' && payUrl.startsWith('https://')) {
-        window.location.assign(payUrl)
+        if (embedded) postToWidget({ type: 'pay', url: payUrl })
+        else window.location.assign(payUrl)
         return
       }
     } catch {
@@ -1240,6 +1254,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
       {step === 3 && result && (
         <Confirmation
           result={result}
+          embedded={embedded}
           tenantName={tenant.name}
           hostelPhone={tenant.contactPhone ?? null}
         />

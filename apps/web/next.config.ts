@@ -44,11 +44,9 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      // Allow embedding in tenant websites (for the booking widget page only)
-      {
-        source: '/widget(.*)',
-        headers: [{ key: 'X-Frame-Options', value: 'ALLOWALL' }],
-      },
+      // The booking widget frames /book/<slug>?embed=1 on owners' websites:
+      // middleware sends a CSP frame-ancestors for it, which browsers apply
+      // in place of the X-Frame-Options above.
     ]
   },
 

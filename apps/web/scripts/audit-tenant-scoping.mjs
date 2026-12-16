@@ -60,13 +60,7 @@ const REPO_ROOT = new URL('../../..', import.meta.url).pathname
 const SCAN_ROOTS = [
   { dir: join(WEB_ROOT, 'app'), label: 'app' },
   { dir: join(WEB_ROOT, 'lib'), label: 'lib' },
-  // Shared packages — notably packages/widget, which ships to third-party
-  // tenant websites. It doesn't touch Supabase directly today (it calls
-  // the app's own /api/widget/* routes instead, which are already covered
-  // by scanning `app` above), but if that ever changes, this is exactly
-  // the kind of cross-tenant-by-construction surface this audit exists
-  // for — so it's scanned defensively rather than waiting for an incident.
-  { dir: join(REPO_ROOT, 'packages/widget/src'), label: 'packages/widget/src' },
+  // Shared packages that could touch Supabase directly.
   { dir: join(REPO_ROOT, 'packages/ui/src'),     label: 'packages/ui/src' },
 ]
 

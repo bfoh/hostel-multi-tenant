@@ -697,26 +697,19 @@ WIDGET BOOKING FLOW (5 steps):
     → Option to create portal account to track booking
 ```
 
-**Widget build pipeline:**
+**Widget (as built):**
 ```
-packages/widget/
-├── src/
-│   ├── index.tsx          ← Entry: reads data-tenant, data-key, data-mode
-│   ├── BookingFlow.tsx     ← Main multi-step flow component
-│   ├── steps/
-│   │   ├── RoomPicker.tsx
-│   │   ├── DatePicker.tsx
-│   │   ├── OccupantForm.tsx
-│   │   ├── Payment.tsx
-│   │   └── Confirmation.tsx
-│   ├── api.ts             ← Typed API client (fetch only)
-│   └── styles.css         ← Scoped CSS (all selectors: .abr-*)
-├── build/
-│   └── embed.js           ← Final bundle uploaded to Vercel CDN
-└── package.json
-    → build tool: Vite (fastest for library bundles)
-    → framework: Preact (React-compatible, 3KB vs 45KB)
+apps/web/public/widget.js   ← plain JS loader, no build step; owners paste
+                              <script src="https://gh-hostels.com/widget.js" data-hostel="<slug>">
+  → floating button + panel, or inline (data-mode="inline")
+  → shows the real booking page /book/<slug>?embed=1 in a frame
+    (same rooms, prices, checkout mode and API as everywhere else)
+  → frame height + "pay" messages via postMessage; Paystack opens in the
+    whole window
+  → middleware sets CSP frame-ancestors from tenants.widget_domains
 ```
+The earlier Preact widget (packages/widget) and its /api/widget/* routes
+were never deployed and were removed in favour of this.
 
 ---
 
