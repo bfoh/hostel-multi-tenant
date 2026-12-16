@@ -1,12 +1,34 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Loader2, CheckCircle2,
+  Loader2, CheckCircle2, Camera, ImagePlus, X,
   Droplets, Zap, Wind, Building2, Sofa, Cpu, SprayCan, Bug, Shield, MoreHorizontal,
 } from 'lucide-react'
 import { haptics } from '@/lib/native/haptics'
+import { useNativeCamera } from '@/lib/native/use-camera'
+import { downscaleImage } from '@/lib/downscale-image'
+
+// Same limits the attachment route enforces (lib/maintenance/attachments.ts).
+const MAX_PHOTOS = 5
+const MAX_BYTES  = 5 * 1024 * 1024
+const UPLOADABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'])
+
+interface Photo { file: File; url: string }
+
+/** Shrinks a phone photo to a JPEG well under the 5 MB limit. Keeps the
+ *  original when the browser can't decode it but it is already uploadable. */
+async function preparePhoto(file: File): Promise<File | string> {
+  const blob = await downscaleImage(file)
+  if (blob) {
+    const name = (file.name.replace(/\.[^.]+$/, '') || 'photo') + '.jpg'
+    return new File([blob], name, { type: 'image/jpeg' })
+  }
+  if (!UPLOADABLE.has(file.type)) return `${file.name}: please choose a JPG or PNG photo`
+  if (file.size > MAX_BYTES) return `${file.name} is larger than 5 MB`
+  return file
+}
 
 const CATEGORIES = [
   { value: 'plumbing',    label: 'Plumbing',     Icon: Droplets    },
@@ -38,6 +60,8 @@ export function NewMaintenanceForm({ color }: { color: string }) {
   const [submitting,  setSubmitting]  = useState(false)
   const [error,       setError]       = useState('')
   const [done,        setDone]        = useState(false)
+  const [photos,      setPhotos]      = useState<Photo[]>([])
+  const [doneNote,    setDoneNote]    = useState('')
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -54,9 +78,23 @@ export function NewMaintenanceForm({ color }: { color: string }) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to submit request')
+
+      // The request exists now; photos go up as its first attachment message.
+      const requestId: string | undefined = data.request?.id
+      let next = '/occupant-portal/maintenance'
+      if (requestId && photos.length > 0) {
+        const fd = new FormData()
+        photos.forEach(p => fd.append('files', p.file))
+        const up = await fetch(`/api/occupant/maintenance/${requestId}/messages`, { method: 'POST', body: fd })
+        if (!up.ok) {
+          const j = await up.json().catch(() => null) as any
+          setDoneNote(`Your photos didn't upload${j?.error ? ` (${j.error})` : ''}. You can add them on the request page.`)
+          next = `/occupant-portal/maintenance/${requestId}`
+        }
+      }
       haptics.success()
       setDone(true)
-      setTimeout(() => router.push('/occupant-portal/maintenance'), 2000)
+      setTimeout(() => router.push(next), next === '/occupant-portal/maintenance' ? 2000 : 4000)
     } catch (e: any) {
       setError(e.message)
       haptics.error()
@@ -74,6 +112,7 @@ export function NewMaintenanceForm({ color }: { color: string }) {
         <div>
           <p className="text-base font-semibold text-emerald-800">Request submitted!</p>
           <p className="mt-1 text-sm text-emerald-600">Our team will attend to it shortly. Redirecting…</p>
+          {doneNote && <p className="mx-6 mt-3 text-sm text-amber-700">{doneNote}</p>}
         </div>
       </div>
     )
@@ -174,6 +213,8 @@ export function NewMaintenanceForm({ color }: { color: string }) {
         <p className="mt-1 text-right text-[10px] text-slate-400">{description.length}/1000</p>
       </div>
 
+      <PhotoPicker photos={photos} setPhotos={setPhotos} setError={setError} disabled={submitting} />
+
       {error && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
       )}
@@ -187,5 +228,106 @@ export function NewMaintenanceForm({ color }: { color: string }) {
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit request'}
       </button>
     </form>
+  )
+}
+
+function PhotoPicker({
+  photos, setPhotos, setError, disabled,
+}: {
+  photos:    Photo[]
+  setPhotos: React.Dispatch<React.SetStateAction<Photo[]>>
+  setError:  (s: string) => void
+  disabled:  boolean
+}) {
+  const { isNative, takePhoto } = useNativeCamera()
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const urls = useRef<string[]>([])
+
+  // Free the preview URLs when the form goes away.
+  useEffect(() => () => urls.current.forEach(u => URL.revokeObjectURL(u)), [])
+
+  async function add(files: File[]) {
+    const room = MAX_PHOTOS - photos.length
+    if (room <= 0) { setError(`You can add up to ${MAX_PHOTOS} photos.`); return }
+    setBusy(true)
+    const added: Photo[] = []
+    for (const f of files.slice(0, room)) {
+      const ready = await preparePhoto(f)
+      if (typeof ready === 'string') { setError(ready); continue }
+      const url = URL.createObjectURL(ready)
+      urls.current.push(url)
+      added.push({ file: ready, url })
+    }
+    if (files.length > room) setError(`You can add up to ${MAX_PHOTOS} photos.`)
+    else if (added.length === files.length) setError('')
+    setPhotos(prev => [...prev, ...added])
+    setBusy(false)
+  }
+
+  async function snap() {
+    const f = await takePhoto()   // native prompt: take a photo or choose from library
+    if (f) await add([f])
+  }
+
+  function remove(i: number) {
+    URL.revokeObjectURL(photos[i].url)
+    setPhotos(prev => prev.filter((_, j) => j !== i))
+  }
+
+  const full = photos.length >= MAX_PHOTOS
+
+  return (
+    <div>
+      <p className="mb-2.5 text-sm font-semibold text-slate-700">
+        Photos <span className="font-normal text-slate-400">(optional, up to {MAX_PHOTOS})</span>
+      </p>
+
+      {photos.length > 0 && (
+        <div className="mb-2 grid grid-cols-4 gap-2 sm:grid-cols-5">
+          {photos.map((p, i) => (
+            <div key={p.url} className="relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
+              <img src={p.url} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => remove(i)}
+                disabled={disabled}
+                aria-label={`Remove photo ${i + 1}`}
+                className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!full && (
+        <button
+          type="button"
+          onClick={() => (isNative ? snap() : fileRef.current?.click())}
+          disabled={disabled || busy}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-4 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 disabled:opacity-60"
+        >
+          {busy
+            ? <Loader2 className="h-4 w-4 animate-spin" />
+            : isNative ? <Camera className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
+          {photos.length === 0 ? 'Add a photo of the issue' : 'Add another photo'}
+        </button>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={e => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          if (files.length) add(files)
+        }}
+      />
+    </div>
   )
 }
