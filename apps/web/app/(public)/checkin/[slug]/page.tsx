@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SelfCheckinFlow } from '@/components/public/self-checkin-flow'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 
 export const dynamic = 'force-dynamic'
 
@@ -102,6 +103,8 @@ export default async function SelfCheckinPage({ params }: { params: Promise<{ sl
     )
   }
 
+  const rateOverrides = await loadTenantRateOverrides(tenant.id, admin as any)
+
   const categories = (cats ?? [])
     .map((c) => ({
       id: c.id,
@@ -148,6 +151,7 @@ export default async function SelfCheckinPage({ params }: { params: Promise<{ sl
           </div>
         ) : (
           <SelfCheckinFlow
+            rateOverrides={rateOverrides}
             tenant={{ slug: tenant.slug, name: tenant.name }}
             categories={categories}
           />

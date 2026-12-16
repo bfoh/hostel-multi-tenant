@@ -7,7 +7,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { headers } from 'next/headers'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { z } from 'zod'
-import { stayTotal } from '@/lib/bookings/stay-pricing'
+import { offerOn, quoteStay, bookingAmounts, todayISO } from '@/lib/pricing/rate-overrides'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import { isValidStayRange } from '@/lib/validation/stay-dates'
 
 const MODEL = 'claude-haiku-4-5-20251001'
@@ -145,13 +146,18 @@ async function runTool(
   if (name === 'get_pricing') {
     const { data } = await supabase
       .from('room_categories')
-      .select('name, base_rate, rate_unit, type, capacity')
+      .select('id, name, base_rate, rate_unit, type, capacity')
       .eq('tenant_id', tenantId)
       .eq('is_active', true)
       .order('sort_order')
 
+    // Today's price, with any discount from Settings → Rates said plainly.
+    const overrides = await loadTenantRateOverrides(tenantId, supabase as any)
+    const today = todayISO()
     const result = (data ?? []).map((cat) => {
-      const price = `GH₵ ${(cat.base_rate / 100).toFixed(2)} / ${cat.rate_unit}`
+      const offer = offerOn(cat.base_rate, cat.id, today, overrides)
+      const price = `GH₵ ${(offer.price / 100).toFixed(2)} / ${cat.rate_unit}` +
+        (offer.deal ? ` (${offer.deal.name}: ${offer.deal.percent}% off the usual GH₵ ${(cat.base_rate / 100).toFixed(2)}, until ${offer.deal.ends_on})` : '')
       return `${cat.name} (${cat.type}, up to ${cat.capacity} person${cat.capacity !== 1 ? 's' : ''}): ${price}`
     }).join('\n')
 
@@ -220,13 +226,23 @@ async function runTool(
     }
 
     const holdExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString()
-    const totalAmount = stayTotal(cat.base_rate, cat.rate_unit, check_in_date, check_out_date)
+    const quote = quoteStay({
+      baseRate: cat.base_rate,
+      rateUnit: cat.rate_unit,
+      categoryId: cat.id,
+      checkIn: check_in_date,
+      checkOut: check_out_date,
+      overrides: await loadTenantRateOverrides(tenantId, supabase as any),
+    })
+    const amounts = bookingAmounts(quote)
+    const totalAmount = quote.total
     const bookingRef = `AI-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`
     // final_amount is generated from total_amount, so it is never written directly.
     const { data: booking, error: bErr } = await (supabase.from('bookings') as any).insert({
       tenant_id: tenantId, occupant_id: occupantId, room_id: availRoom.id, booking_ref: bookingRef,
-      check_in_date, check_out_date, rate_per_unit: cat.base_rate, rate_unit: cat.rate_unit,
-      total_amount: totalAmount, paid_amount: 0,
+      check_in_date, check_out_date, rate_per_unit: amounts.rate_per_unit, rate_unit: cat.rate_unit,
+      total_amount: amounts.total_amount, discount_amount: amounts.discount_amount,
+      discount_reason: amounts.discount_reason, paid_amount: 0,
       payment_status: 'unpaid', status: 'pending_payment', source: 'voice_ai',
       hold_expires_at: holdExpiresAt,
     }).select('id, booking_ref').single()
@@ -240,6 +256,7 @@ async function runTool(
       room_type:   cat.name,
       rate:        `GH₵ ${(cat.base_rate / 100).toFixed(2)} / ${cat.rate_unit}`,
       total:       `GH₵ ${(totalAmount / 100).toFixed(2)}`,
+      ...(quote.discount > 0 ? { offer: `${amounts.discount_reason}: GH₵ ${(quote.discount / 100).toFixed(2)} off` } : {}),
       check_in:    check_in_date,
       check_out:   check_out_date,
       status:      'Pending phone verification',

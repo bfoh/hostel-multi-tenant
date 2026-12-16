@@ -13,7 +13,9 @@ import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { PageHero } from '@/components/marketplace/page-hero'
 import { ShareButton } from '@/components/public/share-button'
 import { ListingGallery } from '@/components/public/listing-gallery'
-import { Price } from '@/components/public/price'
+import { Price, DealTag } from '@/components/public/price'
+import { offerOn, todayISO } from '@/lib/pricing/rate-overrides'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import { SITE_URL } from '@/lib/brand'
 import { formatGHSPrice } from '@/lib/utils'
 import { DEFAULT_SHARE_IMAGE, INDEX, jsonLd } from '@/lib/seo'
@@ -48,7 +50,7 @@ const getListing = cache(async (slug: string) => {
     return null
   }
 
-  const [{ data: categories }, { data: occupancy }, { data: testimonials }] = await Promise.all([
+  const [{ data: categoryRows }, { data: occupancy }, { data: testimonials }, overrides] = await Promise.all([
     supabase
       .from('room_categories')
       .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
@@ -69,7 +71,13 @@ const getListing = cache(async (slug: string) => {
       .not('comments', 'is', null)
       .order('submitted_at', { ascending: false })
       .limit(6),
+    loadTenantRateOverrides(tenant.id, supabase as any),
   ])
+
+  // Today's price per room type, with any discount from Settings → Rates
+  // (the same offer the booking page shows and the booking charges).
+  const today = todayISO()
+  const categories = (categoryRows ?? []).map((c) => ({ ...c, offer: offerOn(c.base_rate, c.id, today, overrides) }))
 
   const beds = new Map<string, { available: number; total: number }>()
   for (const row of (occupancy ?? []) as unknown as OccupancyRow[]) {
@@ -79,18 +87,24 @@ const getListing = cache(async (slug: string) => {
     beds.set(row.category_id, agg)
   }
 
-  return { tenant, categories: categories ?? [], beds, testimonials: testimonials ?? [] }
+  return { tenant, categories, beds, testimonials: testimonials ?? [] }
 })
 
 /** The property page's address on the platform's own domain, whichever
  *  host served it. */
 const listingUrl = (slug: string) => `${SITE_URL}/listing/${encodeURIComponent(slug)}`
 
-/** "From GH₵5,500 per semester", or null with no rooms listed. */
-function fromPrice(categories: Array<{ base_rate: number; rate_unit: string | null }>): string | null {
+/** The room type with the lowest price today (offers included). */
+function cheapestOf<C extends { offer: { price: number } }>(categories: C[]): C | null {
   if (categories.length === 0) return null
-  const c = categories.reduce((min, x) => (x.base_rate < min.base_rate ? x : min), categories[0])
-  return `From ${formatGHSPrice(c.base_rate)}${c.rate_unit ? ` per ${c.rate_unit}` : ''}`
+  return categories.reduce((min, x) => (x.offer.price < min.offer.price ? x : min), categories[0])
+}
+
+/** "From GH₵5,500 per semester", or null with no rooms listed. */
+function fromPrice(categories: Array<{ offer: { price: number }; rate_unit: string | null }>): string | null {
+  const c = cheapestOf(categories)
+  if (!c) return null
+  return `From ${formatGHSPrice(c.offer.price)}${c.rate_unit ? ` per ${c.rate_unit}` : ''}`
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -172,9 +186,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
     [...categories.flatMap((c) => c.amenities ?? []), ...(cms.amenities ?? [])].map(amenityLabel),
   )).slice(0, 12)
   const faqs = (cms.faqs ?? []).filter((f) => f.q?.trim() && f.a?.trim())
-  const cheapest = categories.length > 0
-    ? categories.reduce((min, c) => (c.base_rate < min.base_rate ? c : min), categories[0])
-    : null
+  const cheapest = cheapestOf(categories)
   const lead = cms.hero_subheading || tenant.tagline
 
   // Structured data: only what the page itself shows (no ratings — there
@@ -428,7 +440,8 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                                 <div className="mt-auto pt-4">
                                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-bd-ink/[0.07] pt-4">
                                     <div className="min-w-0">
-                                      <Price amount={c.base_rate} unit={c.rate_unit} size="lg" />
+                                      <Price amount={c.offer.price} was={c.offer.was} unit={c.rate_unit} size="lg" />
+                                      {c.offer.deal && <div className="mt-1.5"><DealTag deal={c.offer.deal} /></div>}
                                       {availability && bookingOpen && !soldOut && (
                                         <p className="mt-1 inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] font-semibold text-bd-success">
                                           <span className="h-2 w-2 shrink-0 rounded-full bg-current" aria-hidden="true" />
@@ -570,7 +583,8 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
               <div className="space-y-4 lg:sticky" style={{ top: 'calc(8.5rem + env(safe-area-inset-top))' }}>
                 {cheapest && (
                   <div className="bd-card hidden p-6 shadow-[0_24px_48px_-28px_rgba(34,20,48,0.35)] lg:block">
-                    <Price amount={cheapest.base_rate} unit={cheapest.rate_unit} from size="lg" />
+                    <Price amount={cheapest.offer.price} was={cheapest.offer.was} unit={cheapest.rate_unit} from size="lg" />
+                    {cheapest.offer.deal && <DealTag deal={cheapest.offer.deal} className="mt-2" />}
                     <p className="mt-1.5 text-[14px] text-bd-slate">
                       {categories.length} room type{categories.length === 1 ? '' : 's'} · {stayType.toLowerCase()}
                     </p>
@@ -606,7 +620,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
           style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-            <Price amount={cheapest.base_rate} unit={cheapest.rate_unit} from />
+            <Price amount={cheapest.offer.price} was={cheapest.offer.was} unit={cheapest.rate_unit} from />
             <a
               href={bookingOpen ? '#rooms' : contactActions ? '#contact' : '#rooms'}
               className="bd-btn-primary bd-focus shrink-0"

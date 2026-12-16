@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { initializeTransaction } from '@/lib/paystack'
-import { stayTotal } from '@/lib/bookings/stay-pricing'
+import { quoteStay, bookingAmounts } from '@/lib/pricing/rate-overrides'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import {
   selfCheckinSchema,
   GHANA_CARD_MAX_BYTES,
@@ -301,7 +302,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   const year = new Date().getFullYear()
   const suffix = Math.floor(100000 + Math.random() * 900000)
   const bookingRef = `${prefix}-${year}-${suffix}`
-  const totalAmount = stayTotal(category.base_rate, category.rate_unit, d.check_in_date, d.check_out_date)
+  // Seasonal prices and discounts (Settings → Rates), as the form showed.
+  const quote = quoteStay({
+    baseRate: category.base_rate,
+    rateUnit: category.rate_unit,
+    categoryId: category.id,
+    checkIn: d.check_in_date,
+    checkOut: d.check_out_date,
+    overrides: await loadTenantRateOverrides(tenant.id, admin as any),
+  })
+  const amounts = bookingAmounts(quote)
+  const totalAmount = quote.total
 
   const { data: booking, error: bookErr } = await admin
     .from('bookings')
@@ -312,9 +323,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       booking_ref: bookingRef,
       check_in_date: d.check_in_date,
       check_out_date: d.check_out_date,
-      rate_per_unit: category.base_rate,
+      rate_per_unit: amounts.rate_per_unit,
       rate_unit: category.rate_unit,
-      total_amount: totalAmount,
+      total_amount: amounts.total_amount,
+      discount_amount: amounts.discount_amount,
+      discount_reason: amounts.discount_reason,
       paid_amount: 0,
       payment_status: 'unpaid',
       status: 'pending_confirmation',

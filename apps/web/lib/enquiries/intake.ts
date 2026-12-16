@@ -10,6 +10,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { sendEmail, baseTemplate } from '@/lib/email'
 import { notifyEnquirySms } from '@/lib/enquiries/notify'
+import { fireWebhook } from '@/lib/webhooks'
 
 export interface EnquiryInput {
   full_name:          string
@@ -60,7 +61,40 @@ export async function insertEnquiry(
     console.error('[enquiry] insert failed:', error)
     return { error: error.message }
   }
+  await queueEnquiryWebhook(tenant.id, inserted.id, input)
   return { id: inserted.id }
+}
+
+/**
+ * enquiry.created for the owner's own system (Settings → Webhooks). Queued
+ * in the webhook outbox (migration 147), so it is signed, retried and logged
+ * like every other event. Never fails the enquiry: if queueing fails, one
+ * direct attempt is made instead.
+ */
+export async function queueEnquiryWebhook(tenantId: string, enquiryId: string, input: EnquiryInput): Promise<void> {
+  const data = {
+    enquiry_id:        enquiryId,
+    full_name:         input.full_name,
+    phone:             input.phone,
+    email:             input.email ?? null,
+    preferred_move_in: input.preferred_move_in ?? null,
+    category_id:       input.category_id ?? null,
+    room_of_interest:  input.room_of_interest ?? null,
+    message:           input.message ?? null,
+    source:            'website',
+  }
+  try {
+    const { error } = await (createAdminClient() as any).rpc('enqueue_webhook_event', {
+      p_tenant_id:  tenantId,
+      p_event_type: 'enquiry.created',
+      p_data:       data,
+    })
+    if (!error) return
+    console.error('[enquiry] webhook queue failed:', error.message)
+  } catch (err) {
+    console.error('[enquiry] webhook queue failed:', err)
+  }
+  void fireWebhook(tenantId, 'enquiry.created', data).catch(() => {})
 }
 
 export function fireNotifications(

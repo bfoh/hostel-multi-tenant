@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clock, UsersRound, CreditCard, Wallet } from 'lucide-react'
 import { amenityLabel } from '@/lib/amenity-icons'
-import { Price } from '@/components/public/price'
-import { billableUnits } from '@/lib/bookings/stay-pricing'
+import { Price, DealTag } from '@/components/public/price'
+import { offerOn, quoteStay, todayISO, type RateOverride, type RoomOffer } from '@/lib/pricing/rate-overrides'
 import { roomTypeAvailability, type AvailabilityStatus } from '@/lib/listing-display'
 import { trackMarketplaceEvent } from '@/lib/analytics/track'
 import { postToWidget } from '@/components/public/embed-bridge'
@@ -23,6 +23,15 @@ interface Category {
   image_urls: string[]
   available: number
   total: number
+  /** Today's price (lib/booking/public-rooms.ts); base_rate when absent. */
+  offer?: RoomOffer
+  /** Seasonal prices and discounts that can apply to this room type. */
+  rate_overrides?: RateOverride[]
+}
+
+/** The price shown on a room card: today's offer, or the usual price. */
+function cardOffer(cat: Category): RoomOffer {
+  return cat.offer ?? { price: cat.base_rate, was: null, deal: null }
 }
 
 interface Tenant {
@@ -189,7 +198,10 @@ function RoomPicker({
 
               <div className="mt-auto pt-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-bd-ink/[0.08] pt-4">
-                <Price amount={cat.base_rate} unit={cat.rate_unit} size="lg" />
+                <div className="min-w-0">
+                  <Price amount={cardOffer(cat).price} was={cardOffer(cat).was} unit={cat.rate_unit} size="lg" />
+                  {cardOffer(cat).deal && <DealTag deal={cardOffer(cat).deal!} className="mt-1.5" />}
+                </div>
                 {sold ? (
                   <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-bd-lilac px-4 text-[14px] font-semibold text-bd-slate">
                     <Clock className="h-4 w-4" aria-hidden="true" /> Fully booked
@@ -470,7 +482,22 @@ function DetailsForm({
 
   const surveyLabel = 'block text-[14px] font-semibold text-bd-ink'
   const datesChosen = !!form.check_in_date && form.check_out_date > form.check_in_date
-  const units = datesChosen ? billableUnits(category.rate_unit, form.check_in_date, form.check_out_date) : 0
+  // The same quote the server charges (lib/pricing/rate-overrides.ts):
+  // seasonal prices and discounts for the chosen dates.
+  const overrides = category.rate_overrides ?? []
+  const quote = datesChosen
+    ? quoteStay({
+        baseRate: category.base_rate,
+        rateUnit: category.rate_unit,
+        categoryId: category.id,
+        checkIn: form.check_in_date,
+        checkOut: form.check_out_date,
+        overrides,
+      })
+    : null
+  const units = quote?.units ?? 0
+  // Before dates are chosen, the price for the check-in date (or today).
+  const startOffer = offerOn(category.base_rate, category.id, form.check_in_date || todayISO(), overrides)
 
   /* Phones: room, then the form, then the price summary and the button.
      Wide screens: the form on the left; the room and a summary that stays
@@ -485,9 +512,13 @@ function DetailsForm({
         <p className="text-[13px] font-semibold text-bd-slate">Selected room</p>
         <p className="mt-1 font-display text-[20px] font-bold leading-snug tracking-[-0.02em] text-bd-ink">{category.name}</p>
         <p className="mt-0.5 text-[15px] tabular-nums text-bd-slate">
-          <span className="font-semibold text-bd-ink">{formatGHS(category.base_rate)}</span>{' '}
+          {startOffer.was !== null && (
+            <><s><span className="sr-only">usually </span>{formatGHS(startOffer.was)}</s>{' '}</>
+          )}
+          <span className="font-semibold text-bd-ink">{formatGHS(startOffer.price)}</span>{' '}
           {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}
         </p>
+        {startOffer.deal && <DealTag deal={startOffer.deal} className="mt-2" />}
       </div>
 
       <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
@@ -825,22 +856,42 @@ function DetailsForm({
       <div className="bd-card self-start p-5 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
         <h3 className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">Price summary</h3>
         <div className="mt-3 text-[15px] tabular-nums" aria-live="polite">
-          {datesChosen ? (
+          {quote ? (
             <dl className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3 text-bd-slate">
-                <dt>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</dt>
-                <dd>{formatGHS(category.base_rate * units)}</dd>
-              </div>
+              {quote.discount > 0 ? (
+                <>
+                  <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                    <dt>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</dt>
+                    <dd>{formatGHS(quote.baseTotal)}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-bd-peach-700">
+                    <dt className="min-w-0">{quote.applied.map((o) => o.name).join(', ') || 'Special offer'}</dt>
+                    <dd className="shrink-0">−{formatGHS(quote.discount)}</dd>
+                  </div>
+                </>
+              ) : quote.total !== quote.baseTotal ? (
+                <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                  <dt className="min-w-0">
+                    {unitCount(units, category.rate_unit)}, {quote.applied.map((o) => o.name).join(', ')} price
+                  </dt>
+                  <dd className="shrink-0">{formatGHS(quote.total)}</dd>
+                </div>
+              ) : (
+                <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                  <dt>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</dt>
+                  <dd>{formatGHS(quote.baseTotal)}</dd>
+                </div>
+              )}
               <div className="flex items-baseline justify-between gap-3 border-t border-bd-ink/[0.08] pt-3">
                 <dt className="font-semibold text-bd-ink">Total</dt>
                 <dd className="font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">
-                  {formatGHS(category.base_rate * units)}
+                  {formatGHS(quote.total)}
                 </dd>
               </div>
             </dl>
           ) : (
             <p className="text-bd-slate">
-              {formatGHS(category.base_rate)} {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}. Choose your check-out date to see the total.
+              {formatGHS(startOffer.price)} {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}. Choose your check-out date to see the total.
             </p>
           )}
         </div>
@@ -914,6 +965,10 @@ interface BookingResult {
   rate?: number
   units?: number
   rate_unit: string
+  /** The stay at the usual price, when a discount applied. */
+  was_amount?: number | null
+  /** The discount's name, when one applied. */
+  offer_name?: string | null
   status: string
   pay_at_hostel: boolean
   /** Online payment was meant to happen but Paystack couldn't start it, so
@@ -990,6 +1045,12 @@ export function Confirmation({
             label="Rate"
             value={`${formatGHS(result.rate ?? result.amount)} ${RATE_LABEL[result.rate_unit] ?? `/ ${result.rate_unit}`}`}
           />
+          {result.was_amount != null && result.was_amount > result.amount && (
+            <Row
+              label={result.offer_name || 'Special offer'}
+              value={`−${formatGHS(result.was_amount - result.amount)}`}
+            />
+          )}
           <Row
             label="Total due"
             value={`${formatGHS(result.amount)}${result.units ? ` (${unitCount(result.units, result.rate_unit)})` : ''}`}

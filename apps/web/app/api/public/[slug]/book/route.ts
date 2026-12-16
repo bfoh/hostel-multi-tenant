@@ -9,7 +9,8 @@ import { paymentLimiter, enforceRateLimit } from '@/lib/rate-limit'
 import { getTenantAdminContacts } from '@/lib/notifications/admin-recipients'
 import { formatGHS } from '@/lib/utils'
 import { isValidStayRange, STAY_RANGE_ERROR } from '@/lib/validation/stay-dates'
-import { billableUnits, stayTotal } from '@/lib/bookings/stay-pricing'
+import { quoteStay, bookingAmounts } from '@/lib/pricing/rate-overrides'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import { checkoutMode } from '@/lib/booking/checkout-mode'
 
 const schema = z.object({
@@ -239,7 +240,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   // 'unpaid' until the guest pays on arrival (the same state walk-in and
   // manual admin bookings use), and never auto-cancelled by the hold sweep.
   let payAtHostel = checkoutMode(tenant) === 'pay_at_property'
-  const totalAmount = stayTotal(category.base_rate, category.rate_unit, d.check_in_date, d.check_out_date)
+  // Seasonal prices and discounts from Settings → Rates (lib/pricing):
+  // the same quote the booking page showed the guest.
+  const quote = quoteStay({
+    baseRate: category.base_rate,
+    rateUnit: category.rate_unit,
+    categoryId: category.id,
+    checkIn: d.check_in_date,
+    checkOut: d.check_out_date,
+    overrides: await loadTenantRateOverrides(tenant.id, supabase as any),
+  })
+  const amounts = bookingAmounts(quote)
+  // What the guest pays (bookings.final_amount = total − discount).
+  const totalAmount = quote.total
   const holdExpiresAt = payAtHostel ? null : new Date(Date.now() + 30 * 60_000).toISOString()
 
   // Create booking
@@ -252,9 +265,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       booking_ref: bookingRef,
       check_in_date: d.check_in_date,
       check_out_date: d.check_out_date,
-      rate_per_unit: category.base_rate,
+      rate_per_unit: amounts.rate_per_unit,
       rate_unit: category.rate_unit,
-      total_amount: totalAmount,
+      total_amount: amounts.total_amount,
+      discount_amount: amounts.discount_amount,
+      discount_reason: amounts.discount_reason,
       paid_amount: 0,
       payment_status: 'unpaid',
       status: payAtHostel ? 'confirmed' : 'pending_payment',
@@ -414,6 +429,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
                 { label: 'Room', value: category.name },
                 { label: 'Check-in', value: d.check_in_date },
                 { label: 'Amount', value: formatGHS(totalAmount) },
+                ...(quote.discount > 0
+                  ? [{ label: 'Offer', value: `${amounts.discount_reason} (−${formatGHS(quote.discount)})` }]
+                  : []),
                 { label: 'Payment', value: payAtHostel ? 'Guest pays at the property' : 'Online (Paystack), awaiting payment' },
                 { label: 'Booking', value: booking.booking_ref },
               ],
@@ -432,8 +450,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       check_in_date: d.check_in_date,
       check_out_date: d.check_out_date,
       amount: totalAmount,
-      rate: category.base_rate,
-      units: billableUnits(category.rate_unit, d.check_in_date, d.check_out_date),
+      rate: amounts.rate_per_unit,
+      units: quote.units,
+      // The usual price and the offer, when the stay is discounted.
+      was_amount: quote.discount > 0 ? quote.baseTotal : null,
+      offer_name: quote.discount > 0 ? amounts.discount_reason : null,
       rate_unit: category.rate_unit,
       status: payAtHostel ? 'confirmed' : 'pending_payment',
       pay_at_hostel: payAtHostel,

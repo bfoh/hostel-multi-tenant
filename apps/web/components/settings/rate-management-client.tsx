@@ -2,10 +2,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Loader2, CalendarRange, Tag } from 'lucide-react'
+import { Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Loader2, CalendarRange, Tag, Info } from 'lucide-react'
 import { formatGHS } from '@/lib/utils'
+import { priceWith, type RateOverride as PricedOverride } from '@/lib/pricing/rate-overrides'
 
-interface Category { id: string; name: string; base_rate: number }
+interface Category { id: string; name: string; base_rate: number; rate_unit?: string | null }
 interface RateOverride {
   id: string
   name: string
@@ -124,11 +125,15 @@ export function RateManagementClient({
   }
 
   async function toggleActive(r: RateOverride) {
-    await fetch(`/api/rates/${r.id}`, {
+    const res = await fetch(`/api/rates/${r.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ is_active: !r.is_active }),
     })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      setError(data.error ?? 'Couldn’t change the rate')
+    }
     router.refresh()
   }
 
@@ -142,13 +147,30 @@ export function RateManagementClient({
 
   const today = new Date().toISOString().slice(0, 10)
 
+  // What the rate being edited does to each room type it covers, so the
+  // owner sees the guest's price before saving.
+  const previewValue = parseFloat(form.value)
+  const preview = Number.isFinite(previewValue) && previewValue >= 0
+    ? categories
+        .filter((c) => !form.category_id || c.id === form.category_id)
+        .slice(0, 4)
+        .map((c) => {
+          const o: PricedOverride = {
+            id: 'preview', name: form.name, category_id: form.category_id || null,
+            rate_type: form.rate_type as PricedOverride['rate_type'], value: previewValue,
+            starts_on: form.starts_on, ends_on: form.ends_on, created_at: '',
+          }
+          return { name: c.name, unit: c.rate_unit, from: c.base_rate, to: priceWith(c.base_rate, o) }
+        })
+    : []
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Rate Management</h1>
           <p className="mt-0.5 text-sm text-text-secondary">
-            Seasonal pricing, promotions, and date-range rate overrides
+            Seasonal prices and discounts. Guests see them on Beddilo, your booking page and your booking widget.
           </p>
         </div>
         <button
@@ -158,6 +180,16 @@ export function RateManagementClient({
           <Plus className="h-4 w-4" />
           New rate
         </button>
+      </div>
+
+      <div className="flex gap-3 rounded-xl border border-border bg-surface-raised p-4 text-sm text-text-secondary">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-text-tertiary" />
+        <ul className="space-y-1">
+          <li>A discount shows guests the usual price crossed out, with the rate&apos;s name and end date.</li>
+          <li>Nightly rooms are priced night by night. Weekly, monthly and semester rooms take the price on the check-in date.</li>
+          <li>When two rates cover the same day, the one for a specific room type wins; otherwise the newest one. They don&apos;t add up.</li>
+          <li>Bookings staff create in the dashboard keep the price and discount staff enter.</li>
+        </ul>
       </div>
 
       {/* Base rates info */}
@@ -189,11 +221,14 @@ export function RateManagementClient({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-text-secondary mb-1">Name</label>
+              <label className="block text-xs font-medium text-text-secondary mb-1">
+                Name <span className="text-text-tertiary">(guests see this next to a discount)</span>
+              </label>
               <input
                 value={form.name}
+                maxLength={80}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Christmas Holiday 2025"
+                placeholder="e.g. Christmas offer"
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
               />
             </div>
@@ -265,7 +300,7 @@ export function RateManagementClient({
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-text-secondary mb-1">Notes (optional)</label>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Notes (optional, staff only)</label>
               <input
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -274,6 +309,20 @@ export function RateManagementClient({
               />
             </div>
           </div>
+
+          {preview.length > 0 && (
+            <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-secondary">
+              <p className="mb-1 font-medium text-text-primary">What guests will pay</p>
+              <ul className="space-y-0.5 font-mono">
+                {preview.map((p) => (
+                  <li key={p.name}>
+                    {p.name}: {p.to === p.from ? formatGHS(p.from) : <><s>{formatGHS(p.from)}</s> → {formatGHS(p.to)}</>}
+                    {p.unit ? ` per ${p.unit}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {error && (
             <p className="text-sm text-danger">{error}</p>

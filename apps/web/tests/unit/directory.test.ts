@@ -18,7 +18,7 @@ interface RecordedCall {
 function createFakeQuery(rows: unknown[]) {
   const calls: RecordedCall[] = []
   const chain: any = {}
-  for (const op of ['select', 'eq', 'in', 'ilike', 'or', 'order']) {
+  for (const op of ['select', 'eq', 'in', 'ilike', 'or', 'order', 'gte']) {
     chain[op] = (...args: unknown[]) => {
       calls.push({ op, args })
       return chain
@@ -38,12 +38,18 @@ const queries: { chain: any; calls: RecordedCall[] }[] = []
 let nextRows: unknown[] = []
 /** Rows room_occupancy_v resolves with. */
 let occupancyRows: unknown[] = []
+/** Rows rate_overrides resolves with. */
+let overrideRows: unknown[] = []
 const tables: string[] = []
 
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       tables.push(table)
+      if (table === 'rate_overrides') {
+        const q = createFakeQuery(overrideRows)
+        return q.chain
+      }
       if (table === 'room_occupancy_v') {
         const q = createFakeQuery(occupancyRows)
         queries.push(q)
@@ -195,6 +201,27 @@ describe('searchListings', () => {
     ]
     const { listings } = await searchListings({ businessType: 'hostel', sort: 'featured' })
     expect(listings.map((l) => l.slug)).toEqual(['newer-photo', 'old-photo', 'new-plain'])
+  })
+
+  it("prices cards with today's discounts from Settings → Rates and keeps the usual price to cross out", async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    nextRows = [
+      {
+        ...baseTenant, id: 't1', slug: 'acacia', name: 'Acacia', business_type: 'hostel', created_at: '2026-01-01',
+        room_categories: [
+          { id: 'c1', base_rate: 500000, rate_unit: 'semester', is_active: true, image_urls: [], sort_order: 0 },
+          { id: 'c2', base_rate: 450000, rate_unit: 'semester', is_active: true, image_urls: [], sort_order: 1 },
+        ],
+      },
+    ]
+    overrideRows = [
+      { tenant_id: 't1', id: 'o1', name: 'Early bird', category_id: 'c1', rate_type: 'percent_off', value: '20', starts_on: today, ends_on: today, created_at: 't' },
+    ]
+    const { listings } = await searchListings({ businessType: 'hostel' })
+    overrideRows = []
+
+    // c1 is 4,000 today (20% off 5,000), cheaper than c2's 4,500.
+    expect(listings[0]).toMatchObject({ from_rate: 400000, from_rate_was: 500000, deal_percent: 20 })
   })
 
   it('adds live beds free to hostels when asked, not counting rooms under maintenance or blocked', async () => {

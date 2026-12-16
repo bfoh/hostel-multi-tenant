@@ -3,20 +3,26 @@ import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { createHmac } from 'crypto'
 
 /**
- * Outgoing webhook headers. These were first written as 'X-GH Hostels-Event'
- * / 'X-GH Hostels-Sig' — a space isn't legal in an HTTP header name, so
- * fetch() threw before sending and every delivery was logged as failed.
- * Hyphenated, they're the documented names made valid; receivers verify
- * the signature header as `sha256=<hex HMAC-SHA256 of the raw body>` keyed
- * by the endpoint secret.
+ * Outgoing webhook headers, under the Beddilo name. Receivers verify the
+ * signature header as `sha256=<hex HMAC-SHA256 of the raw body>` keyed by
+ * the endpoint secret.
+ *
+ * Every request also carries the headers from before the rename
+ * (X-GH-Hostels-Event / X-GH-Hostels-Sig, same values), so receivers built
+ * against them keep working. (Those were first written with a space,
+ * 'X-GH Hostels-Sig', which isn't a legal header name: fetch() threw and
+ * every delivery failed.)
  */
-export const WEBHOOK_EVENT_HEADER = 'X-GH-Hostels-Event'
-export const WEBHOOK_SIGNATURE_HEADER = 'X-GH-Hostels-Sig'
+export const WEBHOOK_EVENT_HEADER = 'X-Beddilo-Event'
+export const WEBHOOK_SIGNATURE_HEADER = 'X-Beddilo-Signature'
+export const LEGACY_WEBHOOK_EVENT_HEADER = 'X-GH-Hostels-Event'
+export const LEGACY_WEBHOOK_SIGNATURE_HEADER = 'X-GH-Hostels-Sig'
 
 /**
  * Events an endpoint can subscribe to. booking.cancelled is sent directly by
- * lib/bookings/cancel-booking.ts; the rest are queued by the database
- * triggers in migration 147 and sent by deliverPendingWebhooks().
+ * lib/bookings/cancel-booking.ts; enquiry.created is queued by
+ * lib/enquiries/intake.ts; the rest are queued by the database triggers in
+ * migration 147. Queued events are sent by deliverPendingWebhooks().
  */
 export const WEBHOOK_EVENT_TYPES = [
   '*',
@@ -24,6 +30,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'payment.received',
   'maintenance.created', 'maintenance.resolved',
   'occupant.created',
+  'enquiry.created',
 ] as const
 
 /**
@@ -78,8 +85,10 @@ async function postSigned(url: string, secret: string | null, eventType: string,
       method: 'POST',
       headers: {
         'Content-Type':           'application/json',
-        [WEBHOOK_EVENT_HEADER]:     eventType,
-        [WEBHOOK_SIGNATURE_HEADER]: `sha256=${sig}`,
+        [WEBHOOK_EVENT_HEADER]:            eventType,
+        [WEBHOOK_SIGNATURE_HEADER]:        `sha256=${sig}`,
+        [LEGACY_WEBHOOK_EVENT_HEADER]:     eventType,
+        [LEGACY_WEBHOOK_SIGNATURE_HEADER]: `sha256=${sig}`,
       },
       body,
       signal: AbortSignal.timeout(10_000),

@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { offerOn, todayISO } from '@/lib/pricing/rate-overrides'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 
 export const runtime = 'edge'
 export const revalidate = 60 // 1 min — availability changes frequently
@@ -40,16 +42,24 @@ export async function GET(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // Today's price with any discount from Settings → Rates. base_rate stays
+  // the usual price, so existing callers keep working.
+  const overrides = await loadTenantRateOverrides(tenant.id, supabase as any)
+  const today = todayISO()
+
   const result = (categories ?? []).map(cat => {
     const rooms = Array.isArray(cat.rooms) ? cat.rooms : []
     const available = rooms.filter(r => r.status === 'available').length
     const total     = rooms.length
+    const offer = offerOn(cat.base_rate, cat.id, today, overrides)
     return {
       id:          cat.id,
       name:        cat.name,
       type:        cat.type,
       base_rate:   cat.base_rate,
       rate_unit:   cat.rate_unit,
+      price_today: offer.price,
+      offer:       offer.deal,
       capacity:    cat.capacity,
       amenities:   cat.amenities ?? [],
       description: cat.description,

@@ -73,6 +73,11 @@ export function StayCard({ listing, priority = false }: {
             {availability.label}
           </span>
         )}
+        {listing.deal_percent ? (
+          <span className="absolute right-2 top-2 inline-flex items-center rounded-full bg-bd-peach-100 px-2 py-0.5 text-[11px] font-semibold text-bd-peach-700 sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[12px]">
+            {listing.category_count > 1 ? 'Up to ' : ''}{listing.deal_percent}% off
+          </span>
+        ) : null}
       </div>
 
       <div className="px-1.5 pb-1.5 pt-2.5 sm:px-2.5 sm:pb-2 sm:pt-3.5">

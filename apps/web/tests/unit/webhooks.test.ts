@@ -58,8 +58,11 @@ vi.mock('@/lib/supabase/admin', () => ({
 import {
   deliverPendingWebhooks,
   fireWebhook,
+  LEGACY_WEBHOOK_EVENT_HEADER,
+  LEGACY_WEBHOOK_SIGNATURE_HEADER,
   MAX_WEBHOOK_ATTEMPTS,
   WEBHOOK_EVENT_HEADER,
+  WEBHOOK_EVENT_TYPES,
   WEBHOOK_SIGNATURE_HEADER,
 } from '@/lib/webhooks'
 
@@ -68,6 +71,12 @@ afterEach(() => { vi.unstubAllGlobals(); inserts.length = 0; claimed = []; updat
 describe('fireWebhook', () => {
   it('uses header names that are valid HTTP tokens', () => {
     expect(() => new Headers({ [WEBHOOK_EVENT_HEADER]: 'e', [WEBHOOK_SIGNATURE_HEADER]: 's' })).not.toThrow()
+    expect(WEBHOOK_EVENT_HEADER).toBe('X-Beddilo-Event')
+    expect(WEBHOOK_SIGNATURE_HEADER).toBe('X-Beddilo-Signature')
+  })
+
+  it('offers enquiry.created', () => {
+    expect(WEBHOOK_EVENT_TYPES).toContain('enquiry.created')
   })
 
   it('delivers a signed request to subscribed endpoints only', async () => {
@@ -88,6 +97,9 @@ describe('fireWebhook', () => {
     expect(headers[WEBHOOK_EVENT_HEADER]).toBe('booking.cancelled')
     const expectedSig = createHmac('sha256', 'whsec').update(init.body as string).digest('hex')
     expect(headers[WEBHOOK_SIGNATURE_HEADER]).toBe(`sha256=${expectedSig}`)
+    // Receivers built before the rename still get the headers they check.
+    expect(headers[LEGACY_WEBHOOK_EVENT_HEADER]).toBe('booking.cancelled')
+    expect(headers[LEGACY_WEBHOOK_SIGNATURE_HEADER]).toBe(`sha256=${expectedSig}`)
     expect(JSON.parse(init.body as string)).toMatchObject({ event: 'booking.cancelled', tenant_id: 'tenant-1', data: { booking_id: 'b-1' } })
     expect(inserts).toEqual([expect.objectContaining({ endpoint_id: 'ep-1', status: 'delivered', response_status: 200 })])
   })

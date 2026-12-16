@@ -24,6 +24,7 @@ const AVAILABLE_EVENTS = [
   { value: 'maintenance.created',    label: 'Maintenance request created' },
   { value: 'maintenance.resolved',   label: 'Maintenance request resolved' },
   { value: 'occupant.created',       label: 'Occupant created' },
+  { value: 'enquiry.created',        label: 'Enquiry received' },
 ]
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
@@ -209,7 +210,9 @@ export function WebhooksClient({
           <p className="text-xs font-medium text-text-tertiary mb-2">Signature verification</p>
           <p className="text-xs text-text-secondary">
             Every request is signed with <span className="font-mono bg-surface-sunken px-1 rounded">HMAC-SHA256</span> using your endpoint's secret.
-            Verify the <span className="font-mono bg-surface-sunken px-1 rounded">X-GH-Hostels-Sig</span> header (HMAC-SHA256 of the raw body with your endpoint secret) to confirm authenticity.
+            Verify the <span className="font-mono bg-surface-sunken px-1 rounded">X-Beddilo-Signature</span> header (<span className="font-mono">sha256=</span> and the HMAC-SHA256 of the raw body with your endpoint secret) to confirm authenticity.
+            The event name is in <span className="font-mono bg-surface-sunken px-1 rounded">X-Beddilo-Event</span>.
+            Receivers built for the older <span className="font-mono">X-GH-Hostels-Sig</span> and <span className="font-mono">X-GH-Hostels-Event</span> headers keep working: both are still sent.
           </p>
         </CardContent>
       </Card>

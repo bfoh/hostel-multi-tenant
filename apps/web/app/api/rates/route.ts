@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { createRateOverrideSchema, firstIssue } from '@/lib/pricing/rate-override-input'
 
 export async function GET() {
   const supabase = await createClient()
@@ -30,23 +31,31 @@ export async function POST(req: NextRequest) {
   const tenantId = headersList.get('x-tenant-id')
   if (!tenantId) return NextResponse.json({ error: 'No tenant' }, { status: 400 })
 
-  const body = await req.json()
-  const { name, category_id, rate_type, value, starts_on, ends_on, notes } = body
+  const parsed = createRateOverrideSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 })
+  const d = parsed.data
 
-  if (!name || !rate_type || value == null || !starts_on || !ends_on) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+  if (d.category_id) {
+    const { data: cat } = await supabase
+      .from('room_categories')
+      .select('id')
+      .eq('id', d.category_id)
+      .eq('tenant_id', tenantId)
+      .maybeSingle()
+    if (!cat) return NextResponse.json({ error: 'Room type not found' }, { status: 400 })
   }
 
   const { data, error } = await (supabase.from('rate_overrides') as any)
     .insert({
       tenant_id:   tenantId,
-      category_id: category_id || null,
-      name,
-      rate_type,
-      value:       Number(value),
-      starts_on,
-      ends_on,
-      notes:       notes || null,
+      category_id: d.category_id,
+      name:        d.name,
+      rate_type:   d.rate_type,
+      value:       d.value,
+      starts_on:   d.starts_on,
+      ends_on:     d.ends_on,
+      is_active:   d.is_active,
+      notes:       d.notes || null,
     })
     .select()
     .single()

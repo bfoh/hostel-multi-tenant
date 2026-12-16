@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { bedsFreeByTenant } from '@/lib/marketplace-public'
+import { offerOn, todayISO, type RoomOffer } from '@/lib/pricing/rate-overrides'
+import { loadRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import type { BusinessType } from '@/lib/tenant/host-classification'
 
 /**
@@ -30,6 +32,11 @@ export interface DirectoryListing {
    *  rate_unit: 'night' | 'week' | 'month' | 'semester') — so a card never
    *  implies a semester-priced hostel bed is a nightly rate. */
   from_rate_unit: string
+  /** The usual price of that room type when from_rate is a discount
+   *  (Settings → Rates), shown crossed out; else null/absent. */
+  from_rate_was?: number | null
+  /** The best discount on any room type today, in whole percent. */
+  deal_percent?: number | null
   category_count: number
   /** The tenant's own owner-uploaded property photo (tenants.hero_image_url)
    *  when set, else the first photo found across its active room
@@ -105,7 +112,7 @@ export async function searchListings(
   // regional directory, without needing a materialized view.
   let query = supabase
     .from('tenants')
-    .select('id, slug, name, tagline, logo_url, hero_image_url, primary_color, address_city, address_region, business_type, accommodation_type, created_at, room_categories!inner(base_rate, rate_unit, is_active, image_urls, sort_order)')
+    .select('id, slug, name, tagline, logo_url, hero_image_url, primary_color, address_city, address_region, business_type, accommodation_type, created_at, room_categories!inner(id, base_rate, rate_unit, is_active, image_urls, sort_order)')
     .eq('listed_publicly', true)
     .in('status', ['trial', 'active', 'trial_expired'])
     .eq('room_categories.is_active', true)
@@ -128,23 +135,36 @@ export async function searchListings(
   const byTenant = new Map<string, DirectoryListing>()
   const tenantIds = new Map<DirectoryListing, string>()
 
-  for (const row of (data ?? []) as any[]) {
+  // Today's prices: seasonal prices and discounts from Settings → Rates, so
+  // cards, price filters and sorting use what a guest would pay today.
+  const rows = (data ?? []) as any[]
+  const overridesByTenant = await loadRateOverrides(Array.from(new Set(rows.map((r) => r.id as string))), supabase as any)
+  const today = todayISO()
+
+  for (const row of rows) {
     const categories = (Array.isArray(row.room_categories) ? row.room_categories : [row.room_categories])
       .filter((c: any) => c?.is_active)
       .sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
     if (categories.length === 0) continue
 
-    const activeRates = categories.map((c: any) => c.base_rate as number)
+    const overrides = overridesByTenant.get(row.id) ?? []
+    const offers = categories.map((c: any) => ({ unit: c.rate_unit as string, offer: offerOn(c.base_rate as number, c.id as string, today, overrides) }))
+    const activeRates = offers.map((o: { offer: RoomOffer }) => o.offer.price)
     const firstPhoto = categories.map((c: any) => (c.image_urls ?? [])[0]).find(Boolean) ?? null
 
     const existing = byTenant.get(row.id)
     const minRate = Math.min(...activeRates)
-    const minRateUnit: string = categories.find((c: any) => c.base_rate === minRate)?.rate_unit ?? 'semester'
+    const cheapest = offers.find((o: { offer: RoomOffer }) => o.offer.price === minRate)
+    const minRateUnit: string = cheapest?.unit ?? 'semester'
+    const minRateWas: number | null = cheapest?.offer.was ?? null
+    const dealPercent = Math.max(0, ...offers.map((o: { offer: RoomOffer }) => o.offer.deal?.percent ?? 0)) || null
     if (existing) {
       if (minRate < existing.from_rate) {
         existing.from_rate = minRate
         existing.from_rate_unit = minRateUnit
+        existing.from_rate_was = minRateWas
       }
+      if (dealPercent && dealPercent > (existing.deal_percent ?? 0)) existing.deal_percent = dealPercent
       existing.category_count += activeRates.length
       if (!existing.hero_image_url && firstPhoto) existing.hero_image_url = firstPhoto
     } else {
@@ -152,7 +172,8 @@ export async function searchListings(
         slug: row.slug, name: row.name, tagline: row.tagline, logo_url: row.logo_url,
         primary_color: row.primary_color, address_city: row.address_city, address_region: row.address_region,
         business_type: row.business_type, accommodation_type: row.accommodation_type ?? null,
-        from_rate: minRate, from_rate_unit: minRateUnit, category_count: activeRates.length,
+        from_rate: minRate, from_rate_unit: minRateUnit, from_rate_was: minRateWas, deal_percent: dealPercent,
+        category_count: activeRates.length,
         hero_image_url: row.hero_image_url ?? firstPhoto,
         created_at: row.created_at,
       })

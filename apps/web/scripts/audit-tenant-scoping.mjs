@@ -100,6 +100,10 @@ const SAFE_BY_DESIGN_PREFIXES = [
   // tenant ids the directory already filtered to listed properties, and
   // approved, featured reviews of listed properties. See the file's header.
   'lib/marketplace-public.ts',
+  // Guest-safe seasonal prices and discounts, always filtered with
+  // .in('tenant_id', ids) for the properties the caller already resolved
+  // (one property, or the directory's listed ones).
+  'lib/pricing/load-rate-overrides.ts',
   'app/(public)/checkin/',
   // Globally-keyed session lookups
   'lib/auth/occupant-session.ts',

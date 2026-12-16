@@ -1,4 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { offerOn, todayISO, type RateOverride, type RoomOffer } from '@/lib/pricing/rate-overrides'
+import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 
 /**
  * Room types a guest can book online, with live free-bed counts. Shared by
@@ -17,6 +19,13 @@ export interface BookableCategory {
   image_urls: string[]
   available: number
   total: number
+  /** Today's price: lower than base_rate (with the usual price to cross
+   *  out) when a discount from Settings → Rates is on. */
+  offer: RoomOffer
+  /** The seasonal prices and discounts that can apply to this room type,
+   *  so the booking page prices the guest's dates exactly as the server
+   *  will. Guest-safe columns only. */
+  rate_overrides: RateOverride[]
 }
 
 interface OccupancyRow {
@@ -29,7 +38,7 @@ interface OccupancyRow {
 export async function getBookableCategories(tenantId: string): Promise<BookableCategory[]> {
   const supabase = createAdminClient()
 
-  const [{ data: catData }, { data: occData }] = await Promise.all([
+  const [{ data: catData }, { data: occData }, overrides] = await Promise.all([
     supabase
       .from('room_categories')
       .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
@@ -40,7 +49,9 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
       .from('room_occupancy_v')
       .select('category_id, capacity, free_beds, manual_status')
       .eq('tenant_id', tenantId),
+    loadTenantRateOverrides(tenantId, supabase as any),
   ])
+  const today = todayISO()
 
   const occByCat = new Map<string, { available: number; total: number }>()
   for (const row of (occData ?? []) as unknown as OccupancyRow[]) {
@@ -52,7 +63,7 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
     occByCat.set(row.category_id, agg)
   }
 
-  type RawCategory = Omit<BookableCategory, 'amenities' | 'image_urls' | 'available' | 'total'> & {
+  type RawCategory = Omit<BookableCategory, 'amenities' | 'image_urls' | 'available' | 'total' | 'offer' | 'rate_overrides'> & {
     amenities: string[] | null
     image_urls: string[] | null
   }
@@ -70,6 +81,8 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
       image_urls: cat.image_urls ?? [],
       available: occ.available,
       total: occ.total,
+      offer: offerOn(cat.base_rate, cat.id, today, overrides),
+      rate_overrides: overrides.filter((o) => o.category_id === null || o.category_id === cat.id),
     }
   })
 }

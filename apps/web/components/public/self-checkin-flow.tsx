@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight, ChevronLeft, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { GhanaCardCapture } from '@/components/public/ghana-card-capture'
 import { formatGHS } from '@/lib/utils'
+import { offerOn, quoteStay, todayISO, type RateOverride } from '@/lib/pricing/rate-overrides'
 
 type RoomOption = {
   room_id:     string
@@ -29,6 +30,8 @@ type Category = {
 interface Props {
   tenant: { slug: string; name: string }
   categories: Category[]
+  /** Seasonal prices and discounts (Settings → Rates); the server charges the same. */
+  rateOverrides?: RateOverride[]
 }
 
 type Form = {
@@ -62,7 +65,7 @@ function addMonths(iso: string, months: number) {
   return d.toISOString().slice(0, 10)
 }
 
-export function SelfCheckinFlow({ tenant, categories }: Props) {
+export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Props) {
   const router = useRouter()
   const [step, setStep] = useState(0)
   const [form, setForm] = useState<Form>({
@@ -329,7 +332,19 @@ export function SelfCheckinFlow({ tenant, categories }: Props) {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-text-primary">{formatGHS(c.base_rate)}</p>
+                    {(() => {
+                      const offer = offerOn(c.base_rate, c.id, form.check_in_date || todayISO(), rateOverrides)
+                      return (
+                        <>
+                          {offer.was !== null && (
+                            <p className="text-[11px] text-text-tertiary line-through">
+                              <span className="sr-only">Usually </span>{formatGHS(offer.was)}
+                            </p>
+                          )}
+                          <p className="font-bold text-text-primary">{formatGHS(offer.price)}</p>
+                        </>
+                      )
+                    })()}
                     <p className="text-[11px] text-text-tertiary">per {c.rate_unit}</p>
                   </div>
                   <input
@@ -477,7 +492,14 @@ export function SelfCheckinFlow({ tenant, categories }: Props) {
             <div className="flex items-center justify-between border-t border-border pt-3">
               <span className="font-medium text-text-primary">Total</span>
               <span className="text-lg font-bold text-text-primary">
-                {formatGHS(selectedCategory.base_rate)}
+                {formatGHS(quoteStay({
+                  baseRate: selectedCategory.base_rate,
+                  rateUnit: selectedCategory.rate_unit,
+                  categoryId: selectedCategory.id,
+                  checkIn: form.check_in_date || todayISO(),
+                  checkOut: form.check_out_date,
+                  overrides: rateOverrides,
+                }).total)}
               </span>
             </div>
             <Field label="Notes (optional)">
