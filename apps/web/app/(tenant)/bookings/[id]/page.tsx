@@ -64,6 +64,18 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
     .eq('booking_id', id)
     .maybeSingle()
 
+  // Beddilo Connect (migration 156): a booking for a property whose own
+  // system manages its rooms has a room type, not a room, until that system
+  // takes it. Read separately so this page never depends on those columns.
+  const { data: connectRow } = await (supabase as any)
+    .from('bookings')
+    .select('external_ref, connect_status, room_categories(name)')
+    .eq('id', id)
+    .maybeSingle()
+  const connectType = connectRow
+    ? (Array.isArray(connectRow.room_categories) ? connectRow.room_categories[0] : connectRow.room_categories)
+    : null
+
   const { data: deposit } = await supabase
     .from('damage_deposits')
     .select('*')
@@ -204,6 +216,15 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                     </p>
                   )}
                 </Link>
+              ) : connectRow?.connect_status ? (
+                <div className="space-y-1">
+                  {connectType && <p className="text-text-primary font-medium">{connectType.name}</p>}
+                  <p className="text-text-secondary text-sm">
+                    {connectRow.connect_status === 'acknowledged'
+                      ? `In your booking system${connectRow.external_ref ? ` as ${connectRow.external_ref}` : ''}. The room is assigned there.`
+                      : 'Waiting for your booking system to take this booking. The room is assigned there.'}
+                  </p>
+                </div>
               ) : (
                 <p className="text-text-tertiary text-sm">No room assigned</p>
               )}

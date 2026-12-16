@@ -33,7 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
  * search engines nothing (they ignore priority and changeFrequency too).
  */
 async function marketplaceSitemap(): Promise<MetadataRoute.Sitemap> {
-  const fixed = ['/', '/for-owners', '/list-your-property', '/compare/cloudbeds', '/compare/spreadsheet', '/privacy', '/terms']
+  const fixed = ['/', '/for-owners', '/list-your-property', '/compare/cloudbeds', '/compare/spreadsheet', '/developers/connect', '/privacy', '/terms']
   const urls = new Set(fixed.map((path) => `${SITE_URL}${path === '/' ? '/' : path}`))
 
   // A listing that fails to load must not take the whole sitemap down.

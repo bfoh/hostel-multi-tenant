@@ -5,6 +5,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clo
 import { amenityLabel } from '@/lib/amenity-icons'
 import { Price, DealTag } from '@/components/public/price'
 import { offerOn, quoteStay, todayISO, type RateOverride, type RoomOffer } from '@/lib/pricing/rate-overrides'
+import { calendarPrice, stayAvailability, stayDates, unavailableMessage, type CalendarDay, type RoomCalendar } from '@/lib/connect/calendar'
 import { roomTypeAvailability, type AvailabilityStatus } from '@/lib/listing-display'
 import { trackMarketplaceEvent } from '@/lib/analytics/track'
 import { postToWidget } from '@/components/public/embed-bridge'
@@ -27,6 +28,9 @@ interface Category {
   offer?: RoomOffer
   /** Seasonal prices and discounts that can apply to this room type. */
   rate_overrides?: RateOverride[]
+  /** Nights a property's own system has opened (Beddilo Connect); when
+   *  present, only these dates can be booked, at these prices. */
+  calendar?: CalendarDay[]
 }
 
 /** The price shown on a room card: today's offer, or the usual price. */
@@ -474,6 +478,7 @@ function DetailsForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (unavailable) return
     onSubmit({
       ...form,
       matching_profile: roommate_matching_enabled && category.capacity > 1 ? matchingProfile : null,
@@ -485,7 +490,16 @@ function DetailsForm({
   // The same quote the server charges (lib/pricing/rate-overrides.ts):
   // seasonal prices and discounts for the chosen dates.
   const overrides = category.rate_overrides ?? []
-  const quote = datesChosen
+  // A property whose own system manages its rooms sends a calendar: only
+  // its open nights can be booked, at its prices (checked again on booking).
+  const calendar: RoomCalendar | undefined = category.calendar
+    ? new Map(category.calendar.map((d) => [d.stay_date, d]))
+    : undefined
+  const availability = calendar && datesChosen
+    ? stayAvailability(calendar, category.rate_unit, form.check_in_date, form.check_out_date)
+    : null
+  const unavailable = availability && !availability.ok ? unavailableMessage(availability) : null
+  const quote = datesChosen && !unavailable
     ? quoteStay({
         baseRate: category.base_rate,
         rateUnit: category.rate_unit,
@@ -493,11 +507,19 @@ function DetailsForm({
         checkIn: form.check_in_date,
         checkOut: form.check_out_date,
         overrides,
+        basePriceOn: calendar ? (date) => calendarPrice(calendar, date) : undefined,
       })
     : null
   const units = quote?.units ?? 0
+  // The usual price per unit when every night costs the same; null when the
+  // property's calendar prices nights differently.
+  const nightlyBases = calendar && quote
+    ? stayDates(category.rate_unit, form.check_in_date, form.check_out_date).map((d) => calendarPrice(calendar, d) ?? category.base_rate)
+    : null
+  const unitPrice = !nightlyBases ? category.base_rate : nightlyBases.every((p) => p === nightlyBases[0]) ? nightlyBases[0] : null
   // Before dates are chosen, the price for the check-in date (or today).
-  const startOffer = offerOn(category.base_rate, category.id, form.check_in_date || todayISO(), overrides)
+  const startDate = form.check_in_date || todayISO()
+  const startOffer = offerOn(calendarPrice(calendar, startDate) ?? category.base_rate, category.id, startDate, overrides)
 
   /* Phones: room, then the form, then the price summary and the button.
      Wide screens: the form on the left; the room and a summary that stays
@@ -861,7 +883,7 @@ function DetailsForm({
               {quote.discount > 0 ? (
                 <>
                   <div className="flex items-baseline justify-between gap-3 text-bd-slate">
-                    <dt>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</dt>
+                    <dt>{unitCount(units, category.rate_unit)}{unitPrice !== null ? <> × {formatGHS(unitPrice)}</> : ', price varies by night'}</dt>
                     <dd>{formatGHS(quote.baseTotal)}</dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 text-bd-peach-700">
@@ -878,7 +900,7 @@ function DetailsForm({
                 </div>
               ) : (
                 <div className="flex items-baseline justify-between gap-3 text-bd-slate">
-                  <dt>{unitCount(units, category.rate_unit)} × {formatGHS(category.base_rate)}</dt>
+                  <dt>{unitCount(units, category.rate_unit)}{unitPrice !== null ? <> × {formatGHS(unitPrice)}</> : ', price varies by night'}</dt>
                   <dd>{formatGHS(quote.baseTotal)}</dd>
                 </div>
               )}
@@ -889,6 +911,8 @@ function DetailsForm({
                 </dd>
               </div>
             </dl>
+          ) : unavailable ? (
+            <p className="text-bd-ink">{unavailable}</p>
           ) : (
             <p className="text-bd-slate">
               {formatGHS(startOffer.price)} {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}. Choose your check-out date to see the total.
@@ -929,7 +953,7 @@ function DetailsForm({
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !!unavailable}
             className="bd-btn-primary bd-focus flex-1 px-5"
           >
             {loading ? (

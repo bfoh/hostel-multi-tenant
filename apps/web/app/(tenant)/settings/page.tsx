@@ -21,7 +21,7 @@ import {
   listPlatformPlans, listAllPlanVariants, findPlanByCode, BILLING_INTERVALS,
 } from '@/lib/platform-plans'
 import { listSubscriptions } from '@/lib/paystack'
-import { Globe, Bot, Link2, CalendarRange, Webhook, MessageSquare, Landmark, Receipt, QrCode, ChevronRight, AlertTriangle, CheckCircle2, Inbox, MapPin } from 'lucide-react'
+import { Globe, Bot, Link2, CalendarRange, Cable, Webhook, MessageSquare, Landmark, Receipt, QrCode, ChevronRight, AlertTriangle, CheckCircle2, Inbox, MapPin } from 'lucide-react'
 
 export const metadata: Metadata = { title: 'Settings' }
 export const dynamic = 'force-dynamic'
@@ -463,6 +463,16 @@ export default async function SettingsPage({
                     <div>
                       <p className="font-medium text-text-primary">Website Enquiry Webhook</p>
                       <p className="text-xs text-text-secondary">Receive enquiries from Readdy, FormBold, Zapier or any external form into the dashboard</p>
+                    </div>
+                  </Link>
+                  <Link
+                    href="/settings/integrations"
+                    className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm hover:bg-surface transition-colors"
+                  >
+                    <Cable className="h-4 w-4 text-brand shrink-0" />
+                    <div>
+                      <p className="font-medium text-text-primary">Integrations</p>
+                      <p className="text-xs text-text-secondary">Connect your own booking or management system: prices, offers, rooms free and bookings</p>
                     </div>
                   </Link>
                   <Link

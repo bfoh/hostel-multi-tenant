@@ -151,31 +151,45 @@ export function quoteStay(args: {
   checkIn: string
   checkOut: string | null | undefined
   overrides: readonly RateOverride[]
+  /** The usual price on a date when it isn't base_rate: the calendar a
+   *  property's own system sends through Beddilo Connect. */
+  basePriceOn?: (date: string) => number | null
 }): StayQuote {
-  const { baseRate, rateUnit, categoryId, checkIn, checkOut, overrides } = args
+  const { baseRate, rateUnit, categoryId, checkIn, checkOut, overrides, basePriceOn } = args
+  const baseOn = (date: string) => basePriceOn?.(date) ?? baseRate
   const units = billableUnits(rateUnit, checkIn, checkOut)
-  const baseTotal = stayTotal(baseRate, rateUnit, checkIn, checkOut)
+  let baseTotal = basePriceOn ? 0 : stayTotal(baseRate, rateUnit, checkIn, checkOut)
   const applied: RateOverride[] = []
   const note = (o: RateOverride | null) => {
     if (o && !applied.some((a) => a.id === o.id)) applied.push(o)
   }
 
   let total: number
+  // Overrides that changed a night's price (0% off isn't worth naming).
+  const changedIds = new Set<string>()
   if (rateUnit === 'night' && checkOut && checkOut > checkIn) {
     total = 0
     for (let i = 0; i < units; i++) {
-      const o = overrideOn(addDays(checkIn, i), categoryId, overrides)
+      const date = addDays(checkIn, i)
+      const base = baseOn(date)
+      const o = overrideOn(date, categoryId, overrides)
       note(o)
-      total += priceWith(baseRate, o)
+      const price = priceWith(base, o)
+      if (o && price !== base) changedIds.add(o.id)
+      total += price
+      if (basePriceOn) baseTotal += base
     }
   } else {
+    const base = baseOn(checkIn.slice(0, 10))
     const o = overrideOn(checkIn.slice(0, 10), categoryId, overrides)
     note(o)
-    total = priceWith(baseRate, o) * units
+    const price = priceWith(base, o)
+    if (o && price !== base) changedIds.add(o.id)
+    total = price * units
+    if (basePriceOn) baseTotal = base * units
   }
 
-  // An override that left the price where it was (0% off) isn't worth naming.
-  const changed = applied.filter((o) => priceWith(baseRate, o) !== baseRate)
+  const changed = applied.filter((o) => changedIds.has(o.id))
   return { units, baseTotal, total, discount: Math.max(0, baseTotal - total), applied: changed }
 }
 

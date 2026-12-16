@@ -79,6 +79,12 @@ const CROSS_TENANT_TABLES = new Set([
 ])
 
 const SAFE_BY_DESIGN_PREFIXES = [
+  // Beddilo Connect: the API key lookup (by its hash) is what finds the
+  // tenant; the request log writes the tenant_id that lookup returned.
+  'lib/connect/auth.ts',
+  // Cron (webhook-deliveries): unacknowledged bookings across properties,
+  // and the request log's 30-day cleanup.
+  'lib/connect/ack-alerts.ts',
   // Platform super-admin — cross-tenant by design
   'app/(admin)/admin/page.tsx',
   // Cron jobs iterate over every tenant

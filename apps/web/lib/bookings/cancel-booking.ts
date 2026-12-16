@@ -15,6 +15,7 @@ export const CANCELLATION_SOURCES = [
   'self_checkin_rejected',
   'ai_assistant',
   'guest',
+  'connect',
 ] as const
 
 export type CancellationSource = (typeof CANCELLATION_SOURCES)[number]

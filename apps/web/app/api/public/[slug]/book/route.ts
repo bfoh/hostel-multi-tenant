@@ -12,6 +12,8 @@ import { isValidStayRange, STAY_RANGE_ERROR } from '@/lib/validation/stay-dates'
 import { quoteStay, bookingAmounts } from '@/lib/pricing/rate-overrides'
 import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import { checkoutMode } from '@/lib/booking/checkout-mode'
+import { getConnectSettings, loadCalendar } from '@/lib/connect/settings'
+import { addDays, calendarPrice, stayAvailability, unavailableMessage, type RoomCalendar } from '@/lib/connect/calendar'
 
 const schema = z.object({
   category_id: z.string().uuid(),
@@ -111,81 +113,99 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     return NextResponse.json({ error: 'Room type not found' }, { status: 404 })
   }
 
-  // Bed-level availability via room_occupancy_v. A room qualifies when it has
-  // at least one free bed and isn't manually held for maintenance/blocked.
-  // Prefer partially-filled rooms (fewer free_beds first) so we fill rooms
-  // before opening empty ones — keeps occupancy compact.
-  const { data: roomCandidates } = await supabase
-    .from('room_occupancy_v')
-    .select('room_id, free_beds, manual_status')
-    .eq('tenant_id', tenant.id)
-    .eq('category_id', category.id)
-    .gt('free_beds', 0)
-    .not('manual_status', 'in', '("maintenance","blocked")')
-    .order('free_beds', { ascending: true })
+  // Who decides availability (lib/connect/settings.ts): Beddilo's rooms, or
+  // the property's own system through the calendar it sends (Beddilo
+  // Connect). An externally managed property gets no Beddilo room: its
+  // system assigns one when it acknowledges the booking.
+  const connect = await getConnectSettings(tenant.id, supabase as any)
+  const external = connect.inventory_source === 'external'
+  let calendar: RoomCalendar | undefined
+  let assignedRoomId: string | null = null
 
-  if (!roomCandidates || roomCandidates.length === 0) {
-    return NextResponse.json({ error: 'No rooms available in this category' }, { status: 409 })
-  }
+  if (external) {
+    calendar = (await loadCalendar(tenant.id, d.check_in_date, addDays(d.check_out_date, 1), supabase as any, [category.id])).get(category.id)
+    const availability = stayAvailability(calendar, category.rate_unit, d.check_in_date, d.check_out_date)
+    if (!availability.ok) {
+      return NextResponse.json({ error: unavailableMessage(availability) }, { status: 409 })
+    }
+  } else {
+    // Bed-level availability via room_occupancy_v. A room qualifies when it has
+    // at least one free bed and isn't manually held for maintenance/blocked.
+    // Prefer partially-filled rooms (fewer free_beds first) so we fill rooms
+    // before opening empty ones — keeps occupancy compact.
+    const { data: roomCandidates } = await supabase
+      .from('room_occupancy_v')
+      .select('room_id, free_beds, manual_status')
+      .eq('tenant_id', tenant.id)
+      .eq('category_id', category.id)
+      .gt('free_beds', 0)
+      .not('manual_status', 'in', '("maintenance","blocked")')
+      .order('free_beds', { ascending: true })
 
-  let assignedRoomId = roomCandidates[0].room_id as string
+    if (!roomCandidates || roomCandidates.length === 0) {
+      return NextResponse.json({ error: 'No rooms available in this category' }, { status: 409 })
+    }
 
-  // If roommate matching is enabled and room category capacity is shared (>1)
-  if (tenant.roommate_matching_enabled && category.capacity > 1) {
-    try {
-      const roomIds = roomCandidates.map((rc) => rc.room_id as string)
-      // Fetch active bookings in these candidate rooms during the requested dates
-      const { data: activeBookings } = await supabase
-        .from('bookings')
-        .select('room_id, occupant_id')
-        .in('room_id', roomIds)
-        .lte('check_in_date', d.check_out_date)
-        .gte('check_out_date', d.check_in_date)
-        .in('status', ['pending_payment', 'confirmed', 'checked_in'])
 
-      if (activeBookings && activeBookings.length > 0) {
-        const occupantIds = Array.from(new Set(activeBookings.map((b) => b.occupant_id)))
-        const { data: profiles } = await supabase
-          .from('occupant_matching_profiles')
-          .select('*')
-          .in('occupant_id', occupantIds)
+    assignedRoomId = roomCandidates[0].room_id as string
 
-        const profileMap = new Map(profiles?.map((p) => [p.occupant_id, p]) ?? [])
+    // If roommate matching is enabled and room category capacity is shared (>1)
+    if (tenant.roommate_matching_enabled && category.capacity > 1) {
+      try {
+        const roomIds = roomCandidates.map((rc) => rc.room_id as string)
+        // Fetch active bookings in these candidate rooms during the requested dates
+        const { data: activeBookings } = await supabase
+          .from('bookings')
+          .select('room_id, occupant_id')
+          .in('room_id', roomIds)
+          .lte('check_in_date', d.check_out_date)
+          .gte('check_out_date', d.check_in_date)
+          .in('status', ['pending_payment', 'confirmed', 'checked_in'])
 
-        // Score each candidate room
-        const scoredRooms = roomCandidates.map((rc) => {
-          // Get occupants in this room
-          const occupantIdsInRoom = activeBookings
-            .filter((b) => b.room_id === rc.room_id)
-            .map((b) => b.occupant_id)
+        if (activeBookings && activeBookings.length > 0) {
+          const occupantIds = Array.from(new Set(activeBookings.map((b) => b.occupant_id)))
+          const { data: profiles } = await supabase
+            .from('occupant_matching_profiles')
+            .select('*')
+            .in('occupant_id', occupantIds)
 
-          const roomProfiles = occupantIdsInRoom
-            .map((oid) => profileMap.get(oid))
-            .filter((p): p is NonNullable<typeof p> => !!p)
+          const profileMap = new Map(profiles?.map((p) => [p.occupant_id, p]) ?? [])
 
-          const targetProfile = d.matching_profile ?? null
-          const score = calculateRoomHarmonyScore(targetProfile, roomProfiles)
+          // Score each candidate room
+          const scoredRooms = roomCandidates.map((rc) => {
+            // Get occupants in this room
+            const occupantIdsInRoom = activeBookings
+              .filter((b) => b.room_id === rc.room_id)
+              .map((b) => b.occupant_id)
 
-          return {
-            room_id: rc.room_id as string,
-            free_beds: rc.free_beds as number,
-            score,
-          }
-        })
+            const roomProfiles = occupantIdsInRoom
+              .map((oid) => profileMap.get(oid))
+              .filter((p): p is NonNullable<typeof p> => !!p)
 
-        // Sort: highest compatibility first, then fewest free beds (compactness)
-        scoredRooms.sort((a, b) => {
-          if (b.score !== a.score) {
-            return b.score - a.score
-          }
-          return a.free_beds - b.free_beds
-        })
+            const targetProfile = d.matching_profile ?? null
+            const score = calculateRoomHarmonyScore(targetProfile, roomProfiles)
 
-        assignedRoomId = scoredRooms[0].room_id
+            return {
+              room_id: rc.room_id as string,
+              free_beds: rc.free_beds as number,
+              score,
+            }
+          })
+
+          // Sort: highest compatibility first, then fewest free beds (compactness)
+          scoredRooms.sort((a, b) => {
+            if (b.score !== a.score) {
+              return b.score - a.score
+            }
+            return a.free_beds - b.free_beds
+          })
+
+          assignedRoomId = scoredRooms[0].room_id
+        }
+      } catch (err) {
+        console.error('[Roommate Matching] Error during automated room assignment:', err)
+        // Fallback to the first available room candidate (default behavior)
       }
-    } catch (err) {
-      console.error('[Roommate Matching] Error during automated room assignment:', err)
-      // Fallback to the first available room candidate (default behavior)
     }
   }
 
@@ -249,6 +269,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     checkIn: d.check_in_date,
     checkOut: d.check_out_date,
     overrides: await loadTenantRateOverrides(tenant.id, supabase as any),
+    basePriceOn: external ? (date) => calendarPrice(calendar, date) : undefined,
   })
   const amounts = bookingAmounts(quote)
   // What the guest pays (bookings.final_amount = total − discount).
@@ -261,7 +282,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     .insert({
       tenant_id: tenant.id,
       occupant_id: occupantId,
-      room_id: assignedRoomId,
+      room_id: assignedRoomId as string,
+      // Migration 156 (the generated types predate it): room_id is null for
+      // a property whose own system assigns rooms, which then acknowledges
+      // the booking through Beddilo Connect.
+      // Only set for those properties, so ordinary bookings never depend on
+      // these columns.
+      ...(external ? ({ category_id: category.id, connect_status: 'pending' } as unknown as Record<string, never>) : {}),
       booking_ref: bookingRef,
       check_in_date: d.check_in_date,
       check_out_date: d.check_out_date,
@@ -280,6 +307,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     .select('id, booking_ref')
     .single()
 
+  if (bookingError?.message?.includes('connect_unavailable')) {
+    // Someone took the last room for these dates a moment ago.
+    return NextResponse.json(
+      { error: 'This room isn’t available for those dates any more. Try other dates or another room.' },
+      { status: 409 }
+    )
+  }
   if (bookingError || !booking) {
     return NextResponse.json({ error: bookingError?.message ?? 'Booking failed' }, { status: 500 })
   }
@@ -367,7 +401,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     phone: d.phone,
     firstName: d.first_name,
     bookingRef: booking.booking_ref,
-    roomNumber: assignedRoomId,
+    roomNumber: assignedRoomId ?? category.name,
     checkInDate: d.check_in_date,
     hostelName: tenant.name,
     tenantId: tenant.id,

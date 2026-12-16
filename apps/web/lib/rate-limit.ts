@@ -77,6 +77,13 @@ export const onboardingLimiter = make('onboarding', 30, 60) // 30 per minute per
 export const publicLimiter = make('public', 60, 60)         // 60 per minute per IP
 
 /**
+ * Beddilo Connect API calls from a property's own system, per API key (not
+ * per IP: one PMS server may serve many properties). Enough for a busy
+ * channel manager pushing calendar changes as they happen.
+ */
+export const connectLimiter = make('connect', 120, 60)       // 120 per minute per key
+
+/**
  * Pull a best-effort client identifier. Vercel sets `x-forwarded-for`, and
  * the first hop in that list is the real client IP. Fall back to the
  * request IP or a static bucket so the limiter never crashes.

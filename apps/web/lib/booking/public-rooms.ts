@@ -1,6 +1,11 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { offerOn, todayISO, type RateOverride, type RoomOffer } from '@/lib/pricing/rate-overrides'
 import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
+import { getConnectSettings, loadCalendar } from '@/lib/connect/settings'
+import { addDays, calendarPrice, publicAvailability, type CalendarDay } from '@/lib/connect/calendar'
+
+/** How far ahead the booking page knows an externally managed calendar. */
+export const PUBLIC_CALENDAR_DAYS = 400
 
 /**
  * Room types a guest can book online, with live free-bed counts. Shared by
@@ -26,6 +31,10 @@ export interface BookableCategory {
    *  so the booking page prices the guest's dates exactly as the server
    *  will. Guest-safe columns only. */
   rate_overrides: RateOverride[]
+  /** Only for a property whose own system manages its rooms (Beddilo
+   *  Connect): the nights it has sent, from today, so the booking page can
+   *  check dates and price them as the server will. */
+  calendar?: CalendarDay[]
 }
 
 interface OccupancyRow {
@@ -38,7 +47,7 @@ interface OccupancyRow {
 export async function getBookableCategories(tenantId: string): Promise<BookableCategory[]> {
   const supabase = createAdminClient()
 
-  const [{ data: catData }, { data: occData }, overrides] = await Promise.all([
+  const [{ data: catData }, { data: occData }, overrides, connect] = await Promise.all([
     supabase
       .from('room_categories')
       .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
@@ -50,8 +59,13 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
       .select('category_id, capacity, free_beds, manual_status')
       .eq('tenant_id', tenantId),
     loadTenantRateOverrides(tenantId, supabase as any),
+    getConnectSettings(tenantId, supabase as any),
   ])
   const today = todayISO()
+  const external = connect.inventory_source === 'external'
+  const calendars = external
+    ? await loadCalendar(tenantId, today, addDays(today, PUBLIC_CALENDAR_DAYS), supabase as any)
+    : null
 
   const occByCat = new Map<string, { available: number; total: number }>()
   for (const row of (occData ?? []) as unknown as OccupancyRow[]) {
@@ -68,7 +82,10 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
     image_urls: string[] | null
   }
   return ((catData ?? []) as unknown as RawCategory[]).map((cat) => {
-    const occ = occByCat.get(cat.id) ?? { available: 0, total: 0 }
+    const calendar = calendars?.get(cat.id)
+    // The property's own system says what's free (lib/connect/calendar.ts).
+    const occ = calendars ? publicAvailability(calendar, today) : occByCat.get(cat.id) ?? { available: 0, total: 0 }
+    const todayBase = calendarPrice(calendar, today) ?? cat.base_rate
     return {
       id: cat.id,
       name: cat.name,
@@ -81,8 +98,9 @@ export async function getBookableCategories(tenantId: string): Promise<BookableC
       image_urls: cat.image_urls ?? [],
       available: occ.available,
       total: occ.total,
-      offer: offerOn(cat.base_rate, cat.id, today, overrides),
+      offer: offerOn(todayBase, cat.id, today, overrides),
       rate_overrides: overrides.filter((o) => o.category_id === null || o.category_id === cat.id),
+      ...(calendars ? { calendar: Array.from(calendar?.values() ?? []) } : {}),
     }
   })
 }

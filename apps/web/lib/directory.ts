@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { bedsFreeByTenant } from '@/lib/marketplace-public'
 import { offerOn, todayISO, type RoomOffer } from '@/lib/pricing/rate-overrides'
 import { loadRateOverrides } from '@/lib/pricing/load-rate-overrides'
+import { externallyManaged, tonightPrices } from '@/lib/connect/settings'
 import type { BusinessType } from '@/lib/tenant/host-classification'
 
 /**
@@ -138,8 +139,15 @@ export async function searchListings(
   // Today's prices: seasonal prices and discounts from Settings → Rates, so
   // cards, price filters and sorting use what a guest would pay today.
   const rows = (data ?? []) as any[]
-  const overridesByTenant = await loadRateOverrides(Array.from(new Set(rows.map((r) => r.id as string))), supabase as any)
+  const ids = Array.from(new Set(rows.map((r) => r.id as string)))
   const today = todayISO()
+  const [overridesByTenant, external] = await Promise.all([
+    loadRateOverrides(ids, supabase as any),
+    externallyManaged(ids, supabase as any),
+  ])
+  // A property whose own system manages its rooms (Beddilo Connect) may set
+  // tonight's price per room type.
+  const calendarPrice = await tonightPrices(Array.from(external), today, supabase as any)
 
   for (const row of rows) {
     const categories = (Array.isArray(row.room_categories) ? row.room_categories : [row.room_categories])
@@ -148,7 +156,7 @@ export async function searchListings(
     if (categories.length === 0) continue
 
     const overrides = overridesByTenant.get(row.id) ?? []
-    const offers = categories.map((c: any) => ({ unit: c.rate_unit as string, offer: offerOn(c.base_rate as number, c.id as string, today, overrides) }))
+    const offers = categories.map((c: any) => ({ unit: c.rate_unit as string, offer: offerOn(calendarPrice.get(c.id) ?? (c.base_rate as number), c.id as string, today, overrides) }))
     const activeRates = offers.map((o: { offer: RoomOffer }) => o.offer.price)
     const firstPhoto = categories.map((c: any) => (c.image_urls ?? [])[0]).find(Boolean) ?? null
 
@@ -190,7 +198,9 @@ export async function searchListings(
   // 'name' is already the DB sort order
 
   const listings = all.slice(offset, offset + limit)
-  if (withAvailability) await addBedsFree(listings, tenantIds)
+  // Beddilo's bed counts say nothing about a property whose own system
+  // manages its rooms, so those cards show no count.
+  if (withAvailability) await addBedsFree(listings.filter((l) => !external.has(tenantIds.get(l)!)), tenantIds)
   return { listings, total: all.length }
 }
 

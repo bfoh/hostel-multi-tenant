@@ -14,8 +14,7 @@ import { PageHero } from '@/components/marketplace/page-hero'
 import { ShareButton } from '@/components/public/share-button'
 import { ListingGallery } from '@/components/public/listing-gallery'
 import { Price, DealTag } from '@/components/public/price'
-import { offerOn, todayISO } from '@/lib/pricing/rate-overrides'
-import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
+import { getBookableCategories } from '@/lib/booking/public-rooms'
 import { SITE_URL } from '@/lib/brand'
 import { formatGHSPrice } from '@/lib/utils'
 import { DEFAULT_SHARE_IMAGE, INDEX, jsonLd } from '@/lib/seo'
@@ -27,13 +26,6 @@ interface CmsContent {
   amenities?:       string[]
   gallery_urls?:    string[]
   faqs?:            Array<{ q?: string | null; a?: string | null }>
-}
-
-interface OccupancyRow {
-  category_id:   string
-  free_beds:     number
-  capacity:      number
-  manual_status: string
 }
 
 // Read once per request, by the metadata and the page alike.
@@ -50,18 +42,11 @@ const getListing = cache(async (slug: string) => {
     return null
   }
 
-  const [{ data: categoryRows }, { data: occupancy }, { data: testimonials }, overrides] = await Promise.all([
-    supabase
-      .from('room_categories')
-      .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
-      .eq('tenant_id', tenant.id)
-      .eq('is_active', true)
-      .order('sort_order'),
-    // Same free-bed counts the property's booking page shows.
-    supabase
-      .from('room_occupancy_v')
-      .select('category_id, capacity, free_beds, manual_status')
-      .eq('tenant_id', tenant.id),
+  const [bookable, { data: testimonials }] = await Promise.all([
+    // The same rooms, prices (offers included) and free-bed counts the
+    // booking page uses, including properties whose own system manages
+    // their rooms (lib/booking/public-rooms.ts).
+    getBookableCategories(tenant.id),
     supabase
       .from('occupant_feedback')
       .select('overall_rating, comments, submitted_at, occupants(first_name, last_name)')
@@ -71,21 +56,10 @@ const getListing = cache(async (slug: string) => {
       .not('comments', 'is', null)
       .order('submitted_at', { ascending: false })
       .limit(6),
-    loadTenantRateOverrides(tenant.id, supabase as any),
   ])
 
-  // Today's price per room type, with any discount from Settings → Rates
-  // (the same offer the booking page shows and the booking charges).
-  const today = todayISO()
-  const categories = (categoryRows ?? []).map((c) => ({ ...c, offer: offerOn(c.base_rate, c.id, today, overrides) }))
-
-  const beds = new Map<string, { available: number; total: number }>()
-  for (const row of (occupancy ?? []) as unknown as OccupancyRow[]) {
-    const agg = beds.get(row.category_id) ?? { available: 0, total: 0 }
-    agg.total += row.capacity
-    if (row.manual_status !== 'maintenance' && row.manual_status !== 'blocked') agg.available += row.free_beds
-    beds.set(row.category_id, agg)
-  }
+  const categories = bookable.map(({ available: _a, total: _t, rate_overrides: _r, calendar: _c, ...c }) => c)
+  const beds = new Map(bookable.map((c) => [c.id, { available: c.available, total: c.total }]))
 
   return { tenant, categories, beds, testimonials: testimonials ?? [] }
 })
