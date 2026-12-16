@@ -133,10 +133,9 @@ run `adb shell pm get-app-links com.beddilo.app` (every host should say
 What you need first:
 
 - an Apple Developer Program membership ($99/year) at developer.apple.com;
-- **Xcode 26 or newer.** Since 28 April 2026 the App Store only accepts uploads
-  built with it. This Mac has Xcode 16.3, which builds and runs the app in the
-  Simulator but can't upload. Update Xcode from the App Store; macOS 15.6 or later
-  is needed.
+- **Xcode 26 or newer** for uploads (required since 28 April 2026). No local
+  copy is needed: the **iOS** GitHub Actions workflow
+  (`.github/workflows/ios.yml`) builds on a GitHub Mac with Xcode 26.
 
 Steps:
 
@@ -146,12 +145,23 @@ Steps:
    - bundle ID `com.beddilo.app` (register it under Certificates, Identifiers &
      Profiles first, with the Push Notifications capability);
    - SKU `beddilo-ios`.
-2. **Archive and upload from Xcode.**
-   1. In `apps/mobile`, run `npm run sync`, then `npm run open:ios`. This opens
-      `ios/App/App.xcworkspace`.
-   2. Select the **App** target, then Signing & Capabilities, and choose your
-      team. Push Notifications is already enabled.
-   3. Choose Product → Archive, then Distribute App → App Store Connect → Upload.
+2. **Build and upload (GitHub Actions).**
+   1. Find the Team ID: developer.apple.com → Account → Membership details.
+   2. Create an API key: App Store Connect → Users and Access → Integrations →
+      App Store Connect API → Team Keys → **+**, access **Admin** (Xcode cloud
+      signing needs it). Download the `.p8` once, and note the Key ID and the
+      Issuer ID.
+   3. Add four repository secrets (GitHub → Settings → Secrets and variables →
+      Actions): `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the
+      whole text of the `.p8`, including the BEGIN/END lines).
+   4. Actions → **iOS** → Run workflow → tick **upload**. The build appears in
+      App Store Connect → TestFlight after 10–30 minutes of processing. Each run
+      gets its own build number (100 + run number); the version shown to users
+      is `MARKETING_VERSION` in the Xcode project.
+
+   Without a GitHub run, from a Mac with Xcode 26: `npm run sync`,
+   `npm run open:ios`, choose the team under Signing & Capabilities, then
+   Product → Archive → Distribute App → App Store Connect.
 3. **Fill in the listing.**
    - Use the text above and the screenshots in `store/appstore-screenshots/`.
    - Age rating: answer "None" to everything except "Unrestricted web access".
