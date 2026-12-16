@@ -1138,9 +1138,13 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
     }
   }
 
+  // Back from Paystack with the booking paid: show only the outcome, not
+  // the room picker, so nobody thinks they still have to book.
+  const paidAndDone = payStatus === 'success' || payStatus === 'resolution'
+
   return (
     <div>
-      <Steps current={step} />
+      {!paidAndDone && <Steps current={step} />}
 
       {payStatus === 'success' && (
         <div role="status" className={`${NOTICE} bg-bd-success/10 text-bd-ink`}>
@@ -1169,7 +1173,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
         </div>
       )}
 
-      {step === 1 && (
+      {step === 1 && !paidAndDone && (
         <RoomPicker
           categories={categories}
           businessType={tenant.businessType ?? 'hostel'}

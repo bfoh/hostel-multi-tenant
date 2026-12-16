@@ -3,8 +3,8 @@ import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 import { Phone, Mail, MapPin, ChevronDown } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { BookingFlow } from '@/components/public/booking-flow'
-import { TrackView } from '@/components/analytics/track-view'
+import { BookingRooms } from '@/components/public/booking-rooms'
+import { getBookableCategories, whatsappHref } from '@/lib/booking/public-rooms'
 import { PageHero } from '@/components/marketplace/page-hero'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
 
@@ -75,69 +75,6 @@ async function getTenantFromRequest(): Promise<TenantRow | null> {
   return data as TenantRow | null
 }
 
-interface RawCategory {
-  id: string
-  name: string
-  type: string
-  base_rate: number
-  rate_unit: string
-  capacity: number
-  amenities: string[] | null
-  description: string | null
-  image_urls: string[] | null
-}
-
-interface OccupancyRow {
-  category_id: string
-  capacity: number
-  free_beds: number
-  manual_status: string
-}
-
-async function getRoomCategories(tenantId: string) {
-  const supabase = createAdminClient()
-
-  const [{ data: catData }, { data: occData }] = await Promise.all([
-    supabase
-      .from('room_categories')
-      .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
-      .eq('tenant_id', tenantId)
-      .eq('is_active', true)
-      .order('sort_order'),
-    supabase
-      .from('room_occupancy_v')
-      .select('category_id, capacity, free_beds, manual_status')
-      .eq('tenant_id', tenantId),
-  ])
-
-  const occByCat = new Map<string, { available: number; total: number }>()
-  for (const row of (occData ?? []) as unknown as OccupancyRow[]) {
-    const agg = occByCat.get(row.category_id) ?? { available: 0, total: 0 }
-    agg.total += row.capacity
-    if (row.manual_status !== 'maintenance' && row.manual_status !== 'blocked') {
-      agg.available += row.free_beds
-    }
-    occByCat.set(row.category_id, agg)
-  }
-
-  return ((catData ?? []) as unknown as RawCategory[]).map((cat) => {
-    const occ = occByCat.get(cat.id) ?? { available: 0, total: 0 }
-    return {
-      id: cat.id,
-      name: cat.name,
-      type: cat.type,
-      base_rate: cat.base_rate,
-      rate_unit: cat.rate_unit,
-      capacity: cat.capacity,
-      amenities: cat.amenities ?? [],
-      description: cat.description ?? null,
-      image_urls: cat.image_urls ?? [],
-      available: occ.available,
-      total: occ.total,
-    }
-  })
-}
-
 export default async function PublicBookingPage({
   searchParams,
 }: {
@@ -151,7 +88,7 @@ export default async function PublicBookingPage({
   // as bookable until they turn this back on in Settings → Public Listing —
   // reuses the existing "no rooms available" empty state below as-is.
   const categories =
-    tenant.online_booking_enabled === false ? [] : await getRoomCategories(tenant.id)
+    tenant.online_booking_enabled === false ? [] : await getBookableCategories(tenant.id)
   // The property's own colour, kept for its initial tile; Beddilo Violet
   // when it hasn't set one. Actions use Beddilo Violet (DESIGN.md §6).
   const brandColor = tenant.primary_color ?? '#6240E3'
@@ -227,44 +164,21 @@ export default async function PublicBookingPage({
 
       <main className="mx-auto max-w-6xl space-y-16 px-4 pb-16 pt-12 sm:space-y-20 sm:px-6 sm:pb-24 sm:pt-16">
         {/* Room booking */}
-        <section aria-labelledby="rooms-heading">
-          <h2 id="rooms-heading" className={heading}>Choose a room</h2>
-          <p className="mb-7 mt-2 max-w-2xl text-[16px] leading-relaxed text-bd-slate">
-            Prices are in Ghana cedis and show how each room is billed. You pay {tenant.name} directly.
-          </p>
-
-          {categories.length === 0 ? (
-            <div className="bd-panel px-6 py-14 text-center">
-              <p className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">
-                No rooms are open for online booking right now
-              </p>
-              <p className="mt-1.5 text-[15px] text-bd-slate">Contact the property to ask about availability.</p>
-              {tenant.contact_phone && (
-                <a href={`tel:${tenant.contact_phone}`} className="bd-btn-primary bd-focus mt-6">
-                  <Phone className="h-4 w-4" aria-hidden="true" />
-                  Call {tenant.contact_phone}
-                </a>
-              )}
-            </div>
-          ) : (
-            <>
-              <TrackView event="book_view" slug={tenant.slug} />
-              <BookingFlow
-                categories={categories}
-                initialCategoryId={room ?? null}
-                tenant={{
-                  id: tenant.id,
-                  name: tenant.name,
-                  slug: tenant.slug,
-                  brandColor,
-                  contactPhone: tenant.contact_phone,
-                  roommate_matching_enabled: tenant.roommate_matching_enabled ?? false,
-                  businessType: tenant.business_type,
-                }}
-              />
-            </>
-          )}
-        </section>
+        <BookingRooms
+          headingClassName={heading}
+          categories={categories}
+          initialCategoryId={room ?? null}
+          tenant={{
+            id: tenant.id,
+            name: tenant.name,
+            slug: tenant.slug,
+            brandColor,
+            contactPhone: tenant.contact_phone,
+            contactEmail: tenant.contact_email,
+            roommateMatching: tenant.roommate_matching_enabled ?? false,
+            businessType: tenant.business_type,
+          }}
+        />
 
         {/* About */}
         {cms.about_text && (
@@ -346,7 +260,7 @@ export default async function PublicBookingPage({
             <p className="mt-2">
               Questions? Call or WhatsApp{' '}
               <a
-                href={`https://wa.me/${tenant.contact_phone.replace(/\D/g, '').replace(/^0/, '233')}`}
+                href={whatsappHref(tenant.contact_phone)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="bd-focus-on-dark inline-flex min-h-[44px] items-center rounded-full font-semibold text-white underline underline-offset-4"

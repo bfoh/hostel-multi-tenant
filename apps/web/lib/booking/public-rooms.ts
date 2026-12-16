@@ -1,0 +1,80 @@
+import { createAdminClient } from '@/lib/supabase/admin'
+
+/**
+ * Room types a guest can book online, with live free-bed counts. Shared by
+ * the property's own booking page (/book on its host) and the marketplace
+ * booking page (/book/<slug>), so both show the same rooms and availability.
+ */
+export interface BookableCategory {
+  id: string
+  name: string
+  type: string
+  base_rate: number
+  rate_unit: string
+  capacity: number
+  amenities: string[]
+  description: string | null
+  image_urls: string[]
+  available: number
+  total: number
+}
+
+interface OccupancyRow {
+  category_id: string
+  capacity: number
+  free_beds: number
+  manual_status: string
+}
+
+export async function getBookableCategories(tenantId: string): Promise<BookableCategory[]> {
+  const supabase = createAdminClient()
+
+  const [{ data: catData }, { data: occData }] = await Promise.all([
+    supabase
+      .from('room_categories')
+      .select('id, name, type, base_rate, rate_unit, capacity, amenities, description, image_urls')
+      .eq('tenant_id', tenantId)
+      .eq('is_active', true)
+      .order('sort_order'),
+    supabase
+      .from('room_occupancy_v')
+      .select('category_id, capacity, free_beds, manual_status')
+      .eq('tenant_id', tenantId),
+  ])
+
+  const occByCat = new Map<string, { available: number; total: number }>()
+  for (const row of (occData ?? []) as unknown as OccupancyRow[]) {
+    const agg = occByCat.get(row.category_id) ?? { available: 0, total: 0 }
+    agg.total += row.capacity
+    if (row.manual_status !== 'maintenance' && row.manual_status !== 'blocked') {
+      agg.available += row.free_beds
+    }
+    occByCat.set(row.category_id, agg)
+  }
+
+  type RawCategory = Omit<BookableCategory, 'amenities' | 'image_urls' | 'available' | 'total'> & {
+    amenities: string[] | null
+    image_urls: string[] | null
+  }
+  return ((catData ?? []) as unknown as RawCategory[]).map((cat) => {
+    const occ = occByCat.get(cat.id) ?? { available: 0, total: 0 }
+    return {
+      id: cat.id,
+      name: cat.name,
+      type: cat.type,
+      base_rate: cat.base_rate,
+      rate_unit: cat.rate_unit,
+      capacity: cat.capacity,
+      amenities: cat.amenities ?? [],
+      description: cat.description ?? null,
+      image_urls: cat.image_urls ?? [],
+      available: occ.available,
+      total: occ.total,
+    }
+  })
+}
+
+/** A Ghana number as a wa.me link (0XX… → 233XX…). */
+export function whatsappHref(phone: string): string {
+  return `https://wa.me/${phone.replace(/\D/g, '').replace(/^0/, '233')}`
+}

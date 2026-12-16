@@ -12,6 +12,8 @@ describe('webVitalRoute', () => {
     expect(webVitalRoute('/browse')).toBe('browse')
     expect(webVitalRoute('/listing/unity-hall')).toBe('listing')
     expect(webVitalRoute('/book')).toBe('book')
+    expect(webVitalRoute('/book/unity-hall')).toBe('book')
+    expect(webVitalRoute('/book/a/b')).toBeNull()
     expect(webVitalRoute('/dashboard')).toBeNull()
     expect(webVitalRoute('/listing/a/b')).toBeNull()
   })

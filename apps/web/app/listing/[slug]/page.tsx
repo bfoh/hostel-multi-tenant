@@ -7,7 +7,6 @@ import { TrackView } from '@/components/analytics/track-view'
 import { MapPin, Phone, Mail, Star, ArrowRight, ExternalLink, Users, BedDouble, Building2, Home, ImageOff } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
-import { tenantHost, bareRootDomain, type BusinessType } from '@/lib/tenant/host-classification'
 import { stayTypeLabel, stayVertical, capacityLabel, roomTypeAvailability, displayName, displayPlace, listingLocation, listingInitials } from '@/lib/listing-display'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
@@ -41,7 +40,7 @@ const getListing = cache(async (slug: string) => {
 
   const { data: tenant } = await supabase
     .from('tenants')
-    .select('id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, custom_domain, website_content, listed_publicly, status, business_type, accommodation_type, online_booking_enabled')
+    .select('id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, website_content, listed_publicly, status, business_type, accommodation_type, online_booking_enabled')
     .eq('slug', slug)
     .maybeSingle()
 
@@ -144,10 +143,10 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
     return qs ? `/browse?${qs}` : '/browse'
   }
 
-  const rootDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN)
-  const bookUrl = tenant.custom_domain
-    ? `https://${tenant.custom_domain}/book`
-    : `https://${tenantHost(tenant.slug, tenant.business_type as BusinessType, rootDomain)}/book`
+  // Guests book on Beddilo itself (app/(public)/book/[slug]): never the
+  // property's own domain, which may not exist or may never have been set
+  // up, and which would take app users out to the browser.
+  const bookUrl = `/book/${encodeURIComponent(tenant.slug)}`
   // Owners can pause online booking (Settings → Public Listing); the
   // booking page then shows nothing bookable, so don't send guests there.
   const bookingOpen = tenant.online_booking_enabled !== false && categories.length > 0

@@ -36,7 +36,7 @@ export function webVitalRoute(pathname: string): WebVitalRoute | null {
   if (pathname === '/') return 'home'
   if (pathname === '/browse') return 'browse'
   if (/^\/listing\/[^/]+\/?$/.test(pathname)) return 'listing'
-  if (pathname === '/book') return 'book'
+  if (pathname === '/book' || /^\/book\/[^/]+\/?$/.test(pathname)) return 'book'
   return null
 }
 const referrer = z.string().max(2048).optional()
