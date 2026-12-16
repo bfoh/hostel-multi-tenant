@@ -113,7 +113,7 @@ export default async function OccupantPortalHome() {
           </span>
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-white/70">Welcome back</p>
-            <h1 className="truncate font-display text-[22px] font-bold leading-tight">
+            <h1 className="truncate font-display text-[22px] font-bold leading-tight text-white">
               {firstName} {lastName}
             </h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-white/65">

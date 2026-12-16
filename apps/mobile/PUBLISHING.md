@@ -16,15 +16,16 @@ changes.
    The password is in `~/beddilo-signing/review-account.txt`, not in the repo. It
    owns "Beddilo Demo Hostel", which is hidden from the marketplace and has SMS
    and email turned off. It holds 12 rooms, 9 bookings, payments and 2
-   maintenance requests; the residents' phone numbers are fake. Paste the email
-   and password into Play's "App access" and App Store Connect's "Sign-in
-   information".
+   maintenance requests; the residents' phone numbers are fake. A second login,
+   `appreview-resident@gh-hostels.com`, opens the resident portal as Efua
+   Asante (room A-103, part-paid). Both passwords are in the same file. Give
+   both to Play's "App access" and App Store Connect's "Sign-in information".
 3. **Push notifications.** These work on Android now. iPhone push needs one
    more key from Apple; see [Push](#push-notifications).
 
 ## Store listing text (both stores)
 
-- **Name:** Beddilo: Hostels & Stays
+- **Name:** Beddilo: Hotels & Hostels
 - **Subtitle (App Store, 30 characters max):** Book stays across Ghana
 - **Short description (Play, 80 characters max):** Hostels, hotels & apartments
   in Ghana, booked direct with the property.
@@ -123,7 +124,7 @@ Steps:
 
 1. **Create the app record.** In App Store Connect → Apps → **+** → New App:
    - iOS;
-   - name "Beddilo: Hostels & Stays";
+   - name "Beddilo: Hotels & Hostels";
    - bundle ID `com.beddilo.app` (register it under Certificates, Identifiers &
      Profiles first, with the Push Notifications capability);
    - SKU `beddilo-ios`.
