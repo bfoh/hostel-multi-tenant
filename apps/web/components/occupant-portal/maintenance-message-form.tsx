@@ -57,10 +57,10 @@ export function MaintenanceMessageForm({
         </div>
       )}
       <div className="flex items-end gap-2">
-        <button type="button" onClick={() => fileRef.current?.click()} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
+        <label aria-label="Attach photos or files" className="cursor-pointer rounded-full p-2 text-slate-500 hover:bg-slate-100">
           <Paperclip className="h-4 w-4" />
-        </button>
-        <input ref={fileRef} type="file" multiple accept="image/*,application/pdf" hidden onChange={onPickFiles} />
+          <input ref={fileRef} type="file" multiple accept="image/*,application/pdf" className="sr-only" onChange={onPickFiles} />
+        </label>
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}

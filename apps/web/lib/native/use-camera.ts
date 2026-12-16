@@ -17,8 +17,18 @@ declare global {
   }
 }
 
+/**
+ * iOS builds up to 1.0.1 (103) lack NSPhotoLibraryAddUsageDescription, so
+ * @capacitor/camera 8 rejects every call and the button does nothing. On iOS
+ * the plain file input is just as good: the WebView offers Take Photo and
+ * Photo Library itself, using the camera permission the app already has.
+ */
+function isIOSApp(): boolean {
+  return (window as any).Capacitor?.getPlatform?.() === 'ios'
+}
+
 export function useNativeCamera() {
-  const isNative = typeof window !== 'undefined' && !!window.GHHostelsCamera?.isAvailable
+  const isNative = typeof window !== 'undefined' && !!window.GHHostelsCamera?.isAvailable && !isIOSApp()
 
   async function takePhoto(): Promise<File | null> {
     if (typeof window === 'undefined' || !window.GHHostelsCamera) return null

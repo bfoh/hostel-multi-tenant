@@ -17,6 +17,8 @@ const UPLOADABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic
 
 interface Photo { file: File; url: string }
 
+const PICK_CLS = 'flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-4 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 disabled:opacity-60'
+
 /** Shrinks a phone photo to a JPEG well under the 5 MB limit. Keeps the
  *  original when the browser can't decode it but it is already uploadable. */
 async function preparePhoto(file: File): Promise<File | string> {
@@ -241,7 +243,6 @@ function PhotoPicker({
 }) {
   const { isNative, takePhoto } = useNativeCamera()
   const [busy, setBusy] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
   const urls = useRef<string[]>([])
 
   // Free the preview URLs when the form goes away.
@@ -303,31 +304,36 @@ function PhotoPicker({
         </div>
       )}
 
-      {!full && (
+      {!full && (isNative ? (
         <button
           type="button"
-          onClick={() => (isNative ? snap() : fileRef.current?.click())}
+          onClick={snap}
           disabled={disabled || busy}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-4 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 disabled:opacity-60"
+          className={PICK_CLS}
         >
-          {busy
-            ? <Loader2 className="h-4 w-4 animate-spin" />
-            : isNative ? <Camera className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
           {photos.length === 0 ? 'Add a photo of the issue' : 'Add another photo'}
         </button>
-      )}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={e => {
-          const files = Array.from(e.target.files ?? [])
-          e.target.value = ''
-          if (files.length) add(files)
-        }}
-      />
+      ) : (
+        // A real <label> tap opens the picker everywhere, including the iOS
+        // app's WebView (Take Photo / Photo Library), with no scripted click.
+        <label className={`${PICK_CLS} cursor-pointer ${disabled || busy ? 'pointer-events-none opacity-60' : ''}`}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+          {photos.length === 0 ? 'Add a photo of the issue' : 'Add another photo'}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            disabled={disabled || busy}
+            onChange={e => {
+              const files = Array.from(e.target.files ?? [])
+              e.target.value = ''
+              if (files.length) add(files)
+            }}
+          />
+        </label>
+      ))}
     </div>
   )
 }

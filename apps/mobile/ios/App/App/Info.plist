@@ -30,6 +30,8 @@
 	<string>Beddilo uses the camera so you can photograph your property, a maintenance issue or a payment receipt.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Beddilo uses Face ID to unlock the app so only you can see your bookings and payments.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Beddilo can save a photo you take to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Beddilo opens your photo library so you can attach a photo you already have.</string>
 	<key>UIApplicationSceneManifest</key>
