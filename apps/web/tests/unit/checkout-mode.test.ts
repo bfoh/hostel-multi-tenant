@@ -24,7 +24,7 @@ describe('checkoutMode', () => {
 })
 
 const category = {
-  id: 'c1', name: '2 in a room', capacity: 2, base_rate: 650000, rate_unit: 'semester',
+  id: 'c1', name: '2 in a room', type: 'shared', capacity: 2, base_rate: 650000, rate_unit: 'semester',
   amenities: [], description: null, image_urls: [], available: 2, total: 4,
 }
 const details = (mode: 'online' | 'pay_at_property') =>
