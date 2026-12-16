@@ -1,5 +1,5 @@
-# Builds the Beddilo iPhone app on a GitHub-hosted Mac (Xcode 26, which App
-# Store Connect requires) so no local Xcode is needed.
+# Builds the Beddilo iPhone app on a GitHub-hosted Mac with Xcode 27 (App Store
+# Connect requires the iOS 27 SDK from April 2027) so no local Xcode is needed.
 #
 # - Push to main touching apps/mobile, or a manual run without "upload":
 #   unsigned build, to catch compile errors.
@@ -36,7 +36,7 @@ permissions:
 jobs:
   build:
     name: ${{ inputs.upload && 'Archive and upload' || 'Build (unsigned)' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       PROJECT_DIR: apps/mobile/ios/App

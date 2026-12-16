@@ -133,9 +133,9 @@ run `adb shell pm get-app-links com.beddilo.app` (every host should say
 What you need first:
 
 - an Apple Developer Program membership ($99/year) at developer.apple.com;
-- **Xcode 26 or newer** for uploads (required since 28 April 2026). No local
-  copy is needed: the **iOS** GitHub Actions workflow
-  (`.github/workflows/ios.yml`) builds on a GitHub Mac with Xcode 26.
+- **Xcode 27 or newer** for uploads from April 2027 (Xcode 26 until then).
+  No local copy is needed: the **iOS** GitHub Actions workflow
+  (`.github/workflows/ios.yml`) builds on GitHub's `xcode-27` Mac runner.
 
 Steps:
 
@@ -159,7 +159,7 @@ Steps:
       gets its own build number (100 + run number); the version shown to users
       is `MARKETING_VERSION` in the Xcode project.
 
-   Without a GitHub run, from a Mac with Xcode 26: `npm run sync`,
+   Without a GitHub run, from a Mac with Xcode 27: `npm run sync`,
    `npm run open:ios`, choose the team under Signing & Capabilities, then
    Product → Archive → Distribute App → App Store Connect.
 3. **Fill in the listing.**
