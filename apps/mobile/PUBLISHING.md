@@ -110,6 +110,24 @@ npm run bundle:android
 # → android/app/build/outputs/bundle/release/app-release.aab
 ```
 
+### App Links (Beddilo links open in the app)
+
+From 1.0.1, links to listings, search, a property's book/visit/check-in/order
+pages and the resident portal open in the app when it is installed (intent
+filter in `android/app/src/main/AndroidManifest.xml`). Android confirms this
+against `https://gh-hostels.com/.well-known/assetlinks.json`, served by
+`apps/web/app/.well-known/assetlinks.json/route.ts`. That file must list the
+SHA-256 of **both** keys:
+
+- the **Play app signing key**: Play Console → Test and release → App integrity
+  → App signing → "App signing key certificate" (Play-installed copies)
+- the **upload key** (already in the file; sideloaded release builds)
+
+If a link still opens in the browser on a phone that has the app, check
+Settings → Apps → Beddilo → Open by default → "Supported web addresses", or
+run `adb shell pm get-app-links com.beddilo.app` (every host should say
+`verified`).
+
 ## App Store (iPhone)
 
 What you need first:

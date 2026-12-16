@@ -22,6 +22,41 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!--
+              App Links: these Beddilo links open in the app when it is
+              installed (verified against https://gh-hostels.com/.well-known/assetlinks.json,
+              served by apps/web/app/.well-known/assetlinks.json/route.ts).
+              Shareable guest pages only: listings, search, a property's
+              booking/visit/check-in/order pages and the resident portal
+              (review links land there). Sign-in, password reset, /api
+              (Paystack callbacks) and the owner dashboard stay in the browser,
+              where the flow that started them lives.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="gh-hostels.com" />
+                <data android:host="www.gh-hostels.com" />
+                <data android:host="*.gh-hostels.com" />
+                <data android:path="/" />
+                <data android:path="/listing" />
+                <data android:pathPrefix="/listing/" />
+                <data android:path="/browse" />
+                <data android:pathPrefix="/browse/" />
+                <data android:path="/book" />
+                <data android:pathPrefix="/book/" />
+                <data android:path="/visit" />
+                <data android:pathPrefix="/visit/" />
+                <data android:path="/checkin" />
+                <data android:pathPrefix="/checkin/" />
+                <data android:path="/order" />
+                <data android:pathPrefix="/order/" />
+                <data android:path="/portal" />
+                <data android:pathPrefix="/portal/" />
+            </intent-filter>
+
         </activity>
 
         <!-- Push notifications: Beddilo silhouette in the status bar, violet accent. -->
