@@ -10,6 +10,7 @@ import { getTenantAdminContacts } from '@/lib/notifications/admin-recipients'
 import { formatGHS } from '@/lib/utils'
 import { isValidStayRange, STAY_RANGE_ERROR } from '@/lib/validation/stay-dates'
 import { billableUnits, stayTotal } from '@/lib/bookings/stay-pricing'
+import { checkoutMode } from '@/lib/booking/checkout-mode'
 
 const schema = z.object({
   category_id: z.string().uuid(),
@@ -232,13 +233,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   const suffix = Math.floor(100000 + Math.random() * 900000)
   const bookingRef = `${prefix}-${year}-${suffix}`
 
-  // Guest checkout mode is an explicit owner choice (Settings → Public
-  // Listing), not an implicit fallback on whether a payout account happens
-  // to be connected. pay_at_hostel bookings are confirmed immediately with
-  // no online payment step — payment_status stays 'unpaid' until the guest
-  // pays on arrival, which is already a valid state used elsewhere for
-  // walk-in/manual admin bookings.
-  const payAtHostel = tenant.booking_payment_mode === 'pay_at_hostel'
+  // How the guest pays (lib/booking/checkout-mode.ts): online only when the
+  // owner chose it AND Paystack can take the money; otherwise the booking is
+  // a reservation paid at the property — confirmed now, payment_status
+  // 'unpaid' until the guest pays on arrival (the same state walk-in and
+  // manual admin bookings use), and never auto-cancelled by the hold sweep.
+  let payAtHostel = checkoutMode(tenant) === 'pay_at_property'
   const totalAmount = stayTotal(category.base_rate, category.rate_unit, d.check_in_date, d.check_out_date)
   const holdExpiresAt = payAtHostel ? null : new Date(Date.now() + 30 * 60_000).toISOString()
 
@@ -317,7 +317,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       }
     } catch (err) {
       console.error('[POST /api/public/[slug]/book] payment init failed', err)
-      // Soft-fail: booking still created, guest can pay later via /api/public/[slug]/pay
+    }
+  }
+
+  // Paystack couldn't start a payment (outage, rejected request): keep the
+  // guest's room as a pay-at-property reservation instead of leaving an
+  // unpayable hold for the sweep to cancel.
+  let onlinePaymentFailed = false
+  if (!payAtHostel && !payment) {
+    const { error: fallbackError } = await supabase
+      .from('bookings')
+      .update({ status: 'confirmed', hold_expires_at: null })
+      .eq('id', booking.id)
+    if (fallbackError) {
+      console.error('[POST /api/public/[slug]/book] pay-at-property fallback failed', fallbackError)
+    } else {
+      payAtHostel = true
+      onlinePaymentFailed = true
     }
   }
 
@@ -398,6 +414,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
                 { label: 'Room', value: category.name },
                 { label: 'Check-in', value: d.check_in_date },
                 { label: 'Amount', value: formatGHS(totalAmount) },
+                { label: 'Payment', value: payAtHostel ? 'Guest pays at the property' : 'Online (Paystack), awaiting payment' },
                 { label: 'Booking', value: booking.booking_ref },
               ],
             }),
@@ -420,6 +437,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       rate_unit: category.rate_unit,
       status: payAtHostel ? 'confirmed' : 'pending_payment',
       pay_at_hostel: payAtHostel,
+      online_payment_failed: onlinePaymentFailed,
       payment,
     },
     { status: 201 }

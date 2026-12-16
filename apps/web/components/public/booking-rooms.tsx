@@ -2,6 +2,7 @@ import { Phone, MessageCircle, Mail } from 'lucide-react'
 import { BookingFlow } from '@/components/public/booking-flow'
 import { TrackView } from '@/components/analytics/track-view'
 import { whatsappHref, type BookableCategory } from '@/lib/booking/public-rooms'
+import type { CheckoutMode } from '@/lib/booking/checkout-mode'
 
 export interface BookingRoomsTenant {
   id: string
@@ -12,6 +13,7 @@ export interface BookingRoomsTenant {
   contactEmail: string | null
   roommateMatching: boolean
   businessType: string | null
+  checkoutMode: CheckoutMode
 }
 
 /**
@@ -86,6 +88,7 @@ export function BookingRooms({
               contactPhone: tenant.contactPhone,
               roommate_matching_enabled: tenant.roommateMatching,
               businessType: tenant.businessType,
+              checkoutMode: tenant.checkoutMode,
             }}
           />
         </>

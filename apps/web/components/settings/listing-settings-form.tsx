@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Loader2, ExternalLink } from 'lucide-react'
+import { Loader2, ExternalLink, AlertTriangle } from 'lucide-react'
 import { formatGHS } from '@/lib/utils'
 
 const GHANA_REGIONS = [
@@ -142,6 +142,18 @@ export function ListingSettingsForm({
         <p className="text-xs text-text-secondary">
           How guests pay when they book your rooms from the public listing.
         </p>
+        {paymentMode === 'online' && !hasPayoutAccount && (
+          <div role="status" className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2.5 text-xs text-warning-fg">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <p>
+              <span className="font-semibold">Online payment isn&apos;t active yet.</span>{' '}
+              Until you connect a payout account, guests reserve and pay you at the {nounSingular}.{' '}
+              <Link href="/settings/payouts" className="font-semibold underline underline-offset-2">
+                Connect payout account
+              </Link>
+            </p>
+          </div>
+        )}
         <div className="space-y-2">
           <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm cursor-pointer has-[:checked]:border-brand has-[:checked]:bg-brand/5">
             <input

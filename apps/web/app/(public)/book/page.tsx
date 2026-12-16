@@ -7,6 +7,7 @@ import { BookingRooms } from '@/components/public/booking-rooms'
 import { getBookableCategories, whatsappHref } from '@/lib/booking/public-rooms'
 import { PageHero } from '@/components/marketplace/page-hero'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
+import { checkoutMode } from '@/lib/booking/checkout-mode'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -56,6 +57,8 @@ interface TenantRow {
   roommate_matching_enabled?: boolean
   online_booking_enabled: boolean
   business_type: string | null
+  booking_payment_mode: string | null
+  paystack_subaccount_code: string | null
 }
 
 async function getTenantFromRequest(): Promise<TenantRow | null> {
@@ -67,7 +70,7 @@ async function getTenantFromRequest(): Promise<TenantRow | null> {
   const { data } = await supabase
     .from('tenants')
     .select(
-      'id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, website_url, website_content, roommate_matching_enabled, online_booking_enabled, business_type'
+      'id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, website_url, website_content, roommate_matching_enabled, online_booking_enabled, business_type, booking_payment_mode, paystack_subaccount_code'
     )
     .eq('id', tenantId)
     .single()
@@ -177,6 +180,7 @@ export default async function PublicBookingPage({
             contactEmail: tenant.contact_email,
             roommateMatching: tenant.roommate_matching_enabled ?? false,
             businessType: tenant.business_type,
+            checkoutMode: checkoutMode(tenant),
           }}
         />
 

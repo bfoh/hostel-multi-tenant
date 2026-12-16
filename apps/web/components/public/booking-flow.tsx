@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clock, UsersRound } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clock, UsersRound, CreditCard, Wallet } from 'lucide-react'
 import { amenityLabel } from '@/lib/amenity-icons'
 import { Price } from '@/components/public/price'
 import { billableUnits } from '@/lib/bookings/stay-pricing'
@@ -36,6 +36,9 @@ interface Tenant {
   /** hostel | hotel — decides how availability is said, as on the
    *  property page. */
   businessType?: string | null
+  /** How the guest pays (lib/booking/checkout-mode.ts): online goes
+   *  straight to Paystack after booking; otherwise they pay on arrival. */
+  checkoutMode?: 'online' | 'pay_at_property'
 }
 
 interface BookingFlowProps {
@@ -329,12 +332,14 @@ function CompactSelector<T extends string | number>({
 function DetailsForm({
   category,
   roommate_matching_enabled,
+  checkoutMode,
   onBack,
   onSubmit,
   loading,
 }: {
   category: Category
   roommate_matching_enabled: boolean
+  checkoutMode: 'online' | 'pay_at_property'
   onBack: () => void
   onSubmit: (data: FormData & { matching_profile: OccupantMatchingProfile | null }) => void
   loading: boolean
@@ -836,6 +841,27 @@ function DetailsForm({
           )}
         </div>
 
+        {/* How they'll pay — said before they book, so nothing surprises them */}
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-bd-lilac px-4 py-3 text-[14px] leading-snug text-bd-ink">
+          {checkoutMode === 'online' ? (
+            <>
+              <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" aria-hidden="true" />
+              <p>
+                <span className="font-semibold">Pay online to confirm.</span>{' '}
+                Next you&apos;ll go to Paystack&apos;s secure page to pay with Mobile Money, card or bank.
+              </p>
+            </>
+          ) : (
+            <>
+              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" aria-hidden="true" />
+              <p>
+                <span className="font-semibold">Pay at the property.</span>{' '}
+                Nothing to pay now: your room is reserved and you pay when you arrive.
+              </p>
+            </>
+          )}
+        </div>
+
         {/* Actions */}
         <div className="mt-5 flex gap-3">
           <button
@@ -857,11 +883,11 @@ function DetailsForm({
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
                 </svg>
-                Submitting…
+                {checkoutMode === 'online' ? 'Opening payment…' : 'Reserving…'}
               </>
             ) : (
               <>
-                Confirm booking
+                {checkoutMode === 'online' ? 'Continue to payment' : 'Reserve room'}
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </>
             )}
@@ -886,6 +912,9 @@ interface BookingResult {
   rate_unit: string
   status: string
   pay_at_hostel: boolean
+  /** Online payment was meant to happen but Paystack couldn't start it, so
+   *  the room was kept as a pay-at-property reservation. */
+  online_payment_failed?: boolean
   payment: {
     authorization_url: string
     reference: string
@@ -931,7 +960,9 @@ export function Confirmation({
         </h2>
         <p className="mx-auto mt-2 max-w-md text-[16px] leading-relaxed text-bd-slate">
           {result.pay_at_hostel
-            ? 'Your room is reserved — pay in person when you arrive at the hostel.'
+            ? result.online_payment_failed
+              ? 'Online payment isn\'t available right now, so your room is reserved and you pay when you arrive.'
+              : 'Your room is reserved — pay in person when you arrive.'
             : canPayOnline
               ? 'Complete payment now to confirm your room. We accept Mobile Money, Card and Bank Transfer.'
               : 'The hostel will contact you to arrange payment and check-in.'}
@@ -1124,13 +1155,23 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
         return
       }
 
-      setResult(json)
-      setStep(3)
       trackMarketplaceEvent({
         event: 'booking_submitted',
         slug: tenant.slug,
         props: { pay_mode: json.pay_at_hostel ? 'on_arrival' : 'online' },
       })
+
+      // Online payment: straight to Paystack's secure page. Paystack sends
+      // the guest back to /book/<slug>?pay=… when they're done. The
+      // confirmation (with its own Pay now button) is set first, so the
+      // page is right if the navigation is slow or the guest comes back.
+      setResult(json)
+      setStep(3)
+      const payUrl = json.payment?.authorization_url
+      if (typeof payUrl === 'string' && payUrl.startsWith('https://')) {
+        window.location.assign(payUrl)
+        return
+      }
     } catch {
       setError('Network error. Please check your connection and try again.')
     } finally {
@@ -1189,6 +1230,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId }: BookingFl
         <DetailsForm
           category={selectedCategory}
           roommate_matching_enabled={tenant.roommate_matching_enabled ?? false}
+          checkoutMode={tenant.checkoutMode ?? 'pay_at_property'}
           loading={loading}
           onBack={() => setStep(1)}
           onSubmit={handleSubmit}

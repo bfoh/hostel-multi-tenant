@@ -10,6 +10,7 @@ import { PageHero } from '@/components/marketplace/page-hero'
 import { BookingRooms } from '@/components/public/booking-rooms'
 import { getBookableCategories, whatsappHref } from '@/lib/booking/public-rooms'
 import { displayName, listingInitials, listingLocation, stayTypeLabel } from '@/lib/listing-display'
+import { checkoutMode } from '@/lib/booking/checkout-mode'
 
 /**
  * Booking on Beddilo itself: gh-hostels.com/book/<slug>.
@@ -33,7 +34,7 @@ const getProperty = cache(async (slug: string) => {
   const { data } = await createAdminClient()
     .from('tenants')
     .select(
-      'id, slug, name, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, business_type, accommodation_type, listed_publicly, online_booking_enabled, roommate_matching_enabled, status, is_active',
+      'id, slug, name, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, business_type, accommodation_type, listed_publicly, online_booking_enabled, roommate_matching_enabled, status, is_active, booking_payment_mode, paystack_subaccount_code',
     )
     .eq('slug', slug)
     .maybeSingle()
@@ -165,6 +166,7 @@ export default async function MarketplaceBookingPage({
               contactEmail: tenant.contact_email,
               roommateMatching: tenant.roommate_matching_enabled ?? false,
               businessType: tenant.business_type,
+              checkoutMode: checkoutMode(tenant),
             }}
           />
         </div>
