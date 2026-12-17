@@ -5,13 +5,17 @@ import {
   AlertTriangle, Clock, ArrowRight, Flame,
 } from 'lucide-react'
 
+import { headers } from 'next/headers'
+
 import { getOpsOverview } from '@/lib/data/ops'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 import { formatGHS } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Operations · Today' }
 
 export default async function OpsDashboardPage() {
   const o = await getOpsOverview()
+  const showRevenue = canSeeRevenue((await headers()).get('x-tenant-role'))
 
   if (!o) {
     return (
@@ -39,7 +43,7 @@ export default async function OpsDashboardPage() {
         <Kpi label="Departures due"  value={o.departures.yetToCheckOut}  icon={LogOut}   tone={o.departures.overdue > 0 ? 'danger' : 'brand'} sublabel={`${o.departures.overdue} overdue`} />
         <Kpi label="HK in progress"  value={o.housekeeping.in_progress}  icon={SprayCan} tone={o.housekeeping.urgent_open > 0 ? 'warning' : 'neutral'} sublabel={`${o.housekeeping.pending} pending · ${o.housekeeping.urgent_open} urgent`} />
         <Kpi label="Maintenance open"value={o.maintenance.open + o.maintenance.in_progress} icon={Wrench} tone={o.maintenance.overdue7d > 0 ? 'warning' : 'neutral'} sublabel={`${o.maintenance.overdue7d} > 7d old`} />
-        <Kpi label="Food orders"     value={o.food.preparing + o.food.ready} icon={Utensils} tone="neutral" sublabel={`${o.food.placed_today} placed today · ${formatGHS(o.food.revenue_today)}`} />
+        <Kpi label="Food orders"     value={o.food.preparing + o.food.ready} icon={Utensils} tone="neutral" sublabel={showRevenue ? `${o.food.placed_today} placed today · ${formatGHS(o.food.revenue_today)}` : `${o.food.placed_today} placed today`} />
         <Kpi label="Visitors inside" value={o.visitors.currently_inside}  icon={UserCheck} tone="neutral" sublabel={`${o.visitors.checked_in_today} signed in today`} />
       </div>
 
@@ -136,10 +140,12 @@ export default async function OpsDashboardPage() {
             <FoodCell label="Ready"         value={o.food.ready}           tone="success" />
             <FoodCell label="Picked up"     value={o.food.picked_up_today} tone="neutral" />
           </div>
-          <div className="border-t border-border bg-surface-raised px-4 py-2.5 text-xs text-text-secondary flex items-center justify-between">
-            <span>Today's revenue</span>
-            <strong className="text-text-primary tabular-nums currency-amount">{formatGHS(o.food.revenue_today)}</strong>
-          </div>
+          {showRevenue && (
+            <div className="border-t border-border bg-surface-raised px-4 py-2.5 text-xs text-text-secondary flex items-center justify-between">
+              <span>Today's revenue</span>
+              <strong className="text-text-primary tabular-nums currency-amount">{formatGHS(o.food.revenue_today)}</strong>
+            </div>
+          )}
         </div>
 
         <ListCard

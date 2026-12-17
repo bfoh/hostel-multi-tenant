@@ -8,11 +8,10 @@ import {
   ClipboardList, Wrench, CalendarCheck, BedDouble, ChevronRight,
 } from 'lucide-react'
 import { getTenantToday, getDailyReport } from '@/lib/reports/daily'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 
 export const metadata: Metadata = { title: 'Staff Home' }
 export const dynamic = 'force-dynamic'
-
-const MONEY_ROLES = new Set(['manager', 'accountant'])
 
 export default async function StaffMobileHomePage() {
   const supabase = await createClient()
@@ -55,7 +54,7 @@ export default async function StaffMobileHomePage() {
   ])
 
   const dateLabel = new Date().toLocaleDateString('en-GH', { weekday: 'long', day: 'numeric', month: 'long' })
-  const showMoney = MONEY_ROLES.has(tenantRole) || tenantRole === 'manager'
+  const showMoney = canSeeRevenue(tenantRole)
 
   const stats = [
     { label: 'Occupancy',       value: report ? `${Math.round(report.occupancy_pct)}%` : '—', icon: BedDouble,     color: 'bg-blue-500' },

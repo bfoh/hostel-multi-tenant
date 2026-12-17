@@ -6,6 +6,7 @@ import { Suspense } from 'react'
 import { CalendarPlus, UserPlus } from 'lucide-react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 import { OccupancyCard } from '@/components/dashboard/occupancy-card'
 import { RevenueCard } from '@/components/dashboard/revenue-card'
 import { BookingsCard } from '@/components/dashboard/bookings-card'
@@ -73,6 +74,7 @@ export default async function DashboardPage() {
   }
 
   const today = todayInGhana()
+  const showRevenue = canSeeRevenue((await headers()).get('x-tenant-role'))
 
   return (
     <div className="space-y-6">
@@ -114,12 +116,16 @@ export default async function DashboardPage() {
         <Suspense fallback={<StatCardSkeleton />}>
           <OccupancyCard />
         </Suspense>
-        <Suspense fallback={<StatCardSkeleton />}>
-          <RevenueCard />
-        </Suspense>
-        <Suspense fallback={<StatCardSkeleton />}>
-          <AuxRevenueCard />
-        </Suspense>
+        {showRevenue && (
+          <>
+            <Suspense fallback={<StatCardSkeleton />}>
+              <RevenueCard />
+            </Suspense>
+            <Suspense fallback={<StatCardSkeleton />}>
+              <AuxRevenueCard />
+            </Suspense>
+          </>
+        )}
         <Suspense fallback={<StatCardSkeleton />}>
           <BookingsCard />
         </Suspense>
