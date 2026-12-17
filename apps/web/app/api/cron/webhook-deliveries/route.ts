@@ -4,6 +4,8 @@ import { deliverPendingWebhooks } from '@/lib/webhooks'
 import { alertUnacknowledgedBookings, pruneConnectRequests } from '@/lib/connect/ack-alerts'
 import { syncDueFeeds } from '@/lib/ical/sync'
 import { applyDuePayoutChanges } from '@/lib/payouts/change'
+import { runDueReportSchedules } from '@/lib/reports/scheduled'
+import { runAnomalyChecks } from '@/lib/anomaly-detector'
 
 // Webhook posts and calendar fetches each stop at 10 seconds; leave room
 // for both in one run.
@@ -20,10 +22,12 @@ export async function GET(req: NextRequest) {
  * Sends webhook events queued by the database triggers in migration 147.
  * Also alerts owners about Beddilo Connect bookings not yet acknowledged,
  * syncs other sites' calendars that are due, applies payout account changes
- * whose 72 hours are over, and trims the Connect request log hourly.
+ * whose 72 hours are over, trims the Connect request log hourly, sends
+ * scheduled reports that are due, and runs the unusual-activity check every
+ * 15 minutes.
  *
  * Called by Supabase Cron each minute that any of these is due (migrations
- * 148, 158 and 159): a new kind of work here needs its check added to
+ * 148, 158, 159 and 161): a new kind of work here needs its check added to
  * private.invoke_webhook_deliveries(), or it only runs when something else
  * is due. Overlapping runs are safe: claim_webhook_events() hands each
  * event to one run only.
@@ -60,7 +64,23 @@ async function handle(req: NextRequest) {
       console.error('[payouts] applying changes failed', err)
       return { applied: 0, failed: 0 }
     })
-    return NextResponse.json({ ...deliveries, connect_alerts: connect.alerted, calendars, payouts })
+    // Scheduled reports (migration 161): a few per run, the rest next minute.
+    const reports = await runDueReportSchedules({ limit: 3 }).catch((err) => {
+      console.error('[reports] scheduled run failed', err)
+      return { sent: 0, failed: 0 }
+    })
+    // Unusual activity, every 15 minutes at :03, :18, :33 and :48 (the same
+    // minutes the database checks).
+    const anomalies = new Date().getUTCMinutes() % 15 === 3
+      ? await runAnomalyChecks().catch((err) => {
+          console.error('[anomaly] run failed', err)
+          return { checked: 0, alerts: 0 }
+        })
+      : null
+    return NextResponse.json({
+      ...deliveries, connect_alerts: connect.alerted, calendars, payouts, reports,
+      ...(anomalies ? { anomalies } : {}),
+    })
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : String(error) },

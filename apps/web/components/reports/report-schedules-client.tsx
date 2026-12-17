@@ -291,9 +291,8 @@ export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: 
       )}
 
       <div className="rounded-lg border border-info/20 bg-info-subtle px-4 py-3 text-xs text-info">
-        <strong>Note:</strong> Scheduled delivery requires a cron job or serverless trigger to call{' '}
-        <code className="font-mono bg-white/40 px-1 rounded">/api/report-schedules/run</code> daily.
-        Reports are exported as CSV and emailed via your configured email provider.
+        Reports go out at 6:00 in the morning (Ghana time) on the day you choose, as a
+        spreadsheet (CSV) attached to the email. Guest reports leave out ID numbers.
       </div>
     </div>
   )

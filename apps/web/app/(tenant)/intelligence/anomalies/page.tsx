@@ -70,8 +70,8 @@ export default async function AnomalyAlertsPage() {
           </div>
         )}
         <p className="text-[11px] text-text-tertiary">
-          Rules are evaluated every 15 minutes via <code className="font-mono">POST /api/cron/anomaly-check</code>.
-          Set <code className="font-mono">CRON_SECRET</code> + configure Vercel Cron to automate.
+          Rules are checked every 15 minutes. Each rule alerts at most once a day, by app
+          notification and a text to the property phone number.
         </p>
       </div>
 

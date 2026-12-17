@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Building2, Users, BedDouble, TrendingUp, AlertTriangle, ExternalLink } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 import { getBookingFinancialSummary } from '@/lib/data/booking-finance'
 
 export const metadata: Metadata = { title: 'Portfolio Overview' }
@@ -37,13 +39,16 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
     .eq('user_id', userId)
     .eq('is_active', true)
 
-  if (!memberships || memberships.length === 0) return []
+  // Takings are for owners and managers: leave out properties where this
+  // person is only staff.
+  const managed = (memberships ?? []).filter((m) => canSeeRevenue(m.role) && m.tenants)
+  if (managed.length === 0) return []
 
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
 
   const results = await Promise.all(
-    memberships.map(async (m) => {
+    managed.map(async (m) => {
       const tenant = m.tenants as any
       const tid    = tenant.id
 
@@ -101,7 +106,10 @@ function OccupancyBar({ rate }: { rate: number }) {
 }
 
 export default async function PortfolioPage() {
-  const supabase = createAdminClient()
+  // The signed-in person comes from their own session. The service-role
+  // client has no session, so asking it always returned no user and the
+  // page was blank for everyone.
+  const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return null
