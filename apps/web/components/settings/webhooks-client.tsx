@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Loader2, Trash2, ToggleLeft, ToggleRight, CheckCircle2, XCircle, Clock } from 'lucide-react'
+import { Plus, Loader2, Trash2, ToggleLeft, ToggleRight, CheckCircle2, XCircle, Clock, KeyRound } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 interface Endpoint {
@@ -42,6 +42,9 @@ export function WebhooksClient({
   const [saving, setSaving]       = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError]         = useState<string | null>(null)
+  const [secrets, setSecrets]     = useState<Record<string, string>>({})
+  const [secretError, setSecretError] = useState<string | null>(null)
+  const [copiedId, setCopiedId]   = useState<string | null>(null)
 
   const [url, setUrl]             = useState('')
   const [desc, setDesc]           = useState('')
@@ -89,6 +92,23 @@ export function WebhooksClient({
     await fetch(`/api/webhooks/${id}`, { method: 'DELETE' })
     setEndpoints((prev) => prev.filter((e) => e.id !== id))
     setDeletingId(null)
+  }
+
+  async function showSecret(id: string) {
+    if (secrets[id]) { setSecrets((prev) => { const next = { ...prev }; delete next[id]; return next }); return }
+    setSecretError(null)
+    const res = await fetch(`/api/webhooks/${id}/secret`, { cache: 'no-store' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.secret) { setSecretError(id); return }
+    setSecrets((prev) => ({ ...prev, [id]: data.secret }))
+  }
+
+  async function copySecret(id: string) {
+    try {
+      await navigator.clipboard.writeText(secrets[id])
+      setCopiedId(id)
+      setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 2000)
+    } catch { /* the secret stays on screen to copy by hand */ }
   }
 
   const endpointEvents = (epId: string) => events.filter((ev) => ev.endpoint_id === epId).slice(0, 5)
@@ -183,6 +203,28 @@ export function WebhooksClient({
                 </div>
               </div>
 
+              {/* Signing secret */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => showSecret(ep.id)}
+                  className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors">
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {secrets[ep.id] ? 'Hide signing secret' : 'Signing secret'}
+                </button>
+                {secrets[ep.id] && (
+                  <>
+                    <code className="min-w-0 break-all rounded bg-surface-sunken px-2 py-1 font-mono text-xs text-text-primary">{secrets[ep.id]}</code>
+                    <button type="button" onClick={() => copySecret(ep.id)}
+                      className="rounded-lg px-2 py-1 text-xs font-medium text-brand hover:underline">
+                      {copiedId === ep.id ? 'Copied' : 'Copy'}
+                    </button>
+                  </>
+                )}
+                {secretError === ep.id && <span className="text-xs text-danger">Couldn&apos;t load the secret. Try again.</span>}
+              </div>
+              {secrets[ep.id] && (
+                <p className="text-xs text-text-tertiary">Give it only to the system at this URL. It checks the signature on each delivery with it.</p>
+              )}
+
               {/* Recent delivery log */}
               {endpointEvents(ep.id).length > 0 && (
                 <div className="border-t border-border pt-2 space-y-1">
@@ -209,7 +251,7 @@ export function WebhooksClient({
         <CardContent className="py-4">
           <p className="text-xs font-medium text-text-tertiary mb-2">Signature verification</p>
           <p className="text-xs text-text-secondary">
-            Every request is signed with <span className="font-mono bg-surface-sunken px-1 rounded">HMAC-SHA256</span> using your endpoint's secret.
+            Every request is signed with <span className="font-mono bg-surface-sunken px-1 rounded">HMAC-SHA256</span> using your endpoint&apos;s secret (&ldquo;Signing secret&rdquo; on each endpoint).
             Verify the <span className="font-mono bg-surface-sunken px-1 rounded">X-Beddilo-Signature</span> header (<span className="font-mono">sha256=</span> and the HMAC-SHA256 of the raw body with your endpoint secret) to confirm authenticity.
             The event name is in <span className="font-mono bg-surface-sunken px-1 rounded">X-Beddilo-Event</span>.
             Receivers built for the older <span className="font-mono">X-GH-Hostels-Sig</span> and <span className="font-mono">X-GH-Hostels-Event</span> headers keep working: both are still sent.
