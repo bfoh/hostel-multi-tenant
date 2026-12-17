@@ -19,7 +19,8 @@ export interface TenantRecord {
 
 let redis: Redis | null = null
 
-function getRedis(): Redis | null {
+/** The shared Upstash client, or null when Redis isn't configured. */
+export function getRedis(): Redis | null {
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
     return null // Redis not configured — skip cache, go straight to DB
   }

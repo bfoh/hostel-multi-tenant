@@ -4,6 +4,7 @@ import { resolveTenant, resolveTenantBySlug } from '@/lib/tenant/resolve'
 import { classifyHost, legacyRedirectUrl, platformDomainEnv, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
 import { isUnderPath } from '@/lib/path-prefix'
 import { frameAncestors, widgetDomainsForSlug } from '@/lib/widget/frame-ancestors'
+import { customDomainServes } from '@/lib/domains/serves'
 
 const BYPASS_PATHS = [
   '/widget',
@@ -489,8 +490,12 @@ export async function middleware(request: NextRequest) {
       !pathname.startsWith('/api/') &&
       !isImpersonating
     ) {
-      // Prefer the tenant's custom domain over the slug-based subdomain
-      const resolvedDomain = reqHeaders.get('x-tenant-domain')
+      // Prefer the tenant's custom domain over the slug-based subdomain, but
+      // only once it really opens this property here: a domain saved in
+      // Settings but not (yet) pointed at Beddilo, or with no certificate,
+      // would leave the owner on a browser error page.
+      const savedDomain = reqHeaders.get('x-tenant-domain')
+      const resolvedDomain = savedDomain && (await customDomainServes(savedDomain, resolvedSlug)) ? savedDomain : null
       const host = verticalDomainsLive && resolvedBusinessType
         ? tenantHost(resolvedSlug, resolvedBusinessType as BusinessType, rootDomain)
         : `${resolvedSlug}.${rootDomain}`
