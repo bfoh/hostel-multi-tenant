@@ -1,8 +1,16 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { formatGHS } from '@/lib/utils'
+import { Repeat2 } from 'lucide-react'
+import { formatDate } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/feedback'
+import { Avatar } from '@/components/ui/avatar'
+import { Legend, REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 import { calculateInvoiceFinancials } from '@/lib/data/booking-finance'
 
 export const metadata: Metadata = { title: 'Retention Analytics' }
@@ -88,147 +96,100 @@ export default async function RetentionPage() {
 
   const { summary } = await getRetentionData(tenantId)
 
+  const header = (
+    <PageHeader
+      className="mb-0"
+      breadcrumbs={[REPORTS_CRUMB, { label: 'Retention' }]}
+      title="Retention"
+      description="Repeat guests, loyalty and your top spenders."
+    />
+  )
+
   if (!summary) {
     return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-bold text-text-primary">Retention Analytics</h1>
-        <div className="rounded-xl border border-dashed border-border py-16 text-center">
-          <p className="font-medium text-text-primary">No booking data yet</p>
-          <p className="mt-1 text-sm text-text-secondary">Retention insights will appear once bookings are recorded.</p>
-        </div>
+      <div className="flex flex-col gap-6">
+        {header}
+        <Card>
+          <EmptyState icon={<Repeat2 />} title="No bookings yet" description="Retention insights appear once bookings are recorded." />
+        </Card>
       </div>
     )
   }
 
+  const name = (g: (typeof summary.topSpenders)[number]) => `${g.occ?.first_name ?? ''} ${g.occ?.last_name ?? ''}`.trim() || 'Guest'
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Retention Analytics</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Repeat guests, loyalty patterns, and top spenders</p>
-        </div>
-        <Link
-          href="/reports"
-          className="text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          ← Reports
-        </Link>
-      </div>
+    <div className="flex flex-col gap-6">
+      {header}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-tertiary">Unique Guests</p>
-          <p className="mt-1 text-2xl font-bold text-text-primary">{summary.totalUniqueOccupants}</p>
-          <p className="mt-0.5 text-xs text-text-secondary">ever booked</p>
-        </div>
-        <div className="rounded-xl border border-success/20 bg-success-subtle p-4">
-          <p className="text-xs text-success">Repeat Guests</p>
-          <p className="mt-1 text-2xl font-bold text-success">{summary.totalRepeat}</p>
-          <p className="mt-0.5 text-xs text-success/70">2+ stays</p>
-        </div>
-        <div className="rounded-xl border border-brand/20 bg-brand/5 p-4">
-          <p className="text-xs text-brand">Retention Rate</p>
-          <p className="mt-1 text-2xl font-bold text-brand">{summary.retentionRate}%</p>
-          <p className="mt-0.5 text-xs text-brand/60">of guests return</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-tertiary">Avg Stays (Repeat)</p>
-          <p className="mt-1 text-2xl font-bold text-text-primary">{summary.avgStaysPerRepeat}x</p>
-          <p className="mt-0.5 text-xs text-text-secondary">per returning guest</p>
-        </div>
-      </div>
+      <StatStrip columns={4}>
+        <Stat label="Unique guests" value={summary.totalUniqueOccupants} hint="Ever booked" />
+        <Stat label="Repeat guests" value={summary.totalRepeat} hint="2 or more stays" />
+        <Stat label="Retention rate" value={`${summary.retentionRate}%`} hint="Of guests come back" />
+        <Stat label="Average stays per repeat guest" value={`${summary.avgStaysPerRepeat}×`} />
+      </StatStrip>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Top Spenders */}
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="border-b border-border px-4 py-3 bg-surface-raised">
-            <h2 className="text-sm font-semibold text-text-primary">Top Spenders</h2>
-            <p className="text-xs text-text-tertiary">By total payments made</p>
-          </div>
-          <div className="divide-y divide-border">
-            {summary.topSpenders.map((g, i) => (
-              <div key={i} className="flex items-center gap-3 px-4 py-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-raised text-xs font-bold text-text-secondary">
-                  {i + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-text-primary truncate">
-                    {g.occ?.first_name} {g.occ?.last_name}
-                  </p>
-                  <p className="text-xs text-text-tertiary">
-                    {g.stayCount} stay{g.stayCount !== 1 ? 's' : ''} · avg {g.avgStayDays.toFixed(1)} days
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-sm font-semibold font-mono text-text-primary">{formatGHS(g.totalSpent)}</p>
-                  <p className="text-xs text-text-tertiary">last: {g.lastStay}</p>
-                </div>
-              </div>
-            ))}
-            {summary.topSpenders.length === 0 && (
-              <p className="px-4 py-8 text-center text-sm text-text-tertiary">No data</p>
-            )}
-          </div>
+      <ReportCard title="Guest mix" actions={<span className="num text-xl font-semibold text-text-primary">{summary.retentionRate}%</span>}>
+        <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+          <div className="h-full bg-chart-1" style={{ width: `${summary.retentionRate}%` }} />
         </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <Legend items={[{ label: `Returning (${summary.totalRepeat})`, tone: 1 }, { label: `New (${summary.oneTime})`, tone: 'neutral' }]} />
+          <p className="text-[13px] text-text-tertiary">
+            {summary.totalRepeat} of {summary.totalUniqueOccupants} guests have stayed more than once.
+          </p>
+        </div>
+      </ReportCard>
 
-        {/* Repeat guests */}
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="border-b border-border px-4 py-3 bg-surface-raised">
-            <h2 className="text-sm font-semibold text-text-primary">Returning Guests</h2>
-            <p className="text-xs text-text-tertiary">Guests with 2+ stays (top 20)</p>
-          </div>
-          <div className="divide-y divide-border">
-            {summary.repeatGuests.map((g, i) => (
-              <div key={i} className="flex items-center gap-3 px-4 py-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-text-primary truncate">
-                    {g.occ?.first_name} {g.occ?.last_name}
-                  </p>
-                  <p className="text-xs text-text-tertiary">
-                    {g.occ?.institution ?? g.occ?.type ?? '—'} · {g.occ?.phone}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <span className="rounded-full bg-success/10 text-success text-xs font-semibold px-2 py-0.5">
-                    {g.stayCount}x
-                  </span>
-                  <p className="mt-0.5 text-xs text-text-tertiary font-mono">{formatGHS(g.totalSpent)}</p>
-                </div>
-              </div>
-            ))}
-            {summary.repeatGuests.length === 0 && (
-              <p className="px-4 py-8 text-center text-sm text-text-tertiary">No repeat guests yet</p>
-            )}
-          </div>
-        </div>
-      </div>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <ReportCard title="Top spenders" description="By total payments made" flush>
+          {summary.topSpenders.length === 0 ? (
+            <EmptyState size="sm" title="No payments yet" />
+          ) : (
+            <ol className="divide-y divide-border-muted">
+              {summary.topSpenders.map((g, i) => (
+                <li key={i} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <span className="num w-5 shrink-0 text-right text-[13px] font-medium text-text-tertiary">{i + 1}</span>
+                  <Avatar name={name(g)} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-text-primary">{name(g)}</p>
+                    <p className="text-xs text-text-tertiary">
+                      {g.stayCount} stay{g.stayCount !== 1 ? 's' : ''} · average {g.avgStayDays.toFixed(1)} days
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <Money value={g.totalSpent} className="block text-sm font-semibold text-text-primary" />
+                    <p className="text-xs text-text-tertiary">Last stay {formatDate(g.lastStay)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </ReportCard>
 
-      {/* Guest mix */}
-      <div className="rounded-xl border border-border bg-surface p-5">
-        <h2 className="text-sm font-semibold text-text-primary mb-4">Guest Mix</h2>
-        <div className="flex items-center gap-4">
-          <div className="flex-1">
-            <div className="flex justify-between text-xs mb-1">
-              <span className="text-success font-medium">Returning ({summary.totalRepeat})</span>
-              <span className="text-text-tertiary">New ({summary.oneTime})</span>
-            </div>
-            <div className="h-3 w-full rounded-full bg-surface-sunken overflow-hidden flex">
-              <div
-                className="h-full bg-success rounded-l-full transition-all"
-                style={{ width: `${summary.retentionRate}%` }}
-              />
-              <div
-                className="h-full bg-surface-raised rounded-r-full"
-                style={{ width: `${100 - summary.retentionRate}%` }}
-              />
-            </div>
-          </div>
-          <span className="text-2xl font-bold text-success shrink-0">{summary.retentionRate}%</span>
-        </div>
-        <p className="mt-2 text-xs text-text-tertiary">
-          {summary.totalRepeat} out of {summary.totalUniqueOccupants} guests have stayed more than once.
-        </p>
+        <ReportCard title="Returning guests" description="Guests with 2 or more stays (top 20)" flush>
+          {summary.repeatGuests.length === 0 ? (
+            <EmptyState size="sm" title="No repeat guests yet" description="Guests who book a second stay show up here." />
+          ) : (
+            <ul className="divide-y divide-border-muted">
+              {summary.repeatGuests.map((g, i) => (
+                <li key={i} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <Avatar name={name(g)} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-text-primary">{name(g)}</p>
+                    <p className="truncate text-xs text-text-tertiary">
+                      {[g.occ?.institution ?? g.occ?.type, g.occ?.phone].filter(Boolean).join(' · ') || '—'}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Badge tone="brand">{g.stayCount} stays</Badge>
+                    <Money value={g.totalSpent} className="text-xs text-text-tertiary" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ReportCard>
       </div>
     </div>
   )

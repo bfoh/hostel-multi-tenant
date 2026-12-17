@@ -1,7 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import { Clock, Plus, Trash2, Loader2, ToggleLeft, ToggleRight, Mail } from 'lucide-react'
+import { CalendarClock, Mail, Plus, Trash2, X } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { FormGrid } from '@/components/ui/form-layout'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
+import { Badge } from '@/components/ui/badge'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { Card } from '@/components/ui/card'
+import { toast } from '@/components/ui/toaster'
+import { formatDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 interface Schedule {
   id: string
@@ -27,7 +39,7 @@ const REPORT_TYPES = [
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 function freqLabel(s: Schedule) {
-  if (s.frequency === 'daily') return 'Daily at 6:00 AM'
+  if (s.frequency === 'daily') return 'Daily at 06:00'
   if (s.frequency === 'weekly') return `Weekly on ${DAYS[s.day_of_week ?? 1]}s`
   if (s.frequency === 'monthly') return `Monthly on day ${s.day_of_month ?? 1}`
   return s.frequency
@@ -78,6 +90,7 @@ export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: 
       setSchedules((prev) => [data, ...prev])
       setShowNew(false)
       setName(''); setRecipients([]); setRecipientInput(''); setFrequency('weekly')
+      toast.success('Schedule saved')
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed')
     } finally {
@@ -108,193 +121,152 @@ export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: 
     try {
       await fetch(`/api/report-schedules/${id}`, { method: 'DELETE' })
       setSchedules((prev) => prev.filter((x) => x.id !== id))
+      toast.success('Schedule deleted')
     } finally {
       setSaving(null)
     }
   }
 
+  const newButton = (
+    <Button leadingIcon={<Plus />} onClick={() => setShowNew(true)}>
+      New schedule
+    </Button>
+  )
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button
-          onClick={() => setShowNew((p) => !p)}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors"
-        >
-          <Plus className="h-4 w-4" /> New schedule
-        </button>
-      </div>
+    <div className="flex flex-col gap-4">
+      {schedules.length > 0 && <div className="flex justify-end">{newButton}</div>}
 
-      {/* Create form */}
-      {showNew && (
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-          <p className="font-semibold text-text-primary text-sm">New report schedule</p>
+      <Dialog open={showNew} onOpenChange={setShowNew}>
+        <DialogContent title="New report schedule" description="A CSV of this report is emailed to everyone on the list.">
+          <div className="flex flex-col gap-4">
+            <Field label="Schedule name">
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Weekly bookings summary" />
+            </Field>
+            <FormGrid>
+              <Field label="Report">
+                <NativeSelect value={reportType} onChange={(e) => setReportType(e.target.value)}>
+                  {REPORT_TYPES.map((rt) => <option key={rt.value} value={rt.value}>{rt.label}</option>)}
+                </NativeSelect>
+              </Field>
+              <Field label="How often">
+                <NativeSelect value={frequency} onChange={(e) => setFrequency(e.target.value as 'daily' | 'weekly' | 'monthly')}>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </NativeSelect>
+              </Field>
+              {frequency === 'weekly' && (
+                <Field label="Day of the week">
+                  <NativeSelect value={dayOfWeek} onChange={(e) => setDayOfWeek(Number(e.target.value))}>
+                    {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
+                  </NativeSelect>
+                </Field>
+              )}
+              {frequency === 'monthly' && (
+                <Field label="Day of the month" help="1 to 28">
+                  <Input type="number" min={1} max={28} value={dayOfMonth} onChange={(e) => setDayOfMonth(Number(e.target.value))} />
+                </Field>
+              )}
+            </FormGrid>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <label className="mb-1 block text-xs text-text-tertiary">Schedule name</label>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Weekly Bookings Summary"
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Report type</label>
-              <select
-                value={reportType}
-                onChange={(e) => setReportType(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                {REPORT_TYPES.map((rt) => <option key={rt.value} value={rt.value}>{rt.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Frequency</label>
-              <select
-                value={frequency}
-                onChange={(e) => setFrequency(e.target.value as 'daily' | 'weekly' | 'monthly')}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </select>
-            </div>
-            {frequency === 'weekly' && (
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Day of week</label>
-                <select
-                  value={dayOfWeek}
-                  onChange={(e) => setDayOfWeek(Number(e.target.value))}
-                  className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                >
-                  {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
-                </select>
-              </div>
-            )}
-            {frequency === 'monthly' && (
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Day of month</label>
-                <input
-                  type="number" min={1} max={28}
-                  value={dayOfMonth}
-                  onChange={(e) => setDayOfMonth(Number(e.target.value))}
-                  className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+            <Field label="Recipients" help="Up to 10 email addresses. Press Enter to add.">
+              <div className="flex gap-2">
+                <Input
+                  type="email"
+                  value={recipientInput}
+                  onChange={(e) => setRecipientInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRecipient() } }}
+                  placeholder="name@example.com"
                 />
+                <Button variant="secondary" onClick={addRecipient}>Add</Button>
               </div>
-            )}
-          </div>
-
-          {/* Recipients */}
-          <div>
-            <label className="mb-1 block text-xs text-text-tertiary">Recipients</label>
-            <div className="flex gap-2">
-              <input
-                type="email"
-                value={recipientInput}
-                onChange={(e) => setRecipientInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRecipient() } }}
-                placeholder="email@example.com"
-                className="flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-              <button
-                onClick={addRecipient}
-                className="rounded-lg border border-border px-3 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-              >
-                Add
-              </button>
-            </div>
+            </Field>
             {recipients.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
+              <ul className="flex flex-wrap gap-1.5" aria-label="Recipients added">
                 {recipients.map((r) => (
-                  <span key={r} className="flex items-center gap-1 rounded-full bg-brand-subtle border border-brand/20 px-2.5 py-0.5 text-xs text-brand">
-                    <Mail className="h-3 w-3" />{r}
-                    <button onClick={() => setRecipients((prev) => prev.filter((x) => x !== r))} className="ml-1 hover:text-danger">×</button>
-                  </span>
+                  <li key={r} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface-raised pl-2.5 pr-1 text-[13px] text-text-primary">
+                    <Mail className="size-3.5 text-text-tertiary" aria-hidden="true" />
+                    {r}
+                    <button
+                      type="button"
+                      onClick={() => setRecipients((prev) => prev.filter((x) => x !== r))}
+                      aria-label={`Remove ${r}`}
+                      className="flex size-5 items-center justify-center rounded-full text-text-tertiary hover:bg-surface-sunken hover:text-danger"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
+
+            {createError && <Alert tone="danger">{createError}</Alert>}
           </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setShowNew(false)}>Cancel</Button>
+            <Button onClick={create} loading={creating}>Save schedule</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-          {createError && <p className="text-xs text-danger">{createError}</p>}
-          <div className="flex gap-2">
-            <button
-              onClick={create}
-              disabled={creating}
-              className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-            >
-              {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-              Save schedule
-            </button>
-            <button onClick={() => setShowNew(false)} className="rounded-lg border border-border px-4 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors">
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      {error && <p className="text-sm text-danger">{error}</p>}
-
-      {/* List */}
       {schedules.length === 0 ? (
-        <p className="py-16 text-center text-sm text-text-tertiary">No report schedules configured yet</p>
+        <Card>
+          <EmptyState
+            icon={<CalendarClock />}
+            title="No scheduled reports yet"
+            description="Have a bookings, payments or expenses CSV emailed to you every day, week or month."
+            action={newButton}
+          />
+        </Card>
       ) : (
-        <div className="space-y-3">
-          {schedules.map((s) => (
-            <div key={s.id} className={`rounded-xl border border-border bg-surface p-4 ${!s.is_active ? 'opacity-60' : ''}`}>
-              <div className="flex items-start gap-3">
-                <Clock className="h-5 w-5 shrink-0 text-brand mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-semibold text-text-primary text-sm">{s.name}</p>
-                    <span className="rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[11px] text-text-secondary capitalize">
-                      {s.report_type}
-                    </span>
-                    {!s.is_active && (
-                      <span className="rounded-full border border-border bg-surface-sunken px-2 py-0.5 text-[11px] text-text-tertiary">Paused</span>
-                    )}
+        <Card>
+          <ul className="divide-y divide-border-muted">
+            {schedules.map((s) => (
+              <li key={s.id} className="flex items-start gap-4 px-4 py-4 sm:px-5">
+                <div className={cn('min-w-0 flex-1', !s.is_active && 'opacity-70')}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-text-primary">{s.name}</p>
+                    <Badge>{REPORT_TYPES.find((t) => t.value === s.report_type)?.label ?? s.report_type}</Badge>
+                    {!s.is_active && <Badge tone="neutral" dot>Paused</Badge>}
                   </div>
-                  <p className="mt-0.5 text-xs text-text-secondary">{freqLabel(s)}</p>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {s.recipients.map((r) => (
-                      <span key={r} className="text-xs text-text-tertiary font-mono">{r}</span>
-                    ))}
-                  </div>
-                  <div className="mt-1 flex gap-4 text-xs text-text-disabled">
-                    {s.last_sent_at && <span>Last sent: {new Date(s.last_sent_at).toLocaleDateString()}</span>}
-                    {s.next_run_at && s.is_active && <span>Next: {new Date(s.next_run_at).toLocaleDateString()}</span>}
-                  </div>
+                  <p className="mt-1 text-[13px] text-text-secondary">{freqLabel(s)}</p>
+                  <p className="mt-1 break-all text-[13px] text-text-tertiary">{s.recipients.join(', ')}</p>
+                  {(s.last_sent_at || (s.next_run_at && s.is_active)) && (
+                    <p className="mt-1 flex flex-wrap gap-x-4 text-xs text-text-tertiary">
+                      {s.last_sent_at && <span>Last sent {formatDate(s.last_sent_at)}</span>}
+                      {s.next_run_at && s.is_active && <span>Next {formatDate(s.next_run_at)}</span>}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {saving === s.id && <Loader2 className="h-4 w-4 animate-spin text-text-tertiary" />}
-                  <button
-                    onClick={() => toggle(s)}
+                <div className="flex shrink-0 items-center gap-1">
+                  <Switch
+                    checked={s.is_active}
                     disabled={saving === s.id}
-                    title={s.is_active ? 'Pause' : 'Resume'}
-                    className="text-text-tertiary hover:text-brand transition-colors"
-                  >
-                    {s.is_active ? <ToggleRight className="h-5 w-5 text-brand" /> : <ToggleLeft className="h-5 w-5" />}
-                  </button>
-                  <button
+                    onCheckedChange={() => toggle(s)}
+                    aria-label={s.is_active ? `Pause ${s.name}` : `Resume ${s.name}`}
+                  />
+                  <IconButton
+                    label={`Delete ${s.name}`}
+                    icon={<Trash2 />}
+                    variant="danger-ghost"
+                    size="sm"
+                    disabled={saving === s.id}
                     onClick={() => remove(s.id)}
-                    disabled={saving === s.id}
-                    className="rounded p-1 text-text-tertiary hover:text-danger transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    className="ml-2"
+                  />
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
-      <div className="rounded-lg border border-info/20 bg-info-subtle px-4 py-3 text-xs text-info">
-        <strong>Note:</strong> Scheduled delivery requires a cron job or serverless trigger to call{' '}
-        <code className="font-mono bg-white/40 px-1 rounded">/api/report-schedules/run</code> daily.
-        Reports are exported as CSV and emailed via your configured email provider.
-      </div>
+      <Alert tone="info" title="Sending needs a daily job on the server">
+        Reports go out as CSV files by email once the daily sending job is switched on. Until then, schedules you save here are kept but not sent.
+      </Alert>
     </div>
   )
 }

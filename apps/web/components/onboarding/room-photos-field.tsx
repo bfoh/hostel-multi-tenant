@@ -62,21 +62,21 @@ export function RoomPhotosField({ tenantId, value, onChange }: {
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium text-text-primary">Room photos</p>
-      <p className="text-xs text-text-secondary">
+      <p className="text-sm font-medium text-text-primary">Room photos <span className="font-normal text-text-tertiary">(optional)</span></p>
+      <p className="text-[13px] text-text-tertiary">
         Shown on your public marketplace listing. Up to {MAX_PHOTOS} photos, 4MB each.
       </p>
 
       <div className="flex flex-wrap gap-3">
         {value.map((url) => (
-          <div key={url} className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-border">
+          <div key={url} className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg ring-1 ring-inset ring-black/10">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt="" className="h-full w-full object-cover" />
             <button
               type="button"
               onClick={() => removePhoto(url)}
               disabled={removing === url}
-              className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 disabled:opacity-100"
+              className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white opacity-100 transition-opacity focus-visible:opacity-100 disabled:opacity-100 md:h-7 md:w-7 md:opacity-0 md:group-hover:opacity-100"
               aria-label="Remove photo"
             >
               {removing === url ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3.5 w-3.5" />}
@@ -89,15 +89,15 @@ export function RoomPhotosField({ tenantId, value, onChange }: {
             type="button"
             onClick={() => ref.current?.click()}
             disabled={busy}
-            className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-text-tertiary transition-colors hover:border-brand/40 hover:text-brand disabled:opacity-50"
+            className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong bg-surface-raised text-text-secondary transition-colors hover:border-border-input hover:text-text-primary disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
-            <span className="text-[11px] font-medium">{busy ? 'Uploading…' : 'Add photo'}</span>
+            <span className="text-xs font-medium">{busy ? 'Uploading…' : 'Add photo'}</span>
           </button>
         )}
 
         {value.length === 0 && !busy && (
-          <div className="flex h-24 items-center gap-2 px-2 text-xs text-text-tertiary">
+          <div className="flex h-24 items-center gap-2 px-2 text-[13px] text-text-tertiary">
             <ImageIcon className="h-4 w-4" />
             No photos yet
           </div>
@@ -105,7 +105,7 @@ export function RoomPhotosField({ tenantId, value, onChange }: {
       </div>
 
       <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPick} />
-      {err && <p className="text-xs text-danger">{err}</p>}
+      {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
     </div>
   )
 }

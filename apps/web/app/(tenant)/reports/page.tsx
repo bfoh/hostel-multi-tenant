@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import {
-  TrendingUp, TrendingDown, Users, BedDouble,
-  AlertTriangle, BarChart3, CreditCard, ArrowUpRight, Zap,
+  ArrowRight, BarChart3, CalendarClock, Download, HandCoins, MessageSquareHeart,
+  Repeat2, SlidersHorizontal, TrendingUp, Users,
 } from 'lucide-react'
-import { formatGHS } from '@/lib/utils'
 import {
   getRevenueReport,
   getPaymentMethodBreakdown,
@@ -23,62 +22,76 @@ import {
   type ArchiveMode,
 } from '@/lib/reports/period-archive'
 import { PeriodArchivePicker } from '@/components/reports/period-archive-picker'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { LinkTabs } from '@/components/ui/tabs'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { Money, PercentDelta } from '@/components/ui/money'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { Button } from '@/components/ui/button'
+import { Table, THead, TBody, TFoot, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { formatDate, formatMoney, formatNumber } from '@/lib/format'
+import { getStatus, humanizeStatus } from '@/lib/status'
+import { BarList, ColumnChart, InlineBar, Legend, ReportCard, type BarTone } from '@/components/reports/report-ui'
 
 export const metadata: Metadata = { title: 'Reports' }
 
-const BOOKING_STATUS_LABEL: Record<string, string> = {
-  pending_payment: 'Pending Payment',
-  confirmed:       'Confirmed',
-  checked_in:      'Checked In',
-  checked_out:     'Checked Out',
-  cancelled:       'Cancelled',
-}
-
-const BOOKING_STATUS_COLOR: Record<string, string> = {
-  pending_payment: 'bg-warning',
-  confirmed:       'bg-info',
-  checked_in:      'bg-success',
-  checked_out:     'bg-border',
-  cancelled:       'bg-danger',
+const SOURCE_LABEL: Record<string, string> = {
+  walk_in:  'Walk-in',
+  phone:    'Phone',
+  website:  'Website',
+  widget:   'Booking widget',
+  voice_ai: 'Voice AI',
+  referral: 'Referral',
 }
 
 const HK_LABEL: Record<string, string> = {
   clean:        'Clean',
   dirty:        'Dirty',
   inspecting:   'Inspecting',
-  out_of_order: 'Out of Order',
+  out_of_order: 'Out of order',
 }
 
-const SOURCE_LABEL: Record<string, string> = {
-  walk_in:  'Walk-in',
-  phone:    'Phone',
-  website:  'Website',
-  widget:   'Booking Widget',
-  voice_ai: 'Voice AI',
-  referral: 'Referral',
+/** Bar colour per status tone, from the shared status map. */
+function toneBar(status: string): BarTone {
+  const t = getStatus(status).tone
+  return t === 'brand' ? 1 : t
 }
 
-const HK_COLOR: Record<string, string> = {
-  clean:        'bg-success',
-  dirty:        'bg-warning',
-  inspecting:   'bg-info',
-  out_of_order: 'bg-danger',
-}
+const IN_PAGE_TABS = [
+  { value: 'overview',  label: 'Overview' },
+  { value: 'revenue',   label: 'Revenue' },
+  { value: 'occupancy', label: 'Occupancy' },
+  { value: 'overdue',   label: 'Overdue rent' },
+  { value: 'bookings',  label: 'Bookings' },
+]
 
-const REPORT_TABS = [
-  { value: 'overview',   label: 'Overview' },
-  { value: 'revenue',    label: 'Revenue' },
-  { value: 'occupancy',  label: 'Occupancy' },
-  { value: 'overdue',    label: 'Overdue Rent' },
-  { value: 'bookings',   label: 'Bookings' },
-  { value: 'staff_rev',    label: 'Staff Revenue →',  href: '/reports/staff-revenue' },
-  { value: 'debt_aging',   label: 'Debt Aging →',     href: '/reports/debt-aging' },
-  { value: 'revenue_mgmt', label: 'Revenue Mgmt →',   href: '/reports/revenue' },
-  { value: 'custom',    label: 'Custom Builder →', href: '/reports/custom' },
-  { value: 'retention', label: 'Retention →',      href: '/reports/retention' },
-  { value: 'export',    label: 'Data Export →',    href: '/reports/export' },
-  { value: 'feedback',  label: 'Feedback →',        href: '/reports/feedback' },
-  { value: 'schedules', label: 'Scheduled →',       href: '/reports/schedules' },
+const MORE_REPORTS: { group: string; items: { href: string; label: string; desc: string; icon: React.ElementType }[] }[] = [
+  {
+    group: 'Money',
+    items: [
+      { href: '/reports/revenue',       label: 'Revenue management', desc: 'ADR, RevPAR and occupancy by month', icon: TrendingUp },
+      { href: '/reports/staff-revenue', label: 'Staff revenue',      desc: 'Payments recorded by each team member', icon: HandCoins },
+      { href: '/reports/debt-aging',    label: 'Debt aging',         desc: 'Unpaid balances by how long they are overdue', icon: BarChart3 },
+    ],
+  },
+  {
+    group: 'Guests',
+    items: [
+      { href: '/reports/retention', label: 'Retention', desc: 'Who comes back, and who renews', icon: Repeat2 },
+      { href: '/reports/feedback',  label: 'Feedback',  desc: 'Guest reviews and ratings to approve', icon: MessageSquareHeart },
+    ],
+  },
+  {
+    group: 'Your own reports',
+    items: [
+      { href: '/reports/custom',    label: 'Custom builder',    desc: 'Pick fields and filters, then export', icon: SlidersHorizontal },
+      { href: '/reports/export',    label: 'Data export',       desc: 'Download bookings, payments and more as CSV', icon: Download },
+      { href: '/reports/schedules', label: 'Scheduled reports', desc: 'Email a CSV to your team on a schedule', icon: CalendarClock },
+    ],
+  },
 ]
 
 export default async function ReportsPage({
@@ -110,672 +123,448 @@ export default async function ReportsPage({
 
   const topMethod = methods[0]
   const paymentMethodsTotal = methods.reduce((sum, method) => sum + method.amount, 0)
-
   const maxRevenue = Math.max(...revenue6m.map((m) => m.amount), 1)
-  const today = new Date().toLocaleDateString('en-GH', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-  })
+  const methodLabel = (m: string) => METHOD_LABEL[m as keyof typeof METHOD_LABEL] ?? (m === 'momo' ? 'Mobile money' : humanizeStatus(m))
+
+  const periodPicker = (extra: string) => (
+    <PeriodArchivePicker
+      basePath="/reports"
+      extraParams={{ report: extra }}
+      mode={archiveMode}
+      periods={pmPeriods}
+      selectedIdx={archiveIdx}
+    />
+  )
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Reports</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">{today}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-success-subtle px-2.5 py-1 text-xs font-medium text-success">
-            Live data
-          </span>
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Reports"
+        description={formatDate(new Date(), 'long')}
+        meta={<Badge tone="success" dot>Live data</Badge>}
+        className="mb-0"
+        toolbar={
+          <LinkTabs
+            aria-label="Reports"
+            active={`/reports?report=${IN_PAGE_TABS.some((t) => t.value === report) ? report : 'overview'}`}
+            items={IN_PAGE_TABS.map((t) => ({
+              href: `/reports?report=${t.value}`,
+              label: t.label,
+              count: t.value === 'overdue' && overdue.length > 0 ? overdue.length : undefined,
+            }))}
+          />
+        }
+      />
 
-      {/* Headline KPI cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10">
-              <TrendingUp className="h-4 w-4 text-brand" />
-            </div>
-            <p className="text-xs text-text-tertiary">Recognized revenue MTD</p>
-          </div>
-          <p className="mt-3 font-mono text-xl font-bold text-text-primary">{formatGHS(ytd.mtdTotal)}</p>
-          <p className="mt-0.5 text-xs text-text-secondary">YTD: {formatGHS(ytd.ytdTotal)}</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-success/10">
-              <BedDouble className="h-4 w-4 text-success" />
-            </div>
-            <p className="text-xs text-text-tertiary">Occupancy</p>
-          </div>
-          <p className="mt-3 text-xl font-bold text-text-primary">{occupancy.occupancyPct}%</p>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            {occupancy.occupied} of {occupancy.total} rooms
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-info/10">
-              <Users className="h-4 w-4 text-info" />
-            </div>
-            <p className="text-xs text-text-tertiary">Total Bookings</p>
-          </div>
-          <p className="mt-3 text-xl font-bold text-text-primary">{bookings.total}</p>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            {bookings.byStatus['checked_in'] ?? 0} currently checked in
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-danger/20 bg-danger-subtle p-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-danger/10">
-              <AlertTriangle className="h-4 w-4 text-danger" />
-            </div>
-            <p className="text-xs text-danger">Overdue</p>
-          </div>
-          <p className="mt-3 font-mono text-xl font-bold text-danger">{formatGHS(ytd.overdueTotal)}</p>
-          <p className="mt-0.5 text-xs text-danger/70">{overdue.length} bookings outstanding</p>
-        </div>
-      </div>
-
-      {/* Report tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-border pb-1">
-        {REPORT_TABS.map((t) => (
-          <Link
-            key={t.value}
-            href={(t as any).href ?? `/reports?report=${t.value}`}
-            className={`rounded-t-md px-4 py-2 text-sm font-medium transition-colors ${
-              report === t.value
-                ? 'border-b-2 border-brand text-brand'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {t.label}
-            {t.value === 'overdue' && overdue.length > 0 && (
-              <span className="ml-1.5 rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {overdue.length}
-              </span>
-            )}
-          </Link>
-        ))}
-      </div>
+      {/* Headline numbers */}
+      <StatStrip columns={4}>
+        <Stat label="Recognised revenue this month" value={<Money value={ytd.mtdTotal} />} hint={<>Year to date <Money value={ytd.ytdTotal} /></>} />
+        <Stat label="Occupancy" value={`${occupancy.occupancyPct}%`} hint={`${occupancy.occupied} of ${occupancy.total} rooms`} />
+        <Stat label="Total bookings" value={formatNumber(bookings.total)} hint={`${bookings.byStatus['checked_in'] ?? 0} checked in now`} />
+        <Stat
+          label="Overdue"
+          value={<Money value={ytd.overdueTotal} />}
+          tone={ytd.overdueTotal > 0 ? 'danger' : 'default'}
+          hint={`${overdue.length} booking${overdue.length === 1 ? '' : 's'} outstanding`}
+          href={overdue.length > 0 ? '/reports?report=overdue' : undefined}
+        />
+      </StatStrip>
 
       {/* ── OVERVIEW ──────────────────────────────────────────────── */}
       {report === 'overview' && (
-        <div className="space-y-6">
-          {/* Revenue bar chart */}
-          <div className="rounded-xl border border-border bg-surface p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold text-text-primary">Recognized Revenue — Last 6 Months</h2>
-                <p className="text-xs text-text-tertiary mt-0.5">Successful payments only</p>
-              </div>
-              <BarChart3 className="h-4 w-4 text-text-tertiary" />
-            </div>
-            <div className="flex items-end gap-3 h-40">
-              {revenue6m.map((m) => {
-                const heightPct = maxRevenue > 0 ? (m.amount / maxRevenue) * 100 : 0
-                return (
-                  <div key={m.month} className="flex flex-1 flex-col items-center gap-1">
-                    <p className="text-[10px] font-mono text-text-tertiary">
-                      {m.amount === 0 ? '—'
-                        : m.amount >= 100_000
-                          ? `GH₵${(m.amount / 100 / 1000).toFixed(1)}k`
-                          : formatGHS(m.amount)}
-                    </p>
-                    <div className="w-full flex items-end" style={{ height: '100px' }}>
-                      <div
-                        className="w-full rounded-t-md bg-brand transition-all"
-                        style={{ height: `${Math.max(heightPct, m.amount > 0 ? 4 : 0)}%` }}
-                      />
-                    </div>
-                    <p className="text-[10px] text-text-secondary text-center">{m.label}</p>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+        <>
+          <ReportCard title="Recognised revenue, last 6 months" description="Successful payments only">
+            <ColumnChart
+              caption="Recognised revenue per month"
+              data={revenue6m.map((m) => ({
+                key: m.month,
+                label: m.label,
+                value: m.amount,
+                display: m.amount === 0 ? '—' : formatMoney(m.amount, { compact: m.amount >= 100_000 }),
+              }))}
+            />
+          </ReportCard>
 
-          {/* Two-column: methods + booking status */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Payment methods */}
-            <div className="rounded-xl border border-border bg-surface p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CreditCard className="h-4 w-4 text-text-tertiary" />
-                  <h2 className="font-semibold text-text-primary">Payment Methods</h2>
-                </div>
-                <PeriodArchivePicker
-                  basePath="/reports"
-                  extraParams={{ report: 'overview' }}
-                  mode={archiveMode}
-                  periods={pmPeriods}
-                  selectedIdx={archiveIdx}
-                />
-              </div>
-
-              {methods.length > 0 && (
-                <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary">
-                  <span>Top method: <span className="font-semibold text-text-primary">{METHOD_LABEL[topMethod.method as keyof typeof METHOD_LABEL] ?? topMethod.method}</span></span>
-                  <span>Outstanding: <span className="font-mono font-semibold text-danger">{formatGHS(outstanding)}</span></span>
-                </div>
-              )}
-
+            <ReportCard title="Payment methods" description={selectedPmPeriod.label} toolbar={periodPicker('overview')}>
               {methods.length === 0 ? (
-                <p className="text-sm text-text-tertiary">No payment data yet.</p>
+                <EmptyState size="sm" title="No payments in this period" description="Pick another period to see how guests paid." />
               ) : (
-                <div className="space-y-3">
-                  {methods.map((m) => (
-                    <div key={m.method}>
-                      <div className="mb-1 flex justify-between text-xs">
-                        <span className="text-text-primary">
-                          {METHOD_LABEL[m.method as keyof typeof METHOD_LABEL] ?? m.method}
-                          <span className="text-text-tertiary"> · {m.count} payment{m.count === 1 ? '' : 's'}</span>
-                        </span>
-                        <span className="font-mono text-text-secondary">
-                          {formatGHS(m.amount)} · {m.pct}%
-                        </span>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-surface-sunken">
-                        <div
-                          className="h-2 rounded-full bg-brand"
-                          style={{ width: `${m.pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <p className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-text-secondary">
+                    <span>Top method <span className="font-medium text-text-primary">{methodLabel(topMethod.method)}</span></span>
+                    <span>Outstanding <Money value={outstanding} className="font-medium text-danger" /></span>
+                  </p>
+                  <BarList
+                    items={methods.map((m) => ({
+                      key: m.method,
+                      label: <>{methodLabel(m.method)} <span className="text-text-tertiary">· {m.count} payment{m.count === 1 ? '' : 's'}</span></>,
+                      value: <><Money value={m.amount} /> · {m.pct}%</>,
+                      pct: m.pct,
+                    }))}
+                  />
+                </>
               )}
-
-              <div className="mt-4 flex items-center justify-between gap-4 border-t border-border pt-3">
+              <div className="mt-5 flex items-center justify-between gap-4 border-t border-border-muted pt-4">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                    Total received
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-text-tertiary">
-                    All payment methods for this period
-                  </p>
+                  <p className="text-[13px] font-medium text-text-primary">Total received</p>
+                  <p className="text-xs text-text-tertiary">All payment methods for this period</p>
                 </div>
-                <p className="font-mono text-lg font-bold text-brand">
-                  {formatGHS(paymentMethodsTotal)}
-                </p>
+                <Money value={paymentMethodsTotal} className="text-lg font-semibold text-text-primary" />
               </div>
-            </div>
+            </ReportCard>
 
-            {/* Booking status breakdown */}
-            <div className="rounded-xl border border-border bg-surface p-5">
-              <div className="mb-4 flex items-center gap-2">
-                <BedDouble className="h-4 w-4 text-text-tertiary" />
-                <h2 className="font-semibold text-text-primary">Booking Status</h2>
-                <span className="text-xs text-text-tertiary">(all time)</span>
-              </div>
+            <ReportCard title="Booking status" description="All time">
               {bookings.total === 0 ? (
-                <p className="text-sm text-text-tertiary">No bookings yet.</p>
+                <EmptyState size="sm" title="No bookings yet" />
               ) : (
-                <div className="space-y-3">
-                  {Object.entries(bookings.byStatus)
+                <BarList
+                  items={Object.entries(bookings.byStatus)
                     .sort((a, b) => b[1] - a[1])
                     .map(([status, count]) => {
                       const pct = bookings.total > 0 ? Math.round((count / bookings.total) * 100) : 0
-                      return (
-                        <div key={status}>
-                          <div className="mb-1 flex justify-between text-xs">
-                            <span className="flex items-center gap-1.5 text-text-primary">
-                              <span className={`h-2 w-2 rounded-full ${BOOKING_STATUS_COLOR[status] ?? 'bg-border'}`} />
-                              {BOOKING_STATUS_LABEL[status] ?? status}
-                            </span>
-                            <span className="font-mono text-text-secondary">{count} · {pct}%</span>
-                          </div>
-                          <div className="h-2 w-full rounded-full bg-surface-sunken">
-                            <div
-                              className={`h-2 rounded-full ${BOOKING_STATUS_COLOR[status] ?? 'bg-border'}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      )
+                      return { key: status, label: getStatus(status).label, value: `${count} · ${pct}%`, pct, tone: toneBar(status), dot: true }
                     })}
-                </div>
+                />
               )}
-            </div>
+            </ReportCard>
           </div>
 
-          {/* Overdue preview */}
           {overdue.length > 0 && (
-            <div className="rounded-xl border border-danger/20 bg-danger-subtle p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-danger" />
-                  <h2 className="font-semibold text-danger">Overdue Rent ({overdue.length})</h2>
-                </div>
-                <Link
-                  href="/reports?report=overdue"
-                  className="flex items-center gap-1 text-xs font-medium text-danger hover:underline"
-                >
-                  View all <ArrowUpRight className="h-3 w-3" />
-                </Link>
-              </div>
-              <div className="space-y-2">
+            <ReportCard
+              title={`Overdue rent (${overdue.length})`}
+              flush
+              actions={
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/reports?report=overdue">View all <ArrowRight aria-hidden="true" /></Link>
+                </Button>
+              }
+            >
+              <ListGroup inset={false} className="[&>ul]:border-0">
                 {overdue.slice(0, 5).map((b) => (
-                  <div key={b.id} className="flex items-center justify-between rounded-lg bg-white/50 px-3 py-2">
-                    <div>
-                      <p className="text-sm font-medium text-text-primary">
-                        {b.occupant?.first_name} {b.occupant?.last_name}
-                      </p>
-                      <p className="text-xs text-text-secondary">
-                        Room {b.room?.room_number} · {b.daysOverdue}d overdue
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-mono text-sm font-bold text-danger">{formatGHS(b.balance)}</p>
-                      <Link
-                        href={`/bookings/${b.id}`}
-                        className="text-xs text-brand hover:underline"
-                      >
-                        View
-                      </Link>
-                    </div>
-                  </div>
+                  <ListRow
+                    key={b.id}
+                    href={`/bookings/${b.id}`}
+                    title={`${b.occupant?.first_name ?? ''} ${b.occupant?.last_name ?? ''}`}
+                    subtitle={`Room ${b.room?.room_number ?? '—'} · ${b.daysOverdue} days overdue`}
+                    trailing={<Money value={b.balance} className="text-danger" />}
+                  />
                 ))}
-              </div>
-            </div>
+              </ListGroup>
+            </ReportCard>
           )}
-        </div>
+
+          <section aria-labelledby="more-reports" className="pt-2">
+            <SectionHeader title={<span id="more-reports">More reports</span>} />
+            <div className="grid gap-6 lg:grid-cols-3">
+              {MORE_REPORTS.map((g) => (
+                <div key={g.group}>
+                  <h3 className="mb-2 text-[13px] font-medium text-text-tertiary">{g.group}</h3>
+                  <Card>
+                    <ul className="divide-y divide-border-muted">
+                      {g.items.map((it) => {
+                        const Icon = it.icon
+                        return (
+                          <li key={it.href}>
+                            <Link
+                              href={it.href}
+                              className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-raised focus-visible:outline-offset-[-2px]"
+                            >
+                              <Icon className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-medium text-text-primary">{it.label}</span>
+                                <span className="block text-[13px] text-text-tertiary">{it.desc}</span>
+                              </span>
+                              <ArrowRight className="size-4 shrink-0 text-text-placeholder transition-colors group-hover:text-text-secondary" aria-hidden="true" />
+                            </Link>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </Card>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
       )}
 
       {/* ── REVENUE ───────────────────────────────────────────────── */}
       {report === 'revenue' && (
-        <div className="space-y-6">
-          {/* Summary row */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <p className="text-xs text-text-tertiary">Recognized revenue this month</p>
-              <p className="mt-1 font-mono text-xl font-bold text-text-primary">{formatGHS(ytd.mtdTotal)}</p>
-            </div>
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <p className="text-xs text-text-tertiary">Recognized revenue year to date</p>
-              <p className="mt-1 font-mono text-xl font-bold text-success">{formatGHS(ytd.ytdTotal)}</p>
-            </div>
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <p className="text-xs text-text-tertiary">Total billed</p>
-              <p className="mt-1 font-mono text-xl font-bold text-text-primary">{formatGHS(bookings.totalRevenue)}</p>
-              <p className="mt-0.5 text-xs text-text-secondary">Active invoices, including folio charges</p>
-            </div>
-          </div>
+        <>
+          <StatStrip columns={3}>
+            <Stat label="Recognised revenue this month" value={<Money value={ytd.mtdTotal} />} />
+            <Stat label="Recognised revenue year to date" value={<Money value={ytd.ytdTotal} />} />
+            <Stat label="Total billed" value={<Money value={bookings.totalRevenue} />} hint="Active invoices, including folio charges" />
+          </StatStrip>
 
-          {/* Monthly revenue table */}
-          <div className="rounded-xl border border-border bg-surface overflow-hidden">
-            <div className="border-b border-border px-5 py-4">
-              <h2 className="font-semibold text-text-primary">Monthly Recognized Revenue (Last 6 Months)</h2>
-            </div>
-            <table className="w-full text-sm">
-              <thead className="bg-surface-sunken">
-                <tr>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Month</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Revenue</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden sm:table-cell">vs Previous</th>
-                  <th className="px-5 py-3 hidden lg:table-cell" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+          <ReportCard title="Monthly recognised revenue" description="Last 6 months" flush>
+            <Table caption="Monthly recognised revenue">
+              <THead>
+                <TR>
+                  <TH>Month</TH>
+                  <TH align="right">Revenue</TH>
+                  <TH align="right" className="hidden sm:table-cell">Vs previous month</TH>
+                  <TH className="hidden w-48 lg:table-cell"><span className="sr-only">Share of best month</span></TH>
+                </TR>
+              </THead>
+              <TBody>
                 {revenue6m.map((m, i) => {
                   const prev = revenue6m[i - 1]
-                  const change = prev && prev.amount > 0
-                    ? ((m.amount - prev.amount) / prev.amount) * 100
-                    : null
+                  const change = prev && prev.amount > 0 ? ((m.amount - prev.amount) / prev.amount) * 100 : null
                   const barPct = maxRevenue > 0 ? (m.amount / maxRevenue) * 100 : 0
-
                   return (
-                    <tr key={m.month} className="hover:bg-surface-raised transition-colors">
-                      <td className="px-5 py-3 font-medium text-text-primary">{m.label}</td>
-                      <td className="px-5 py-3 text-right font-mono font-semibold text-text-primary">
-                        {m.amount > 0 ? formatGHS(m.amount) : <span className="text-text-disabled">—</span>}
-                      </td>
-                      <td className="px-5 py-3 text-right hidden sm:table-cell">
-                        {change !== null ? (
-                          <span className={`flex items-center justify-end gap-1 text-xs font-medium ${change >= 0 ? 'text-success' : 'text-danger'}`}>
-                            {change >= 0
-                              ? <TrendingUp className="h-3 w-3" />
-                              : <TrendingDown className="h-3 w-3" />}
-                            {Math.abs(change).toFixed(1)}%
-                          </span>
-                        ) : (
-                          <span className="text-xs text-text-disabled">—</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 hidden lg:table-cell w-48">
-                        <div className="h-1.5 w-full rounded-full bg-surface-sunken">
-                          <div
-                            className="h-1.5 rounded-full bg-brand"
-                            style={{ width: `${barPct}%` }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
+                    <TR key={m.month}>
+                      <TD className="font-medium">{m.label}</TD>
+                      <TD align="right">{m.amount > 0 ? <Money value={m.amount} /> : <span className="text-text-tertiary">—</span>}</TD>
+                      <TD align="right" className="hidden sm:table-cell">
+                        {change !== null ? <PercentDelta value={Number(change.toFixed(1))} /> : <span className="text-text-tertiary">—</span>}
+                      </TD>
+                      <TD className="hidden lg:table-cell"><InlineBar pct={barPct} /></TD>
+                    </TR>
                   )
                 })}
-              </tbody>
-            </table>
-          </div>
+              </TBody>
+            </Table>
+          </ReportCard>
 
-          {/* Payment method table */}
-          <div className="rounded-xl border border-border bg-surface overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
-              <div>
-                <h2 className="font-semibold text-text-primary">Revenue by Payment Method</h2>
-                <p className="text-xs text-text-tertiary mt-0.5">{selectedPmPeriod.label}</p>
-              </div>
-              <PeriodArchivePicker
-                basePath="/reports"
-                extraParams={{ report: 'revenue' }}
-                mode={archiveMode}
-                periods={pmPeriods}
-                selectedIdx={archiveIdx}
-              />
-            </div>
+          <ReportCard title="Revenue by payment method" description={selectedPmPeriod.label} toolbar={periodPicker('revenue')} flush>
             {methods.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-text-tertiary">No payment data yet.</p>
+              <EmptyState size="sm" title="No payments in this period" description="Pick another period to see how guests paid." />
             ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-surface-sunken">
-                  <tr>
-                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Method</th>
-                    <th className="px-5 py-3 text-center text-xs font-semibold uppercase tracking-wide text-text-tertiary">Payments</th>
-                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Amount</th>
-                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Share</th>
-                    <th className="px-5 py-3 hidden md:table-cell" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+              <Table caption="Revenue by payment method">
+                <THead>
+                  <TR>
+                    <TH>Method</TH>
+                    <TH align="right">Payments</TH>
+                    <TH align="right">Amount</TH>
+                    <TH align="right">Share</TH>
+                    <TH className="hidden w-40 md:table-cell"><span className="sr-only">Share bar</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
                   {methods.map((m) => (
-                    <tr key={m.method} className="hover:bg-surface-raised transition-colors">
-                      <td className="px-5 py-3 font-medium text-text-primary">{METHOD_LABEL[m.method as keyof typeof METHOD_LABEL] ?? m.method}</td>
-                      <td className="px-5 py-3 text-center text-text-secondary">{m.count}</td>
-                      <td className="px-5 py-3 text-right font-mono text-text-primary">{formatGHS(m.amount)}</td>
-                      <td className="px-5 py-3 text-right text-text-secondary">{m.pct}%</td>
-                      <td className="px-5 py-3 hidden md:table-cell w-40">
-                        <div className="h-1.5 w-full rounded-full bg-surface-sunken">
-                          <div className="h-1.5 rounded-full bg-brand" style={{ width: `${m.pct}%` }} />
-                        </div>
-                      </td>
-                    </tr>
+                    <TR key={m.method}>
+                      <TD className="font-medium">{methodLabel(m.method)}</TD>
+                      <TD align="right" muted>{m.count}</TD>
+                      <TD align="right"><Money value={m.amount} /></TD>
+                      <TD align="right" muted>{m.pct}%</TD>
+                      <TD className="hidden md:table-cell"><InlineBar pct={m.pct} /></TD>
+                    </TR>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+                <TFoot>
+                  <TR>
+                    <TD>Total</TD>
+                    <TD align="right">{methods.reduce((s, m) => s + m.count, 0)}</TD>
+                    <TD align="right"><Money value={paymentMethodsTotal} /></TD>
+                    <TD />
+                    <TD className="hidden md:table-cell" />
+                  </TR>
+                </TFoot>
+              </Table>
             )}
-          </div>
-        </div>
+          </ReportCard>
+        </>
       )}
 
       {/* ── OCCUPANCY ─────────────────────────────────────────────── */}
       {report === 'occupancy' && (
-        <div className="space-y-6">
-          {/* Room status summary */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {[
-              { label: 'Total rooms',  value: occupancy.total,    color: 'text-text-primary', bg: 'bg-surface' },
-              { label: 'Occupied',     value: occupancy.occupied, color: 'text-success',      bg: 'bg-success-subtle border-success/20' },
-              { label: 'Reserved',     value: occupancy.reserved, color: 'text-warning-fg',   bg: 'bg-warning-subtle border-warning/20' },
-              { label: 'Available',    value: occupancy.available,color: 'text-info',          bg: 'bg-info-subtle border-info/20' },
-            ].map((s) => (
-              <div key={s.label} className={`rounded-xl border border-border p-4 ${s.bg}`}>
-                <p className="text-xs text-text-tertiary">{s.label}</p>
-                <p className={`mt-1 text-2xl font-bold ${s.color}`}>{s.value}</p>
-              </div>
-            ))}
-          </div>
+        <>
+          <StatStrip columns={4}>
+            <Stat label="Total rooms" value={occupancy.total} />
+            <Stat label="Occupied" value={occupancy.occupied} />
+            <Stat label="Reserved" value={occupancy.reserved} />
+            <Stat label="Available" value={occupancy.available} />
+          </StatStrip>
 
-          {/* Occupancy rate visual */}
-          <div className="rounded-xl border border-border bg-surface p-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-text-primary">Overall Occupancy Rate</h2>
-              <span className="text-2xl font-bold text-text-primary">{occupancy.occupancyPct}%</span>
+          <ReportCard
+            title="Overall occupancy"
+            actions={<span className="num text-2xl font-semibold text-text-primary">{occupancy.occupancyPct}%</span>}
+          >
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+              <div className="h-full bg-chart-1" style={{ width: `${occupancy.total ? (occupancy.occupied / occupancy.total) * 100 : 0}%` }} />
+              <div className="h-full bg-chart-3" style={{ width: `${occupancy.total ? (occupancy.reserved / occupancy.total) * 100 : 0}%` }} />
             </div>
-            <div className="h-4 w-full rounded-full bg-surface-sunken overflow-hidden">
-              <div
-                className="h-4 rounded-full bg-success transition-all"
-                style={{ width: `${occupancy.occupancyPct}%` }}
+            <div className="mt-3">
+              <Legend
+                items={[
+                  { label: `Occupied (${occupancy.occupied})`, tone: 1 },
+                  { label: `Reserved (${occupancy.reserved})`, tone: 3 },
+                  { label: `Available (${occupancy.available})`, tone: 'neutral' },
+                ]}
               />
             </div>
-            <div className="mt-3 flex gap-6 text-xs text-text-secondary">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-success" />Occupied ({occupancy.occupied})</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-warning" />Reserved ({occupancy.reserved})</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-border" />Available ({occupancy.available})</span>
-            </div>
-          </div>
+          </ReportCard>
 
-          {/* By category */}
-          <div className="rounded-xl border border-border bg-surface overflow-hidden">
-            <div className="border-b border-border px-5 py-4">
-              <h2 className="font-semibold text-text-primary">Occupancy by Room Category</h2>
-            </div>
+          <ReportCard title="Occupancy by room category" flush>
             {occupancy.byCategory.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-text-tertiary">No room data yet.</p>
+              <EmptyState size="sm" title="No rooms yet" description="Add rooms to see occupancy by category." />
             ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-surface-sunken">
-                  <tr>
-                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Category</th>
-                    <th className="px-5 py-3 text-center text-xs font-semibold uppercase tracking-wide text-text-tertiary">Total</th>
-                    <th className="px-5 py-3 text-center text-xs font-semibold uppercase tracking-wide text-text-tertiary">Occupied</th>
-                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Rate</th>
-                    <th className="px-5 py-3 hidden md:table-cell" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+              <Table caption="Occupancy by room category">
+                <THead>
+                  <TR>
+                    <TH>Category</TH>
+                    <TH align="right">Rooms</TH>
+                    <TH align="right">Occupied</TH>
+                    <TH align="right">Rate</TH>
+                    <TH className="hidden w-40 md:table-cell"><span className="sr-only">Rate bar</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
                   {occupancy.byCategory.map((c) => (
-                    <tr key={c.name} className="hover:bg-surface-raised transition-colors">
-                      <td className="px-5 py-3 font-medium text-text-primary">{c.name}</td>
-                      <td className="px-5 py-3 text-center text-text-secondary">{c.total}</td>
-                      <td className="px-5 py-3 text-center text-text-secondary">{c.occupied}</td>
-                      <td className="px-5 py-3 text-right font-semibold">
-                        <span className={c.pct >= 80 ? 'text-success' : c.pct >= 50 ? 'text-warning-fg' : 'text-danger'}>
-                          {c.pct}%
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 hidden md:table-cell w-40">
-                        <div className="h-1.5 w-full rounded-full bg-surface-sunken">
-                          <div
-                            className={`h-1.5 rounded-full ${c.pct >= 80 ? 'bg-success' : c.pct >= 50 ? 'bg-warning' : 'bg-danger'}`}
-                            style={{ width: `${c.pct}%` }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
+                    <TR key={c.name}>
+                      <TD className="font-medium">{c.name}</TD>
+                      <TD align="right" muted>{c.total}</TD>
+                      <TD align="right" muted>{c.occupied}</TD>
+                      <TD align="right" className="font-medium">{c.pct}%</TD>
+                      <TD className="hidden md:table-cell">
+                        <InlineBar pct={c.pct} tone={c.pct >= 80 ? 1 : c.pct >= 50 ? 2 : 4} />
+                      </TD>
+                    </TR>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
-          </div>
+          </ReportCard>
 
-          {/* Housekeeping status */}
-          <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="font-semibold text-text-primary mb-4">Housekeeping Status</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <ReportCard title="Housekeeping status">
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {Object.entries(occupancy.hkStatus).map(([status, count]) => (
-                <div key={status} className="rounded-lg border border-border bg-surface-raised p-3 text-center">
-                  <div className={`mx-auto mb-2 h-3 w-3 rounded-full ${HK_COLOR[status] ?? 'bg-border'}`} />
-                  <p className="text-xs text-text-secondary">{HK_LABEL[status] ?? status}</p>
-                  <p className="mt-0.5 text-lg font-bold text-text-primary">{count}</p>
-                </div>
+                <li key={status} className="rounded-md border border-border-muted bg-surface-raised px-3 py-3">
+                  <StatusBadge status={status} label={HK_LABEL[status] ?? undefined} />
+                  <p className="num mt-2 text-xl font-semibold text-text-primary">{count as number}</p>
+                </li>
               ))}
-            </div>
-          </div>
-        </div>
+            </ul>
+          </ReportCard>
+        </>
       )}
 
       {/* ── OVERDUE RENT ──────────────────────────────────────────── */}
       {report === 'overdue' && (
-        <div className="space-y-4">
-          {/* Summary */}
-          <div className="rounded-xl border border-danger/20 bg-danger-subtle p-5">
-            <div className="flex items-center gap-3">
-              <AlertTriangle className="h-5 w-5 text-danger" />
-              <div>
-                <p className="font-semibold text-danger">
-                  {formatGHS(ytd.overdueTotal)} outstanding across {overdue.length} booking{overdue.length !== 1 ? 's' : ''}
-                </p>
-                <p className="text-xs text-danger/70 mt-0.5">
-                  Active occupants who have passed their check-in date with unpaid or partial balances
-                </p>
-              </div>
-            </div>
-          </div>
-
+        <>
           {overdue.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-success-subtle">
-                <TrendingUp className="h-5 w-5 text-success" />
-              </div>
-              <p className="font-medium text-text-primary">All clear — no overdue rent</p>
-              <p className="text-sm text-text-secondary">All active occupants are up to date on payments.</p>
-            </div>
+            <Card>
+              <EmptyState
+                icon={<Users />}
+                title="No overdue rent"
+                description="All active occupants are up to date on payments."
+              />
+            </Card>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-sm">
-                <thead className="border-b border-border bg-surface-sunken">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Occupant</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Room</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden lg:table-cell">Check-in</th>
-                    <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-text-tertiary">Days Overdue</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Billed</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Paid</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Balance</th>
-                    <th className="px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+            <>
+              <Alert tone="danger" title={<>{formatMoney(ytd.overdueTotal)} outstanding across {overdue.length} booking{overdue.length !== 1 ? 's' : ''}</>}>
+                Active occupants past their check-in date with unpaid or part-paid balances.
+              </Alert>
+
+              <Card className="hidden overflow-hidden md:block">
+                <Table caption="Overdue rent">
+                  <THead>
+                    <TR>
+                      <TH>Occupant</TH>
+                      <TH>Room</TH>
+                      <TH className="hidden lg:table-cell">Check-in</TH>
+                      <TH align="right">Days overdue</TH>
+                      <TH align="right">Billed</TH>
+                      <TH align="right">Paid</TH>
+                      <TH align="right">Balance</TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {overdue.map((b) => (
+                      <TR key={b.id} href={`/bookings/${b.id}`}>
+                        <TD>
+                          <RowLink href={`/bookings/${b.id}`}>
+                            {b.occupant?.first_name} {b.occupant?.last_name}
+                          </RowLink>
+                          {(b.occupant?.student_id || b.occupant?.phone) && (
+                            <p className="text-xs text-text-tertiary">{[b.occupant?.student_id, b.occupant?.phone].filter(Boolean).join(' · ')}</p>
+                          )}
+                        </TD>
+                        <TD muted>
+                          Room {b.room?.room_number}
+                          {b.room?.block ? ` · Block ${b.room.block}` : ''}
+                        </TD>
+                        <TD muted className="hidden whitespace-nowrap lg:table-cell">{formatDate(b.check_in_date)}</TD>
+                        <TD align="right">
+                          <Badge tone={b.daysOverdue > 7 ? 'danger' : 'warning'}>{b.daysOverdue} days</Badge>
+                        </TD>
+                        <TD align="right" muted><Money value={b.final_amount} /></TD>
+                        <TD align="right" muted><Money value={b.paid_amount} /></TD>
+                        <TD align="right" className="font-semibold"><Money value={b.balance} className="text-danger" /></TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                  <TFoot>
+                    <TR>
+                      <TD colSpan={6} className="text-right">Total outstanding</TD>
+                      <TD align="right"><Money value={ytd.overdueTotal} className="text-danger" /></TD>
+                    </TR>
+                  </TFoot>
+                </Table>
+              </Card>
+
+              <div className="md:hidden">
+                <ListGroup>
                   {overdue.map((b) => (
-                    <tr key={b.id} className="hover:bg-surface-raised transition-colors">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-text-primary">
-                          {b.occupant?.first_name} {b.occupant?.last_name}
-                        </p>
-                        {b.occupant?.student_id && (
-                          <p className="text-xs text-text-tertiary">{b.occupant.student_id}</p>
-                        )}
-                        {b.occupant?.phone && (
-                          <p className="text-xs text-text-tertiary">{b.occupant.phone}</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-text-secondary hidden md:table-cell">
-                        Room {b.room?.room_number}
-                        {b.room?.block ? ` · Block ${b.room.block}` : ''}
-                      </td>
-                      <td className="px-4 py-3 text-text-secondary text-xs hidden lg:table-cell whitespace-nowrap">
-                        {new Date(b.check_in_date).toLocaleDateString('en-GH', {
-                          day: 'numeric', month: 'short', year: 'numeric',
-                        })}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          b.daysOverdue > 30 ? 'bg-danger text-white' :
-                          b.daysOverdue > 7  ? 'bg-danger-subtle text-danger' :
-                          'bg-warning-subtle text-warning-fg'
-                        }`}>
-                          {b.daysOverdue}d
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-text-secondary">{formatGHS(b.final_amount)}</td>
-                      <td className="px-4 py-3 text-right font-mono text-success">{formatGHS(b.paid_amount)}</td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-danger">{formatGHS(b.balance)}</td>
-                      <td className="px-4 py-3 text-right">
-                        <Link
-                          href={`/bookings/${b.id}`}
-                          className="text-xs font-medium text-brand hover:text-brand-hover transition-colors"
-                        >
-                          View
-                        </Link>
-                      </td>
-                    </tr>
+                    <ListRow
+                      key={b.id}
+                      href={`/bookings/${b.id}`}
+                      title={`${b.occupant?.first_name ?? ''} ${b.occupant?.last_name ?? ''}`}
+                      subtitle={`Room ${b.room?.room_number ?? '—'} · since ${formatDate(b.check_in_date, "dayMonth")}`}
+                      trailing={<Money value={b.balance} className="text-danger" />}
+                      meta={<Badge tone={b.daysOverdue > 7 ? 'danger' : 'warning'}>{b.daysOverdue} days</Badge>}
+                    />
                   ))}
-                </tbody>
-                <tfoot className="border-t-2 border-border bg-surface-sunken">
-                  <tr>
-                    <td colSpan={6} className="px-4 py-3 text-right text-sm font-semibold text-text-primary">
-                      Total outstanding
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-danger">
-                      {formatGHS(ytd.overdueTotal)}
-                    </td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                </ListGroup>
+                <div className="mt-3 flex items-center justify-between rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm font-semibold">
+                  <span>Total outstanding</span>
+                  <Money value={ytd.overdueTotal} className="text-danger" />
+                </div>
+              </div>
+            </>
           )}
-        </div>
+        </>
       )}
 
       {/* ── BOOKINGS ──────────────────────────────────────────────── */}
       {report === 'bookings' && (
-        <div className="space-y-6">
-          {/* Summary cards */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <>
+          <StatStrip>
             {Object.entries(bookings.byStatus).map(([status, count]) => (
-              <div key={status} className="rounded-xl border border-border bg-surface p-4">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <span className={`h-2 w-2 rounded-full ${BOOKING_STATUS_COLOR[status] ?? 'bg-border'}`} />
-                  <p className="text-xs text-text-tertiary">{BOOKING_STATUS_LABEL[status] ?? status}</p>
-                </div>
-                <p className="text-xl font-bold text-text-primary">{count}</p>
-                <p className="text-xs text-text-secondary mt-0.5">
-                  {bookings.total > 0 ? Math.round((count / bookings.total) * 100) : 0}% of total
-                </p>
-              </div>
+              <Stat
+                key={status}
+                label={<span className="inline-flex items-center gap-1.5"><StatusBadge status={status} /></span>}
+                value={count}
+                hint={`${bookings.total > 0 ? Math.round((count / bookings.total) * 100) : 0}% of total`}
+              />
             ))}
-          </div>
+          </StatStrip>
 
-          {/* Financials */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <p className="text-xs text-text-tertiary">Total billed</p>
-              <p className="mt-1 font-mono text-lg font-bold text-text-primary">{formatGHS(bookings.totalRevenue)}</p>
-            </div>
-            <div className="rounded-xl border border-success/20 bg-success-subtle p-4">
-              <p className="text-xs text-success">Total collected</p>
-              <p className="mt-1 font-mono text-lg font-bold text-success">{formatGHS(bookings.totalPaid)}</p>
-              <p className="mt-0.5 text-xs text-success/70">
-                {bookings.totalRevenue > 0 ? Math.round((bookings.totalPaid / bookings.totalRevenue) * 100) : 0}% collection rate
-              </p>
-            </div>
-            <div className="rounded-xl border border-danger/20 bg-danger-subtle p-4">
-              <p className="text-xs text-danger">Outstanding</p>
-              <p className="mt-1 font-mono text-lg font-bold text-danger">{formatGHS(bookings.totalOutstanding)}</p>
-            </div>
-          </div>
+          <StatStrip columns={3}>
+            <Stat label="Total billed" value={<Money value={bookings.totalRevenue} />} />
+            <Stat
+              label="Total collected"
+              value={<Money value={bookings.totalPaid} />}
+              hint={`${bookings.totalRevenue > 0 ? Math.round((bookings.totalPaid / bookings.totalRevenue) * 100) : 0}% collection rate`}
+            />
+            <Stat label="Outstanding" value={<Money value={bookings.totalOutstanding} />} tone={bookings.totalOutstanding > 0 ? 'danger' : 'default'} />
+          </StatStrip>
 
-          {/* Booking source */}
           {Object.keys(bookings.bySource).length > 0 && (
-            <div className="rounded-xl border border-border bg-surface p-5">
-              <h2 className="font-semibold text-text-primary mb-4">Booking Source</h2>
-              <div className="space-y-3">
-                {Object.entries(bookings.bySource)
+            <ReportCard title="Where bookings come from">
+              <BarList
+                items={Object.entries(bookings.bySource)
                   .sort((a, b) => b[1] - a[1])
                   .map(([source, count]) => {
                     const pct = bookings.total > 0 ? Math.round((count / bookings.total) * 100) : 0
-                    const label = SOURCE_LABEL[source] ?? source
-                    return (
-                      <div key={source}>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="text-text-primary capitalize">{label}</span>
-                          <span className="font-mono text-text-secondary">{count} · {pct}%</span>
-                        </div>
-                        <div className="h-2 w-full rounded-full bg-surface-sunken">
-                          <div className="h-2 rounded-full bg-brand" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    )
+                    return { key: source, label: SOURCE_LABEL[source] ?? source, value: `${count} · ${pct}%`, pct }
                   })}
-              </div>
-            </div>
+              />
+            </ReportCard>
           )}
-        </div>
+        </>
       )}
     </div>
   )

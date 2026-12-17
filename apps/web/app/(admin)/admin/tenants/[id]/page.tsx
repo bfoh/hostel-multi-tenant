@@ -1,9 +1,23 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { XCircle } from 'lucide-react'
 import { TenantAdminActions } from '@/components/admin/tenant-admin-actions'
+import { TenantStatusBadge, businessTypeLabel, planLabel } from '@/components/admin/tenant-status'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DescriptionList } from '@/components/ui/description-list'
+import { Alert } from '@/components/ui/alert'
+import { EmptyState } from '@/components/ui/empty-state'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { formatDate, formatNumber } from '@/lib/format'
+import { humanizeStatus } from '@/lib/status'
 
-export const metadata: Metadata = { title: 'Tenant — Super Admin' }
+export const metadata: Metadata = { title: 'Property — Platform admin' }
 
 async function getTenant(id: string) {
   const admin = createAdminClient()
@@ -46,18 +60,12 @@ async function getTenant(id: string) {
   }
 }
 
-const STATUS_COLOR: Record<string, string> = {
-  active:        'bg-green-900/50 text-green-400',
-  trial:         'bg-yellow-900/50 text-yellow-400',
-  trial_expired: 'bg-orange-900/50 text-orange-400',
-  suspended:     'bg-red-900/50 text-red-400',
-  cancelled:     'bg-gray-700 text-gray-400',
-}
-
-const BUSINESS_TYPE_COLOR: Record<string, string> = {
-  hostel: 'bg-blue-900/50 text-blue-400',
-  hotel:  'bg-purple-900/50 text-purple-400',
-}
+const yesNo = (ok: boolean, yes: string, no: string) => (
+  <span className={ok ? 'text-text-primary' : 'inline-flex items-center gap-1.5 font-medium text-danger'}>
+    {!ok && <XCircle className="size-4" aria-hidden="true" />}
+    {ok ? yes : no}
+  </span>
+)
 
 export default async function TenantAdminPage({
   params,
@@ -69,140 +77,150 @@ export default async function TenantAdminPage({
   if (!data) notFound()
 
   const { tenant, stats, members } = data
+  const visibleStatus = ['trial', 'active', 'trial_expired'].includes(tenant.status)
+  const hiddenFromDirectory = !tenant.listed_publicly || stats.activeCategories === 0 || !visibleStatus
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">{tenant.name}</h1>
-          <p className="mt-1 text-sm text-white/40 font-mono">{tenant.slug}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className={`rounded-full px-3 py-1 text-sm font-medium capitalize ${BUSINESS_TYPE_COLOR[tenant.business_type] ?? 'text-white/50'}`}>
-            {tenant.business_type}
-          </span>
-          <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_COLOR[tenant.status] ?? 'text-white/50'}`}>
-            {tenant.status}
-          </span>
-        </div>
+    <div className="mx-auto max-w-[60rem]">
+      <PageHeader
+        breadcrumbs={[{ label: 'Properties', href: '/admin/tenants' }, { label: tenant.name }]}
+        title={tenant.name}
+        description={<span className="ref-number">{tenant.slug}</span>}
+        meta={
+          <>
+            <Badge tone="neutral">{businessTypeLabel(tenant.business_type)}</Badge>
+            <TenantStatusBadge status={tenant.status} />
+          </>
+        }
+      />
+
+      <StatStrip columns={4} className="mb-6">
+        <Stat label="Rooms" value={formatNumber(stats.rooms)} />
+        <Stat label="Occupants" value={formatNumber(stats.occupants)} />
+        <Stat label="Bookings" value={formatNumber(stats.bookings)} />
+        <Stat label="Booking revenue" value={<Money value={stats.revenue} />} />
+      </StatStrip>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Details</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <DescriptionList
+              items={[
+                { label: 'Plan', value: planLabel(tenant.plan) },
+                { label: 'Country', value: tenant.country ?? '—' },
+                { label: 'Currency', value: tenant.currency ?? '—' },
+                { label: 'Time zone', value: tenant.timezone ?? '—' },
+                { label: 'Billing email', value: tenant.billing_email ?? '—' },
+                { label: 'Created', value: formatDate(tenant.created_at) },
+                { label: 'Trial ends', value: tenant.trial_ends_at ? formatDate(tenant.trial_ends_at) : '—' },
+              ]}
+            />
+          </CardContent>
+        </Card>
+
+        {/* Marketplace visibility diagnostic — the exact conditions
+            lib/directory.ts's searchListings() checks, so a support/admin
+            question like "why isn't this tenant showing up" can be answered
+            from this page alone. */}
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Marketplace visibility</CardTitle>
+            <CardDescription>What the public directory checks before it shows this property.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <DescriptionList
+              items={[
+                { label: 'Listed publicly', value: yesNo(tenant.listed_publicly, 'Yes', 'No') },
+                { label: 'Online booking', value: yesNo(tenant.online_booking_enabled !== false, 'Enabled', 'Paused') },
+                { label: 'Business type', value: businessTypeLabel(tenant.business_type) },
+                ...(tenant.business_type === 'hotel'
+                  ? [{ label: 'Marketplace category', value: <span className="capitalize">{tenant.accommodation_type}</span> }]
+                  : []),
+                {
+                  label: 'Status',
+                  value: yesNo(visibleStatus, 'OK (visible status)', `${humanizeStatus(tenant.status)} (hidden)`),
+                },
+                {
+                  label: 'Active room categories',
+                  value: yesNo(stats.activeCategories > 0, String(stats.activeCategories), String(stats.activeCategories)),
+                },
+              ]}
+            />
+            {hiddenFromDirectory && (
+              <Alert tone="danger">This property won&apos;t appear in the public directory until every row above is satisfied.</Alert>
+            )}
+            {tenant.online_booking_enabled === false && (
+              <Alert tone="warning">
+                Online booking is paused by the owner. The booking page shows no available rooms, whatever the
+                listing visibility.
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          { label: 'Rooms',     value: stats.rooms },
-          { label: 'Occupants', value: stats.occupants },
-          { label: 'Bookings',  value: stats.bookings },
-          {
-            label: 'Revenue',
-            value: `GHS ${stats.revenue.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-          },
-        ].map((s) => (
-          <div key={s.label} className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs text-white/30 uppercase">{s.label}</p>
-            <p className="mt-1 text-xl font-bold text-white">{s.value}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Tenant details */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-white/70 uppercase tracking-wide">Details</h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          {[
-            ['Plan',          tenant.plan],
-            ['Country',       tenant.country],
-            ['Currency',      tenant.currency],
-            ['Timezone',      tenant.timezone],
-            ['Billing email', tenant.billing_email ?? '—'],
-            ['Created',       new Date(tenant.created_at).toLocaleDateString('en-GH', { dateStyle: 'long' })],
-            ['Trial ends',    tenant.trial_ends_at ? new Date(tenant.trial_ends_at).toLocaleDateString('en-GH', { dateStyle: 'long' }) : '—'],
-          ].map(([k, v]) => (
-            <div key={k} className="flex gap-2">
-              <dt className="text-white/30 w-28 shrink-0">{k}</dt>
-              <dd className="text-white capitalize">{v}</dd>
+      <section aria-labelledby="members-heading" className="mt-8">
+        <SectionHeader title={<span id="members-heading">Members ({members.length})</span>} />
+        {members.length === 0 ? (
+          <Card>
+            <EmptyState size="sm" title="No members" description="Nobody has joined this property yet." />
+          </Card>
+        ) : (
+          <>
+            <TableCard className="hidden md:block">
+              <Table caption="Members">
+                <THead>
+                  <TR>
+                    <TH>User ID</TH>
+                    <TH>Role</TH>
+                    <TH>Active</TH>
+                    <TH>Joined</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {members.map((m) => (
+                    <TR key={m.user_id}>
+                      <TD className="ref-number text-text-secondary">{m.user_id}</TD>
+                      <TD className="capitalize">{m.role}</TD>
+                      <TD>
+                        <StatusBadge status={m.is_active ? 'active' : 'inactive'} label={m.is_active ? 'Yes' : 'No'} />
+                      </TD>
+                      <TD muted className="whitespace-nowrap">{m.joined_at ? formatDate(m.joined_at) : '—'}</TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableCard>
+            <div className="md:hidden">
+              <ListGroup>
+                {members.map((m) => (
+                  <ListRow
+                    key={m.user_id}
+                    title={<span className="capitalize">{m.role}</span>}
+                    subtitle={<span className="ref-number">{m.user_id}</span>}
+                    meta={<StatusBadge status={m.is_active ? 'active' : 'inactive'} />}
+                  />
+                ))}
+              </ListGroup>
             </div>
-          ))}
-        </dl>
-      </div>
-
-      {/* Marketplace visibility diagnostic — the exact conditions
-          lib/directory.ts's searchListings() checks, so a support/admin
-          question like "why isn't this tenant showing up" can be answered
-          from this page alone. */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-white/70 uppercase tracking-wide">Marketplace Visibility</h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          {[
-            ['Listed publicly', tenant.listed_publicly ? 'Yes' : 'No'],
-            ['Online booking', tenant.online_booking_enabled === false ? 'Paused' : 'Enabled'],
-            ['Business type', tenant.business_type],
-            ...(tenant.business_type === 'hotel' ? [['Marketplace category', tenant.accommodation_type]] : []),
-            ['Status counts', ['trial', 'active', 'trial_expired'].includes(tenant.status) ? 'OK (visible statuses)' : `${tenant.status} (hidden)`],
-            ['Active room categories', String(stats.activeCategories)],
-          ].map(([k, v]) => (
-            <div key={k} className="flex gap-2">
-              <dt className="text-white/30 w-40 shrink-0">{k}</dt>
-              <dd className={`capitalize ${k === 'Active room categories' && stats.activeCategories === 0 ? 'text-red-400' : (k === 'Listed publicly' && !tenant.listed_publicly) || (k === 'Online booking' && tenant.online_booking_enabled === false) ? 'text-red-400' : 'text-white'}`}>{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {(!tenant.listed_publicly || stats.activeCategories === 0 || !['trial', 'active', 'trial_expired'].includes(tenant.status)) && (
-          <p className="text-xs text-red-400/80">
-            This tenant will not appear in the public directory until every row above is satisfied.
-          </p>
+          </>
         )}
-        {tenant.online_booking_enabled === false && (
-          <p className="text-xs text-red-400/80">
-            Online booking is paused by the owner — the booking page shows zero available rooms regardless of
-            listing visibility.
-          </p>
-        )}
-      </div>
-
-      {/* Members */}
-      <div className="rounded-xl border border-white/10 bg-white/5 overflow-hidden">
-        <div className="px-4 py-3 border-b border-white/10">
-          <h2 className="text-sm font-semibold text-white">Members ({members.length})</h2>
-        </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-white/30 uppercase">
-              <th className="text-left px-4 py-2 font-medium">User ID</th>
-              <th className="text-left px-4 py-2 font-medium">Role</th>
-              <th className="text-left px-4 py-2 font-medium">Active</th>
-              <th className="text-left px-4 py-2 font-medium">Joined</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/5">
-            {members.map((m) => (
-              <tr key={m.user_id} className="hover:bg-white/5 transition-colors">
-                <td className="px-4 py-2.5 font-mono text-xs text-white/40">{m.user_id}</td>
-                <td className="px-4 py-2.5 capitalize text-white/60">{m.role}</td>
-                <td className="px-4 py-2.5">
-                  <span className={`text-xs ${m.is_active ? 'text-green-400' : 'text-white/30'}`}>
-                    {m.is_active ? 'Yes' : 'No'}
-                  </span>
-                </td>
-                <td className="px-4 py-2.5 text-white/40 text-xs">
-                  {m.joined_at ? new Date(m.joined_at).toLocaleDateString('en-GH', { dateStyle: 'medium' }) : '—'}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      </section>
 
       {/* Actions (client component) */}
-      <TenantAdminActions
-        tenantId={tenant.id}
-        tenantSlug={tenant.slug}
-        currentStatus={tenant.status}
-        listedPublicly={tenant.listed_publicly}
-        businessType={tenant.business_type}
-        accommodationType={tenant.accommodation_type}
-      />
+      <div className="mt-8">
+        <TenantAdminActions
+          tenantId={tenant.id}
+          tenantSlug={tenant.slug}
+          currentStatus={tenant.status}
+          listedPublicly={tenant.listed_publicly}
+          businessType={tenant.business_type}
+          accommodationType={tenant.accommodation_type}
+        />
+      </div>
     </div>
   )
 }

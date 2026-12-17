@@ -1,7 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Zap, RefreshCcw } from 'lucide-react'
+import { Zap, RefreshCcw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { formatMoney } from '@/lib/format'
 
 interface Result {
   name: string
@@ -17,12 +22,25 @@ export function BootstrapPlansButton() {
   const [results, setR]   = useState<Result[] | null>(null)
   const [forced, setForced] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const confirm = useConfirm()
 
   async function run(force: boolean) {
-    const confirmMsg = force
-      ? 'Force-recreate all Paystack plans? Old plan codes become orphaned — you must paste the NEW codes into env vars and redeploy for subscriptions to use the new amounts.'
-      : 'Create missing Paystack subscription plans on the platform merchant?'
-    if (!confirm(confirmMsg)) return
+    const ok = await confirm(
+      force
+        ? {
+            title: 'Force-recreate all Paystack plans?',
+            description:
+              'Old plan codes become orphaned. You must paste the new codes into the env vars and redeploy before subscriptions use the new amounts.',
+            confirmLabel: 'Recreate plans',
+            tone: 'danger',
+          }
+        : {
+            title: 'Create missing Paystack plans?',
+            description: 'Creates any missing subscription plans on the platform merchant account.',
+            confirmLabel: 'Create plans',
+          },
+    )
+    if (!ok) return
 
     setBusy(force ? 'force' : 'idempotent')
     setError(null); setR(null); setForced(false)
@@ -44,47 +62,44 @@ export function BootstrapPlansButton() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => run(false)}
-          disabled={busy !== null}
-          className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10 disabled:opacity-50"
-        >
-          {busy === 'idempotent' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-          Bootstrap Paystack plans
-        </button>
-        <button
+        <Button variant="secondary" leadingIcon={<Zap />} onClick={() => run(false)} disabled={busy !== null} loading={busy === 'idempotent'}>
+          Create missing plans
+        </Button>
+        <Button
+          variant="danger-ghost"
+          leadingIcon={<RefreshCcw />}
           onClick={() => run(true)}
           disabled={busy !== null}
-          className="inline-flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+          loading={busy === 'force'}
           title="Recreate plans from scratch (use after price changes)"
         >
-          {busy === 'force' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
           Force-recreate
-        </button>
+        </Button>
       </div>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {results && (
-        <div className="rounded-lg border border-white/10 bg-black/40 p-4 text-xs space-y-2">
-          <p className="text-white/70">
+        <div className="rounded-lg border border-border bg-surface-raised p-3 text-[13px]" role="status">
+          <p className="mb-2 text-text-secondary">
             {forced
-              ? 'Recreated. Paste the NEW env vars below and redeploy. Old codes are now orphaned.'
-              : 'Paste these into env vars (PAYSTACK_PLAN_<TIER>_<INTERVAL>), then redeploy:'}
+              ? 'Recreated. Paste the new env vars below and redeploy. The old codes are now orphaned.'
+              : 'Paste these into the env vars (PAYSTACK_PLAN_<TIER>_<INTERVAL>), then redeploy:'}
           </p>
-          {results.map((r) => (
-            <div key={r.env} className="flex items-baseline gap-3 font-mono">
-              <span className="text-white/80">{r.env}</span>
-              <span className="text-white/40">=</span>
-              <span className={r.created ? 'text-green-400' : 'text-white/60'}>
-                {r.planCode}
-              </span>
-              <span className="text-white/40">GHS {(r.amount / 100).toLocaleString()}</span>
-              {r.created && <span className="text-green-400/80 text-[10px]">NEW</span>}
-            </div>
-          ))}
+          <ul className="flex flex-col divide-y divide-border-muted">
+            {results.map((r) => (
+              <li key={r.env} className="flex flex-col gap-0.5 py-2">
+                <span className="ref-number break-all text-text-primary">{r.env}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="ref-number break-all text-text-secondary">{r.planCode}</span>
+                  <span className="num text-text-tertiary">{formatMoney(r.amount)}</span>
+                  {r.created && <Badge tone="success">New</Badge>}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

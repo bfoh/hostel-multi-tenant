@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { resolveMobileContext } from '@/lib/auth/mobile-context'
 import { getDailyReport } from '@/lib/reports/daily'
 import { DigestCard } from '../_components/digest-card'
+import { PageHeader } from '@/components/ui/page-header'
+import { formatDate } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Digest' }
 export const dynamic = 'force-dynamic'
@@ -30,19 +30,14 @@ export default async function OwnerDigestDayPage({ params }: PageProps) {
   const prevReport = await getDailyReport(tenantId, isoMinus(date, 1))
 
   return (
-    <main
-      className="mx-auto max-w-md px-4 pb-6"
-      style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem))' }}
-    >
-      <header className="mb-4 flex items-center justify-between">
-        <Link href="/owner-digest/history" className="flex items-center gap-1 text-sm text-slate-500">
-          <ChevronLeft className="h-4 w-4" /> History
-        </Link>
-        <h1 className="text-base font-semibold text-slate-900">{date}</h1>
-        <span className="w-16" />
-      </header>
+    <div className="mx-auto w-full max-w-reading">
+      <PageHeader
+        breadcrumbs={[{ label: 'Digest history', href: '/owner-digest/history' }, { label: formatDate(date) }]}
+        title={formatDate(date, 'long')}
+        description="Daily summary"
+      />
       <DigestCard report={report} yesterday={prevReport ?? null} />
-    </main>
+    </div>
   )
 }
 

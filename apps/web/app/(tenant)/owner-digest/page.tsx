@@ -5,6 +5,11 @@ import { createClient } from '@/lib/supabase/server'
 import { resolveMobileContext } from '@/lib/auth/mobile-context'
 import { getDailyReport, getTenantToday } from '@/lib/reports/daily'
 import { DigestCard } from './_components/digest-card'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { formatDate } from '@/lib/format'
+import { History, CalendarClock } from 'lucide-react'
 
 export const metadata: Metadata = { title: 'Daily digest' }
 export const dynamic = 'force-dynamic'
@@ -33,33 +38,37 @@ export default async function OwnerDigestTodayPage() {
   ])
 
   return (
-    <main
-      className="mx-auto max-w-md px-4 pb-6"
-      style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem))' }}
-    >
-      <header className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Today</h1>
-        <Link href="/owner-digest/history" className="text-sm font-semibold text-brand">
-          History
-        </Link>
-      </header>
+    <div className="mx-auto w-full max-w-reading">
+      <PageHeader
+        title="Today"
+        description={formatDate(today, 'long')}
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href="/owner-digest/history">
+              <History aria-hidden="true" />
+              History
+            </Link>
+          </Button>
+        }
+      />
 
       {todayReport ? (
         <DigestCard report={todayReport} yesterday={yesterdayReport ?? null} />
       ) : (
-        <div className="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
-          <p className="text-sm text-slate-600">
-            Today&apos;s summary isn&apos;t ready yet. It&apos;s prepared at the end of each day; check back later or open a past day.
-          </p>
-          <Link
-            href="/owner-digest/history"
-            className="mt-4 inline-block text-sm font-semibold text-brand"
-          >
-            View past digests →
-          </Link>
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<CalendarClock />}
+            title="Today’s summary isn’t ready yet"
+            description="It’s prepared at the end of each day. Check back later, or open a past day."
+            action={
+              <Button variant="secondary" asChild>
+                <Link href="/owner-digest/history">View past digests</Link>
+              </Button>
+            }
+          />
         </div>
       )}
-    </main>
+    </div>
   )
 }
 

@@ -1,115 +1,136 @@
 import * as React from 'react'
-import { Slot } from '@radix-ui/react-slot'
+import { Slot, Slottable } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { Loader2 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
+/**
+ * Button — the one button for the owner/staff app.
+ *
+ *   <Button>Save</Button>                         primary (brand fill)
+ *   <Button variant="secondary">Cancel</Button>   bordered
+ *   <Button variant="ghost" size="sm">Edit</Button>
+ *   <Button variant="danger" loading>Delete</Button>
+ *   <Button asChild><Link href="/x">Open</Link></Button>
+ *
+ * Sizes: sm 32 · md 36 · lg 44 on desktop; sm and md grow to 40/44 on
+ * phones so every tap target is comfortable. `loading` keeps the width
+ * (the label stays, hidden) and sets aria-busy.
+ * Public Beddilo pages use the `bd-btn-*` classes instead.
+ */
 const buttonVariants = cva(
-  // Base styles applied to every button
   [
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md',
-    'font-medium transition-colors duration-fast',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/25',
-    'disabled:pointer-events-none disabled:opacity-50',
-    '[&_svg]:pointer-events-none [&_svg]:shrink-0',
+    'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md',
+    'font-medium transition-[background-color,border-color,color,box-shadow] duration-fast ease-out',
+    'disabled:pointer-events-none disabled:opacity-50 aria-busy:pointer-events-none',
+    '[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   ],
   {
     variants: {
       variant: {
-        // ── Primary — Volta Blue fill ────────────────────────────────
-        primary:
-          'bg-brand text-brand-fg hover:bg-brand-hover active:bg-brand-active',
-
-        // ── Secondary — outlined ─────────────────────────────────────
+        primary: 'bg-brand text-brand-fg hover:bg-brand-hover active:bg-brand-active',
         secondary:
-          'border border-border bg-surface text-text-primary hover:bg-surface-raised active:bg-surface-sunken',
-
-        // ── Ghost — no border ────────────────────────────────────────
+          'border border-border-strong bg-surface text-text-primary hover:border-border-input hover:bg-surface-raised active:bg-surface-sunken',
         ghost:
-          'text-text-secondary hover:bg-surface-raised hover:text-text-primary active:bg-surface-sunken',
-
-        // ── Danger — Harmattan Red ───────────────────────────────────
-        danger:
-          'bg-danger text-danger-fg hover:bg-danger-hover active:bg-danger-hover/90',
-
-        // ── Danger outline ───────────────────────────────────────────
+          'text-text-secondary hover:bg-surface-sunken hover:text-text-primary active:bg-border-muted',
+        danger: 'bg-danger text-danger-fg hover:bg-danger-hover active:bg-danger-hover',
         'danger-outline':
-          'border border-danger text-danger bg-transparent hover:bg-danger-subtle active:bg-danger-subtle/80',
-
-        // ── Accent — Kente Gold ──────────────────────────────────────
-        accent:
-          'bg-accent text-accent-fg hover:bg-accent-hover active:bg-accent-hover/90',
-
-        // ── Link — plain text ────────────────────────────────────────
-        link:
-          'text-brand underline-offset-4 hover:underline p-0 h-auto',
+          'border border-danger-border bg-surface text-danger hover:border-danger hover:bg-danger-subtle',
+        'danger-ghost': 'text-danger hover:bg-danger-subtle',
+        // Quiet brand-tinted button for secondary actions on brand surfaces
+        soft: 'bg-brand-subtle text-brand hover:bg-brand-subtle-hover',
+        accent: 'bg-accent text-accent-fg hover:bg-accent-hover',
+        link: 'h-auto px-0 text-brand-text underline-offset-4 hover:underline',
       },
       size: {
-        xs:   'h-7  px-2.5 text-xs',
-        sm:   'h-8  px-3   text-sm',
-        md:   'h-9  px-4   text-sm',
-        lg:   'h-10 px-5   text-base',
-        // Housekeeping staff UI — large touch targets
-        xl:   'h-14 px-6   text-base',
-        // Icon-only variants (square)
-        'icon-xs': 'h-7  w-7  p-0',
-        'icon-sm': 'h-8  w-8  p-0',
-        'icon-md': 'h-9  w-9  p-0',
-        'icon-lg': 'h-10 w-10 p-0',
+        xs: 'h-8 px-2.5 text-xs md:h-7',
+        sm: 'h-10 px-3 text-sm md:h-8',
+        md: 'h-11 px-4 text-sm md:h-9',
+        lg: 'h-11 px-5 text-[15px]',
+        xl: 'h-14 px-6 text-base',
+        'icon-xs': 'size-8 p-0 md:size-7',
+        'icon-sm': 'size-10 p-0 md:size-8',
+        'icon-md': 'size-11 p-0 md:size-9',
+        'icon-lg': 'size-11 p-0',
       },
+      block: { true: 'w-full' },
     },
-    defaultVariants: {
-      variant: 'primary',
-      size: 'md',
-    },
-  }
+    compoundVariants: [{ variant: 'link', className: 'h-auto px-0' }],
+    defaultVariants: { variant: 'primary', size: 'md' },
+  },
 )
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
-  /** When true, renders as the child element (Radix Slot pattern) */
+  /** Render the child element (e.g. a Link) with button styles */
   asChild?: boolean
-  /** Show a loading spinner and disable interaction */
+  /** Spinner, disabled, aria-busy; the button keeps its width */
   loading?: boolean
+  /** Icon before the label */
+  leadingIcon?: React.ReactNode
+  /** Icon after the label */
+  trailingIcon?: React.ReactNode
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, loading = false, children, disabled, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button'
+  (
+    { className, variant, size, block, asChild = false, loading = false, leadingIcon, trailingIcon, children, disabled, type, ...props },
+    ref,
+  ) => {
+    const classes = cn(buttonVariants({ variant, size, block }), className)
+    if (asChild) {
+      return (
+        <Slot ref={ref} className={classes} {...props}>
+          {leadingIcon}
+          <Slottable>{children}</Slottable>
+          {trailingIcon}
+        </Slot>
+      )
+    }
     return (
-      <Comp
+      <button
         ref={ref}
-        className={cn(buttonVariants({ variant, size }), className)}
+        type={type ?? 'button'}
+        className={classes}
         disabled={disabled || loading}
+        aria-busy={loading || undefined}
         {...props}
       >
         {loading && (
-          <svg
-            className="h-4 w-4 animate-spin"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <circle
-              className="opacity-25"
-              cx="12" cy="12" r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-            />
-          </svg>
+          <span className="absolute inset-0 flex items-center justify-center">
+            <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          </span>
         )}
-        {children}
-      </Comp>
+        <span className={cn('inline-flex items-center gap-2', loading && 'invisible')}>
+          {leadingIcon}
+          {children}
+          {trailingIcon}
+        </span>
+      </button>
     )
-  }
+  },
 )
 Button.displayName = 'Button'
 
-export { Button, buttonVariants }
+/**
+ * IconButton — square button with a required accessible name.
+ *   <IconButton label="Close" icon={<X />} />
+ */
+export interface IconButtonProps extends Omit<ButtonProps, 'children' | 'size' | 'leadingIcon' | 'trailingIcon'> {
+  label: string
+  icon: React.ReactNode
+  size?: 'xs' | 'sm' | 'md' | 'lg'
+}
+
+const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
+  ({ label, icon, size = 'md', variant = 'ghost', ...props }, ref) => (
+    <Button ref={ref} variant={variant} size={`icon-${size}`} aria-label={label} title={props.title} {...props}>
+      {icon}
+    </Button>
+  ),
+)
+IconButton.displayName = 'IconButton'
+
+export { Button, IconButton, buttonVariants }

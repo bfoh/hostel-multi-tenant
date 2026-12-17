@@ -2,6 +2,8 @@
 
 import { forwardRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import { useFieldControlProps } from './field'
+import { controlVariants } from './input'
 
 type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   /** 'dark' for the auth glass theme, 'light' for normal app surfaces. */
@@ -16,12 +18,16 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
     ref,
   ) {
     const [show, setShow] = useState(false)
+    // Inside a <Field> the input picks up id / aria-describedby / aria-invalid.
+    rest = useFieldControlProps(rest)
+    // No className given: look like <Input>.
+    if (!className) className = controlVariants({ size: 'md' })
     const Icon = show ? EyeOff : Eye
 
     const defaultBtn =
       tone === 'dark'
         ? 'text-bd-lilac/70 hover:text-bd-lilac focus-visible:ring-bd-peach'
-        : 'text-text-secondary hover:text-text-primary focus-visible:ring-brand'
+        : 'text-text-secondary hover:bg-surface-sunken hover:text-text-primary'
 
     return (
       <div className="relative">
@@ -41,7 +47,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
           aria-controls={rest.id}
           className={
             buttonClassName ??
-            `absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 ${defaultBtn}`
+            `absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-md transition-colors ${defaultBtn}`
           }
         >
           <Icon className="h-4 w-4" aria-hidden="true" />

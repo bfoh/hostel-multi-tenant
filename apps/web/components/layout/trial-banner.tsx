@@ -36,19 +36,20 @@ export async function TrialBanner() {
     .maybeSingle()
   if (liveSub) return null
 
+  const bar = 'flex items-center justify-between gap-3 border-b px-4 py-2 text-[13px] sm:px-6 lg:px-8'
+  const btn = 'hide-in-app inline-flex h-8 shrink-0 items-center rounded-md px-3 text-[13px] font-medium transition-colors'
+
   if (tenant.status === 'trial_expired') {
     return (
-      <div className="flex items-center justify-between gap-4 border-b border-danger/40 bg-danger/5 px-6 py-2.5 text-sm text-danger">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Clock className="h-4 w-4 shrink-0" />
-          <p className="truncate">
-            Your trial ended — you&apos;re on the free listing plan.<span className="hide-in-app"> Subscribe to unlock full management tools.</span>
+      <div role="status" className={`${bar} border-danger-border bg-danger-subtle text-text-primary`}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Clock className="size-4 shrink-0 text-danger" aria-hidden="true" />
+          <p className="min-w-0">
+            <span className="font-medium">Your trial has ended.</span> You&apos;re on the free listing plan.
+            <span className="hide-in-app hidden sm:inline"> Subscribe to get the full management tools back.</span>
           </p>
         </div>
-        <Link
-          href="/settings/billing"
-          className="hide-in-app shrink-0 inline-flex items-center rounded-md bg-danger px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-danger/90"
-        >
+        <Link href="/settings/billing" className={`${btn} bg-danger text-white hover:bg-danger-hover`}>
           Choose a plan
         </Link>
       </div>
@@ -64,34 +65,31 @@ export async function TrialBanner() {
   const urgent = msLeft > 0 && daysLeft <= 5
 
   return (
-    <div
-      className={[
-        'flex items-center justify-between gap-4 border-b px-6 py-2.5 text-sm',
-        urgent
-          ? 'border-warning/40 bg-warning/5 text-warning'
-          : 'border-brand/30 bg-brand/5 text-text-primary',
-      ].join(' ')}
-    >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <Gift className="h-4 w-4 shrink-0 text-brand" />
-        <p className="truncate">
+    <div role="status" className={`${bar} ${urgent ? 'border-warning-border bg-warning-subtle' : 'border-border bg-surface'} text-text-primary`}>
+      <div className="flex min-w-0 items-center gap-2.5">
+        {urgent ? (
+          <Clock className="size-4 shrink-0 text-warning" aria-hidden="true" />
+        ) : (
+          <Gift className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+        )}
+        <p className="min-w-0">
           {urgent ? (
             <>
-              <strong className="font-semibold">{daysLeft} day{daysLeft === 1 ? '' : 's'} left</strong> on your free trial.
-              Pick a plan before it ends.
+              <span className="font-medium">{daysLeft} day{daysLeft === 1 ? '' : 's'} left</span> on your free trial.
+              <span className="hidden sm:inline"> Pick a plan before it ends.</span>
             </>
           ) : (
             <>
-              You&apos;re on a free trial. <strong className="font-semibold">{daysLeft} days</strong> remaining.
+              Free trial: <span className="num font-medium">{daysLeft} days</span> left.
             </>
           )}
         </p>
       </div>
       <Link
         href="/settings/billing"
-        className="hide-in-app shrink-0 inline-flex items-center rounded-md bg-brand px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+        className={`${btn} ${urgent ? 'bg-brand text-brand-fg hover:bg-brand-hover' : 'border border-border-strong text-text-primary hover:bg-surface-raised'}`}
       >
-        Upgrade
+        {urgent ? 'Choose a plan' : 'Upgrade'}
       </Link>
     </div>
   )

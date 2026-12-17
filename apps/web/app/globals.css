@@ -2,22 +2,22 @@
 
 /* ═══════════════════════════════════════════════════════════════
    BEDDILO DESIGN SYSTEM — Global CSS
-   Beddilo — A World of Stays
-   Public surfaces use the fixed --bd-* palette; operational
-   dashboards use the tenant-overridable --color-* semantic tokens.
+   Three themes share one token layer:
+   · Owner/staff app: Deep Teal brand (or the property's own colour,
+     made contrast-safe in app/layout.tsx), warm neutrals, black sidebar.
+     Never violet.
+   · Public Beddilo pages: the fixed --bd-* palette (violet, Plum, peach).
+   · A property's guest pages: --prop-* tokens from <PropertyTheme>.
+   Spec and contrast ratios: facelift notes/system.md §3, DESIGN_SYSTEM.md.
    ═══════════════════════════════════════════════════════════════ */
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* iOS (Safari/WKWebView) auto-zooms the whole page on focus of any
- * input/select/textarea whose computed font-size is under 16px, to keep
- * the text legible. Inside our Capacitor WKWebView shell (no browser chrome
- * to reset the zoom) this leaves the page visibly zoomed in and pannable
- * after any field is tapped, which read as a horizontal-overflow/border
- * bug. Force 16px on mobile widths regardless of each form's own type
- * scale so focusing a field never triggers the zoom. */
+/* iOS (Safari/WKWebView) auto-zooms the page when a field under 16 px is
+ * focused, which inside the Capacitor shell leaves the page zoomed and
+ * pannable. Force 16 px on phone widths so focusing a field never zooms. */
 @media screen and (max-width: 768px) {
   input, select, textarea {
     font-size: 16px !important;
@@ -25,82 +25,32 @@
 }
 
 @layer base {
-  /* ── PRIMITIVE COLOR TOKENS (Volta Blue scale) ──────────────── */
+  /* ── PRIMITIVE COLOURS ───────────────────────────────────────── */
   :root {
-    /* Volta Blue — Primary Brand */
-    --primitive-volta-50:  210 100% 97%;
-    --primitive-volta-100: 210 90%  92%;
-    --primitive-volta-200: 209 80%  82%;
-    --primitive-volta-300: 208 72%  68%;
-    --primitive-volta-400: 207 65%  54%;
-    --primitive-volta-500: 207 60%  44%;
-    --primitive-volta-600: 207 59%  36%;
-    --primitive-volta-700: 207 58%  28%;  /* Base — Volta Blue */
-    --primitive-volta-800: 207 58%  22%;
-    --primitive-volta-900: 207 58%  16%;
-    --primitive-volta-950: 207 58%  10%;
-
-    /* Kente Gold — Accent */
-    --primitive-gold-50:   38 100% 96%;
-    --primitive-gold-100:  38  97% 88%;
-    --primitive-gold-200:  38  95% 76%;
-    --primitive-gold-300:  38  93% 64%;
-    --primitive-gold-400:  38  93% 52%;
-    --primitive-gold-500:  38  93% 41%;  /* Base — Kente Gold */
-    --primitive-gold-600:  38  93% 34%;
-    --primitive-gold-700:  38  90% 28%;
-    --primitive-gold-800:  38  88% 22%;
-    --primitive-gold-900:  38  85% 16%;
-
-    /* Kakum Green — Success */
-    --primitive-green-50:  150 60% 96%;
-    --primitive-green-100: 150 58% 88%;
-    --primitive-green-200: 150 58% 76%;
-    --primitive-green-500: 150 64% 38%;
-    --primitive-green-700: 150 64% 29%;  /* Base — Kakum Green */
-    --primitive-green-900: 150 64% 16%;
-
-    /* Harmattan Red — Danger */
-    --primitive-red-50:    5  80% 96%;
-    --primitive-red-100:   5  75% 90%;
-    --primitive-red-200:   5  70% 78%;
-    --primitive-red-500:   5  62% 52%;
-    --primitive-red-600:   5  62% 46%;  /* Base — Harmattan Red */
-    --primitive-red-800:   5  62% 30%;
-
-    /* Savanna Amber — Warning */
-    --primitive-amber-50:  33  95% 96%;
-    --primitive-amber-500: 33  95% 44%;  /* Base — Savanna Amber */
-    --primitive-amber-700: 33  92% 30%;
-
-    /* Densu Blue — Info */
-    --primitive-info-50:  204  70% 95%;
-    --primitive-info-500: 204  64% 44%;  /* Base — Densu Blue */
-    --primitive-info-800: 204  64% 26%;
-
-    /* Harmattan Grays — Warm-toned neutrals */
-    --primitive-neutral-50:  50  10% 98%;   /* #FAFAF8 */
-    --primitive-neutral-100: 50  8%  96%;   /* #F4F4F0 */
-    --primitive-neutral-200: 60  5%  91%;   /* #E8E8E2 */
-    --primitive-neutral-300: 60  4%  83%;   /* #D4D4CC */
-    --primitive-neutral-400: 40  3%  66%;   /* #A8A89E */
-    --primitive-neutral-500: 35  3%  48%;   /* #7A7A72 */
-    --primitive-neutral-600: 35  3%  35%;   /* #5A5A54 */
-    --primitive-neutral-700: 30  4%  23%;   /* #3C3C38 */
-    --primitive-neutral-800: 30  5%  16%;   /* #282824 */
-    --primitive-neutral-900: 30  5%  10%;   /* #1A1A18 */
-    --primitive-neutral-950: 0   0%  6%;    /* #0F0F0E */
+    /* Warm neutrals (owner app). Hex in comments; contrast on white. */
+    --primitive-neutral-0:   0   0%  100%;  /* #FFFFFF */
+    --primitive-neutral-25:  40  23% 97.5%; /* #FAF9F7 */
+    --primitive-neutral-50:  45  20% 96%;   /* #F7F6F3 canvas */
+    --primitive-neutral-100: 48  15% 93.5%; /* #F1F0EC */
+    --primitive-neutral-150: 48  13.5% 92.7%; /* #EFEEEA */
+    --primitive-neutral-200: 45  14% 88.6%; /* #E6E4DE */
+    --primitive-neutral-250: 42  14% 86%;   /* #E0DDD6 */
+    --primitive-neutral-300: 42  12% 78.6%; /* #CFCBC2 */
+    --primitive-neutral-400: 45  6.5% 63.5%;/* #A8A59C  2.5:1 */
+    --primitive-neutral-500: 41  6.5% 51.8%;/* #8C877C  3.6:1 */
+    --primitive-neutral-550: 40  5.3% 44.3%;/* #77736B  4.7:1 */
+    --primitive-neutral-600: 44  5.2% 41.4%;/* #6F6C64  5.2:1 */
+    --primitive-neutral-700: 42  6.1% 32.2%;/* #57544D  7.6:1 */
+    --primitive-neutral-900: 45  7.7% 10.2%;/* #1C1B18 17.2:1 */
+    --primitive-neutral-950: 60  5.3% 3.7%; /* #0A0A09 sidebar */
 
     /* ── BEDDILO PLATFORM PALETTE ──────────────────────────────
-       Fixed brand colors for the public marketplace, owner marketing
-       and auth surfaces, built from the logo (DESIGN.md §5–6). Never
-       tenant-overridable — tenant theming goes through --color-brand
-       below. Stored as RGB channels so Tailwind's `bd-*` colors support
-       opacity modifiers (bg-bd-violet/90).
-       Contrast (WCAG 2.2): white on violet 6.3:1 · violet text on white
-       6.3:1 · ink on peach 11:1 (peach buttons use ink text, never white)
-       · peach is too light for text — use peach-700 on light surfaces. */
-    --bd-violet:      98  64 227;   /* #6240E3 Beddilo Violet — actions, links, selected */
+       Fixed brand colours for the public marketplace, owner marketing
+       and auth surfaces (DESIGN.md §5–6). Never tenant-overridable.
+       RGB channels so Tailwind's bd-* colours take opacity modifiers.
+       White on violet 6.3:1 · violet on white 6.3:1 · Plum on peach 11:1
+       (peach buttons use Plum text, never white). */
+    --bd-violet:      98  64 227;   /* #6240E3 actions, links, selected */
     --bd-violet-50:  243 240 254;   /* #F3F0FE */
     --bd-violet-100: 230 224 253;   /* #E6E0FD */
     --bd-violet-200: 205 191 251;   /* #CDBFFB */
@@ -108,35 +58,37 @@
     --bd-violet-400: 137 104 239;   /* #8968EF */
     --bd-violet-500: 117  83 234;   /* #7553EA */
     --bd-violet-600:  98  64 227;   /* #6240E3 */
-    --bd-violet-700:  79  47 198;   /* #4F2FC6 — hover */
+    --bd-violet-700:  79  47 198;   /* #4F2FC6 hover */
     --bd-violet-900:  44  26 110;   /* #2C1A6E */
-    --bd-violet-950:  26  16  51;   /* #1A1033 — darkest surface */
+    --bd-violet-950:  26  16  51;   /* #1A1033 */
 
-    --bd-lilac:      247 245 251;   /* #F7F5FB Lilac Mist — soft surfaces, empty covers */
-    --bd-lilac-50:   252 251 254;   /* #FCFBFE */
-    --bd-lilac-200:  238 234 246;   /* #EEEAF6 */
-    --bd-lilac-300:  226 220 238;   /* #E2DCEE */
+    --bd-lilac:      247 245 251;   /* #F7F5FB Lilac Mist */
+    --bd-lilac-50:   252 251 254;
+    --bd-lilac-200:  238 234 246;
+    --bd-lilac-300:  226 220 238;
 
-    --bd-peach:      253 197 138;   /* #FDC58A Pillow Peach — warmth, owners' CTA */
-    --bd-peach-100:  255 244 232;   /* #FFF4E8 */
-    --bd-peach-300:  254 221 181;   /* #FEDDB5 */
-    --bd-peach-600:  249 178 106;   /* #F9B26A — hover */
-    --bd-peach-700:  154  79  14;   /* #9A4F0E — text on light (5.9:1) */
+    --bd-peach:      253 197 138;   /* #FDC58A Pillow Peach */
+    --bd-peach-100:  255 244 232;
+    --bd-peach-300:  254 221 181;
+    --bd-peach-600:  249 178 106;   /* hover */
+    --bd-peach-700:  154  79  14;   /* #9A4F0E text on light 5.9:1 */
 
-    --bd-coral:      234 128 107;   /* #EA806B Muted Coral */
-    --bd-coral-100:  251 227 221;   /* #FBE3DD */
-    --bd-coral-300:  244 160 143;   /* #F4A08F — error text on dark */
-    --bd-coral-700:  168  69  47;   /* #A8452F — text on light */
+    --bd-coral:      234 128 107;
+    --bd-coral-100:  251 227 221;
+    --bd-coral-300:  244 160 143;
+    --bd-coral-700:  168  69  47;
 
-    --bd-plum:        34  20  48;   /* #221430 Plum — the logo's letters */
-    --bd-ink:         34  20  48;   /* #221430 Plum — headings and body text (17:1 on white) */
-    --bd-slate:       91  82 102;   /* #5B5266 — secondary text (7.4:1 on white) */
-    --bd-mist:       247 245 251;   /* #F7F5FB — soft surface on white pages */
-    --bd-success:     11 122  59;   /* #0B7A3B Beds-free green — live availability only */
+    --bd-plum:        34  20  48;   /* #221430 */
+    --bd-ink:         34  20  48;   /* #221430 17:1 */
+    --bd-slate:       91  82 102;   /* #5B5266 7.4:1 */
+    --bd-mist:       247 245 251;
+    --bd-success:     11 122  59;   /* #0B7A3B */
     --bd-danger:     180  35  24;   /* #B42318 */
 
-    /* Legacy aliases — older public pages and utilities below read
-       these names; they now resolve to the Beddilo palette. */
+    /* One floating shadow for public search panel, sticky booking box, menus */
+    --bd-shadow-float: 0 1px 2px rgba(34, 20, 48, 0.06), 0 12px 32px -12px rgba(34, 20, 48, 0.28);
+
+    /* Legacy aliases read by older public utilities below. */
     --platform-forest:        #6240E3;
     --platform-forest-deep:   #2C1A6E;
     --platform-forest-mid:    #4F2FC6;
@@ -148,124 +100,181 @@
     --platform-ink:           #1A1033;
     --platform-ink-soft:      #2C1A6E;
     --platform-clay:          #EA806B;
+
+    /* Property guest pages: defaults when no <PropertyTheme> wraps the
+       page are Beddilo violet (decision 16). <PropertyTheme> overrides. */
+    --prop:       98 64 227;
+    --prop-hover: 79 47 198;
+    --prop-soft:  243 240 254;
+    --prop-ink:   255 255 255;
+    --prop-text:  98 64 227;
   }
 
-  /* ── SEMANTIC TOKENS — LIGHT MODE ──────────────────────────── */
+  /* ── SEMANTIC TOKENS — LIGHT ───────────────────────────────── */
   :root {
-    /* Brand (Deep Teal default for the owner app and property pages — a
-       tenant's primary_color overrides these at runtime, see
-       app/layout.tsx). Beddilo's own public pages use the --bd-* violet
-       tokens instead; the owner app deliberately stays teal. */
-    --color-brand:              190 48% 17%;  /* #173B42 */
-    --color-brand-hover:        190 50% 13%;
-    --color-brand-active:       190 52% 10%;
-    --color-brand-subtle:       185 24% 95%;
-    --color-brand-subtle-hover: 185 20% 89%;
+    /* Brand: Deep Teal by default. A property's primary_color overrides
+       every --color-brand* value at runtime (app/layout.tsx), after a
+       contrast guard: -fg is white or ink, whichever passes; -text is a
+       shade safe as text on white (4.5:1). */
+    --color-brand:              190 48% 17.5%;  /* #173B42 white on it 12.1:1 */
+    --color-brand-hover:        190 53% 13.3%;  /* #102E34 */
+    --color-brand-active:       190 57% 10%;    /* #0B2328 */
+    --color-brand-subtle:       180 20% 93.1%;  /* #EAF1F1 brand on it 10.5:1 */
+    --color-brand-subtle-hover: 180 21% 88.6%;  /* #DCE8E8 */
     --color-brand-fg:           0 0% 100%;
+    --color-brand-text:         188 48% 35.3%;  /* #2F7A85 links 4.95:1, focus ring */
+    --color-brand-on-dark:      187 34% 62.5%;  /* #7FB8C0 on sidebar 9:1 */
 
-    /* Accent (Sunny Amber — tenant can override). Amber is too
-       light for white text, so its foreground is Deep Teal. */
-    --color-accent:             38 85% 65%;   /* #F2B95A */
+    /* Accent (amber). Used sparingly; text on it is ink. */
+    --color-accent:             38 85% 65%;
     --color-accent-hover:       36 75% 57%;
     --color-accent-subtle:      39 87% 91%;
-    --color-accent-fg:          190 48% 17%;
+    --color-accent-fg:          45 7.7% 10.2%;
 
-    /* Status (FIXED — do not override per tenant) */
-    --color-success:            var(--primitive-green-700);
-    --color-success-subtle:     var(--primitive-green-50);
+    /* Status. DEFAULT values pass 4.5:1 as text on white AND on -subtle,
+       so `text-warning` and `bg-warning-subtle text-warning` both pass.
+       -solid is brighter, for dots, bars and chart marks only. */
+    --color-success:            152 69% 25%;   /* #146C43 */
+    --color-success-solid:      151 66% 30%;   /* #1A7F4E */
+    --color-success-subtle:     143 37% 93%;   /* #E7F4EC */
+    --color-success-border:     143 39% 82%;   /* #BFE3CD */
     --color-success-fg:         0 0% 100%;
 
-    --color-danger:             var(--primitive-red-600);
-    --color-danger-hover:       var(--primitive-red-800);
-    --color-danger-subtle:      var(--primitive-red-50);
+    --color-danger:             4 76.5% 40%;   /* #B42318 6.6:1 */
+    --color-danger-hover:       4 78% 33%;
+    --color-danger-solid:       7 73% 45%;     /* #C8321F */
+    --color-danger-subtle:      6 83% 95.5%;   /* #FDECEA */
+    --color-danger-border:      6 74% 86%;     /* #F6C7C2 */
     --color-danger-fg:          0 0% 100%;
 
-    --color-warning:            var(--primitive-amber-500);
-    --color-warning-subtle:     var(--primitive-amber-50);
-    --color-warning-fg:         var(--primitive-amber-700);
+    --color-warning:            31 89% 28.6%;  /* #8A4B08 6.1:1 on subtle */
+    --color-warning-solid:      31 90% 40%;    /* #C26A0A */
+    --color-warning-subtle:     38 83% 93%;    /* #FCF1DE */
+    --color-warning-border:     39 75% 80%;    /* #F2D7A6 */
+    --color-warning-fg:         31 89% 28.6%;  /* legacy: text on warning-subtle */
 
-    --color-info:               var(--primitive-info-500);
-    --color-info-subtle:        var(--primitive-info-50);
+    --color-info:               204 63.5% 33.3%; /* #1F5F8B 5.9:1 on subtle */
+    --color-info-solid:         205 61% 43%;     /* #2B78B0 */
+    --color-info-subtle:        207 56% 93.7%;   /* #E6F0F8 */
+    --color-info-border:        206 52% 84.5%;   /* #C3DAEC */
     --color-info-fg:            0 0% 100%;
+
+    --color-neutral:            42 6.1% 32.2%;  /* #57544D */
+    --color-neutral-solid:      41 6.5% 51.8%;  /* #8C877C */
+    --color-neutral-subtle:     48 15% 93.5%;   /* #F1F0EC */
+    --color-neutral-border:     42 14% 86%;     /* #E0DDD6 */
 
     /* Surfaces */
     --color-bg:                 var(--primitive-neutral-50);
-    --color-surface:            0 0% 100%;
-    --color-surface-raised:     var(--primitive-neutral-50);
+    --color-surface:            var(--primitive-neutral-0);
+    --color-surface-raised:     var(--primitive-neutral-25);
     --color-surface-sunken:     var(--primitive-neutral-100);
 
     /* Borders */
     --color-border:             var(--primitive-neutral-200);
-    --color-border-muted:       var(--primitive-neutral-100);
+    --color-border-muted:       var(--primitive-neutral-150);
     --color-border-strong:      var(--primitive-neutral-300);
+    --color-border-input:       var(--primitive-neutral-500); /* 3.6:1, WCAG 1.4.11 */
 
     /* Text */
-    --color-text-primary:       var(--primitive-neutral-800);
-    --color-text-secondary:     var(--primitive-neutral-600);
-    --color-text-tertiary:      35 3% 44%;   /* neutral-500 (48%) was 4.2:1 on white; 44% clears WCAG AA 4.5:1 */
-    --color-text-disabled:      var(--primitive-neutral-400);
+    --color-text-primary:       var(--primitive-neutral-900);
+    --color-text-secondary:     var(--primitive-neutral-700);
+    --color-text-tertiary:      var(--primitive-neutral-600);
+    --color-text-placeholder:   var(--primitive-neutral-550);
+    --color-text-disabled:      var(--primitive-neutral-400); /* disabled controls only */
     --color-text-inverse:       0 0% 100%;
 
-    /* Sidebar — ALWAYS DARK, never overridden */
-    --color-sidebar-bg:         var(--primitive-neutral-950);
-    --color-sidebar-text:       var(--primitive-neutral-400);
+    /* Sidebar — always dark, never overridden by a property colour */
+    --color-sidebar-bg:          var(--primitive-neutral-950);
+    --color-sidebar-text:        51 3.6% 61.8%;  /* #A1A09A 7.6:1 */
+    --color-sidebar-text-muted:  51 2.9% 52.7%;  /* #8A8983 5.7:1 */
     --color-sidebar-text-active: 0 0% 100%;
-    --color-sidebar-item-active: 190 48% 17%;
-    --color-sidebar-item-hover:  0 0% 12%;
+    --color-sidebar-item-active: 0 0% 100% / 0.09;
+    --color-sidebar-item-hover:  0 0% 100% / 0.05;
+    --color-sidebar-border:      0 0% 100% / 0.08;
 
-    /* Easing functions */
-    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-    --ease-enter:    cubic-bezier(0.0, 0.0, 0.2, 1);
-    --ease-exit:     cubic-bezier(0.4, 0.0, 1, 1);
-    --ease-spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
+    /* Charts (owner app): teal ramp + amber + neutral. No violet. */
+    --chart-1: 190 48% 17.5%;  /* #173B42 */
+    --chart-2: 188 48% 35.3%;  /* #2F7A85 */
+    --chart-3: 187 34% 62.5%;  /* #7FB8C0 */
+    --chart-4: 31 90% 40%;     /* #C26A0A */
+    --chart-5: 41 6.5% 51.8%;  /* #8C877C */
+    --chart-grid: 45 14% 88.6%;
+
+    /* Calendar bars (ops): fill + 1 px darker start edge */
+    --cal-confirmed:   188 48% 35.3%;
+    --cal-checked-in:  152 69% 25%;
+    --cal-pending:     31 90% 40%;
+    --cal-checked-out: 41 6.5% 51.8%;
+    --cal-blocked:     45 7.7% 10.2%;
+
+    /* Motion */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-enter:    cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-exit:     cubic-bezier(0.4, 0, 1, 1);
+    --ease-spring:   cubic-bezier(0.16, 1, 0.3, 1); /* legacy name; no overshoot */
+    --dur-fast: 120ms;
+    --dur-base: 180ms;
+    --dur-slow: 220ms;
+
+    /* Layout */
+    --header-h: 3rem;
+    --tabbar-h: 3.5rem;
   }
 
-  /* ── SEMANTIC TOKENS — DARK MODE ────────────────────────────── */
+  /* ── SEMANTIC TOKENS — DARK (warm, never plum) ──────────────── */
   .dark {
-    --color-bg:                 12 10% 8%;
-    --color-surface:            12 8%  11%;
-    --color-surface-raised:     12 8%  14%;
-    --color-surface-sunken:     12 6%  7%;
+    --color-bg:                 40 6% 7%;
+    --color-surface:            40 5% 10%;
+    --color-surface-raised:     40 5% 13%;
+    --color-surface-sunken:     40 5% 6%;
 
-    --color-border:             30 6%  20%;
-    --color-border-muted:       30 6%  16%;
-    --color-border-strong:      30 6%  28%;
+    --color-border:             40 5% 19%;
+    --color-border-muted:       40 5% 15%;
+    --color-border-strong:      40 5% 27%;
+    --color-border-input:       40 4% 42%;
 
-    --color-text-primary:       30 10% 92%;
-    --color-text-secondary:     30 6%  62%;
-    --color-text-tertiary:      30 4%  54%;  /* 44% was ~3.5:1 on the dark surface; 54% clears AA */
-    --color-text-disabled:      30 4%  35%;
+    --color-text-primary:       40 10% 92%;
+    --color-text-secondary:     40 6% 70%;
+    --color-text-tertiary:      40 4% 60%;
+    --color-text-placeholder:   40 4% 55%;
+    --color-text-disabled:      40 4% 38%;
 
-    /* Status: slightly lighter/desaturated in dark mode */
-    --color-success:            150 45% 38%;
-    --color-danger:             5   55% 52%;
-    --color-warning:            33  75% 52%;
-    --color-info:               204 55% 52%;
+    --color-success:            150 45% 55%;
+    --color-danger:             5 70% 66%;
+    --color-warning:            36 80% 60%;
+    --color-info:               205 60% 66%;
+    --color-neutral:            40 6% 70%;
 
-    /* Brand and accent shift lighter in dark mode so they stay legible
-       on dark surfaces (Deep Teal itself is too close to the canvas) */
     --color-brand:              187 32% 48%;
-    --color-brand-subtle:       190 40% 14%;
-    --color-accent:             38 85% 65%;
+    --color-brand-hover:        187 32% 42%;
+    --color-brand-subtle:       190 30% 15%;
+    --color-brand-subtle-hover: 190 30% 19%;
+    --color-brand-text:         187 34% 66%;
     --color-accent-subtle:      38 60% 14%;
-    /* Status tints for dark mode; the light 50-tints glared on the dark surface. */
     --color-success-subtle:     152 40% 13%;
     --color-danger-subtle:      0 45% 15%;
     --color-warning-subtle:     36 50% 13%;
     --color-info-subtle:        210 45% 14%;
-
-    /* Sidebar stays identical in dark mode — already dark */
+    --color-neutral-subtle:     40 5% 16%;
+    --color-success-border:     152 30% 25%;
+    --color-danger-border:      0 35% 28%;
+    --color-warning-border:     36 40% 26%;
+    --color-info-border:        210 35% 28%;
+    --color-neutral-border:     40 5% 24%;
   }
 
-  /* ── BASE ELEMENT STYLES ─────────────────────────────────────── */
+  /* ── BASE ELEMENTS ─────────────────────────────────────────── */
   * {
     box-sizing: border-box;
     border-color: hsl(var(--color-border));
   }
 
   html {
-    scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
   }
 
   body {
@@ -276,25 +285,41 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    /* Slashed zero: critical for financial data so 0 ≠ O */
+    /* Inter: open digits, straight-sided l, slashed-zero off; cv11 = single-storey a off */
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
-  /* Headings use display font */
+  /* Headings: display font, and they INHERIT colour, so a heading inside
+     a `text-white` band or a property-coloured bar is never near-black.
+     body sets text-primary, so headings are text-primary by default. */
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display, 'Lexend', sans-serif);
     font-weight: 600;
-    color: hsl(var(--color-text-primary));
+    color: inherit;
     line-height: 1.25;
   }
-
-  /* Focus visible — keyboard navigation */
-  :focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px hsl(var(--color-brand) / 0.25);
+  /* In the owner app only the page title (h1) is Lexend; section and card
+     headings are Inter so dense screens stay crisp. */
+  .app-ui :is(h2, h3, h4, h5, h6) {
+    font-family: var(--font-sans, 'Inter', sans-serif);
   }
 
-  /* Reduce motion for accessibility */
+  ::placeholder {
+    color: hsl(var(--color-text-placeholder));
+    opacity: 1;
+  }
+
+  /* Focus: a clear 2 px ring that follows the brand text shade (teal, or
+     the property colour made contrast-safe). Fields draw their own. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--color-brand-text));
+    outline-offset: 2px;
+  }
+  .on-dark :focus-visible,
+  .sidebar :focus-visible {
+    outline-color: hsl(var(--color-brand-on-dark));
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -303,74 +328,70 @@
       scroll-behavior: auto !important;
     }
   }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--primitive-neutral-300));
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: hsl(var(--primitive-neutral-400)); }
 }
 
-/* ── UTILITY CLASSES ─────────────────────────────────────────── */
+/* ── UTILITIES ─────────────────────────────────────────────── */
 @layer utilities {
-  /* Financial data — tabular numbers so columns align */
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
-  .slashed-zero {
-    font-variant-numeric: slashed-zero;
-  }
-  /* Inter with even-width digits: columns still align, and the cedi sign
-     is drawn by the same font (JetBrains Mono has none). */
-  .currency-amount {
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  .slashed-zero { font-variant-numeric: slashed-zero; }
+
+  /* Numbers and money: Inter with even-width digits; never monospace,
+     never wraps (decision 7). `.num` for the owner app, `.bd-num` public. */
+  .num, .bd-num, .currency-amount {
     font-family: var(--font-sans), 'Inter', sans-serif;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: 'tnum', 'lnum';
+    white-space: nowrap;
   }
 
-  /* Booking reference, invoice numbers */
+  /* Booking reference, invoice numbers, codes people type */
   .ref-number {
     font-family: var(--font-cedi), var(--font-mono), 'JetBrains Mono', monospace;
-    font-size: 0.875em;
-    letter-spacing: 0.03em;
+    font-size: 0.8125rem;
+    letter-spacing: 0.02em;
   }
 
-  /* Skeleton loading pulse */
+  /* Skeleton: calm opacity pulse on the sunken surface (cheaper than a shimmer). */
   .skeleton {
-    background: linear-gradient(
-      90deg,
-      hsl(var(--primitive-neutral-100)) 25%,
-      hsl(var(--primitive-neutral-200)) 50%,
-      hsl(var(--primitive-neutral-100)) 75%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-shimmer 1.5s ease-in-out infinite;
+    background: hsl(var(--color-surface-sunken));
+    border-radius: 6px;
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes skeleton-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
   }
 
-  @keyframes skeleton-shimmer {
-    0%   { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
-
-  /* Landing page entrance animation */
   @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(16px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
 
-  /* Hides the scrollbar on the hero's horizontally-scrolling vertical-tab
-     strip (Hostels/Hotels/Apartments/…) on narrow viewports, without
-     disabling scroll itself. */
-  .mp-no-scrollbar {
+  .mp-no-scrollbar, .no-scrollbar {
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
-  .mp-no-scrollbar::-webkit-scrollbar {
-    display: none;
+  .mp-no-scrollbar::-webkit-scrollbar, .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  /* Right-edge fade for sideways-scrolling strips on phones (hints there's more) */
+  @media (max-width: 767px) {
+    .scroll-fade-x {
+      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+    }
   }
 
-  /* Keyboard focus ring for Beddilo public surfaces — the global
-     brand-tinted ring is too faint on ivory and on teal. */
+  /* Public focus rings */
   .bd-focus:focus-visible {
     outline: 2px solid rgb(var(--bd-violet));
     outline-offset: 2px;
@@ -382,216 +403,217 @@
     box-shadow: none;
   }
 
-  /* Sidebar transition */
-  .sidebar-transition {
-    transition: width 200ms var(--ease-standard);
-  }
+  .sidebar-transition { transition: width 200ms var(--ease-standard); }
+  .occupancy-bar-fill { transition: width 400ms var(--ease-standard); }
 
-  /* Occupancy bar fill animation */
-  .occupancy-bar-fill {
-    transition: width 400ms var(--ease-standard);
-  }
+  /* Safe areas (viewport-fit=cover is set in app/layout.tsx) */
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .mb-tabbar { margin-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+}
 
-  /* ── Sidebar icon micro-animations (Resend-style) ──────────────
-   *  Resend pattern: multi-step spring keyframes on hover-in,
-   *  smooth CSS transition on hover-out (hybrid approach).
-   *  When hover ends → animation removed → transition eases back.
-   * ─────────────────────────────────────────────────────────────── */
-
-  /* Base: smooth return transition for mouse-leave */
-  .sb-anim-bounce .sb-icon,
-  .sb-anim-shake .sb-icon,
-  .sb-anim-spin .sb-icon,
-  .sb-anim-pulse .sb-icon,
-  .sb-anim-swing .sb-icon,
-  .sb-anim-ring .sb-icon,
-  .sb-anim-slide .sb-icon,
-  .sb-anim-flip .sb-icon,
-  .sb-anim-tilt .sb-icon,
-  .sb-anim-pop .sb-icon {
-    transition: transform 350ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
-    will-change: transform;
-  }
-
-  /* ── Keyframes: multi-step spring with overshoot ─────────────── */
-
-  /* Bounce — hop up, overshoot, settle */
-  @keyframes sb-bounce {
-    0%   { transform: translateY(0) scale(1); }
-    40%  { transform: translateY(-4px) scale(1.08); }
-    70%  { transform: translateY(-1px) scale(1.02); }
-    100% { transform: translateY(-2.5px) scale(1.05); }
-  }
-  .sb-anim-bounce:hover .sb-icon {
-    animation: sb-bounce 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Shake — quick rattle, settle tilted (messages, comms) */
-  @keyframes sb-shake {
-    0%   { transform: rotate(0deg); }
-    20%  { transform: rotate(-12deg); }
-    40%  { transform: rotate(8deg); }
-    60%  { transform: rotate(-6deg); }
-    80%  { transform: rotate(3deg); }
-    100% { transform: rotate(-4deg); }
-  }
-  .sb-anim-shake:hover .sb-icon {
-    animation: sb-shake 500ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Spin — cog turns with slight overshoot */
-  @keyframes sb-spin {
-    0%   { transform: rotate(0deg); }
-    70%  { transform: rotate(100deg); }
-    100% { transform: rotate(90deg); }
-  }
-  .sb-anim-spin:hover .sb-icon {
-    animation: sb-spin 450ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Pulse — throb with spring overshoot (dashboard, kiosk) */
-  @keyframes sb-pulse {
-    0%   { transform: scale(1); }
-    45%  { transform: scale(1.24); }
-    75%  { transform: scale(1.12); }
-    100% { transform: scale(1.18); }
-  }
-  .sb-anim-pulse:hover .sb-icon {
-    animation: sb-pulse 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Swing — wrench swing with inertia */
-  @keyframes sb-swing {
-    0%   { transform: rotate(0deg); }
-    30%  { transform: rotate(22deg); }
-    55%  { transform: rotate(10deg); }
-    75%  { transform: rotate(18deg); }
-    100% { transform: rotate(14deg) translateX(1px); }
-  }
-  .sb-anim-swing:hover .sb-icon {
-    animation: sb-swing 450ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Ring — bell ring oscillation (AI, notifications) */
-  @keyframes sb-ring {
-    0%   { transform: rotate(0deg); }
-    15%  { transform: rotate(-18deg); }
-    30%  { transform: rotate(12deg); }
-    45%  { transform: rotate(-10deg); }
-    60%  { transform: rotate(6deg); }
-    75%  { transform: rotate(-8deg); }
-    100% { transform: rotate(-6deg) translateY(-1px); }
-  }
-  .sb-anim-ring:hover .sb-icon {
-    animation: sb-ring 550ms ease-in-out forwards;
-  }
-
-  /* Slide — scan right, overshoot, settle (search, lists) */
-  @keyframes sb-slide {
-    0%   { transform: translateX(0); }
-    50%  { transform: translateX(4.5px); }
-    75%  { transform: translateX(2px); }
-    100% { transform: translateX(3px); }
-  }
-  .sb-anim-slide:hover .sb-icon {
-    animation: sb-slide 350ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Flip — page turn with depth (calendar, book) */
-  @keyframes sb-flip {
-    0%   { transform: rotateY(0deg) scale(1); }
-    50%  { transform: rotateY(32deg) scale(1.06); }
-    100% { transform: rotateY(22deg) scale(1.04); }
-  }
-  .sb-anim-flip:hover .sb-icon {
-    animation: sb-flip 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Tilt — lean with weight (buildings, packages) */
-  @keyframes sb-tilt {
-    0%   { transform: rotate(0deg); }
-    40%  { transform: rotate(-12deg) translateY(-2px); }
-    70%  { transform: rotate(-5deg) translateY(0); }
-    100% { transform: rotate(-8deg) translateY(-1px); }
-  }
-  .sb-anim-tilt:hover .sb-icon {
-    animation: sb-tilt 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  /* Pop — burst outward with spring (sparkles, shield) */
-  @keyframes sb-pop {
-    0%   { transform: scale(1) translateY(0); }
-    35%  { transform: scale(1.3) translateY(-2.5px); }
-    65%  { transform: scale(1.14) translateY(-0.5px); }
-    100% { transform: scale(1.22) translateY(-1.5px); }
-  }
-  .sb-anim-pop:hover .sb-icon {
-    animation: sb-pop 400ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+/* Phone: toasts and sticky form footers clear the app's bottom tab bar */
+@media (max-width: 1023px) {
+  body:has([data-app-shell]) {
+    --toast-offset: calc(var(--tabbar-h) + 1rem);
+    --tabbar-offset: var(--tabbar-h);
   }
 }
 
-/* ── FORM INPUT BASE ─────────────────────────────────────────── */
+/* ── OWNER-APP COMPONENT CLASSES ──────────────────────────────── */
 @layer components {
+  /* Legacy field class (71 uses): now matches <Input>. */
   .input-base {
-    @apply w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary
-           placeholder:text-text-disabled transition-colors
-           focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand;
+    @apply h-9 w-full rounded-md border border-border-input bg-surface px-3 text-sm text-text-primary
+           transition-[border-color,box-shadow] duration-fast
+           placeholder:text-text-placeholder
+           hover:border-text-tertiary
+           focus:outline-none focus-visible:outline-none focus:border-brand-text focus:ring-[3px] focus:ring-brand-text/20
+           disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-text-disabled
+           aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger/15;
   }
+  textarea.input-base { @apply h-auto py-2; }
+
+  /* Chevron for native <select>s (NativeSelect, select-base) */
+  .select-chevron {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2357544D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 16px;
+  }
+  /* Native <select> styled like <Input>, for server forms */
+  .select-base {
+    @apply input-base select-chevron appearance-none pr-9;
+  }
+
+  /* ── Property guest pages (decision 16). Wrap with <PropertyTheme>. ── */
+  .prop-btn {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold
+           transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: rgb(var(--prop));
+    color: rgb(var(--prop-ink));
+  }
+  .prop-btn:hover { background-color: rgb(var(--prop-hover)); }
+  .prop-btn-sm { @apply min-h-[44px] px-4 text-[14px]; }
+  .prop-chip-on { background-color: rgb(var(--prop)); color: rgb(var(--prop-ink)); }
+  .prop-soft { background-color: rgb(var(--prop-soft)); }
+  .prop-text { color: rgb(var(--prop-text)); }
+  .prop-ring:focus-visible { outline: 2px solid rgb(var(--prop-text)); outline-offset: 2px; }
+  .prop-border { border-color: rgb(var(--prop)); }
 }
 
 /* ── BEDDILO PUBLIC UI KIT ────────────────────────────────────────
-   The homepage's parts, shared by every Beddilo-branded page
-   (marketplace, booking, owners, sign-in, legal). DESIGN.md §6–8:
-   pills from the logo's bed slot, violet for actions, Plum text, peach
-   only with Plum text, 24 px framed cards. Combine with bd-focus (or
-   bd-focus-on-dark on violet/plum). */
+   Shared by every Beddilo-branded page (marketplace, owners, sign-in,
+   legal). DESIGN.md §6–8: pills from the logo's bed slot, violet for
+   actions, Plum text, peach only with Plum text, 24 px framed cards.
+   Combine with bd-focus (or bd-focus-on-dark on violet/plum).
+   Sizes: primary 48 px, secondary/sm 44 px, 40 px desktop-only (xs). */
 @layer components {
   .bd-btn {
     @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6
            text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .bd-btn-sm { @apply min-h-[40px] px-4 text-[14px]; }
-  /* Main action: violet, white text (6.3:1) */
+  .bd-btn-sm { @apply min-h-[44px] px-4 text-[14px]; }
+  .bd-btn-xs { @apply min-h-[40px] px-4 text-[14px]; }
   .bd-btn-primary { @apply bd-btn bg-bd-violet text-white hover:bg-bd-violet-700; }
-  /* Second action: white with a hairline ring */
   .bd-btn-secondary {
     @apply bd-btn bg-white text-bd-ink ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac hover:ring-bd-ink/25;
   }
-  /* Quiet action: lilac with violet text */
   .bd-btn-soft { @apply bd-btn bg-bd-lilac text-bd-violet hover:bg-bd-violet-100; }
-  /* The owners' call to action: peach with Plum text, never white */
   .bd-btn-peach { @apply bd-btn bg-bd-peach text-bd-ink hover:bg-bd-peach-600; }
-  /* On violet or Plum: outline in white */
   .bd-btn-on-dark { @apply bd-btn text-white ring-1 ring-inset ring-white/35 hover:bg-white/10; }
 
-  /* Framed card */
   .bd-card { @apply rounded-[24px] bg-white ring-1 ring-bd-ink/[0.08]; }
-  /* Card that lifts on hover (links) */
   .bd-card-link {
     @apply bd-card transition-[box-shadow,transform] duration-300 ease-out
            hover:-translate-y-0.5 hover:shadow-[0_20px_40px_-20px_rgba(34,20,48,0.4)]
            motion-reduce:transition-none motion-reduce:hover:translate-y-0;
   }
-  /* Soft panel */
   .bd-panel { @apply rounded-[24px] bg-bd-lilac; }
+  .bd-float { box-shadow: var(--bd-shadow-float); }
 
-  /* Pill chip; add aria-current/aria-pressed styles where it selects */
   .bd-chip {
     @apply inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-bd-lilac px-3.5
            text-[14px] font-semibold text-bd-ink transition-colors hover:bg-bd-violet-100;
   }
   .bd-chip-on { @apply bg-bd-violet text-white hover:bg-bd-violet-700; }
 
-  /* Text field on public pages: 16 px so phones don't zoom */
+  /* Text field: 16 px so phones don't zoom */
   .bd-input {
-    @apply w-full rounded-2xl border-0 bg-white px-4 py-3 text-[16px] text-bd-ink ring-1 ring-inset ring-bd-ink/15
-           placeholder:text-bd-slate transition-shadow focus:outline-none focus:ring-2 focus:ring-bd-violet;
+    @apply w-full rounded-2xl border-0 bg-white px-4 py-3 text-[16px] text-bd-ink ring-1 ring-inset ring-bd-ink/25
+           placeholder:text-bd-slate transition-shadow hover:ring-bd-ink/40 focus:outline-none focus:ring-2 focus:ring-bd-violet
+           aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-bd-danger;
+  }
+  /* Native select matching bd-input, 48 px, with a chevron */
+  .bd-select {
+    @apply bd-input min-h-[48px] appearance-none bg-no-repeat pr-11;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23221430' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 1rem center;
+  }
+
+  /* Segmented pill tabs: <div class="bd-segmented" role="tablist"> with
+     <button class="bd-segment" aria-selected|aria-pressed> */
+  .bd-segmented { @apply inline-flex items-center gap-1 rounded-full bg-bd-lilac p-1; }
+  .bd-segment {
+    @apply inline-flex h-10 items-center justify-center whitespace-nowrap rounded-full px-4 text-[14px] font-semibold
+           text-bd-slate transition-colors hover:text-bd-ink;
+  }
+  .bd-segment[aria-selected='true'], .bd-segment[aria-pressed='true'], .bd-segment[data-state='active'] {
+    @apply bg-white text-bd-ink shadow-[0_1px_2px_rgba(34,20,48,0.12)];
+  }
+
+  /* Stepper: <ol class="bd-stepper"><li class="bd-step" data-state="done|current|upcoming"
+     aria-current="step" on current><span class="bd-step-dot">1</span><span>Label</span></li> */
+  .bd-stepper { @apply flex items-center gap-2 text-[13px] font-semibold text-bd-slate; }
+  .bd-step { @apply flex min-w-0 items-center gap-2; }
+  .bd-step + .bd-step::before { content: ''; @apply h-px w-6 shrink-0 bg-bd-ink/15 sm:w-10; }
+  .bd-step-dot {
+    @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-[13px] font-semibold text-bd-slate;
+  }
+  .bd-step[data-state='current'] { @apply text-bd-ink; }
+  .bd-step[data-state='current'] .bd-step-dot { @apply bg-bd-violet text-white; }
+  .bd-step[data-state='done'] .bd-step-dot { @apply bg-bd-peach text-bd-ink; }
+
+  /* Accordion: <details class="bd-accordion"><summary>Q</summary><div class="bd-accordion-body">A</div></details> */
+  .bd-accordion { @apply border-b border-bd-ink/10; }
+  .bd-accordion > summary {
+    @apply flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-[16px] font-semibold text-bd-ink;
+  }
+  .bd-accordion > summary::-webkit-details-marker { display: none; }
+  .bd-accordion > summary::after {
+    content: ''; @apply h-5 w-5 shrink-0 bg-no-repeat transition-transform duration-200;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23221430' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+  .bd-accordion[open] > summary::after { transform: rotate(180deg); }
+  .bd-accordion-body { @apply pb-5 text-[15px] leading-relaxed text-bd-slate; }
+
+  /* Badges: one height per size */
+  .bd-badge {
+    @apply inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full bg-bd-lilac px-2.5 text-[12px] font-semibold text-bd-ink;
+  }
+  .bd-badge-md { @apply h-7 px-3 text-[13px]; }
+  .bd-badge-violet { @apply bg-bd-violet-50 text-bd-violet-700; }
+  .bd-badge-peach { @apply bg-bd-peach-100 text-bd-peach-700; }
+  .bd-badge-success { @apply bg-[#E7F4EC] text-bd-success; }
+
+  .bd-skeleton {
+    @apply rounded-xl bg-bd-lilac;
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+
+  /* Quantity stepper: <div class="bd-qty"><button>−</button><output>2</output><button>+</button></div> */
+  .bd-qty { @apply inline-flex items-center rounded-full ring-1 ring-inset ring-bd-ink/15; }
+  .bd-qty > button {
+    @apply bd-focus flex h-11 w-11 items-center justify-center rounded-full text-[18px] font-semibold text-bd-ink
+           transition-colors hover:bg-bd-lilac disabled:opacity-40;
+  }
+  .bd-qty > output, .bd-qty > span { @apply num min-w-[2ch] text-center text-[15px] font-semibold text-bd-ink; }
+
+  /* Fixed bottom bar on phone (listing, booking, cart, check-in) */
+  .bd-mobile-bar {
+    @apply fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-bd-ink/10 bg-white px-4 pt-3;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   }
 
   /* Headings */
-  .bd-h1 { @apply font-display text-bd-ink text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[52px]; }
-  .bd-h2 { @apply font-display text-bd-ink text-[24px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[34px]; }
-  .bd-h3 { @apply font-display text-bd-ink text-[18px] font-bold tracking-[-0.02em]; }
+  .bd-h1 { @apply font-display text-bd-ink text-[32px] font-bold leading-[1.05] tracking-[-0.03em] sm:text-[48px]; }
+  .bd-h2 { @apply font-display text-bd-ink text-[24px] font-bold leading-[1.1] tracking-[-0.025em] sm:text-[32px]; }
+  .bd-h3 { @apply font-display text-bd-ink text-[18px] font-bold tracking-[-0.015em]; }
+  /* On a violet/plum band: headings and text white */
+  .bd-on-band, .bd-on-band :is(h1, h2, h3, h4, h5, h6) { color: #fff; }
+
+  /* ── The slanted "Studio" band (decision 15) ─────────────────────
+     A clean violet blend (no muddy violet→peach midtone) with a flat
+     peach wedge along the slanted edge at the lower right. Height
+     follows content: give the band padding, not a fixed height, and
+     put the first section after it (it never overlaps content unless
+     you add .bd-band-bleed for the auth/search card overlap). */
+  .bd-band {
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(115deg, #4A2BBE 0%, #5A39DB 38%, #6240E3 62%, #7553EA 100%);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--bd-band-slant, 56px)), 0 100%);
+    padding-bottom: var(--bd-band-slant, 56px);
+    color: #fff;
+  }
+  .bd-band::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: #FDC58A;
+    /* wedge from 58% along the slanted edge to the right edge, ~40% of slant tall */
+    clip-path: polygon(
+      58% calc(100% - var(--bd-band-slant, 56px) * 0.42),
+      100% calc(100% - var(--bd-band-slant, 56px)),
+      100% calc(100% - var(--bd-band-slant, 56px) * 1.45)
+    );
+    pointer-events: none;
+  }
+  .bd-band :is(h1, h2, h3, h4, h5, h6) { color: #fff; }
+  .bd-band-quiet { background: rgb(var(--bd-lilac)); color: rgb(var(--bd-ink)); }
+  .bd-band-quiet::after { display: none; }
+  .bd-band-quiet :is(h1, h2, h3, h4, h5, h6) { color: rgb(var(--bd-ink)); }
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -904,24 +926,6 @@
       animation: none !important;
       filter: none !important;
     }
-  }
-}
-
-/* ── SCROLLBAR STYLING (subtle, cross-browser) ─────────────── */
-@layer base {
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: hsl(var(--primitive-neutral-300));
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--primitive-neutral-400));
   }
 }
 

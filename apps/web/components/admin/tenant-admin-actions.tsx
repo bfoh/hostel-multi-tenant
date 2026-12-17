@@ -1,7 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Eye, RefreshCw, Store, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/field'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useConfirm } from '@/components/ui/confirm-dialog'
 
 interface Props {
   tenantId: string
@@ -14,6 +21,8 @@ interface Props {
 
 export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listedPublicly, businessType, accommodationType }: Props) {
   const router = useRouter()
+  const confirm = useConfirm()
+  const deleteId = useId()
   const [loading, setLoading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmText, setConfirmText] = useState('')
@@ -65,12 +74,14 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
 
   async function switchBusinessType() {
     const next = businessType === 'hotel' ? 'hostel' : 'hotel'
-    if (!confirm(
-      `Switch this tenant from ${businessType} to ${next}?\n\n` +
-      `This changes which marketplace they're listed on and can leave an ` +
-      `existing subscription plan mismatched with the new vertical — check ` +
-      `Billing after switching.`
-    )) return
+    if (!(await confirm({
+      title: `Switch this property from ${businessType} to ${next}?`,
+      description:
+        `This changes which marketplace they're listed on and can leave an ` +
+        `existing subscription plan mismatched with the new vertical. Check ` +
+        `Billing after switching.`,
+      confirmLabel: `Switch to ${next}`,
+    }))) return
 
     setLoading('business_type')
     setError(null)
@@ -95,7 +106,10 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
 
   async function switchAccommodationType() {
     const next = accommodationType === 'hotel' ? 'apartment' : 'hotel'
-    if (!confirm(`Switch this tenant's marketplace category from ${accommodationType} to ${next}?`)) return
+    if (!(await confirm({
+      title: `Switch the marketplace category from ${accommodationType} to ${next}?`,
+      confirmLabel: `Switch to ${next}`,
+    }))) return
 
     setLoading('accommodation_type')
     setError(null)
@@ -164,123 +178,128 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
     }
   }
 
+  const busy = loading !== null
+
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-4">
-      <h2 className="text-sm font-semibold text-white/70 uppercase tracking-wide">Actions</h2>
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">Actions</CardTitle>
+          <CardDescription>Changes apply immediately.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          {error && <Alert tone="danger">{error}</Alert>}
 
-      {error && (
-        <p className="rounded-lg bg-red-900/40 px-3 py-2 text-sm text-red-400">{error}</p>
-      )}
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] font-medium text-text-secondary">Account status</p>
+            <div className="flex flex-wrap gap-2">
+              {currentStatus !== 'active' && (
+                <Button onClick={() => changeStatus('active')} disabled={busy} loading={loading === 'active'}>
+                  Activate
+                </Button>
+              )}
+              {currentStatus !== 'trial' && (
+                <Button variant="secondary" onClick={() => changeStatus('trial')} disabled={busy} loading={loading === 'trial'}>
+                  Revert to trial
+                </Button>
+              )}
+              {currentStatus !== 'suspended' && (
+                <Button variant="danger-outline" onClick={() => changeStatus('suspended')} disabled={busy} loading={loading === 'suspended'}>
+                  Suspend
+                </Button>
+              )}
+              {currentStatus !== 'cancelled' && (
+                <Button variant="danger-outline" onClick={() => changeStatus('cancelled')} disabled={busy} loading={loading === 'cancelled'}>
+                  Cancel account
+                </Button>
+              )}
+            </div>
+          </div>
 
-      <div className="flex flex-wrap gap-3">
-        {currentStatus !== 'active' && (
-          <button
-            onClick={() => changeStatus('active')}
-            disabled={loading !== null}
-            className="rounded-lg bg-green-700 hover:bg-green-600 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            {loading === 'active' ? 'Activating…' : 'Activate'}
-          </button>
-        )}
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] font-medium text-text-secondary">Marketplace</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                leadingIcon={<Store />}
+                onClick={toggleListedPublicly}
+                disabled={busy}
+                loading={loading === 'listed_publicly'}
+              >
+                {listedPublicly ? 'Unlist from marketplace' : 'List on marketplace'}
+              </Button>
+              <Button
+                variant="secondary"
+                leadingIcon={<RefreshCw />}
+                onClick={switchBusinessType}
+                disabled={busy}
+                loading={loading === 'business_type'}
+              >
+                {`Switch to ${businessType === 'hotel' ? 'hostel' : 'hotel'}`}
+              </Button>
+              {businessType === 'hotel' && (
+                <Button
+                  variant="secondary"
+                  leadingIcon={<RefreshCw />}
+                  onClick={switchAccommodationType}
+                  disabled={busy}
+                  loading={loading === 'accommodation_type'}
+                >
+                  {`Switch to ${accommodationType === 'hotel' ? 'apartment' : 'hotel'} listing`}
+                </Button>
+              )}
+            </div>
+          </div>
 
-        {currentStatus !== 'suspended' && (
-          <button
-            onClick={() => changeStatus('suspended')}
-            disabled={loading !== null}
-            className="rounded-lg bg-red-800 hover:bg-red-700 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            {loading === 'suspended' ? 'Suspending…' : 'Suspend'}
-          </button>
-        )}
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] font-medium text-text-secondary">Support</p>
+            <div>
+              <Button variant="secondary" leadingIcon={<Eye />} onClick={impersonate} disabled={busy} loading={loading === 'impersonate'}>
+                View as this property
+              </Button>
+            </div>
+            <p className="text-[13px] text-text-tertiary">
+              Opens the owner app with this property&apos;s data in your session. Leave with Exit in the bar at the top, or by logging out.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
 
-        {currentStatus !== 'trial' && (
-          <button
-            onClick={() => changeStatus('trial')}
-            disabled={loading !== null}
-            className="rounded-lg bg-yellow-700 hover:bg-yellow-600 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            {loading === 'trial' ? 'Reverting…' : 'Revert to Trial'}
-          </button>
-        )}
-
-        {currentStatus !== 'cancelled' && (
-          <button
-            onClick={() => changeStatus('cancelled')}
-            disabled={loading !== null}
-            className="rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            {loading === 'cancelled' ? 'Cancelling…' : 'Cancel'}
-          </button>
-        )}
-
-        <button
-          onClick={switchBusinessType}
-          disabled={loading !== null}
-          className="rounded-lg border border-white/20 hover:border-white/40 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white/70 hover:text-white transition-colors"
-        >
-          {loading === 'business_type'
-            ? 'Switching…'
-            : `Switch to ${businessType === 'hotel' ? 'hostel' : 'hotel'}`}
-        </button>
-
-        {businessType === 'hotel' && (
-          <button
-            onClick={switchAccommodationType}
-            disabled={loading !== null}
-            className="rounded-lg border border-white/20 hover:border-white/40 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white/70 hover:text-white transition-colors"
-          >
-            {loading === 'accommodation_type'
-              ? 'Switching…'
-              : `Switch to ${accommodationType === 'hotel' ? 'apartment' : 'hotel'} listing`}
-          </button>
-        )}
-
-        <button
-          onClick={toggleListedPublicly}
-          disabled={loading !== null}
-          className="rounded-lg border border-white/20 hover:border-white/40 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white/70 hover:text-white transition-colors"
-        >
-          {loading === 'listed_publicly'
-            ? 'Updating…'
-            : listedPublicly ? 'Unlist from marketplace' : 'List on marketplace'}
-        </button>
-
-        <button
-          onClick={impersonate}
-          disabled={loading !== null}
-          className="rounded-lg border border-white/20 hover:border-white/40 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white/70 hover:text-white transition-colors"
-        >
-          {loading === 'impersonate' ? 'Loading…' : 'Impersonate (View as tenant)'}
-        </button>
-      </div>
-
-      <p className="text-xs text-white/25">
-        Impersonation overlays this tenant&apos;s context in your session. Clear it by logging out or visiting /admin/impersonate/clear.
-      </p>
-
-      <div className="rounded-xl border border-red-900/50 bg-red-950/20 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-red-400 uppercase tracking-wide">Danger zone</h2>
-        <p className="text-xs text-white/50">
-          Permanently deletes this tenant and everything tied to it — rooms, bookings, occupants,
-          messages, staff, uploaded photos and documents. This cannot be undone. Any live
-          subscription is canceled on Paystack first.
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            value={confirmText}
-            onChange={(e) => setConfirmText(e.target.value)}
-            placeholder={`Type "${tenantSlug}" to confirm`}
-            className="rounded-lg border border-white/20 bg-black/20 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-red-500 focus:outline-none"
-          />
-          <button
-            onClick={deleteTenant}
-            disabled={confirmText !== tenantSlug || deleting}
-            className="rounded-lg bg-red-700 hover:bg-red-600 disabled:opacity-30 disabled:cursor-not-allowed px-4 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            {deleting ? 'Deleting…' : 'Delete permanently'}
-          </button>
+      <section aria-labelledby={`${deleteId}-h`} className="rounded-lg border border-danger-border bg-surface">
+        <div className="border-b border-danger-border px-4 py-3.5 sm:px-5">
+          <h2 id={`${deleteId}-h`} className="text-[15px] font-semibold text-danger">Danger zone</h2>
+          <p className="mt-1 text-[13px] leading-[18px] text-text-secondary">
+            Permanently deletes this property and everything tied to it: rooms, bookings, occupants, messages,
+            staff, uploaded photos and documents. This can&apos;t be undone. Any live subscription is cancelled on
+            Paystack first.
+          </p>
         </div>
-      </div>
+        <div className="flex flex-col gap-2 p-4 sm:p-5">
+          <Label htmlFor={deleteId}>
+            Type <span className="ref-number rounded bg-surface-sunken px-1 py-0.5">{tenantSlug}</span> to confirm
+          </Label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id={deleteId}
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              placeholder={tenantSlug}
+              autoComplete="off"
+              spellCheck={false}
+              className="sm:max-w-xs"
+            />
+            <Button
+              variant="danger"
+              leadingIcon={<Trash2 />}
+              onClick={deleteTenant}
+              disabled={confirmText !== tenantSlug}
+              loading={deleting}
+            >
+              Delete permanently
+            </Button>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

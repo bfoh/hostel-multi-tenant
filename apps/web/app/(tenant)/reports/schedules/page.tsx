@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import Link from 'next/link'
 import { ReportSchedulesClient } from '@/components/reports/report-schedules-client'
+import { PageHeader } from '@/components/ui/page-header'
+import { REPORTS_CRUMB } from '@/components/reports/report-ui'
 
 export const metadata: Metadata = { title: 'Report Schedules' }
 
@@ -13,18 +14,12 @@ export default async function ReportSchedulesPage() {
     .order('created_at', { ascending: false })
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Report Schedules</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Automatically email CSV reports to recipients on a schedule
-          </p>
-        </div>
-        <Link href="/reports" className="text-sm text-text-secondary hover:text-text-primary transition-colors">
-          ← Reports
-        </Link>
-      </div>
+    <div className="mx-auto w-full max-w-reading">
+      <PageHeader
+        breadcrumbs={[REPORTS_CRUMB, { label: 'Scheduled reports' }]}
+        title="Scheduled reports"
+        description="Email CSV reports to your team automatically, on a schedule."
+      />
       <ReportSchedulesClient initialSchedules={(schedules ?? []) as any} />
     </div>
   )

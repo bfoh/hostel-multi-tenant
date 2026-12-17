@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
+import { brandCssVars, parseColor, propertyThemeStyle } from '@/lib/color/brand-tokens'
 import { headers } from 'next/headers'
 
 import { TenantProvider } from '@/components/providers/tenant-provider'
 import { QueryProvider } from '@/components/providers/query-provider'
 import { AuthTokenHandler } from '@/components/providers/auth-token-handler'
 import { Toaster } from '@/components/ui/toaster'
+import { ConfirmProvider } from '@/components/ui/confirm-dialog'
 import { ServiceWorkerRegister } from '@/components/pwa/service-worker-register'
 import { isInAppUserAgent } from '@/lib/native/in-app'
 import '@/app/globals.css'
@@ -108,30 +110,6 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
-/** Convert a #rrggbb hex string to HSL components string "H S% L%" */
-function hexToHslComponents(hex: string): string | null {
-  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return null
-  const r = parseInt(hex.slice(1, 3), 16) / 255
-  const g = parseInt(hex.slice(3, 5), 16) / 255
-  const b = parseInt(hex.slice(5, 7), 16) / 255
-  const max = Math.max(r, g, b), min = Math.min(r, g, b)
-  let h = 0, s = 0
-  const l = (max + min) / 2
-  if (max !== min) {
-    const d = max - min
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-    switch (max) {
-      case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break
-      case g: h = ((b - r) / d + 2) / 6; break
-      case b: h = ((r - g) / d + 4) / 6; break
-    }
-  }
-  const hDeg = Math.round(h * 360)
-  const sPct = Math.round(s * 100)
-  const lPct = Math.round(l * 100)
-  return `${hDeg} ${sPct}% ${lPct}%`
-}
-
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const headersList = await headers()
   const tenantId = headersList.get('x-tenant-id')
@@ -148,26 +126,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={`overflow-x-clip${inApp ? ' in-app' : ''} ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable} ${fontCedi.variable}`}
     >
       <head>
-        {/* Inject tenant primary color as CSS variable override */}
-        {tenantColor && (() => {
-          // tenantColor from DB is hex (#1B4F72). CSS variable must be HSL
-          // components (without hsl() wrapper) because Tailwind uses hsl(var(...)).
-          const hsl = tenantColor.startsWith('#')
-            ? hexToHslComponents(tenantColor)
-            : tenantColor // already HSL components
-          if (!hsl) return null
-          // Derive a slightly darker hover shade
-          const [hDeg, sPct, lRaw] = hsl.split(/[\s%]+/).map(Number)
-          const lHover = Math.max(lRaw - 6, 5)
-          const css = [
-            `--color-brand: ${hDeg} ${sPct}% ${lRaw}%;`,
-            `--color-brand-hover: ${hDeg} ${sPct}% ${lHover}%;`,
-            `--color-brand-active: ${hDeg} ${sPct}% ${Math.max(lRaw - 12, 5)}%;`,
-            `--color-brand-subtle: ${hDeg} ${sPct}% 95%;`,
-            `--color-sidebar-item-active: ${hDeg} ${sPct}% ${Math.max(lRaw - 8, 10)}%;`,
-          ].join(' ')
+        {/* The property's own colour themes the owner app (--color-brand*)
+            and its guest pages (--prop*). brand-tokens.ts guards contrast:
+            the label colour on a brand fill, link text and the sidebar
+            accent all reach 4.5:1 whatever colour the owner picked. With
+            no colour set the CSS defaults apply: Deep Teal in the owner
+            app, Beddilo violet for --prop on guest pages. */}
+        {tenantColor && parseColor(tenantColor) && (() => {
+          const prop = propertyThemeStyle(tenantColor)
+          const propCss = ['--prop', '--prop-hover', '--prop-soft', '--prop-ink', '--prop-text']
+            .map((k) => `${k}: ${prop[k]};`)
+            .join(' ')
           return (
-            <style dangerouslySetInnerHTML={{ __html: `:root { ${css} }` }} />
+            <style
+              dangerouslySetInnerHTML={{ __html: `:root { ${brandCssVars(tenantColor)} ${propCss} }` }}
+            />
           )
         })()}
         {/*
@@ -184,7 +157,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           <QueryProvider>
             <AuthTokenHandler />
-            {children}
+            <ConfirmProvider>{children}</ConfirmProvider>
             <Toaster />
             <ServiceWorkerRegister />
           </QueryProvider>

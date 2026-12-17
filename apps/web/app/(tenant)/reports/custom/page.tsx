@@ -1,14 +1,27 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, Download } from 'lucide-react'
+import { Download, SlidersHorizontal } from 'lucide-react'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getBookingRevenueReport } from '@/lib/data/booking-finance'
+import { formatDateRange, formatNumber } from '@/lib/format'
+import { getStatus } from '@/lib/status'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Field } from '@/components/ui/field'
+import { NativeSelect } from '@/components/ui/input'
+import { DateRangePicker } from '@/components/ui/date-picker'
+import { Money } from '@/components/ui/money'
+import { EmptyState } from '@/components/ui/feedback'
+import { Table, THead, TBody, TFoot, TR, TH, TD } from '@/components/ui/table'
+import { InlineBar, REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 
 export const metadata: Metadata = { title: 'Custom Report Builder' }
 
-function formatGHS(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
+const SOURCE_LABEL: Record<string, string> = {
+  walk_in: 'Walk-in', phone: 'Phone', website: 'Website', widget: 'Booking widget',
+  voice_ai: 'Voice AI', referral: 'Referral', direct: 'Direct',
 }
 
 // ── Report config ─────────────────────────────────────────────────────────
@@ -184,170 +197,109 @@ export default async function CustomReportPage({
   const hasAmount   = rows.some(r => r.amount !== undefined)
 
   const isOccupancy = metric === 'occupancy'
-  const amountLabel = isOccupancy ? 'Occ. rate' : 'Amount (GH₵)'
+  const amountLabel = isOccupancy ? 'Occupancy rate' : 'Amount'
+  const rowLabel = (label: string) =>
+    groupBy === 'status' ? getStatus(label).label : groupBy === 'source' ? (SOURCE_LABEL[label] ?? label) : label
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-2">
-        <Link href="/reports" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Reports
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <h1 className="text-xl font-bold text-text-primary">Custom Report Builder</h1>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        breadcrumbs={[REPORTS_CRUMB, { label: 'Custom builder' }]}
+        title="Custom report builder"
+        description="Pick a measure, a date range and how to group it."
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href={`/reports/custom/export?metric=${metric}&from=${from}&to=${to}&groupby=${groupBy}`}>
+              <Download aria-hidden="true" />
+              Export CSV
+            </Link>
+          </Button>
+        }
+      />
 
-      {/* Filter form */}
-      <form method="get" className="rounded-xl border border-border bg-surface p-5">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Metric */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Metric</label>
-            <select
-              name="metric"
-              defaultValue={metric}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              {METRICS.map(m => (
-                <option key={m.value} value={m.value}>{m.label}</option>
-              ))}
-            </select>
+      <Card>
+        <form method="get" className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-end">
+          <div className="grid flex-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)]">
+            <Field label="Measure">
+              <NativeSelect name="metric" defaultValue={metric}>
+                {METRICS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Dates" className="sm:col-span-2 lg:col-span-1">
+              <DateRangePicker nameFrom="from" nameTo="to" defaultValue={{ from, to }} max={today} />
+            </Field>
+            <Field label={GROUP_BY_OPTIONS[metric].label}>
+              <NativeSelect name="groupby" defaultValue={groupBy}>
+                {groups.map((g) => (
+                  <option key={g.value} value={g.value}>{g.label}</option>
+                ))}
+              </NativeSelect>
+            </Field>
           </div>
+          <Button type="submit" className="lg:mb-px">Run report</Button>
+        </form>
+      </Card>
 
-          {/* From */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">From</label>
-            <input
-              type="date"
-              name="from"
-              defaultValue={from}
-              max={to}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-
-          {/* To */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">To</label>
-            <input
-              type="date"
-              name="to"
-              defaultValue={to}
-              min={from}
-              max={today}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-
-          {/* Group by */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">{GROUP_BY_OPTIONS[metric].label}</label>
-            <select
-              name="groupby"
-              defaultValue={groupBy}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              {groups.map(g => (
-                <option key={g.value} value={g.value}>{g.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-4 flex items-center gap-3">
-          <button
-            type="submit"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
-          >
-            Run report
-          </button>
-          <Link
-            href={`/reports/custom/export?metric=${metric}&from=${from}&to=${to}&groupby=${groupBy}`}
-            className="flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Link>
-        </div>
-      </form>
-
-      {/* Results */}
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-surface p-12 text-center">
-          <p className="text-sm font-medium text-text-primary">No data for this period</p>
-          <p className="text-xs text-text-secondary mt-1">Try a different metric, date range, or grouping.</p>
-        </div>
+        <Card>
+          <EmptyState
+            icon={<SlidersHorizontal />}
+            title="No data for this period"
+            description="Try a different measure, date range or grouping."
+          />
+        </Card>
       ) : (
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface-raised">
-            <p className="text-sm font-semibold text-text-primary">
-              {METRICS.find(m => m.value === metric)?.label}
-              {' — '}
-              <span className="font-normal text-text-secondary">{from} → {to}</span>
-            </p>
-            <p className="text-xs text-text-tertiary">{rows.length} row{rows.length !== 1 ? 's' : ''}</p>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-border">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary capitalize">
-                    {groups.find(g => g.value === groupBy)?.label ?? groupBy}
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-text-secondary">
-                    {metric === 'bookings' ? 'Bookings' : metric === 'occupancy' ? 'Room-nights' : 'Transactions'}
-                  </th>
-                  {hasAmount && (
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-text-secondary">
-                      {amountLabel}
-                    </th>
-                  )}
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-text-secondary">% of total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((row, i) => {
-                  const pct = totalCount > 0 ? ((row.count / totalCount) * 100).toFixed(1) : '0.0'
-                  return (
-                    <tr key={i} className="hover:bg-surface-raised/50 transition-colors">
-                      <td className="px-4 py-3 font-medium text-text-primary">{row.label}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-text-primary">{row.count.toLocaleString()}</td>
-                      {hasAmount && (
-                        <td className="px-4 py-3 text-right tabular-nums text-text-primary font-semibold">
-                          {isOccupancy
-                            ? `${row.amount}%`
-                            : formatGHS(row.amount ?? 0)
-                          }
-                        </td>
-                      )}
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <div className="w-16 h-1.5 rounded-full bg-border overflow-hidden">
-                            <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                          </div>
-                          <span className="text-xs tabular-nums text-text-tertiary w-10 text-right">{pct}%</span>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-              <tfoot className="border-t-2 border-border bg-surface-raised">
-                <tr>
-                  <td className="px-4 py-3 text-xs font-bold text-text-secondary uppercase tracking-wide">Total</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-bold text-text-primary">{totalCount.toLocaleString()}</td>
-                  {hasAmount && (
-                    <td className="px-4 py-3 text-right tabular-nums font-bold text-text-primary">
-                      {isOccupancy ? '—' : formatGHS(totalAmount)}
-                    </td>
-                  )}
-                  <td className="px-4 py-3 text-right text-xs text-text-tertiary">100%</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>
+        <ReportCard
+          title={METRICS.find((m) => m.value === metric)?.label}
+          description={`${formatDateRange(from, to)} · ${rows.length} row${rows.length !== 1 ? 's' : ''}`}
+          flush
+        >
+          <Table caption={`${METRICS.find((m) => m.value === metric)?.label} by ${groups.find((g) => g.value === groupBy)?.label.toLowerCase()}`}>
+            <THead>
+              <TR>
+                <TH>{groups.find((g) => g.value === groupBy)?.label ?? groupBy}</TH>
+                <TH align="right">{metric === 'bookings' ? 'Bookings' : metric === 'occupancy' ? 'Room-nights' : 'Transactions'}</TH>
+                {hasAmount && <TH align="right">{amountLabel}</TH>}
+                <TH align="right">Share of total</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {rows.map((row, i) => {
+                const pct = totalCount > 0 ? (row.count / totalCount) * 100 : 0
+                return (
+                  <TR key={i}>
+                    <TD className="font-medium">{rowLabel(row.label)}</TD>
+                    <TD align="right">{formatNumber(row.count)}</TD>
+                    {hasAmount && (
+                      <TD align="right" className="font-medium">
+                        {isOccupancy ? `${row.amount}%` : <Money value={row.amount ?? 0} />}
+                      </TD>
+                    )}
+                    <TD align="right">
+                      <span className="inline-flex items-center justify-end gap-2">
+                        <InlineBar pct={pct} className="hidden w-16 sm:block" />
+                        <span className="num w-12 text-right text-text-secondary">{pct.toFixed(1)}%</span>
+                      </span>
+                    </TD>
+                  </TR>
+                )
+              })}
+            </TBody>
+            <TFoot>
+              <TR>
+                <TD>Total</TD>
+                <TD align="right">{formatNumber(totalCount)}</TD>
+                {hasAmount && (
+                  <TD align="right">{isOccupancy ? '—' : <Money value={totalAmount} />}</TD>
+                )}
+                <TD align="right" muted>100%</TD>
+              </TR>
+            </TFoot>
+          </Table>
+        </ReportCard>
       )}
     </div>
   )

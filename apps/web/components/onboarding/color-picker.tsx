@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { brandShades, hslToRgb } from '@/lib/color/brand-tokens'
 
 // ── Color math ────────────────────────────────────────────────────────────────
 
@@ -73,20 +74,21 @@ interface SliderProps {
 function ColorSlider({ label, value, min, max, background, thumbColor, pct, onChange }: SliderProps) {
   return (
     <div>
-      <div className="flex items-center justify-between mb-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{label}</p>
-        <p className="text-[11px] font-mono text-slate-500">{value}</p>
+      <div className="mb-1.5 flex items-center justify-between">
+        <p className="text-xs font-medium text-text-secondary" aria-hidden="true">{label}</p>
+        <p className="num text-xs text-text-tertiary" aria-hidden="true">{value}</p>
       </div>
-      <div className="relative h-5 rounded-full" style={{ background }}>
+      <div className="relative h-5 rounded-full ring-1 ring-inset ring-black/5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-text" style={{ background }}>
         <input
           type="range"
+          aria-label={label}
           min={min} max={max} value={value}
           onChange={e => onChange(Number(e.target.value))}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
         {/* Custom thumb */}
         <div
-          className="absolute top-1/2 -translate-y-1/2 h-5 w-5 rounded-full border-2 border-white shadow-lg pointer-events-none transition-[left]"
+          className="pointer-events-none absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full border-2 border-white shadow-md"
           style={{
             left:            `calc(${pct}% - 10px)`,
             backgroundColor: thumbColor,
@@ -138,11 +140,16 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
   }
 
   const shades      = generateShades(hue, sat)
+  // What the app will actually do with this colour: the contrast guard picks
+  // white or dark text for buttons, so show that honestly in the preview.
+  const guard       = brandShades(value || hslToHex(hue, sat, lit))
+  const previewBg   = `rgb(${hslToRgb(guard.fill).join(' ')})`
+  const previewFg   = `rgb(${guard.fg.join(' ')})`
   const currentHex  = hslToHex(hue, sat, lit)
   const pureHue     = hslToHex(hue, 100, 50)
 
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-surface p-4">
+    <div className="space-y-5 rounded-lg border border-border bg-surface p-4">
 
       {/* ── Sliders ─────────────────────────────────────────────── */}
       <div className="space-y-3">
@@ -174,8 +181,8 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
 
       {/* ── Monochromatic shades ─────────────────────────────────── */}
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Shades</p>
-        <div className="grid grid-cols-9 gap-1.5">
+        <p className="mb-2 text-xs font-medium text-text-secondary" id="cp-shades">Shades</p>
+        <div className="grid grid-cols-9 gap-1.5" role="group" aria-labelledby="cp-shades">
           {shades.map((shade, i) => {
             const isActive = value.toLowerCase() === shade.toLowerCase()
             return (
@@ -189,24 +196,26 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
                   setHex(shade)
                   onChange(shade)
                 }}
-                className={`aspect-square rounded-lg transition-all hover:scale-105 ${
-                  isActive ? 'ring-2 ring-offset-2 ring-white shadow-lg scale-110' : ''
+                aria-label={`Use ${shade}`}
+                aria-pressed={isActive}
+                className={`aspect-square min-h-8 rounded-md ring-1 ring-inset ring-black/10 transition-shadow ${
+                  isActive ? 'outline outline-2 outline-offset-2 outline-text-primary' : 'hover:ring-black/30'
                 }`}
                 style={{ backgroundColor: shade }}
               />
             )
           })}
         </div>
-        <div className="mt-1.5 flex justify-between px-0.5">
-          <span className="text-[9px] text-slate-400">Dark</span>
-          <span className="text-[9px] text-slate-400">Light</span>
+        <div className="mt-1.5 flex justify-between px-0.5" aria-hidden="true">
+          <span className="text-xs text-text-tertiary">Darker</span>
+          <span className="text-xs text-text-tertiary">Lighter</span>
         </div>
       </div>
 
       {/* ── Suggested presets ────────────────────────────────────── */}
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Suggested</p>
-        <div className="grid grid-cols-8 gap-1.5">
+        <p className="mb-2 text-xs font-medium text-text-secondary" id="cp-suggested">Suggested</p>
+        <div className="grid grid-cols-8 gap-1.5" role="group" aria-labelledby="cp-suggested">
           {PRESETS.map((c) => {
             const isActive = value.toLowerCase() === c.toLowerCase()
             return (
@@ -215,8 +224,10 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
                 type="button"
                 title={c}
                 onClick={() => onChange(c)}
-                className={`aspect-square rounded-lg transition-all hover:scale-105 ${
-                  isActive ? 'ring-2 ring-offset-2 ring-white shadow-lg scale-110' : ''
+                aria-label={`Use ${c}`}
+                aria-pressed={isActive}
+                className={`aspect-square min-h-8 rounded-md ring-1 ring-inset ring-black/10 transition-shadow ${
+                  isActive ? 'outline outline-2 outline-offset-2 outline-text-primary' : 'hover:ring-black/30'
                 }`}
                 style={{ backgroundColor: c }}
               />
@@ -226,13 +237,15 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
       </div>
 
       {/* ── Hex input + preview ──────────────────────────────────── */}
-      <div className="flex items-center gap-2 pt-1 border-t border-border">
+      <div className="flex items-center gap-2 border-t border-border-muted pt-4">
         <div
-          className="h-9 w-9 shrink-0 rounded-lg border border-border shadow-inner"
+          className="h-10 w-10 shrink-0 rounded-md ring-1 ring-inset ring-black/10"
           style={{ backgroundColor: currentHex }}
+          aria-hidden="true"
         />
         <input
-          className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors"
+          aria-label="Hex colour code"
+          className="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 font-mono text-base text-text-primary placeholder:text-text-placeholder transition-[border-color,box-shadow] focus:border-brand-text focus:outline-none focus:ring-[3px] focus:ring-brand-text/20 md:text-sm"
           value={hex}
           onChange={e => handleHexInput(e.target.value)}
           placeholder="#1B4F72"
@@ -240,10 +253,11 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
           spellCheck={false}
         />
         <div
-          className="h-9 px-3 rounded-lg border border-border text-xs font-semibold text-white flex items-center shrink-0 shadow-sm"
-          style={{ backgroundColor: currentHex }}
+          className="flex h-10 shrink-0 items-center rounded-md px-3 text-[13px] font-semibold"
+          style={{ backgroundColor: previewBg, color: previewFg }}
+          aria-hidden="true"
         >
-          Preview
+          Book now
         </div>
       </div>
     </div>

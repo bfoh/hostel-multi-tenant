@@ -124,17 +124,33 @@ export function AuthStatusIcon({
 const CARD_CLASS =
   'bd-card p-6 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-10'
 
-/** The homepage band, shortened so the form starts high on a phone. */
+/**
+ * The homepage band (decision 15), shortened so the form starts high on a
+ * phone. A clean violet blend with no muddy violet→peach midtone: the peach
+ * is a flat wedge riding the slanted edge, as on the homepage hero. The
+ * card overlaps the slant on purpose (like the homepage search panel); the
+ * band is decoration only (aria-hidden) and never holds text.
+ */
 function AuthBand({ tone }: { tone: 'brand' | 'quiet' }) {
+  const shape = '[clip-path:polygon(0_0,100%_0,100%_72%,0_100%)]'
   return (
-    <div
-      aria-hidden="true"
-      className={`absolute inset-x-0 top-0 -z-10 h-[190px] [clip-path:polygon(0_0,100%_0,100%_72%,0_100%)] sm:h-[300px] ${
-        tone === 'brand'
-          ? 'bg-[linear-gradient(165deg,#4F2FC6_0%,#6240E3_45%,#7553EA_78%,#FDC58A_100%)] sm:bg-[linear-gradient(115deg,#4F2FC6_0%,#6240E3_40%,#7553EA_72%,#FDC58A_100%)]'
-          : 'bg-bd-lilac'
-      }`}
-    />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[176px] sm:h-[320px]">
+      <div
+        className={`absolute inset-0 ${shape} ${
+          tone === 'brand'
+            ? 'bg-[linear-gradient(115deg,#4A2BBE_0%,#5A39DB_40%,#6240E3_68%,#7553EA_100%)]'
+            : 'bg-bd-lilac'
+        }`}
+      />
+      {tone === 'brand' && (
+        <>
+          {/* soft light from the top-right, violet only */}
+          <div className={`absolute inset-0 ${shape} bg-[radial-gradient(60%_90%_at_85%_0%,rgba(255,255,255,0.14),transparent_70%)]`} />
+          {/* peach wedge along the slanted edge, lower right */}
+          <div className="absolute inset-0 bg-bd-peach [clip-path:polygon(58%_83.8%,100%_72%,100%_61%)]" />
+        </>
+      )}
+    </div>
   )
 }
 

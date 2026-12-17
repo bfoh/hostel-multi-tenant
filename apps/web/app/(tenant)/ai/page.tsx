@@ -1,111 +1,114 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Bot, Zap, MessageSquare, Phone, ArrowRight } from 'lucide-react'
+import { ArrowRight, Bot, Code2, Database, Languages, UserRound } from 'lucide-react'
 import { ChatWidget } from '@/components/ai/chat-widget'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { EmptyState } from '@/components/ui/empty-state'
 
 export const metadata: Metadata = { title: 'AI Assistant' }
+
+const CAPABILITIES = [
+  {
+    icon: Languages,
+    title: 'Answers in plain language',
+    desc: 'Guests ask in English or another language and get a natural reply about availability, prices, check-in and your house rules.',
+  },
+  {
+    icon: Database,
+    title: 'Uses your live data',
+    desc: 'It checks availability, prices and your FAQs while it answers, so replies match your actual rooms.',
+  },
+  {
+    icon: Bot,
+    title: 'Looks things up before it replies',
+    desc: 'It can take several steps (look up, reason, answer) and still reply in one message.',
+  },
+  {
+    icon: UserRound,
+    title: 'Hands over to your staff',
+    desc: 'When a question is too complex, it logs an escalation in your activity log and tells the guest someone will follow up.',
+  },
+]
 
 export default function AIPage() {
   const configured = !!process.env.ANTHROPIC_API_KEY
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">AI Booking Assistant</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Claude-powered agent that handles guest inquiries, checks availability, and escalates complex issues to staff.
-          </p>
-        </div>
-        <Link
-          href="/ai/staff"
-          className="flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
-        >
-          <Bot className="h-4 w-4 text-brand" />
-          Staff Assistant
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
-      </div>
+    <div className="mx-auto w-full max-w-page">
+      <PageHeader
+        title="AI booking assistant"
+        description="A Claude-powered assistant that answers guest questions, checks availability and passes complex issues to your staff."
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href="/ai/staff">
+              Staff assistant
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        }
+      />
 
       {!configured && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm dark:border-amber-800 dark:bg-amber-950/40">
-          <p className="font-medium text-amber-800 dark:text-amber-300">API key not configured</p>
-          <p className="mt-1 text-amber-700 dark:text-amber-400">
-            Add <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 py-0.5 rounded">ANTHROPIC_API_KEY</code> to your <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 py-0.5 rounded">.env.local</code> to activate the AI agent.
-          </p>
-        </div>
+        <Alert tone="warning" title="The AI assistant isn’t switched on yet" className="mb-6">
+          Add <code className="ref-number rounded bg-surface px-1 py-0.5">ANTHROPIC_API_KEY</code> to the server’s{' '}
+          <code className="ref-number rounded bg-surface px-1 py-0.5">.env.local</code> to turn it on.
+        </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {/* Chat demo */}
-        <div>
-          <p className="mb-3 text-sm font-medium text-text-primary">Live preview</p>
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,760px)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          <h2 className="mb-3 font-sans text-sm font-semibold text-text-secondary">Try it</h2>
           {configured ? (
             <ChatWidget />
           ) : (
-            <div className="flex h-[600px] items-center justify-center rounded-xl border border-border bg-surface">
-              <div className="text-center">
-                <Bot className="mx-auto h-12 w-12 text-text-disabled" />
-                <p className="mt-3 text-sm text-text-secondary">Configure API key to start chatting</p>
-              </div>
+            <div className="rounded-lg border border-border bg-surface">
+              <EmptyState
+                icon={<Bot />}
+                title="Nothing to preview yet"
+                description="Once the AI key is added, you can chat with the assistant here exactly as a guest would."
+              />
             </div>
           )}
         </div>
 
-        {/* Capabilities */}
-        <div className="space-y-4">
-          <p className="text-sm font-medium text-text-primary">Capabilities</p>
+        <aside className="min-w-0" aria-labelledby="ai-capabilities">
+          <h2 id="ai-capabilities" className="mb-3 font-sans text-sm font-semibold text-text-secondary">
+            What it can do
+          </h2>
+          <ul className="divide-y divide-border-muted rounded-lg border border-border bg-surface">
+            {CAPABILITIES.map(({ icon: Icon, title, desc }) => (
+              <li key={title} className="flex gap-3 px-4 py-3.5">
+                <Icon className="mt-0.5 size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium text-text-primary">{title}</p>
+                  <p className="mt-0.5 text-[13px] leading-[18px] text-text-secondary">{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
 
-          <CapabilityCard
-            icon={MessageSquare}
-            title="Natural language Q&A"
-            desc="Guests ask in English or any language — the agent responds naturally about availability, pricing, check-in procedures, and hostel policies."
-          />
-          <CapabilityCard
-            icon={Zap}
-            title="Live data tools"
-            desc="The agent calls real-time tools: check_availability, get_pricing, search_faqs, and escalate_to_human — grounded in your actual room data."
-          />
-          <CapabilityCard
-            icon={Bot}
-            title="Tool-use agentic loop"
-            desc="Multi-step reasoning: the agent looks up data, reasons over it, and responds — all in one seamless streaming reply."
-          />
-          <CapabilityCard
-            icon={Phone}
-            title="Human escalation"
-            desc="When a guest's issue is complex, the agent logs an escalation to your audit trail and informs the guest that staff will follow up."
-          />
-
-          <div className="rounded-xl border border-border bg-surface p-4 text-xs text-text-secondary space-y-1">
-            <p className="font-medium text-text-primary">Model: Claude Haiku 4.5</p>
-            <p>Fastest, most cost-efficient Claude model — ideal for high-volume guest interactions.</p>
-            <p className="mt-2 font-medium text-text-primary">Embed on your website</p>
-            <p>Go to <strong>Settings → Widget</strong> to get the embed snippet that includes the AI chat button.</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function CapabilityCard({
-  icon: Icon,
-  title,
-  desc,
-}: {
-  icon: React.ElementType
-  title: string
-  desc: string
-}) {
-  return (
-    <div className="flex gap-3 rounded-xl border border-border bg-surface p-4">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand/10">
-        <Icon className="h-4 w-4 text-brand" />
-      </div>
-      <div>
-        <p className="text-sm font-medium text-text-primary">{title}</p>
-        <p className="mt-0.5 text-xs text-text-secondary leading-relaxed">{desc}</p>
+          <dl className="mt-4 grid gap-3 rounded-lg border border-border bg-surface p-4 text-[13px]">
+            <div>
+              <dt className="font-medium text-text-primary">Model</dt>
+              <dd className="mt-0.5 text-text-secondary">Claude Haiku 4.5, Claude’s fastest and most cost-efficient model, suited to many guest chats.</dd>
+            </div>
+            <div>
+              <dt className="flex items-center gap-1.5 font-medium text-text-primary">
+                <Code2 className="size-3.5 text-text-tertiary" aria-hidden="true" />
+                Put it on your website
+              </dt>
+              <dd className="mt-0.5 text-text-secondary">
+                Get the embed snippet with the AI chat button in{' '}
+                <Link href="/settings/widget" className="font-medium text-brand-text underline-offset-4 hover:underline">
+                  Settings › Widget
+                </Link>
+                .
+              </dd>
+            </div>
+          </dl>
+        </aside>
       </div>
     </div>
   )

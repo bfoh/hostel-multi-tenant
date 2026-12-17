@@ -1,9 +1,17 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
-import { Calendar, ChevronDown } from 'lucide-react'
+import { CalendarDays, ChevronDown } from 'lucide-react'
 import type { ArchiveMode, ArchivePeriod } from '@/lib/reports/period-archive'
+import { LinkSegmentedControl } from '@/components/ui/segmented-control'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 
 const MODE_TABS: Array<{ value: ArchiveMode; label: string }> = [
   { value: 'week',  label: 'Weekly' },
@@ -16,8 +24,7 @@ const MODE_TABS: Array<{ value: ArchiveMode; label: string }> = [
  * fixed lookback (see lib/reports/period-archive.ts) — ported from AMP
  * Lodge's "Booking Breakdown Archive" picker so any past week/month/year's
  * numbers are one click away instead of only "this" vs. "last."
- * Server-rendered pages compute `periods` and pass them in; this component
- * only owns the open/closed state of the dropdown panel, navigating via
+ * Server-rendered pages compute `periods` and pass them in; navigation is
  * plain query-param links so the page itself stays a Server Component.
  */
 export function PeriodArchivePicker({
@@ -33,7 +40,6 @@ export function PeriodArchivePicker({
   periods: ArchivePeriod[]
   selectedIdx: number
 }) {
-  const [open, setOpen] = useState(false)
   const current = periods[selectedIdx] ?? periods[0]
 
   function hrefFor(nextMode: ArchiveMode, idx: number) {
@@ -45,54 +51,31 @@ export function PeriodArchivePicker({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1 rounded-lg border border-border bg-surface-sunken p-1">
-        {MODE_TABS.map((t) => (
-          <Link
-            key={t.value}
-            href={hrefFor(t.value, 0)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              mode === t.value ? 'bg-brand text-white' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
+      <LinkSegmentedControl
+        aria-label="Period length"
+        items={MODE_TABS.map((t) => ({ href: hrefFor(t.value, 0), label: t.label, active: mode === t.value }))}
+      />
 
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-raised"
-        >
-          <Calendar className="h-3.5 w-3.5 text-text-tertiary" />
-          {current?.label ?? '—'}
-          <ChevronDown className="h-3.5 w-3.5 text-text-tertiary" />
-        </button>
-
-        {open && (
-          <>
-            {/* Click-outside catcher */}
-            <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-            <div className="absolute right-0 z-20 mt-1 max-h-72 w-48 overflow-y-auto rounded-lg border border-border bg-surface shadow-lg">
-              {periods.map((p) => (
-                <Link
-                  key={p.idx}
-                  href={hrefFor(mode, p.idx)}
-                  onClick={() => setOpen(false)}
-                  className={`block px-3 py-2 text-xs transition-colors ${
-                    p.idx === selectedIdx
-                      ? 'bg-brand-subtle font-semibold text-brand'
-                      : 'text-text-secondary hover:bg-surface-raised hover:text-text-primary'
-                  }`}
-                >
-                  {p.label}
-                </Link>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="secondary" size="sm" leadingIcon={<CalendarDays />} trailingIcon={<ChevronDown />} aria-label={`Period: ${current?.label ?? 'none'}`}>
+            {current?.label ?? '—'}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-72 w-52 overflow-y-auto">
+          {periods.map((p) => (
+            <DropdownMenuItem key={p.idx} asChild>
+              <Link
+                href={hrefFor(mode, p.idx)}
+                aria-current={p.idx === selectedIdx ? 'true' : undefined}
+                className={cn(p.idx === selectedIdx && 'bg-brand-subtle font-medium text-brand')}
+              >
+                {p.label}
+              </Link>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

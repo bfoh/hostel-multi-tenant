@@ -1,22 +1,26 @@
 import type { Metadata } from 'next'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import { Star } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { MessageSquareHeart, Star } from 'lucide-react'
+import { Card } from '@/components/ui/card'
+import { PageHeader } from '@/components/ui/page-header'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { EmptyState } from '@/components/ui/feedback'
+import { formatDate } from '@/lib/format'
+import { REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 import { FeedbackReviewActions } from '@/components/reports/feedback-review-actions'
-
-const STATUS_BADGE: Record<string, string> = {
-  pending:  'bg-warning-subtle text-warning-fg',
-  approved: 'bg-success-subtle text-success',
-  rejected: 'bg-danger-subtle text-danger',
-}
 
 export const metadata: Metadata = { title: 'Occupant Feedback' }
 
 function Stars({ rating, max = 5 }: { rating: number; max?: number }) {
   return (
-    <span className="flex items-center gap-0.5">
+    <span className="inline-flex items-center gap-0.5" role="img" aria-label={`${rating} out of ${max}`}>
       {Array.from({ length: max }).map((_, i) => (
-        <Star key={i} className={`h-3.5 w-3.5 ${i < rating ? 'fill-yellow-400 text-yellow-400' : 'text-border'}`} />
+        <Star
+          key={i}
+          aria-hidden="true"
+          className={`size-3.5 ${i < rating ? 'fill-[hsl(var(--chart-4))] text-[hsl(var(--chart-4))]' : 'text-border-strong'}`}
+        />
       ))}
     </span>
   )
@@ -46,109 +50,90 @@ export default async function FeedbackPage() {
   const pendingCount = feedback.filter((f: any) => f.status === 'pending').length
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-text-primary">
-          Occupant Feedback
-          {pendingCount > 0 && (
-            <span className="rounded-full bg-warning-subtle px-2.5 py-0.5 text-xs font-semibold text-warning-fg">
-              {pendingCount} pending review{pendingCount !== 1 ? 's' : ''}
-            </span>
-          )}
-        </h1>
-        <p className="mt-0.5 text-sm text-text-secondary">{feedback.length} review{feedback.length !== 1 ? 's' : ''} collected</p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        breadcrumbs={[REPORTS_CRUMB, { label: 'Feedback' }]}
+        title="Guest feedback"
+        description={`${feedback.length} review${feedback.length !== 1 ? 's' : ''} collected`}
+        meta={pendingCount > 0 ? (
+          <Badge tone="warning" dot>{pendingCount} pending review{pendingCount !== 1 ? 's' : ''}</Badge>
+        ) : undefined}
+      />
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        {[
-          { label: 'Overall',     value: overall },
-          { label: 'Cleanliness', value: cleanliness },
-          { label: 'Staff',       value: staff },
-          { label: 'Value',       value: value },
-          { label: 'Recommend',   value: `${recPct}%` },
-        ].map((kpi) => (
-          <Card key={kpi.label}>
-            <CardContent className="py-4 text-center">
-              <p className="text-2xl font-bold text-text-primary">{kpi.value}</p>
-              <p className="text-xs text-text-tertiary mt-0.5">{kpi.label}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <StatStrip columns={5}>
+        <Stat className="col-span-full md:col-span-1" label="Overall" value={overall} hint="Out of 5" />
+        <Stat label="Cleanliness" value={cleanliness} />
+        <Stat label="Staff" value={staff} />
+        <Stat label="Value" value={value} />
+        <Stat label="Would recommend" value={`${recPct}%`} />
+      </StatStrip>
 
-      {/* List */}
-      <Card>
-        <CardHeader><CardTitle>All reviews</CardTitle></CardHeader>
-        <CardContent className="pt-0">
-          {feedback.length === 0 ? (
-            <p className="py-10 text-center text-sm text-text-tertiary">No feedback submitted yet</p>
-          ) : (
-            <div className="divide-y divide-border">
-              {feedback.map((f: any) => {
-                const booking = Array.isArray(f.bookings) ? f.bookings[0] : f.bookings
-                const occ = booking ? (Array.isArray(booking.occupants) ? booking.occupants[0] : booking.occupants) : null
-                return (
-                  <div key={f.id} className="py-4 space-y-2">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium text-text-primary">
-                            {occ ? `${occ.first_name} ${occ.last_name}` : 'Anonymous'}
-                          </p>
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${STATUS_BADGE[f.status] ?? ''}`}>
-                            {f.status}
-                          </span>
-                          {f.featured && (
-                            <span className="rounded-full bg-warning-subtle px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-fg">
-                              Featured
-                            </span>
-                          )}
-                        </div>
-                        {booking && (
-                          <p className="ref-number text-xs text-text-disabled">{booking.booking_ref}</p>
-                        )}
+      {feedback.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<MessageSquareHeart />}
+            title="No feedback yet"
+            description="Reviews guests send after their stay show up here for you to approve."
+          />
+        </Card>
+      ) : (
+        <ReportCard title="All reviews" flush>
+          <ul className="divide-y divide-border-muted">
+            {feedback.map((f: any) => {
+              const booking = Array.isArray(f.bookings) ? f.bookings[0] : f.bookings
+              const occ = booking ? (Array.isArray(booking.occupants) ? booking.occupants[0] : booking.occupants) : null
+              return (
+                <li key={f.id} className="flex flex-col gap-2.5 px-4 py-4 sm:px-5">
+                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-medium text-text-primary">
+                          {occ ? `${occ.first_name} ${occ.last_name}` : 'Anonymous'}
+                        </p>
+                        <StatusBadge status={f.status} size="sm" />
+                        {f.featured && <Badge tone="brand" size="sm">Featured</Badge>}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Stars rating={f.overall_rating} />
-                        <span className="text-sm font-semibold text-text-primary">{f.overall_rating}/5</span>
-                      </div>
+                      <p className="mt-0.5 text-xs text-text-tertiary">
+                        {formatDate(f.submitted_at)}
+                        {booking && <> · <span className="ref-number">{booking.booking_ref}</span></>}
+                      </p>
                     </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Stars rating={f.overall_rating} />
+                      <span className="num text-sm font-semibold text-text-primary">{f.overall_rating}/5</span>
+                    </div>
+                  </div>
 
-                    {/* Sub-ratings */}
-                    <div className="flex flex-wrap gap-4 text-xs text-text-secondary">
+                  {f.comments && (
+                    <p className="max-w-reading text-sm leading-relaxed text-text-primary">“{f.comments}”</p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-text-secondary">
                       {f.cleanliness_rating && (
-                        <span className="flex items-center gap-1">Cleanliness: <Stars rating={f.cleanliness_rating} /></span>
+                        <span className="inline-flex items-center gap-1.5">Cleanliness <Stars rating={f.cleanliness_rating} /></span>
                       )}
                       {f.staff_rating && (
-                        <span className="flex items-center gap-1">Staff: <Stars rating={f.staff_rating} /></span>
+                        <span className="inline-flex items-center gap-1.5">Staff <Stars rating={f.staff_rating} /></span>
                       )}
                       {f.value_rating && (
-                        <span className="flex items-center gap-1">Value: <Stars rating={f.value_rating} /></span>
+                        <span className="inline-flex items-center gap-1.5">Value <Stars rating={f.value_rating} /></span>
                       )}
                       {f.would_recommend != null && (
                         <span className={f.would_recommend ? 'text-success' : 'text-danger'}>
-                          {f.would_recommend ? '✓ Would recommend' : '✗ Would not recommend'}
+                          {f.would_recommend ? 'Would recommend' : 'Would not recommend'}
                         </span>
                       )}
                     </div>
-
-                    {f.comments && (
-                      <p className="text-sm text-text-secondary italic">"{f.comments}"</p>
-                    )}
-                    <div className="flex items-center justify-between gap-4">
-                      <p className="text-xs text-text-disabled">
-                        {new Date(f.submitted_at).toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-                      </p>
-                      <FeedbackReviewActions feedbackId={f.id} status={f.status} featured={f.featured} />
-                    </div>
+                    <FeedbackReviewActions feedbackId={f.id} status={f.status} featured={f.featured} />
                   </div>
-                )
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                </li>
+              )
+            })}
+          </ul>
+        </ReportCard>
+      )}
     </div>
   )
 }

@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
-import { Send, Bot, User, Loader2, ShieldAlert, Check, X } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { Check, ShieldAlert, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ChatFrame, Composer, MessageBubble, MessageList, RetryButton, SuggestionChips } from './chat-ui'
 
 interface PendingAction {
   id:    string
@@ -15,7 +17,12 @@ interface Message {
   streaming?: boolean
   pending?: PendingAction
   resolved?: 'approved' | 'declined'
+  /** Set on the message that reports a failed request (shows Try again) */
+  error?: boolean
 }
+
+// Sample requests; tapping one sends it.
+const SUGGESTIONS = ['Who is arriving today?', 'Is anything available this weekend?', 'Find the booking for room 12']
 
 const ACTION_LABEL: Record<string, string> = {
   create_booking: 'Create booking',
@@ -41,12 +48,8 @@ export function StaffAssistantWidget() {
   const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE])
   const [input, setInput]       = useState('')
   const [loading, setLoading]   = useState(false)
-  const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef  = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  const lastBody  = useRef<Record<string, unknown> | null>(null)
 
   function historyForApi(msgs: Message[]) {
     return msgs
@@ -55,6 +58,7 @@ export function StaffAssistantWidget() {
   }
 
   async function streamResponse(body: Record<string, unknown>) {
+    lastBody.current = body
     setLoading(true)
     setMessages((prev) => [...prev, { role: 'assistant', content: '', streaming: true }])
 
@@ -117,7 +121,7 @@ export function StaffAssistantWidget() {
     } catch (err: any) {
       setMessages((prev) => {
         const next = prev.filter((m) => !m.streaming)
-        next.push({ role: 'assistant', content: `Sorry, something went wrong. (${err.message})` })
+        next.push({ role: 'assistant', content: `Sorry, something went wrong. (${err.message})`, error: true })
         return next
       })
     } finally {
@@ -126,8 +130,15 @@ export function StaffAssistantWidget() {
     }
   }
 
-  async function send() {
-    const text = input.trim()
+  /** Re-sends the request that failed, unchanged. */
+  async function retry() {
+    if (loading || !lastBody.current) return
+    setMessages((prev) => prev.filter((m) => !m.error))
+    await streamResponse(lastBody.current)
+  }
+
+  async function send(override?: string) {
+    const text = (override ?? input).trim()
     if (!text || loading) return
     const userMsg: Message = { role: 'user', content: text }
     const nextMessages = [...messages, userMsg]
@@ -156,112 +167,102 @@ export function StaffAssistantWidget() {
     })
   }
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      send()
-    }
-  }
+  const onlyIntro = messages.length === 1
 
   return (
-    <div className="flex h-[650px] flex-col overflow-hidden rounded-xl border border-border bg-surface">
-      <div className="flex items-center gap-3 border-b border-border bg-surface-raised px-4 py-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10">
-          <Bot className="h-4 w-4 text-brand" />
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-text-primary">Staff Assistant</p>
-          <p className="text-xs text-text-tertiary">Actions need your confirmation before anything changes</p>
-        </div>
-      </div>
-
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+    <ChatFrame title="Staff assistant" subtitle="Nothing changes until you confirm it">
+      <MessageList watch={messages}>
         {messages.map((msg, i) => (
-          <div key={i} className={`flex gap-2.5 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-            <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-              msg.role === 'user' ? 'bg-brand text-white' : 'bg-surface-raised border border-border'
-            }`}>
-              {msg.role === 'user' ? <User className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5 text-brand" />}
-            </div>
-            <div className="max-w-[80%] space-y-2">
-              {msg.content && (
-                <div className={`rounded-2xl px-3.5 py-2.5 text-sm ${
-                  msg.role === 'user'
-                    ? 'rounded-tr-sm bg-brand text-white'
-                    : 'rounded-tl-sm border border-border bg-surface-raised text-text-primary'
-                }`}>
-                  <p className="whitespace-pre-wrap leading-relaxed">
-                    {msg.content}
-                    {msg.streaming && <span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current" />}
-                  </p>
-                </div>
-              )}
-
-              {msg.pending && (
-                <div className="rounded-xl border border-warning/30 bg-warning-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-warning-fg">
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    {ACTION_LABEL[msg.pending.name] ?? msg.pending.name}
-                  </div>
-                  <dl className="mt-2 space-y-0.5 text-xs text-text-secondary">
-                    {Object.entries(msg.pending.input).map(([k, v]) => (
-                      <div key={k} className="flex gap-1.5">
-                        <dt className="font-medium text-text-tertiary">{k.replace(/_/g, ' ')}:</dt>
-                        <dd className="truncate">{String(v)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {!msg.resolved ? (
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        onClick={() => resolveAction(i, true)}
-                        disabled={loading}
-                        className="flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg transition-colors hover:bg-brand-hover disabled:opacity-50"
-                      >
-                        <Check className="h-3.5 w-3.5" /> Confirm
-                      </button>
-                      <button
-                        onClick={() => resolveAction(i, false)}
-                        disabled={loading}
-                        className="flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
-                      >
-                        <X className="h-3.5 w-3.5" /> Decline
-                      </button>
-                    </div>
-                  ) : (
-                    <p className={`mt-2 text-xs font-medium ${msg.resolved === 'approved' ? 'text-success' : 'text-text-tertiary'}`}>
-                      {msg.resolved === 'approved' ? '✓ Confirmed' : 'Declined'}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-        <div ref={bottomRef} />
-      </div>
-
-      <div className="border-t border-border p-3">
-        <div className="flex items-end gap-2">
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="e.g. Is anything available this weekend?"
-            rows={1}
-            className="flex-1 resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand"
-            style={{ minHeight: 44, maxHeight: 120 }}
-          />
-          <button
-            onClick={send}
-            disabled={!input.trim() || loading}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Send"
+          <MessageBubble
+            key={i}
+            role={msg.role}
+            streaming={msg.streaming}
+            tone={msg.error ? 'error' : 'default'}
+            after={
+              <>
+                {msg.pending && (
+                  <ActionCard
+                    pending={msg.pending}
+                    resolved={msg.resolved}
+                    disabled={loading}
+                    onConfirm={() => resolveAction(i, true)}
+                    onDecline={() => resolveAction(i, false)}
+                  />
+                )}
+                {msg.error && i === messages.length - 1 && <RetryButton onClick={retry} disabled={loading} />}
+              </>
+            }
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </button>
-        </div>
+            {msg.content}
+          </MessageBubble>
+        ))}
+        {onlyIntro && (
+          <li>
+            <SuggestionChips suggestions={SUGGESTIONS} onPick={(q) => send(q)} disabled={loading} />
+          </li>
+        )}
+      </MessageList>
+      <Composer
+        inputRef={inputRef}
+        value={input}
+        onChange={setInput}
+        onSend={() => send()}
+        loading={loading}
+        label="Message the staff assistant"
+        placeholder="e.g. Is anything available this weekend?"
+      />
+    </ChatFrame>
+  )
+}
+
+/** A write action the assistant wants to take. Nothing runs until Confirm. */
+function ActionCard({
+  pending,
+  resolved,
+  disabled,
+  onConfirm,
+  onDecline,
+}: {
+  pending: PendingAction
+  resolved?: 'approved' | 'declined'
+  disabled?: boolean
+  onConfirm: () => void
+  onDecline: () => void
+}) {
+  const entries = Object.entries(pending.input)
+  return (
+    <div className="w-full min-w-[16rem] rounded-lg border border-warning-border bg-surface">
+      <div className="flex items-center gap-2 rounded-t-lg border-b border-warning-border bg-warning-subtle px-3.5 py-2 text-[13px] font-semibold text-warning">
+        <ShieldAlert className="size-4" aria-hidden="true" />
+        {ACTION_LABEL[pending.name] ?? pending.name}
+        {!resolved && <span className="ml-auto text-xs font-medium">Needs your OK</span>}
+      </div>
+      {entries.length > 0 && (
+        <dl className="divide-y divide-border-muted px-3.5">
+          {entries.map(([k, v]) => (
+            <div key={k} className="flex items-baseline justify-between gap-4 py-2 text-[13px]">
+              <dt className="shrink-0 text-text-tertiary first-letter:uppercase">{k.replace(/_/g, ' ')}</dt>
+              <dd className="min-w-0 truncate text-right font-medium text-text-primary">{String(v)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="border-t border-border-muted px-3.5 py-2.5">
+        {!resolved ? (
+          <div className="flex gap-2">
+            <Button size="sm" leadingIcon={<Check />} onClick={onConfirm} disabled={disabled}>
+              Confirm
+            </Button>
+            <Button size="sm" variant="secondary" leadingIcon={<X />} onClick={onDecline} disabled={disabled}>
+              Decline
+            </Button>
+          </div>
+        ) : (
+          <p className={`flex items-center gap-1.5 text-[13px] font-medium ${resolved === 'approved' ? 'text-success' : 'text-text-tertiary'}`}>
+            {resolved === 'approved' ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}
+            {resolved === 'approved' ? 'Confirmed' : 'Declined'}
+          </p>
+        )}
       </div>
     </div>
   )

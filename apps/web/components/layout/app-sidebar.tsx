@@ -1,112 +1,58 @@
 'use client'
 
+import * as React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { User } from '@supabase/supabase-js'
-import {
-  LayoutDashboard, Users, BedDouble, CalendarCheck,
-  FileText, UsersRound, Lightbulb, Wrench, DollarSign, BarChart3,
-  Settings, ChevronLeft, ChevronRight, HardHat, Shield,
-  MessageSquare, MessageCircle, UserCog, ClipboardList, BookOpen, Bot,
-  Package, Search, Building2, ListOrdered, TrendingDown,
-  Monitor, Lock, Store, ClipboardCheck, Banknote,
-  Utensils, ShoppingBag, Activity, Megaphone,
-} from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, Lock, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
+import { cn, initials } from '@/lib/utils'
 import { useTenant } from '@/components/providers/tenant-provider'
-import { initials } from '@/lib/utils'
 import { SidebarDraftBadge } from '@/components/payments/sidebar-draft-badge'
 import { SidebarEnquiryBadge } from '@/components/waiting-list/sidebar-enquiry-badge'
 import { UnreadBadge } from '@/components/messages/unread-badge'
 import { BeddiloMark } from '@/components/brand/beddilo-logo'
+import { Tooltip } from '@/components/ui/tooltip'
+import {
+  activeNavHref,
+  isAdminRole,
+  SETTINGS_ITEM,
+  visibleGroups,
+  type NavBadgeKind,
+  type NavItemDef,
+} from './nav-config'
 
-// ── Role helpers ─────────────────────────────────────────────────────────────
+export { isAdminRole }
 
-const ADMIN_ROLES = new Set(['owner', 'manager', 'admin'])
-
-export function isAdminRole(role: string) {
-  return ADMIN_ROLES.has(role)
-}
-
-// ── Nav structure ────────────────────────────────────────────────────────────
-
-type IconAnim = 'bounce' | 'shake' | 'spin' | 'pulse' | 'swing' | 'ring' | 'slide' | 'flip' | 'tilt' | 'pop'
-
-// Explicit map so class names aren't purged by Tailwind/PostCSS
-const ANIM_CLASS: Record<IconAnim, string> = {
-  bounce: 'sb-anim-bounce',
-  shake:  'sb-anim-shake',
-  spin:   'sb-anim-spin',
-  pulse:  'sb-anim-pulse',
-  swing:  'sb-anim-swing',
-  ring:   'sb-anim-ring',
-  slide:  'sb-anim-slide',
-  flip:   'sb-anim-flip',
-  tilt:   'sb-anim-tilt',
-  pop:    'sb-anim-pop',
-}
-
-interface NavItem {
-  label: string
-  href:  string
-  icon:  React.ElementType
-  anim:  IconAnim
-  badge?: React.ReactNode
-}
-
-/** Day-to-day operations — visible to ALL authenticated roles (staff + admin) */
-const OPS_ITEMS: NavItem[] = [
-  { label: 'Dashboard',      href: '/dashboard',      icon: LayoutDashboard, anim: 'pulse'  },
-  { label: 'Today',          href: '/ops',             icon: Activity,        anim: 'pulse'  },
-  { label: 'Occupants',      href: '/occupants',      icon: Users,           anim: 'bounce' },
-  { label: 'Rooms',          href: '/rooms',           icon: BedDouble,       anim: 'tilt'   },
-  { label: 'Bookings',       href: '/bookings',        icon: CalendarCheck,   anim: 'flip'   },
-  { label: 'Roommate Match', href: '/bookings/matching', icon: UsersRound,      anim: 'pop'    },
-  { label: 'Housekeeping',   href: '/housekeeping',    icon: Wrench,          anim: 'swing'  },
-  { label: 'Maintenance',    href: '/maintenance',     icon: HardHat,         anim: 'bounce' },
-  { label: 'Food Menu',      href: '/food/menu',       icon: Utensils,        anim: 'pop'    },
-  { label: 'Food Orders',    href: '/food/orders',     icon: ShoppingBag,     anim: 'pulse'  },
-  { label: 'Kiosk',          href: '/kiosk',           icon: Monitor,         anim: 'pulse'  },
-  { label: 'Lost & Found',   href: '/lost-found',      icon: Search,          anim: 'slide'  },
-  { label: 'Messages',       href: '/messages',        icon: MessageCircle,   anim: 'shake'  },
-  { label: 'Communications', href: '/communications',  icon: MessageSquare,   anim: 'shake'  },
-  { label: 'Security',       href: '/security',        icon: Shield,          anim: 'pop'    },
-  { label: 'Revenue Points', href: '/revenue-points',  icon: Store,           anim: 'tilt'   },
-  { label: 'Marketing',      href: '/marketing',       icon: Megaphone,       anim: 'pop'    },
-]
-
-/** Sensitive management — visible to owner / manager / admin ONLY */
-const ADMIN_ITEMS: NavItem[] = [
-  { label: 'Portfolio',      href: '/portfolio',           icon: Building2,    anim: 'tilt'   },
-  { label: 'Invoices',       href: '/invoices',            icon: FileText,     anim: 'slide'  },
-  { label: 'Payments',       href: '/payments',            icon: DollarSign,   anim: 'bounce' },
-  { label: 'Accounting',     href: '/accounting',          icon: BookOpen,     anim: 'flip'   },
-  { label: 'Expenses',       href: '/accounting/expenses', icon: TrendingDown, anim: 'slide'  },
-  { label: 'Staff',          href: '/staff',               icon: UserCog,      anim: 'spin'   },
-  { label: 'Assets',         href: '/assets',              icon: Package,      anim: 'tilt'   },
-  { label: 'Waiting List',   href: '/waiting-list',        icon: ListOrdered,  anim: 'slide'  }, // badge injected below
-  { label: 'Reports',        href: '/reports',             icon: BarChart3,    anim: 'pulse'  },
-  { label: 'Intelligence',   href: '/intelligence',        icon: Lightbulb,    anim: 'pop'    },
-  { label: 'AI Assistant',   href: '/ai',                  icon: Bot,          anim: 'ring'   },
-  { label: 'Activity log',   href: '/activity',            icon: ClipboardList,anim: 'shake'  },
-  { label: 'Shift Close-Out', href: '/shift-closeout',      icon: ClipboardCheck, anim: 'flip' },
-]
-
-const BOTTOM_ITEMS: NavItem[] = [
-  { label: 'Settings', href: '/settings', icon: Settings, anim: 'spin' },
-]
-
-// ── Component ────────────────────────────────────────────────────────────────
+/**
+ * Owner/staff sidebar: black, grouped, collapsible (248 px ↔ 64 px with
+ * tooltips). Groups fold open/closed and remember it. The live badges
+ * (unread messages, bank drafts, website enquiries) always render so their
+ * realtime subscriptions stay alive whether the sidebar is collapsed or
+ * a group is folded.
+ */
 
 interface AppSidebarProps {
-  user:                User
-  tenantRole:          string
-  tenantId:            string
-  initialDraftCount:   number
+  user: User
+  tenantRole: string
+  tenantId: string
+  initialDraftCount: number
   initialEnquiryCount: number
+  /** Desktop rail collapsed to icons */
+  collapsed?: boolean
+  onCollapsedChange?: (v: boolean) => void
+  /** 'rail' = desktop column, 'sheet' = inside the phone menu */
+  variant?: 'rail' | 'sheet'
+  /**
+   * Mount the live (realtime) count badges. Their channel names are fixed, so
+   * only ONE sidebar instance may have them at a time; the shell passes true to
+   * whichever is visible (rail on desktop, sheet on phones).
+   */
+  liveBadges?: boolean
+  className?: string
 }
+
+const FOLD_KEY = 'bd.sidebar.folded'
 
 export function AppSidebar({
   user,
@@ -114,247 +60,204 @@ export function AppSidebar({
   tenantId,
   initialDraftCount,
   initialEnquiryCount,
+  collapsed = false,
+  onCollapsedChange,
+  variant = 'rail',
+  liveBadges = true,
+  className,
 }: AppSidebarProps) {
-  const pathname   = usePathname()
+  const pathname = usePathname() ?? ''
   const { tenantName, tenantLogo } = useTenant()
-  const [collapsed, setCollapsed] = useState(false)
+  const groups = visibleGroups(tenantRole)
+  const isAdmin = isAdminRole(tenantRole)
+  const active = activeNavHref(pathname, tenantRole)
+  const isCollapsed = variant === 'rail' && collapsed
 
-  const isAdmin       = isAdminRole(tenantRole)
-  const canSeeDrafts  = tenantRole === 'owner' || tenantRole === 'accountant'
-
-  const opsItems: NavItem[] = OPS_ITEMS.map((it) =>
-    it.href === '/messages'
-      ? { ...it, badge: <UnreadBadge userId={user.id} /> }
-      : it
-  )
-  const draftsItem: NavItem = {
-    label: 'Bank Drafts',
-    href:  '/payments/drafts',
-    icon:  Banknote,
-    anim:  'bounce',
-    badge: tenantId
-      ? <SidebarDraftBadge tenantId={tenantId} initialCount={initialDraftCount} compact={collapsed} />
-      : null,
+  const [folded, setFolded] = React.useState<Record<string, boolean>>({})
+  React.useEffect(() => {
+    try {
+      setFolded(JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}'))
+    } catch {
+      /* ignore */
+    }
+  }, [])
+  function toggleGroup(id: string) {
+    setFolded((f) => {
+      const next = { ...f, [id]: !f[id] }
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
   }
-  const adminItems: NavItem[] = ADMIN_ITEMS.map((it) =>
-    it.href === '/waiting-list' && tenantId
-      ? { ...it, badge: <SidebarEnquiryBadge tenantId={tenantId} initialCount={initialEnquiryCount} compact={collapsed} /> }
-      : it
-  )
+
+  function badgeFor(kind?: NavBadgeKind) {
+    if (!kind || !liveBadges) return null
+    let badge: React.ReactNode = null
+    if (kind === 'unread') badge = <UnreadBadge userId={user.id} />
+    else if (kind === 'drafts' && tenantId)
+      badge = <SidebarDraftBadge tenantId={tenantId} initialCount={initialDraftCount} compact={isCollapsed} />
+    else if (kind === 'enquiries' && tenantId)
+      badge = <SidebarEnquiryBadge tenantId={tenantId} initialCount={initialEnquiryCount} compact={isCollapsed} />
+    return badge ? <BadgeBoundary>{badge}</BadgeBoundary> : null
+  }
 
   return (
     <aside
+      aria-label="Main"
       className={cn(
-        'sidebar-transition flex h-screen flex-col',
-        'bg-[#000000] border-r border-[rgba(214,235,253,0.19)]',
-        collapsed ? 'w-sidebar-collapsed' : 'w-sidebar'
+        'sidebar on-dark flex h-full flex-col bg-sidebar-bg text-sidebar-text',
+        variant === 'rail' && 'sidebar-transition border-r border-sidebar-border',
+        variant === 'rail' && (isCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar'),
+        className,
       )}
     >
-      {/* ── Logo / hostel name ──────────────────────────────────── */}
-      <div
-        className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-[rgba(214,235,253,0.10)]"
-        style={{ paddingTop: 'env(safe-area-inset-top)', height: 'calc(4rem + env(safe-area-inset-top))' }}
-      >
-        {!collapsed && (
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(214,235,253,0.19)] overflow-hidden">
-              {tenantLogo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={tenantLogo} alt="" className="h-8 w-8 object-cover" />
-              ) : tenantName ? (
-                <span className="font-display text-sm font-bold text-[#f0f0f0]">{initials(tenantName)}</span>
-              ) : (
-                <BuildingIcon />
-              )}
-            </div>
-            <span className="truncate text-sm font-semibold text-[#f0f0f0] tracking-[-0.01em]">
-              {tenantName ?? 'My Property'}
+      {/* Property identity */}
+      {variant === 'rail' && (
+        <div
+          className={cn('flex shrink-0 items-center gap-2.5 border-b border-sidebar-border px-3', isCollapsed && 'justify-center px-0')}
+          style={{ paddingTop: 'env(safe-area-inset-top)', height: 'calc(var(--header-h) + env(safe-area-inset-top))' }}
+        >
+          <PropertyMark name={tenantName} logo={tenantLogo} />
+          {!isCollapsed && (
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white" title={tenantName ?? undefined}>
+              {tenantName ?? 'My property'}
             </span>
-          </div>
-        )}
-        {collapsed && (
-          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-lg bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(214,235,253,0.19)] overflow-hidden">
-            {tenantLogo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={tenantLogo} alt="" className="h-8 w-8 object-cover" />
-            ) : tenantName ? (
-              <span className="font-display text-sm font-bold text-[#f0f0f0]">{initials(tenantName)}</span>
-            ) : (
-              <BuildingIcon />
-            )}
-          </div>
-        )}
-        {!collapsed && (
-          <button
-            onClick={() => setCollapsed(true)}
-            className="ml-auto rounded-md p-1 text-[#80868a] hover:text-[#a1a4a5] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-200"
-            aria-label="Collapse sidebar"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
-      {/* ── Main nav ─────────────────────────────────────────────── */}
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-5">
+      <nav aria-label="Main navigation" className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain py-3', isCollapsed ? 'px-2' : 'px-2.5')}>
+        <div className="flex flex-col gap-4">
+          {groups.map((g) => {
+            const hasActive = g.items.some((i) => i.href === active)
+            const isFolded = Boolean(g.label) && !isCollapsed && folded[g.id] && !hasActive
+            const listId = `nav-${g.id}`
+            return (
+              <div key={g.id}>
+                {g.label && !isCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(g.id)}
+                    aria-expanded={!isFolded}
+                    aria-controls={listId}
+                    className="group/gl mb-0.5 flex h-7 w-full items-center justify-between rounded-md px-2 text-xs font-medium text-sidebar-muted transition-colors hover:text-sidebar-text"
+                  >
+                    {g.label}
+                    <ChevronDown
+                      className={cn('size-3.5 opacity-0 transition-[opacity,transform] duration-fast group-hover/gl:opacity-100 group-focus-visible/gl:opacity-100', isFolded && '-rotate-90 opacity-100')}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+                {g.label && isCollapsed && <div className="mx-2 mb-2 border-t border-sidebar-border" aria-hidden="true" />}
+                <ul id={listId} className={cn('flex flex-col gap-px', isFolded && 'hidden')}>
+                  {g.items.map((item) => (
+                    <SidebarLink key={item.href} item={item} active={item.href === active} collapsed={isCollapsed} badge={badgeFor(item.badge)} />
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
 
-        {/* Operations — all roles */}
-        <section>
-          {!collapsed && (
-            <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
-              Operations
+          {!isAdmin && !isCollapsed && (
+            <p className="mx-2 flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 text-xs leading-4 text-sidebar-muted">
+              <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+              Money, reports and team pages are for owners and managers.
             </p>
           )}
-          <ul className="space-y-0.5">
-            {opsItems.map((item) => (
-              <NavLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} />
-            ))}
-          </ul>
-        </section>
-
-        {/* Finance — owner / accountant only. Lives outside the standard
-            Admin block because accountants are not in isAdminRole. */}
-        {canSeeDrafts && (
-          <section>
-            {!collapsed && (
-              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
-                Finance
-              </p>
-            )}
-            {collapsed && (
-              <div className="my-2 mx-2 border-t border-[rgba(214,235,253,0.12)]" />
-            )}
-            <ul className="space-y-0.5">
-              <NavLink item={draftsItem} pathname={pathname} collapsed={collapsed} />
-            </ul>
-          </section>
-        )}
-
-        {/* Admin — owner / manager only */}
-        {isAdmin ? (
-          <section>
-            {!collapsed && (
-              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
-                Admin
-              </p>
-            )}
-            {collapsed && (
-              <div className="my-2 mx-2 border-t border-[rgba(214,235,253,0.12)]" />
-            )}
-            <ul className="space-y-0.5">
-              {adminItems.map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} />
-              ))}
-            </ul>
-          </section>
-        ) : (
-          !collapsed && (
-            <section>
-              <p className="mb-2 px-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#80868a]">
-                Admin
-              </p>
-              <div className="flex items-center gap-2.5 rounded-md px-2 py-2 opacity-40 cursor-not-allowed select-none">
-                <Lock className="h-4 w-4 shrink-0 text-[#80868a]" />
-                <span className="text-xs text-[#80868a]">Admin access only</span>
-              </div>
-            </section>
-          )
-        )}
+        </div>
       </nav>
 
-      {/* ── Bottom nav + user ────────────────────────────────────── */}
-      <div className="border-t border-[rgba(214,235,253,0.12)] px-2 py-2">
-        {/* Settings — admin only */}
+      <div className={cn('shrink-0 border-t border-sidebar-border py-2', isCollapsed ? 'px-2' : 'px-2.5')}>
         {isAdmin && (
-          <ul className="space-y-0.5 mb-1">
-            {BOTTOM_ITEMS.map((item) => (
-              <NavLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} />
-            ))}
+          <ul className="mb-1">
+            <SidebarLink item={SETTINGS_ITEM} active={active === SETTINGS_ITEM.href} collapsed={isCollapsed} />
           </ul>
         )}
-
-        {/* User avatar */}
-        <Link 
-          href="/my-account"
-          className={cn(
-            'mt-2 flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-[rgba(255,255,255,0.06)]',
-            collapsed && 'justify-center'
-          )}
-        >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[rgba(255,255,255,0.08)] ring-1 ring-[rgba(214,235,253,0.15)] text-xs font-medium text-[#a1a4a5]">
-            {initials(user.email ?? 'U')}
-          </div>
-          {!collapsed && (
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <p className="truncate text-xs font-medium text-[#f0f0f0]">{user.email}</p>
-              <p className="truncate text-[10px] text-[#80868a] capitalize">{tenantRole}</p>
-            </div>
-          )}
-        </Link>
-
-        {/* Expand toggle — show when collapsed */}
-        {collapsed && (
-          <button
-            onClick={() => setCollapsed(false)}
-            className="mt-1 flex w-full items-center justify-center rounded-md p-1 text-[#80868a] hover:text-[#a1a4a5] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-200"
-            aria-label="Expand sidebar"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+        {variant === 'rail' && onCollapsedChange && (
+          <Tooltip content={isCollapsed ? 'Expand sidebar' : undefined} side="right">
+            <button
+              type="button"
+              onClick={() => onCollapsedChange(!isCollapsed)}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className={cn(
+                'flex h-8 w-full items-center gap-3 rounded-md px-2 text-[13px] text-sidebar-muted transition-colors hover:bg-sidebar-item-hover hover:text-sidebar-text',
+                isCollapsed && 'justify-center px-0',
+              )}
+            >
+              {isCollapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
+              {!isCollapsed && 'Collapse'}
+            </button>
+          </Tooltip>
+        )}
+        {variant === 'sheet' && (
+          <p className="truncate px-2 pt-1 text-xs text-sidebar-muted">
+            Signed in as <span className="text-sidebar-text">{user.email}</span>
+          </p>
         )}
       </div>
     </aside>
   )
 }
 
-// ── NavLink ───────────────────────────────────────────────────────────────────
-
-function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
-  const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
+function SidebarLink({ item, active, collapsed, badge }: { item: NavItemDef; active: boolean; collapsed: boolean; badge?: React.ReactNode }) {
   const Icon = item.icon
+  const link = (
+    <Link
+      href={item.href}
+      aria-current={active ? 'page' : undefined}
+      aria-label={collapsed ? item.label : undefined}
+      className={cn(
+        'relative flex h-9 items-center gap-3 rounded-md px-2 text-[13px] transition-colors duration-fast lg:h-8',
+        // Phone sheet: comfortable 44 px rows
+        'max-lg:h-11 max-lg:text-sm',
+        collapsed && 'justify-center px-0',
+        active
+          ? 'bg-sidebar-item-active font-medium text-white before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-on-dark'
+          : 'text-sidebar-text hover:bg-sidebar-item-hover hover:text-white',
+        // Badges from other areas: normalise size to the 11 px count style
+        '[&>span.ml-auto]:text-[11px] [&>span.ml-auto]:font-semibold',
+        // Collapsed rail: pin count badges to the corner so icons stay centred
+        collapsed &&
+          '[&>span.ml-auto]:absolute [&>span.ml-auto]:right-1 [&>span.ml-auto]:top-0 [&>span.ml-auto]:ml-0 [&>span.ml-auto]:px-1 [&>span.ml-auto]:py-0 [&>span.ml-auto]:leading-4',
+      )}
+    >
+      <Icon className={cn('size-4 shrink-0', active ? 'text-white' : 'text-sidebar-muted')} aria-hidden="true" />
+      {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+      {badge}
+    </Link>
+  )
+  return <li>{collapsed ? <Tooltip content={item.label} side="right">{link}</Tooltip> : link}</li>
+}
 
+function PropertyMark({ name, logo }: { name: string | null; logo: string | null }) {
   return (
-    <li>
-      <Link
-        href={item.href}
-        className={cn(
-          ANIM_CLASS[item.anim],
-          'relative flex items-center gap-3 rounded-md px-2 py-[7px] text-[13px] transition-all duration-200',
-          collapsed && 'justify-center px-2',
-          isActive
-            ? 'bg-[rgba(255,255,255,0.08)] text-[#f0f0f0] font-medium shadow-[inset_0_0_0_1px_rgba(214,235,253,0.12)]'
-            : 'text-[#a1a4a5] hover:text-[#f0f0f0] hover:bg-[rgba(255,255,255,0.05)]'
-        )}
-        title={collapsed ? item.label : undefined}
-      >
-        <span className="sb-icon relative flex shrink-0 items-center justify-center" style={{ perspective: '600px' }}>
-          <Icon className={cn('h-[18px] w-[18px]', !isActive && 'opacity-70')} />
-        </span>
-        {!collapsed && (
-          <span className="truncate tracking-[0.01em]">{item.label}</span>
-        )}
-        {/*
-          Badge renders ALWAYS so live components (e.g. SidebarDraftBadge)
-          keep their realtime subscription alive across collapse toggles.
-          Static-string badges only render when expanded.
-        */}
-        {item.badge != null && (
-          typeof item.badge === 'string'
-            ? !collapsed && (
-                <span className="ml-auto rounded-full bg-[rgba(255,128,31,0.15)] px-1.5 py-0.5 text-[10px] font-medium text-[#ff801f]">
-                  {item.badge}
-                </span>
-              )
-            : item.badge
-        )}
-      </Link>
-    </li>
+    <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white/10 ring-1 ring-white/10">
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logo} alt="" className="size-7 object-cover" />
+      ) : name ? (
+        <span className="text-[11px] font-semibold text-white">{initials(name)}</span>
+      ) : (
+        <BeddiloMark tone="light" variant="small" title="" className="size-7" />
+      )}
+    </div>
   )
 }
 
-// ── BuildingIcon ──────────────────────────────────────────────────────────────
-// Platform fallback when a tenant has neither a logo nor a name yet.
-
-function BuildingIcon() {
-  return <BeddiloMark tone="light" variant="small" title="" className="h-8 w-8" />
+/** A failing count badge (e.g. realtime unavailable) must never take the navigation down. */
+class BadgeBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    if (process.env.NODE_ENV !== 'production') console.warn('[sidebar] badge failed', error)
+  }
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
 }

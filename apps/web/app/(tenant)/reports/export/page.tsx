@@ -1,15 +1,18 @@
 import type { Metadata } from 'next'
 import { ExportClient } from '@/components/reports/export-client'
+import { PageHeader } from '@/components/ui/page-header'
+import { REPORTS_CRUMB } from '@/components/reports/report-ui'
 
 export const metadata: Metadata = { title: 'Data Export' }
 
 export default function ExportPage() {
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Data Export</h1>
-        <p className="text-sm text-text-secondary mt-1">Download your data as CSV files</p>
-      </div>
+    <div>
+      <PageHeader
+        breadcrumbs={[REPORTS_CRUMB, { label: 'Data export' }]}
+        title="Data export"
+        description="Download your data as CSV files you can open in Excel or Google Sheets."
+      />
       <ExportClient />
     </div>
   )

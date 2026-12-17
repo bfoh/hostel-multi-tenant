@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { resolveMobileContext } from '@/lib/auth/mobile-context'
 import { listDailyReports, getTenantToday } from '@/lib/reports/daily'
 import { HistoryRow } from '../_components/history-row'
+import { PageHeader } from '@/components/ui/page-header'
+import { ListGroup } from '@/components/ui/list-row'
+import { EmptyState } from '@/components/ui/empty-state'
 
 export const metadata: Metadata = { title: 'Digest history' }
 export const dynamic = 'force-dynamic'
@@ -28,34 +30,49 @@ export default async function OwnerDigestHistoryPage() {
   // Newest first for the list view.
   const sorted = [...rows].sort((a, b) => (a.report_date < b.report_date ? 1 : -1))
 
+  // Group by month: "December 2026", newest first.
+  const months: { key: string; label: string; rows: typeof sorted }[] = []
+  for (const r of sorted) {
+    const key = r.report_date.slice(0, 7)
+    let m = months.find((x) => x.key === key)
+    if (!m) {
+      m = { key, label: formatLongMonth(r.report_date), rows: [] }
+      months.push(m)
+    }
+    m.rows.push(r)
+  }
+
   return (
-    <main
-      className="mx-auto max-w-md px-4 pb-6"
-      style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem))' }}
-    >
-      <header className="mb-4 flex items-center justify-between">
-        <Link href="/owner-digest" className="flex items-center gap-1 text-sm text-slate-500">
-          <ChevronLeft className="h-4 w-4" /> Today
-        </Link>
-        <h1 className="text-base font-semibold text-slate-900">History</h1>
-        <span className="w-16" />
-      </header>
+    <div className="mx-auto w-full max-w-reading">
+      <PageHeader
+        breadcrumbs={[{ label: 'Today', href: '/owner-digest' }, { label: 'History' }]}
+        title="Digest history"
+        description={`Daily summaries from the last ${HISTORY_DAYS} days`}
+      />
 
-      <p className="mb-2 text-xs text-slate-500">Last {HISTORY_DAYS} days</p>
-
-      <ul className="rounded-2xl bg-white px-4 shadow-sm ring-1 ring-slate-200">
-        {sorted.length === 0 ? (
-          <li className="py-6 text-center text-sm text-slate-500">No past digests yet.</li>
-        ) : (
-          sorted.map(r => (
-            <li key={r.report_date}>
-              <HistoryRow report={r} />
-            </li>
-          ))
-        )}
-      </ul>
-    </main>
+      {sorted.length === 0 ? (
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState icon={<CalendarDays />} title="No past digests yet" description="A summary is saved at the end of each day. They’ll appear here." />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-6">
+          {months.map((m) => (
+            <ListGroup key={m.key} title={m.label}>
+              {m.rows.map((r) => (
+                <HistoryRow key={r.report_date} report={r} />
+              ))}
+            </ListGroup>
+          ))}
+        </div>
+      )}
+    </div>
   )
+}
+
+function formatLongMonth(iso: string): string {
+  const [y, mo] = iso.split('-').map(Number)
+  const name = new Date(Date.UTC(y, mo - 1, 15)).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })
+  return `${name} ${y}`
 }
 
 function isoMinus(iso: string, days: number): string {

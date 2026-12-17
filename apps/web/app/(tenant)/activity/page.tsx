@@ -8,26 +8,64 @@ import {
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { applySearchTerms, DEFAULT_LIST_PAGE_SIZE, normalisePage } from '@/lib/data/listing'
 import { ListPagination } from '@/components/ui/list-pagination'
+import { formatDate, formatDateTime, formatNumber, formatRelative, formatTime, toISODate } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { FilterBar, SearchInput } from '@/components/ui/filter-bar'
+import { Card } from '@/components/ui/card'
+import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/feedback'
+import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Activity Log' }
 
-const ACTION_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
-  'booking.created':       { label: 'Booking created',       icon: BedDouble,    color: 'bg-brand-subtle text-brand' },
-  'booking.status':        { label: 'Booking status changed', icon: RefreshCw,   color: 'bg-warning-subtle text-warning-fg' },
-  'booking.cancelled':     { label: 'Booking cancelled',     icon: BedDouble,    color: 'bg-danger-subtle text-danger' },
-  'payment.recorded':      { label: 'Payment recorded',      icon: CreditCard,   color: 'bg-success-subtle text-success' },
-  'payment.status':        { label: 'Payment status changed', icon: CreditCard,  color: 'bg-warning-subtle text-warning-fg' },
-  'occupant.created':      { label: 'Occupant added',        icon: User,         color: 'bg-brand-subtle text-brand' },
-  'occupant.updated':      { label: 'Occupant updated',      icon: User,         color: 'bg-surface-raised text-text-secondary' },
-  'room.status':           { label: 'Room status changed',   icon: BedDouble,    color: 'bg-warning-subtle text-warning-fg' },
-  'maintenance.created':   { label: 'Work order created',    icon: HardHat,      color: 'bg-warning-subtle text-warning-fg' },
-  'maintenance.status':    { label: 'Work order updated',    icon: HardHat,      color: 'bg-surface-raised text-text-secondary' },
-  'security.incident':     { label: 'Incident reported',     icon: Shield,       color: 'bg-danger-subtle text-danger' },
-  'security.visitor':      { label: 'Visitor logged',        icon: User,         color: 'bg-surface-raised text-text-secondary' },
-  'auth.login':            { label: 'User signed in',        icon: LogIn,        color: 'bg-surface-raised text-text-secondary' },
-  'auth.logout':           { label: 'User signed out',       icon: LogOut,       color: 'bg-surface-raised text-text-secondary' },
-  'settings.updated':      { label: 'Settings updated',      icon: Settings,     color: 'bg-surface-raised text-text-secondary' },
-  'invoice.downloaded':    { label: 'Invoice downloaded',    icon: FileText,     color: 'bg-surface-raised text-text-secondary' },
+function humanAction(action: string) {
+  const s = action.replace(/[._]/g, ' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function humanWord(s: string) {
+  const t = s.replace(/_/g, ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+// Mirrors filterChipClass() in components/ui/filter-bar (a client module, so
+// it can't be called from this server page).
+function chipClass(active: boolean) {
+  return cn(
+    'inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors duration-fast md:h-8',
+    active
+      ? 'border-brand bg-brand text-brand-fg'
+      : 'border-border-strong bg-surface text-text-secondary hover:border-border-input hover:text-text-primary',
+  )
+}
+
+function dayLabel(iso: string) {
+  const day = toISODate(new Date(iso))
+  const today = toISODate(new Date())
+  const yesterday = toISODate(new Date(Date.now() - 86_400_000))
+  if (day === today) return 'Today'
+  if (day === yesterday) return 'Yesterday'
+  return formatDate(iso)
+}
+
+const ACTION_CONFIG: Record<string, { label: string; icon: React.ElementType }> = {
+  'booking.created':       { label: 'Booking created',       icon: BedDouble },
+  'booking.status':        { label: 'Booking status changed', icon: RefreshCw },
+  'booking.cancelled':     { label: 'Booking cancelled',     icon: BedDouble },
+  'payment.recorded':      { label: 'Payment recorded',      icon: CreditCard },
+  'payment.status':        { label: 'Payment status changed', icon: CreditCard },
+  'occupant.created':      { label: 'Occupant added',        icon: User },
+  'occupant.updated':      { label: 'Occupant updated',      icon: User },
+  'room.status':           { label: 'Room status changed',   icon: BedDouble },
+  'maintenance.created':   { label: 'Work order created',    icon: HardHat },
+  'maintenance.status':    { label: 'Work order updated',    icon: HardHat },
+  'security.incident':     { label: 'Incident reported',     icon: Shield },
+  'security.visitor':      { label: 'Visitor logged',        icon: User },
+  'auth.login':            { label: 'User signed in',        icon: LogIn },
+  'auth.logout':           { label: 'User signed out',       icon: LogOut },
+  'settings.updated':      { label: 'Settings updated',      icon: Settings },
+  'invoice.downloaded':    { label: 'Invoice downloaded',    icon: FileText },
 }
 
 function getConfig(action: string) {
@@ -35,19 +73,7 @@ function getConfig(action: string) {
   if (ACTION_CONFIG[action]) return ACTION_CONFIG[action]
   const prefix = Object.keys(ACTION_CONFIG).find(k => action.startsWith(k.split('.')[0]))
   if (prefix) return ACTION_CONFIG[prefix]
-  return { label: action, icon: ClipboardList, color: 'bg-surface-raised text-text-secondary' }
-}
-
-function formatTime(ts: string) {
-  const d = new Date(ts)
-  const now = new Date()
-  const diff = now.getTime() - d.getTime()
-  const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'Just now'
-  if (mins < 60) return `${mins}m ago`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d)
+  return { label: action, icon: ClipboardList }
 }
 
 const ENTITY_LINKS: Record<string, (id: string) => string> = {
@@ -65,7 +91,7 @@ const FILTERS = [
   { value: 'occupant',    label: 'Occupants' },
   { value: 'maintenance', label: 'Maintenance' },
   { value: 'security',    label: 'Security' },
-  { value: 'auth',        label: 'Auth' },
+  { value: 'auth',        label: 'Sign-ins' },
 ]
 
 export default async function ActivityPage({
@@ -99,116 +125,146 @@ export default async function ActivityPage({
   const log = entries ?? []
   const total = count ?? 0
 
+  // Group consecutive entries by day for the feed.
+  const groups: { label: string; items: typeof log }[] = []
+  for (const entry of log) {
+    const label = dayLabel(entry.occurred_at)
+    const last = groups[groups.length - 1]
+    if (last && last.label === label) last.items.push(entry)
+    else groups.push({ label, items: [entry] })
+  }
+  const filterLabel = FILTERS.find((f) => f.value === filter)?.label
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Activity Log</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Full audit trail of all actions performed in this account
-        </p>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        className="mb-0"
+        title="Activity log"
+        description="Everything done in your account, and who did it."
+      />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map(f => (
-          <Link
-            key={f.value}
-            href={`/activity?filter=${f.value}${search ? `&q=${encodeURIComponent(search)}` : ''}`}
-            className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${
-              filter === f.value
-                ? 'bg-brand text-brand-fg'
-                : 'bg-surface-raised text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {f.label}
-          </Link>
-        ))}
+      <form method="GET" action="/activity">
+        {filter !== 'all' && <input type="hidden" name="filter" value={filter} />}
+        <FilterBar
+          search={
+            <div className="flex gap-2">
+              <SearchInput
+                name="q"
+                defaultValue={search}
+                placeholder="Search activity"
+                aria-label="Search people, actions or details"
+                className="w-full sm:w-72"
+              />
+              <Button type="submit" variant="secondary">Search</Button>
+            </div>
+          }
+          filters={
+            <nav aria-label="Filter activity" className="flex gap-2">
+              {FILTERS.map((f) => (
+                <Link
+                  key={f.value}
+                  href={`/activity?filter=${f.value}${search ? `&q=${encodeURIComponent(search)}` : ''}`}
+                  aria-current={filter === f.value ? 'page' : undefined}
+                  className={chipClass(filter === f.value)}
+                >
+                  {f.label}
+                </Link>
+              ))}
+            </nav>
+          }
+        />
+      </form>
 
-        <form method="GET" action="/activity" className="ml-auto flex gap-2">
-          {filter !== 'all' && <input type="hidden" name="filter" value={filter} />}
-          <input
-            type="search"
-          name="q"
-          defaultValue={search}
-          placeholder="Search user, action, or description…"
-            className="rounded-md border border-border bg-surface px-3 py-1 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors"
-          />
-          <button
-            type="submit"
-            className="rounded-md bg-brand px-3 py-1 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors"
-          >
-            Search
-          </button>
-        </form>
-      </div>
-
-      {/* Log */}
       {log.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <ClipboardList className="h-10 w-10 text-text-disabled" />
-          <div>
-            <p className="font-medium text-text-primary">No activity yet</p>
-            <p className="mt-0.5 text-sm text-text-secondary">
-              Actions performed in the system will appear here.
-            </p>
-          </div>
-        </div>
+        <Card>
+          <EmptyState
+            icon={<ClipboardList />}
+            title={search || filter !== 'all' ? 'No matching activity' : 'No activity yet'}
+            description={
+              search || filter !== 'all'
+                ? 'Try another filter or search.'
+                : 'Actions taken in your account appear here.'
+            }
+            action={
+              search || filter !== 'all' ? (
+                <Button variant="secondary" asChild><Link href="/activity">Clear filters</Link></Button>
+              ) : undefined
+            }
+          />
+        </Card>
       ) : (
         <>
-          <div className="rounded-xl border border-border bg-surface overflow-hidden">
-            <div className="divide-y divide-border">
-            {log.map(entry => {
-              const cfg  = getConfig(entry.action)
-              const Icon = cfg.icon
-              const entityLink = entry.entity_type && entry.entity_id
-                ? ENTITY_LINKS[entry.entity_type]?.(entry.entity_id)
-                : null
+          <Card className="overflow-hidden">
+            {groups.map((g) => (
+              <section key={g.label} aria-label={g.label}>
+                <h2 className="sticky top-0 z-[1] border-b border-border-muted bg-surface-raised px-4 py-2 text-xs font-medium text-text-secondary sm:px-5">
+                  {g.label}
+                </h2>
+                <ol className="divide-y divide-border-muted">
+                  {g.items.map((entry) => {
+                    const cfg  = getConfig(entry.action)
+                    const Icon = cfg.icon
+                    const entityLink = entry.entity_type && entry.entity_id
+                      ? ENTITY_LINKS[entry.entity_type]?.(entry.entity_id)
+                      : null
+                    const within24h = Date.now() - new Date(entry.occurred_at).getTime() < 86_400_000
 
-              return (
-                <div key={entry.id} className="flex items-start gap-4 px-5 py-3.5 hover:bg-surface-raised transition-colors">
-                  <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${cfg.color}`}>
-                    <Icon className="h-3.5 w-3.5" />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-medium text-text-primary">{cfg.label}</p>
-                      <time className="shrink-0 text-xs text-text-tertiary">{formatTime(entry.occurred_at)}</time>
-                    </div>
-
-                    {entry.description && (
-                      <p className="mt-0.5 text-xs text-text-secondary">{entry.description}</p>
-                    )}
-
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-text-tertiary">
-                      {entry.actor_name && (
-                        <span>
-                          By <span className="font-medium text-text-secondary">{entry.actor_name}</span>
-                          {entry.actor_role ? ` (${entry.actor_role})` : ''}
+                    return (
+                      <li key={entry.id} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+                        <span className="relative shrink-0">
+                          <Avatar name={entry.actor_name ?? 'System'} size="lg" />
+                          <span className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full border-2 border-surface bg-surface-sunken text-text-secondary">
+                            <Icon className="size-3" aria-hidden="true" />
+                          </span>
                         </span>
-                      )}
-                      {entityLink ? (
-                        <Link href={entityLink} className="text-brand hover:underline">
-                          View {entry.entity_type}
-                        </Link>
-                      ) : entry.entity_type ? (
-                        <span className="capitalize">{entry.entity_type}</span>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
 
-          <div className="border-t border-border bg-surface-sunken px-5 py-2.5">
-            <p className="text-xs text-text-tertiary">
-              {log.length} event{log.length !== 1 ? 's' : ''}
-              {filter !== 'all' ? ` · filtered by ${filter}` : ''}
-            </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <p className="text-sm text-text-primary">
+                              <span className="font-medium">{entry.actor_name ?? 'System'}</span>
+                              <span className="text-text-secondary"> · {cfg.label.charAt(0).toLowerCase() + cfg.label.slice(1)}</span>
+                            </p>
+                            <time
+                              dateTime={entry.occurred_at}
+                              title={formatDateTime(entry.occurred_at)}
+                              className="shrink-0 whitespace-nowrap text-xs text-text-tertiary"
+                            >
+                              {within24h ? formatRelative(entry.occurred_at) : formatTime(entry.occurred_at)}
+                            </time>
+                          </div>
+
+                          {entry.description && (
+                            <p className="mt-0.5 text-[13px] leading-snug text-text-secondary">{entry.description}</p>
+                          )}
+
+                          {(entry.actor_role || entry.entity_type) && (
+                            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-tertiary">
+                              {entry.actor_role && <span>{humanWord(entry.actor_role)}</span>}
+                              {entityLink ? (
+                                <Link href={entityLink} className="font-medium text-brand-text hover:underline">
+                                  View {entry.entity_type}
+                                </Link>
+                              ) : entry.entity_type ? (
+                                <span>{humanWord(entry.entity_type)}</span>
+                              ) : null}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </section>
+            ))}
+
+            <div className="border-t border-border-muted bg-surface-raised px-4 py-2.5 sm:px-5">
+              <p className="text-xs text-text-tertiary">
+                {formatNumber(total)} event{total !== 1 ? 's' : ''}
+                {filter !== 'all' && filterLabel ? ` · ${filterLabel.toLowerCase()}` : ''}
+                {search ? ` · matching “${search}”` : ''}
+              </p>
             </div>
-          </div>
+          </Card>
           <ListPagination pathname="/activity" page={page} pageSize={DEFAULT_LIST_PAGE_SIZE} total={total} params={{ filter: filter === 'all' ? undefined : filter, q: search }} />
         </>
       )}

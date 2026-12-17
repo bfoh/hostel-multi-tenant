@@ -2,7 +2,9 @@
 
 import { useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Trash2, Loader2, X, CheckSquare } from 'lucide-react'
+import { Trash2, X, CheckSquare } from 'lucide-react'
+import { Button } from './button'
+import { useConfirm } from './confirm-dialog'
 
 /**
  * Headless bulk-selection hook + a ready-made action bar. Wire any list page:
@@ -58,12 +60,14 @@ export function BulkActionBar({
   itemNoun?: string
 }) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [busy, setBusy]   = useState(false)
   const [msg, setMsg]     = useState<string | null>(null)
 
   async function bulkDelete() {
     if (bulk.count === 0) return
-    if (!confirm(`Delete ${bulk.count} ${itemNoun}${bulk.count === 1 ? '' : 's'}? This cannot be undone.`)) return
+    const noun = `${bulk.count} ${itemNoun}${bulk.count === 1 ? '' : 's'}`
+    if (!(await confirm({ title: `Delete ${noun}?`, description: 'This can’t be undone.', confirmLabel: 'Delete', tone: 'danger' }))) return
     setBusy(true); setMsg(null)
     try {
       const res = await fetch('/api/bulk-delete', {
@@ -87,47 +91,29 @@ export function BulkActionBar({
 
   if (!bulk.selectMode) {
     return (
-      <button
-        type="button"
-        onClick={() => bulk.setSelectMode(true)}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-      >
-        <CheckSquare className="h-4 w-4" />
+      <Button variant="secondary" size="sm" leadingIcon={<CheckSquare />} onClick={() => bulk.setSelectMode(true)}>
         Select
-      </button>
+      </Button>
     )
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2" role="region" aria-label="Bulk actions">
       {bulk.count > 0 && (
-        <span className="text-sm text-text-secondary">{bulk.count} selected</span>
+        <span className="text-sm font-medium text-text-secondary" aria-live="polite">
+          <span className="num">{bulk.count}</span> selected
+        </span>
       )}
-      <button
-        type="button"
-        onClick={bulk.toggleAll}
-        className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-      >
+      <Button variant="secondary" size="sm" onClick={bulk.toggleAll}>
         {bulk.allSelected ? 'Clear all' : 'Select all'}
-      </button>
-      <button
-        type="button"
-        onClick={bulkDelete}
-        disabled={busy || bulk.count === 0}
-        className="inline-flex items-center gap-1.5 rounded-md bg-danger px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+      </Button>
+      <Button variant="danger" size="sm" leadingIcon={<Trash2 />} loading={busy} disabled={bulk.count === 0} onClick={bulkDelete}>
         Delete{bulk.count > 0 ? ` (${bulk.count})` : ''}
-      </button>
-      <button
-        type="button"
-        onClick={bulk.reset}
-        className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-      >
-        <X className="h-4 w-4" />
+      </Button>
+      <Button variant="ghost" size="sm" leadingIcon={<X />} onClick={bulk.reset}>
         Cancel
-      </button>
-      {msg && <span className="text-xs text-warning-fg">{msg}</span>}
+      </Button>
+      {msg && <span className="text-[13px] text-warning">{msg}</span>}
     </div>
   )
 }

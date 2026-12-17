@@ -1,15 +1,24 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronLeft, AlertTriangle, AlertCircle, Info, Settings2 } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Info, ShieldCheck } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { headers } from 'next/headers'
+import { formatDateTime, formatNumber } from '@/lib/format'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { StatusBadge, Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Alert, EmptyState } from '@/components/ui/feedback'
 
 export const metadata: Metadata = { title: 'Anomaly Alerts' }
 
-const SEVERITY_STYLE: Record<string, { icon: React.ElementType; cls: string; label: string }> = {
-  critical: { icon: AlertCircle,   cls: 'text-danger bg-danger/10 border-danger/20',   label: 'Critical' },
-  warning:  { icon: AlertTriangle, cls: 'text-warning bg-warning/10 border-warning/20', label: 'Warning'  },
-  info:     { icon: Info,          cls: 'text-info bg-info/10 border-info/20',          label: 'Info'     },
+const SEVERITY_ICON: Record<string, { icon: React.ElementType; cls: string }> = {
+  critical: { icon: AlertCircle,   cls: 'text-danger' },
+  warning:  { icon: AlertTriangle, cls: 'text-warning' },
+  info:     { icon: Info,          cls: 'text-info' },
+}
+
+function humanMetric(metric: string) {
+  const s = (metric ?? '').replace(/_/g, ' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 export default async function AnomalyAlertsPage() {
@@ -32,84 +41,85 @@ export default async function AnomalyAlertsPage() {
       .order('created_at'),
   ])
 
+  const alertList = (alerts as any[] | null) ?? []
+  const ruleList = (rules as any[] | null) ?? []
+  const enabledCount = ruleList.filter((r) => r.is_enabled).length
+  const criticalCount = alertList.filter((a) => a.severity === 'critical').length
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Link href="/intelligence" className="text-sm text-text-secondary hover:text-text-primary transition-colors">Intelligence</Link>
-            <span className="text-text-disabled">/</span>
-            <h1 className="text-xl font-semibold text-text-primary">Anomaly Alerts</h1>
-          </div>
-          <p className="mt-1 text-sm text-text-secondary">Automated detection of unusual patterns in revenue, occupancy, and payments.</p>
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        breadcrumbs={[{ label: 'Intelligence', href: '/intelligence' }, { label: 'Anomaly alerts' }]}
+        title="Anomaly alerts"
+        description="Unusual patterns in revenue, occupancy and payments, spotted automatically."
+        meta={criticalCount > 0 ? <Badge tone="danger" dot>{criticalCount} critical</Badge> : undefined}
+      />
 
-      {/* Rules status */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-          <Settings2 className="h-4 w-4 text-text-tertiary" /> Active Rules
-        </h2>
-        {!rules || rules.length === 0 ? (
-          <p className="text-xs text-text-tertiary">No rules configured. Run the migration to seed default rules.</p>
+      <section aria-labelledby="alert-history" className="flex flex-col gap-3">
+        <SectionHeader title={<span id="alert-history">Alert history</span>} description={alertList.length > 0 ? `Latest ${formatNumber(alertList.length)}` : undefined} />
+        {alertList.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<ShieldCheck />}
+              title="No alerts yet"
+              description="Alerts appear here when something unusual is detected."
+            />
+          </Card>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {(rules as any[]).map(r => {
-              const style = SEVERITY_STYLE[r.severity as string] ?? SEVERITY_STYLE.info
-              const Icon  = style.icon
-              return (
-                <div key={r.id} className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${r.is_enabled ? style.cls : 'text-text-tertiary bg-surface-raised border-border'}`}>
-                  <Icon className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                  <div>
-                    <p className="text-xs font-medium">{r.name}</p>
-                    <p className="text-[11px] opacity-70">Every {r.window_days}d · {r.is_enabled ? 'Enabled' : 'Paused'}</p>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        <p className="text-[11px] text-text-tertiary">
-          Rules are evaluated every 15 minutes via <code className="font-mono">POST /api/cron/anomaly-check</code>.
-          Set <code className="font-mono">CRON_SECRET</code> + configure Vercel Cron to automate.
-        </p>
-      </div>
-
-      {/* Alert log */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-text-primary">Alert History</h2>
-
-        {!alerts || alerts.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-surface p-12 text-center">
-            <AlertCircle className="mx-auto h-8 w-8 text-text-disabled mb-2" />
-            <p className="text-sm font-medium text-text-primary">No alerts yet</p>
-            <p className="text-xs text-text-secondary mt-1">Alerts will appear here when anomalies are detected.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {(alerts as any[]).map(alert => {
-              const style = SEVERITY_STYLE[alert.severity as string] ?? SEVERITY_STYLE.info
-              const Icon  = style.icon
-              return (
-                <div key={alert.id} className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${style.cls}`}>
-                  <Icon className="h-4 w-4 mt-0.5 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium">{alert.message}</p>
-                    <div className="mt-1 flex items-center gap-3 text-xs opacity-70">
-                      <span className="capitalize">{alert.metric.replace('_', ' ')}</span>
-                      <span>{new Date(alert.created_at).toLocaleString('en-GH', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                      {alert.sms_sent && <span>SMS sent</span>}
+          <Card>
+            <ul className="divide-y divide-border-muted">
+              {alertList.map((alert) => {
+                const sev = SEVERITY_ICON[alert.severity as string] ?? SEVERITY_ICON.info
+                const Icon = sev.icon
+                return (
+                  <li key={alert.id} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+                    <Icon className={`mt-0.5 size-4 shrink-0 ${sev.cls}`} aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-text-primary">{alert.message}</p>
+                      <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-tertiary">
+                        <span>{humanMetric(alert.metric)}</span>
+                        <span>{formatDateTime(alert.created_at)}</span>
+                        {alert.sms_sent && <span>SMS sent</span>}
+                      </p>
                     </div>
-                  </div>
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${style.cls}`}>
-                    {style.label}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+                    <StatusBadge status={alert.severity ?? 'info'} size="sm" />
+                  </li>
+                )
+              })}
+            </ul>
+          </Card>
         )}
-      </div>
+      </section>
+
+      <section aria-labelledby="rules" className="flex flex-col gap-3">
+        <SectionHeader
+          title={<span id="rules">Rules</span>}
+          description={ruleList.length > 0 ? `${enabledCount} of ${ruleList.length} switched on` : undefined}
+        />
+        {ruleList.length === 0 ? (
+          <Alert tone="neutral" title="No rules set up">
+            Default rules are added when your workspace is set up. Contact support if this list stays empty.
+          </Alert>
+        ) : (
+          <Card>
+            <ul className="grid divide-y divide-border-muted sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
+              {ruleList.map((r) => (
+                <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:border-b sm:border-border-muted sm:px-5">
+                  <div className="min-w-0">
+                    <p className={`text-sm font-medium ${r.is_enabled ? 'text-text-primary' : 'text-text-tertiary'}`}>{r.name}</p>
+                    <p className="text-xs text-text-tertiary">Looks back {r.window_days} days · {r.is_enabled ? 'On' : 'Paused'}</p>
+                  </div>
+                  <StatusBadge status={r.severity ?? 'info'} size="sm" />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        <p className="text-xs text-text-tertiary">
+          Rules are checked every 15 minutes once the server&apos;s scheduled check is switched on.
+        </p>
+      </section>
     </div>
   )
 }

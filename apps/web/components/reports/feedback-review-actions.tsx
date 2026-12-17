@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, X, Star } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toaster'
 
 export function FeedbackReviewActions({
   feedbackId,
@@ -25,43 +27,49 @@ export function FeedbackReviewActions({
         body: JSON.stringify(body),
       })
       if (res.ok) router.refresh()
+      else toast.error('Couldn’t update this review', 'Try again in a moment.')
     } finally {
       setLoading(null)
     }
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {status !== 'approved' && (
-        <button
-          onClick={() => patch({ status: 'approved' }, 'approve')}
+        <Button
+          variant="secondary"
+          size="xs"
+          leadingIcon={<Check />}
+          loading={loading === 'approve'}
           disabled={loading !== null}
-          className="flex items-center gap-1 rounded-md border border-success/30 bg-success-subtle px-2 py-1 text-xs font-medium text-success transition-colors hover:bg-success/20 disabled:opacity-50"
+          onClick={() => patch({ status: 'approved' }, 'approve')}
         >
-          <Check className="h-3 w-3" /> Approve
-        </button>
+          Approve
+        </Button>
       )}
       {status !== 'rejected' && (
-        <button
-          onClick={() => patch({ status: 'rejected' }, 'reject')}
+        <Button
+          variant="danger-ghost"
+          size="xs"
+          leadingIcon={<X />}
+          loading={loading === 'reject'}
           disabled={loading !== null}
-          className="flex items-center gap-1 rounded-md border border-danger/30 bg-danger-subtle px-2 py-1 text-xs font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
+          onClick={() => patch({ status: 'rejected' }, 'reject')}
         >
-          <X className="h-3 w-3" /> Reject
-        </button>
+          Reject
+        </Button>
       )}
-      <button
-        onClick={() => patch({ featured: !featured }, 'feature')}
+      <Button
+        variant={featured ? 'soft' : 'ghost'}
+        size="xs"
+        aria-pressed={featured}
+        leadingIcon={<Star className={featured ? 'fill-current' : ''} />}
+        loading={loading === 'feature'}
         disabled={loading !== null}
-        className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
-          featured
-            ? 'border-warning/30 bg-warning-subtle text-warning-fg hover:bg-warning/20'
-            : 'border-border bg-surface text-text-secondary hover:bg-surface-raised'
-        }`}
+        onClick={() => patch({ featured: !featured }, 'feature')}
       >
-        <Star className={`h-3 w-3 ${featured ? 'fill-current' : ''}`} />
         {featured ? 'Featured' : 'Feature'}
-      </button>
+      </Button>
     </div>
   )
 }

@@ -1,8 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, Loader2 } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Download } from 'lucide-react'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { DatePicker } from '@/components/ui/date-picker'
+import { FormSection, FormGrid } from '@/components/ui/form-layout'
+import { toast } from '@/components/ui/toaster'
 
 const ENTITIES = [
   { value: 'bookings',    label: 'Bookings',     desc: 'All bookings with occupant, room, and payment info' },
@@ -32,71 +37,58 @@ export function ExportClient() {
       a.download = res.headers.get('content-disposition')?.match(/filename="(.+)"/)?.[1] ?? `${entity}.csv`
       a.click()
       URL.revokeObjectURL(url)
+    } catch {
+      toast.error('Export failed', 'Try again in a moment.')
     } finally {
       setLoading(null)
     }
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      {/* Date filter */}
-      <Card>
-        <CardHeader><CardTitle>Date range (optional)</CardTitle></CardHeader>
-        <CardContent className="pt-0">
-          <div className="flex items-center gap-3">
-            <div className="flex-1">
-              <label className="mb-1 block text-xs text-text-tertiary">From</label>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-            <div className="flex-1">
-              <label className="mb-1 block text-xs text-text-tertiary">To</label>
-              <input
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-          </div>
-          {(from || to) && (
-            <button
-              onClick={() => { setFrom(''); setTo('') }}
-              className="mt-2 text-xs text-text-tertiary hover:text-danger transition-colors"
-            >
-              Clear filter
-            </button>
-          )}
-        </CardContent>
-      </Card>
+    <div className="flex max-w-form flex-col gap-6">
+      <FormSection
+        title="Date range"
+        description="Optional. Leave empty to export everything."
+        actions={
+          (from || to) ? (
+            <Button variant="ghost" size="sm" onClick={() => { setFrom(''); setTo('') }}>
+              Clear dates
+            </Button>
+          ) : undefined
+        }
+      >
+        <FormGrid>
+          <Field label="From">
+            <DatePicker value={from} onValueChange={setFrom} max={to || undefined} placeholder="Any date" />
+          </Field>
+          <Field label="To">
+            <DatePicker value={to} onValueChange={setTo} min={from || undefined} placeholder="Any date" />
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-      {/* Export cards */}
-      <div className="space-y-3">
-        {ENTITIES.map((e) => (
-          <Card key={e.value}>
-            <CardContent className="flex items-center justify-between py-4">
-              <div>
-                <p className="font-medium text-text-primary">{e.label}</p>
-                <p className="text-xs text-text-tertiary mt-0.5">{e.desc}</p>
+      <Card>
+        <ul className="divide-y divide-border-muted">
+          {ENTITIES.map((e) => (
+            <li key={e.value} className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-text-primary">{e.label}</p>
+                <p className="mt-0.5 text-[13px] text-text-tertiary">{e.desc}</p>
               </div>
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Download />}
+                loading={loading === e.value}
                 onClick={() => download(e.value)}
-                disabled={loading === e.value}
-                className="flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
+                aria-label={`Download ${e.label} as CSV`}
               >
-                {loading === e.value
-                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : <Download className="h-4 w-4" />}
                 CSV
-              </button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Card>
     </div>
   )
 }

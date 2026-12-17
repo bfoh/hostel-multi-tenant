@@ -3,10 +3,20 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Building2, Palette, BedDouble, CheckCircle2,
+  Building2, Palette, BedDouble, CheckCircle2, Check,
   Loader2, ChevronRight, ChevronLeft, ArrowRight,
-  Globe, Upload, X,
+  Globe, Upload, X, ImageIcon,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { brandShades, hslToRgb } from '@/lib/color/brand-tokens'
+import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
+import { Button } from '@/components/ui/button'
+import { Field, useField } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { StatusBadge } from '@/components/ui/badge'
 import { ColorPickerField } from './color-picker'
 import { RoomPhotosField } from './room-photos-field'
 import { extractDominantColor } from '@/lib/color/extract-dominant-color'
@@ -47,8 +57,8 @@ type StepKey = 'identity' | 'branding' | 'rooms' | 'done'
 const STEPS: { key: StepKey; label: string; icon: React.ElementType }[] = [
   { key: 'identity', label: 'Your property', icon: Building2    },
   { key: 'branding', label: 'Branding',     icon: Palette      },
-  { key: 'rooms',    label: 'Room setup',   icon: BedDouble    },
-  { key: 'done',     label: 'All set!',     icon: CheckCircle2 },
+  { key: 'rooms',    label: 'First room',   icon: BedDouble    },
+  { key: 'done',     label: 'All set',      icon: CheckCircle2 },
 ]
 
 const ROOM_TYPES_HOSTEL = [
@@ -124,20 +134,6 @@ const GHANA_REGIONS = [
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
 
-const inputCls = 'w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors'
-const labelCls = 'block text-sm font-medium text-text-primary mb-1'
-const hintCls  = 'text-xs text-text-secondary mt-0.5'
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className={labelCls}>{label}</label>
-      {children}
-      {hint && <p className={hintCls}>{hint}</p>}
-    </div>
-  )
-}
-
 function toSlug(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 }
@@ -163,9 +159,11 @@ interface OnboardingWizardProps {
   tenantId:     string
   businessType: 'hostel' | 'hotel'
   initial:      InitialIdentity
+  /** Design preview only (app/zz-preview): open on a given step. */
+  previewStep?: number
 }
 
-export function OnboardingWizard({ tenantId, businessType, initial }: OnboardingWizardProps) {
+export function OnboardingWizard({ tenantId, businessType, initial, previewStep }: OnboardingWizardProps) {
   const router = useRouter()
   const isHotel = businessType === 'hotel'
   const nounSingular    = isHotel ? 'hotel'  : 'hostel'
@@ -178,7 +176,7 @@ export function OnboardingWizard({ tenantId, businessType, initial }: Onboarding
     .replace(/^https?:\/\//, '')
     .replace(/\/+$/, '')
 
-  const [stepIdx,        setStepIdx]        = useState(0)
+  const [stepIdx,        setStepIdx]        = useState(previewStep ?? 0)
   const [submitting,     setSubmitting]     = useState(false)
   const [savingIdentity, setSavingIdentity] = useState(false)
   const [error,          setError]          = useState('')
@@ -443,143 +441,166 @@ export function OnboardingWizard({ tenantId, businessType, initial }: Onboarding
     return `https://${finalSlug}.${appDomain}${path}`
   }
 
-  return (
-    <div className="min-h-screen bg-surface-raised flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-lg">
+  const steps = STEPS.filter((s) => s.key !== 'done')
+  const isDone = currentStep.key === 'done'
+  const currencySymbol = CURRENCY_SYMBOLS[form.currency] ?? form.currency
+  const brandPreview = brandShades(form.primary_color)
+  const previewFill = `rgb(${hslToRgb(brandPreview.fill).join(' ')})`
+  const previewInk = `rgb(${brandPreview.fg.join(' ')})`
+  const previewText = `rgb(${hslToRgb(brandPreview.text).join(' ')})`
 
-        {/* Progress bar */}
-        {currentStep.key !== 'done' && (
-          <div className="mb-8">
-            <div className="flex items-center gap-1 mb-3">
-              {STEPS.filter((s) => s.key !== 'done').map((s, i) => (
-                <div
-                  key={s.key}
-                  className={`flex-1 h-1.5 rounded-full transition-all ${i <= stepIdx ? 'bg-brand' : 'bg-border'}`}
-                />
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-text-secondary">
-                Step {stepIdx + 1} of {STEPS.length - 1} —{' '}
-                <span className="font-medium text-text-primary">{currentStep.label}</span>
-              </p>
-              <p className="text-[11px] text-text-tertiary">~3 minutes total · auto-saved</p>
-            </div>
+  return (
+    <div className="app-ui min-h-[100dvh] bg-background">
+      {/* Top bar */}
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-surface/85">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+          <BeddiloWordmark className="h-6 w-auto text-text-primary" />
+          {!isDone && (
+            <p className="text-[13px] text-text-secondary">
+              <span className="font-medium text-text-primary">Step <span className="num">{stepIdx + 1}</span> of <span className="num">{steps.length}</span></span>
+              <span className="hidden sm:inline"> · About 3 minutes</span>
+            </p>
+          )}
+        </div>
+        {!isDone && (
+          <div className="h-0.5 bg-border-muted lg:hidden" aria-hidden="true">
+            <div className="h-full bg-brand transition-[width] duration-slow ease-out" style={{ width: `${((stepIdx + 1) / steps.length) * 100}%` }} />
           </div>
         )}
+      </header>
 
-        <div className="rounded-2xl border border-border bg-surface shadow-sm p-8 space-y-6">
+      <div className={cn('mx-auto w-full max-w-5xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10', !isDone && 'lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-14')}>
+        {/* Step list (desktop) */}
+        {!isDone && (
+          <nav aria-label="Setup steps" className="hidden lg:block">
+            <ol className="sticky top-24 flex flex-col">
+              {steps.map((s, i) => {
+                const state = i < stepIdx ? 'done' : i === stepIdx ? 'current' : 'upcoming'
+                return (
+                  <li key={s.key} aria-current={state === 'current' ? 'step' : undefined} className="relative flex gap-3 pb-7 last:pb-0">
+                    {i < steps.length - 1 && (
+                      <span className={cn('absolute left-[13px] top-8 h-[calc(100%-2.25rem)] w-px', i < stepIdx ? 'bg-brand' : 'bg-border')} aria-hidden="true" />
+                    )}
+                    <span
+                      className={cn(
+                        'flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
+                        state === 'done' && 'bg-brand text-brand-fg',
+                        state === 'current' && 'bg-surface text-brand ring-2 ring-brand',
+                        state === 'upcoming' && 'bg-surface text-text-tertiary ring-1 ring-border-strong',
+                      )}
+                      aria-hidden="true"
+                    >
+                      {state === 'done' ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
+                    </span>
+                    <span className="pt-1">
+                      <span className={cn('block text-sm', state === 'current' ? 'font-semibold text-text-primary' : state === 'done' ? 'font-medium text-text-primary' : 'text-text-tertiary')}>
+                        {s.label}
+                      </span>
+                      <span className="sr-only">{state === 'done' ? ' (done)' : state === 'upcoming' ? ' (next)' : ''}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
+        )}
 
+        <main className={cn('min-w-0', isDone ? 'mx-auto max-w-[560px]' : 'max-w-[640px]')}>
           {/* ── Step 1: Identity ─────────────────────────────────────── */}
           {currentStep.key === 'identity' && (
             <>
-              <StepHeader icon={Building2} title={`Tell us about your ${nounSingular}`} sub="This information appears on invoices, receipts, and your public booking page." />
+              <StepHeader title={`Tell us about your ${nounSingular}`} sub="This appears on invoices, receipts and your public booking page." />
 
-              <div className="space-y-4">
-                {/* Property name */}
-                <Field label={`${nounCapitalized} name *`}>
-                  <input
-                    className={inputCls}
-                    value={form.name}
-                    onChange={(e) => handleNameChange(e.target.value)}
-                    placeholder={namePlaceholder}
-                    maxLength={120}
-                  />
-                </Field>
-
-                {/* Slug + URL preview */}
-                <Field label="Your URL" hint="Lowercase letters, numbers, and hyphens only">
-                  <div className="flex items-center rounded-lg border border-border overflow-hidden focus-within:border-brand transition-colors">
-                    <span className="px-3 py-2.5 text-sm bg-surface-sunken text-text-secondary border-r border-border whitespace-nowrap">
-                      {isLocalhost ? 'localhost:3000/' : `${appDomain}/`}
-                    </span>
-                    <input
-                      className="flex-1 px-3 py-2.5 text-sm bg-surface text-text-primary font-mono focus:outline-none"
-                      value={form.slug}
-                      onChange={(e) => handleSlugChange(e.target.value)}
-                      placeholder={slugPlaceholder}
-                      maxLength={40}
+              <div className="flex flex-col gap-5">
+                <FormSection title="Name and web address">
+                  <Field label={`${nounCapitalized} name`}>
+                    <Input
+                      value={form.name}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      placeholder={namePlaceholder}
+                      maxLength={120}
+                      autoComplete="organization"
                     />
-                    <div className="px-3">
-                      {slugStatus === 'checking'  && <Loader2 className="h-4 w-4 animate-spin text-text-disabled" />}
-                      {slugStatus === 'available' && <CheckCircle className="h-4 w-4 text-success" />}
-                      {slugStatus === 'taken'     && <XCircle className="h-4 w-4 text-danger" />}
-                    </div>
-                  </div>
-                  {slugStatus === 'taken' && (
-                    <p className="text-xs text-danger mt-1">This URL is already taken — try a different slug.</p>
-                  )}
-                  {slugStatus === 'available' && (
-                    <p className="text-xs text-success mt-1">This URL is available.</p>
-                  )}
-                </Field>
+                  </Field>
 
-                <Field label="Tagline (optional)" hint="One sentence shown on invoices and your booking page">
-                  <input className={inputCls} value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="Modern rooms, fast WiFi, 24/7 security" maxLength={200} />
-                </Field>
+                  <Field
+                    label="Your web address"
+                    error={slugStatus === 'taken' ? 'This address is already taken. Try a different one.' : undefined}
+                    help={
+                      slugStatus === 'available' ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-success">
+                          <Check className="size-3.5" aria-hidden="true" /> This address is available.
+                        </span>
+                      ) : (
+                        'Lowercase letters, numbers and hyphens only.'
+                      )
+                    }
+                  >
+                    <SlugInput
+                      prefix={isLocalhost ? 'localhost:3000/' : `${appDomain}/`}
+                      value={form.slug}
+                      onChange={handleSlugChange}
+                      placeholder={slugPlaceholder}
+                      status={slugStatus}
+                    />
+                  </Field>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label="Contact phone (optional)">
-                    <input type="tel" className={inputCls} value={form.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} placeholder="0244 000 000" maxLength={30} />
+                  <Field label="Tagline" optional help="One sentence for invoices and your booking page.">
+                    <Input value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="Modern rooms, fast WiFi, 24/7 security" maxLength={200} />
                   </Field>
-                  <Field label="Contact email (optional)">
-                    <input type="email" className={inputCls} value={form.contact_email} onChange={(e) => set('contact_email', e.target.value)} placeholder={`info@${isHotel ? 'hotel' : 'hostel'}.com`} maxLength={120} />
-                  </Field>
-                </div>
+                </FormSection>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label="City / Town (optional)">
-                    <input className={inputCls} value={form.address_city} onChange={(e) => set('address_city', e.target.value)} placeholder="Kumasi" maxLength={100} />
-                  </Field>
-                  <Field label="Region (optional)">
-                    <select className={inputCls} value={form.address_region} onChange={(e) => set('address_region', e.target.value)}>
-                      <option value="">Select region…</option>
-                      {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </Field>
-                </div>
+                <FormSection title="Contact and location" description="Guests see these on your booking page.">
+                  <FormGrid>
+                    <Field label="Contact phone" optional>
+                      <Input type="tel" value={form.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} placeholder="0244 000 000" maxLength={30} autoComplete="tel" />
+                    </Field>
+                    <Field label="Contact email" optional>
+                      <Input type="email" value={form.contact_email} onChange={(e) => set('contact_email', e.target.value)} placeholder={`info@${isHotel ? 'hotel' : 'hostel'}.com`} maxLength={120} autoComplete="email" />
+                    </Field>
+                    <Field label="City or town" optional>
+                      <Input value={form.address_city} onChange={(e) => set('address_city', e.target.value)} placeholder="Kumasi" maxLength={100} />
+                    </Field>
+                    <Field label="Region" optional>
+                      <NativeSelect className={SELECT_FIX} value={form.address_region} onChange={(e) => set('address_region', e.target.value)}>
+                        <option value="">Select a region…</option>
+                        {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Currency">
+                      <NativeSelect className={SELECT_FIX} value={form.currency} onChange={(e) => set('currency', e.target.value)}>
+                        {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Time zone">
+                      <NativeSelect className={SELECT_FIX} value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                        {TIMEZONES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </NativeSelect>
+                    </Field>
+                  </FormGrid>
+                </FormSection>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label="Currency">
-                    <select className={inputCls} value={form.currency} onChange={(e) => set('currency', e.target.value)}>
-                      {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                    </select>
+                <FormSection title="Your own domain" description="Use an address you already own. You can set up the DNS record later.">
+                  <Field label="Custom domain" optional help="Your app will live at this address, with no platform name in it. You’ll get DNS instructions when setup is done.">
+                    <Input
+                      className="font-mono"
+                      value={form.custom_domain}
+                      onChange={(e) => set('custom_domain', e.target.value.toLowerCase().replace(/\s/g, ''))}
+                      placeholder="admin.yourhostel.com"
+                      maxLength={253}
+                      autoCapitalize="none"
+                      spellCheck={false}
+                    />
                   </Field>
-                  <Field label="Timezone">
-                    <select className={inputCls} value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
-                      {TIMEZONES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                    </select>
-                  </Field>
-                </div>
-
-                {/* Custom domain */}
-                <div className="rounded-xl border border-brand/20 bg-brand/5 p-4 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Globe className="h-4 w-4 text-brand shrink-0" />
-                    <p className="text-sm font-semibold text-text-primary">Custom domain <span className="text-xs font-normal text-text-secondary">(optional — configure DNS later)</span></p>
-                  </div>
-                  <input
-                    className={inputCls + ' font-mono'}
-                    value={form.custom_domain}
-                    onChange={(e) => set('custom_domain', e.target.value.toLowerCase().replace(/\s/g, ''))}
-                    placeholder="admin.yourhostel.com"
-                    maxLength={253}
-                  />
-                  <p className="text-xs text-text-secondary">
-                    Your app will live at this domain — no &quot;gh-hostels&quot; in the URL. You&apos;ll get DNS setup instructions after finishing setup.
-                  </p>
-                </div>
+                </FormSection>
               </div>
 
-              {error && (
-                <div className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</div>
-              )}
+              {error && <Alert tone="danger" className="mt-5">{error}</Alert>}
 
-              <NavButtons
+              <WizardFooter
                 onNext={saveIdentityAndContinue}
                 nextLabel={savingIdentity ? 'Saving…' : 'Continue'}
-                nextIcon={savingIdentity ? Loader2 : ChevronRight}
-                nextIconSpin={savingIdentity}
+                loading={savingIdentity}
                 nextDisabled={savingIdentity || !form.name.trim() || form.slug.length < 2 || slugStatus === 'taken' || slugStatus === 'checking'}
               />
             </>
@@ -588,218 +609,177 @@ export function OnboardingWizard({ tenantId, businessType, initial }: Onboarding
           {/* ── Step 2: Branding ─────────────────────────────────────── */}
           {currentStep.key === 'branding' && (
             <>
-              <StepHeader icon={Palette} title={`Brand your ${nounSingular}`} sub="Your logo and colours appear on your booking page, invoices, and login screen." />
+              <StepHeader title={`Brand your ${nounSingular}`} sub="Your logo and colour appear on your booking page, invoices and sign-in screen." />
 
-              <div className="space-y-5">
-                {/* Logo upload */}
-                <Field label="Logo" hint="PNG or JPG, recommended 200×200px or larger">
-                  <div className="flex items-center gap-3">
-                    {form.logo_url ? (
-                      <div className="relative">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={form.logo_url} alt="Logo" className="h-14 w-14 rounded-xl object-contain border border-border" />
-                        <button
-                          onClick={() => { set('logo_url', ''); setLogoFileName('') }}
-                          className="absolute -top-1.5 -right-1.5 rounded-full bg-danger text-white p-0.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-border text-text-disabled"
-                        style={{ backgroundColor: form.primary_color + '20' }}
-                      >
-                        <span className="font-bold text-xl" style={{ color: form.primary_color }}>
+              <div className="flex flex-col gap-5">
+                <FormSection title="Logo and photo">
+                  <UploadRow
+                    label="Logo"
+                    hint="PNG or JPG, at least 200 × 200 px. We’ll pick your brand colour from it."
+                    preview={
+                      form.logo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={form.logo_url} alt="Your logo" className="size-16 rounded-lg object-contain ring-1 ring-inset ring-black/10" />
+                      ) : (
+                        <div className="flex size-16 items-center justify-center rounded-lg text-2xl font-semibold" style={{ backgroundColor: previewFill, color: previewInk }} aria-hidden="true">
                           {form.name?.[0]?.toUpperCase() ?? 'H'}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex-1">
-                      <button
-                        type="button"
-                        onClick={() => fileRef.current?.click()}
-                        disabled={logoUploading}
-                        className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-50"
-                      >
-                        {logoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                        {logoUploading ? 'Uploading…' : 'Upload logo'}
-                      </button>
-                      {logoFileName ? (
-                        <p className="mt-1 flex items-center gap-1 text-xs text-success font-medium">
-                          <CheckCircle2 className="h-3 w-3 shrink-0" />
-                          {logoFileName}
-                        </p>
+                        </div>
+                      )
+                    }
+                    onRemove={form.logo_url ? () => { set('logo_url', ''); setLogoFileName('') } : undefined}
+                    removeLabel="Remove logo"
+                    buttonLabel={logoUploading ? 'Uploading…' : form.logo_url ? 'Replace logo' : 'Upload logo'}
+                    loading={logoUploading}
+                    onPick={() => fileRef.current?.click()}
+                    status={
+                      logoFileName ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-success"><CheckCircle2 className="size-3.5" aria-hidden="true" />{logoFileName}</span>
                       ) : logoError ? (
-                        <p className="mt-1 text-xs text-danger">{logoError}</p>
+                        <span role="alert" className="text-danger">{logoError}</span>
                       ) : (
-                        <p className="text-xs text-text-tertiary mt-1">Or add it later in Settings → Branding</p>
-                      )}
-                    </div>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                      className="hidden"
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) handleLogoUpload(f) }}
-                    />
-                  </div>
-                </Field>
-
-                {/* Property photo */}
-                <Field label="Property photo" hint="Shown as your listing's main photo on the marketplace">
-                  <div className="flex items-center gap-3">
-                    {form.hero_image_url ? (
-                      <div className="relative">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={form.hero_image_url} alt="Property" className="h-20 w-32 rounded-xl object-cover border border-border" />
-                        <button
-                          onClick={() => set('hero_image_url', '')}
-                          className="absolute -top-1.5 -right-1.5 rounded-full bg-danger text-white p-0.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-border text-text-disabled">
-                        <Building2 className="h-6 w-6" />
-                      </div>
-                    )}
-                    <div className="flex-1">
-                      <button
-                        type="button"
-                        onClick={() => heroFileRef.current?.click()}
-                        disabled={heroUploading}
-                        className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-50"
-                      >
-                        {heroUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                        {heroUploading ? 'Uploading…' : 'Upload photo'}
-                      </button>
-                      {heroError ? (
-                        <p className="mt-1 text-xs text-danger">{heroError}</p>
-                      ) : (
-                        <p className="text-xs text-text-tertiary mt-1">Or add it later in Settings</p>
-                      )}
-                    </div>
-                    <input
-                      ref={heroFileRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="hidden"
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) handleHeroImageUpload(f) }}
-                    />
-                  </div>
-                </Field>
-
-                {/* Colour picker */}
-                <div>
-                  <label className="block text-sm font-medium text-text-primary mb-2">Primary colour</label>
-                  <ColorPickerField
-                    value={form.primary_color}
-                    onChange={(c) => set('primary_color', c)}
+                        'Or add it later in Settings › Branding.'
+                      )
+                    }
                   />
-                </div>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    className="hidden"
+                    aria-label="Logo file"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleLogoUpload(f) }}
+                  />
+
+                  <div className="border-t border-border-muted" />
+
+                  <UploadRow
+                    label="Property photo"
+                    hint="Your listing’s main photo on the marketplace."
+                    preview={
+                      form.hero_image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={form.hero_image_url} alt="Property" className="h-16 w-24 rounded-lg object-cover ring-1 ring-inset ring-black/10" />
+                      ) : (
+                        <div className="flex h-16 w-24 items-center justify-center rounded-lg border border-dashed border-border-strong bg-surface-raised text-text-tertiary" aria-hidden="true">
+                          <ImageIcon className="size-5" />
+                        </div>
+                      )
+                    }
+                    onRemove={form.hero_image_url ? () => set('hero_image_url', '') : undefined}
+                    removeLabel="Remove property photo"
+                    buttonLabel={heroUploading ? 'Uploading…' : form.hero_image_url ? 'Replace photo' : 'Upload photo'}
+                    loading={heroUploading}
+                    onPick={() => heroFileRef.current?.click()}
+                    status={heroError ? <span role="alert" className="text-danger">{heroError}</span> : 'Or add it later in Settings.'}
+                  />
+                  <input
+                    ref={heroFileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    aria-label="Property photo file"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleHeroImageUpload(f) }}
+                  />
+                </FormSection>
+
+                <FormSection title="Brand colour" description="Used for buttons and highlights. We adjust text on it so it always stays readable.">
+                  <ColorPickerField value={form.primary_color} onChange={(c) => set('primary_color', c)} />
+                </FormSection>
 
                 {/* Live preview */}
-                <div className="rounded-xl border border-border overflow-hidden">
-                  <div className="h-2" style={{ backgroundColor: form.primary_color }} />
-                  <div className="p-4 flex items-center gap-3">
+                <section aria-label="Preview of your booking page" className="overflow-hidden rounded-lg border border-border bg-surface">
+                  <p className="border-b border-border-muted px-4 py-2.5 text-xs font-medium text-text-tertiary">Preview</p>
+                  <div className="flex items-center gap-3 p-4">
                     {form.logo_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={form.logo_url} alt="Logo" className="h-10 w-10 rounded-lg object-contain" />
+                      <img src={form.logo_url} alt="" className="size-11 rounded-lg object-contain ring-1 ring-inset ring-black/10" />
                     ) : (
-                      <div className="h-10 w-10 rounded-lg flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ backgroundColor: form.primary_color }}>
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-lg text-base font-semibold" style={{ backgroundColor: previewFill, color: previewInk }} aria-hidden="true">
                         {form.name?.[0]?.toUpperCase() ?? 'H'}
                       </div>
                     )}
-                    <div>
-                      <p className="text-sm font-semibold text-text-primary">{form.name || `Your ${nounCapitalized}`}</p>
-                      <p className="text-xs text-text-secondary">{form.tagline || 'Your booking page'}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-display text-base font-semibold text-text-primary">{form.name || `Your ${nounCapitalized}`}</p>
+                      <p className="truncate text-[13px] text-text-secondary">{form.tagline || 'Your booking page'}</p>
                     </div>
+                    <span className="hidden text-[13px] font-medium sm:inline" style={{ color: previewText }}>View rooms</span>
                   </div>
                   <div className="px-4 pb-4">
-                    <div className="rounded-lg py-2 text-center text-xs text-white font-semibold" style={{ backgroundColor: form.primary_color }}>
+                    <div className="flex h-11 items-center justify-center rounded-md text-sm font-semibold" style={{ backgroundColor: previewFill, color: previewInk }}>
                       Book a room
                     </div>
                   </div>
-                </div>
+                </section>
               </div>
 
-              <NavButtons onBack={back} onNext={next} />
+              <WizardFooter onBack={back} onNext={next} />
             </>
           )}
 
           {/* ── Step 3: Room Setup ───────────────────────────────────── */}
           {currentStep.key === 'rooms' && (
             <>
-              <StepHeader icon={BedDouble} title="Set up your first room" sub="You can add more rooms and categories after setup. One is enough to take your first booking." />
+              <StepHeader title="Set up your first room" sub="One room is enough to take your first booking. You can add more after setup." />
 
-              <div className="space-y-5">
-                {/* Room category */}
-                <div className="rounded-xl border border-border bg-surface-sunken p-4 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">Room Category</p>
-
-                  <Field label="Category name *">
-                    <input className={inputCls} value={form.category_name} onChange={(e) => set('category_name', e.target.value)} placeholder="Standard Single" maxLength={80} />
+              <div className="flex flex-col gap-5">
+                <FormSection title="Room type" description="A group of rooms that share a price, like “Standard single”.">
+                  <Field label="Name">
+                    <Input value={form.category_name} onChange={(e) => set('category_name', e.target.value)} placeholder="Standard Single" maxLength={80} />
                   </Field>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Room type *">
-                      <select className={inputCls} value={form.category_type} onChange={(e) => set('category_type', e.target.value as FormData['category_type'])}>
+                  <FormGrid>
+                    <Field label="Kind of room">
+                      <NativeSelect className={SELECT_FIX} value={form.category_type} onChange={(e) => set('category_type', e.target.value as FormData['category_type'])}>
                         {ROOM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                      </select>
+                      </NativeSelect>
                     </Field>
-                    <Field label="Capacity (people) *">
-                      <input type="number" min={1} max={20} className={inputCls} value={form.capacity} onChange={(e) => set('capacity', e.target.value)} />
+                    <Field label="Sleeps" help="Number of people per room">
+                      <Input type="number" inputMode="numeric" min={1} max={20} value={form.capacity} onChange={(e) => set('capacity', e.target.value)} />
                     </Field>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label={`Price (${form.currency}) *`}>
-                      <input type="number" min={0} step={0.01} className={inputCls} value={form.base_rate_ghs} onChange={(e) => set('base_rate_ghs', e.target.value)} placeholder="1200.00" />
+                    <Field label="Price">
+                      <MoneyInput
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        currencySymbol={currencySymbol}
+                        value={form.base_rate_ghs}
+                        onChange={(e) => set('base_rate_ghs', e.target.value)}
+                        placeholder="1200.00"
+                      />
                     </Field>
-                    <Field label="Billing unit *">
-                      <select className={inputCls} value={form.rate_unit} onChange={(e) => set('rate_unit', e.target.value as FormData['rate_unit'])}>
+                    <Field label="Charged">
+                      <NativeSelect className={SELECT_FIX} value={form.rate_unit} onChange={(e) => set('rate_unit', e.target.value as FormData['rate_unit'])}>
                         {RATE_UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
-                      </select>
+                      </NativeSelect>
                     </Field>
-                  </div>
-
+                  </FormGrid>
                   <RoomPhotosField
                     tenantId={tenantId}
                     value={form.room_image_urls}
                     onChange={(urls) => set('room_image_urls', urls)}
                   />
-                </div>
+                </FormSection>
 
-                {/* First room */}
-                <div className="rounded-xl border border-border bg-surface-sunken p-4 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">First Room</p>
-
-                  <Field label="Room number *" hint="e.g. 101, A1, G-01">
-                    <input className={inputCls} value={form.room_number} onChange={(e) => set('room_number', e.target.value)} placeholder="101" maxLength={20} />
+                <FormSection title="First room">
+                  <Field label="Room number" help="For example 101, A1 or G-01">
+                    <Input value={form.room_number} onChange={(e) => set('room_number', e.target.value)} placeholder="101" maxLength={20} />
                   </Field>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Block / Wing" hint="Optional">
-                      <input className={inputCls} value={form.block} onChange={(e) => set('block', e.target.value)} placeholder="Block A" maxLength={50} />
+                  <FormGrid>
+                    <Field label="Block or wing" optional>
+                      <Input value={form.block} onChange={(e) => set('block', e.target.value)} placeholder="Block A" maxLength={50} />
                     </Field>
-                    <Field label="Floor" hint="Optional (0 = ground)">
-                      <input type="number" min={0} max={100} className={inputCls} value={form.floor} onChange={(e) => set('floor', e.target.value)} placeholder="1" />
+                    <Field label="Floor" optional help="0 is the ground floor">
+                      <Input type="number" inputMode="numeric" min={0} max={100} value={form.floor} onChange={(e) => set('floor', e.target.value)} placeholder="1" />
                     </Field>
-                  </div>
-                </div>
+                  </FormGrid>
+                </FormSection>
               </div>
 
-              {error && (
-                <div className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</div>
-              )}
+              {error && <Alert tone="danger" className="mt-5">{error}</Alert>}
 
-              <NavButtons
+              <WizardFooter
                 onBack={back}
                 nextLabel={submitting ? 'Setting up…' : 'Finish setup'}
-                nextIcon={submitting ? Loader2 : ArrowRight}
-                nextIconSpin={submitting}
+                loading={submitting}
                 onNext={submit}
                 nextDisabled={submitting || !form.category_name.trim() || !form.base_rate_ghs || parseFloat(form.base_rate_ghs) <= 0 || !form.room_number.trim()}
               />
@@ -808,129 +788,114 @@ export function OnboardingWizard({ tenantId, businessType, initial }: Onboarding
 
           {/* ── Step 4: Done ─────────────────────────────────────────── */}
           {currentStep.key === 'done' && (
-            <div className="space-y-5 py-2">
-              {/* Header */}
-              <div className="text-center space-y-3">
-                <div className="flex justify-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10">
-                    <CheckCircle2 className="h-8 w-8 text-success" />
-                  </div>
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col items-center gap-3 pt-2 text-center">
+                <div className="flex size-14 items-center justify-center rounded-full bg-success-subtle text-success" aria-hidden="true">
+                  <CheckCircle2 className="size-7" />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-bold text-text-primary">You&apos;re all set!</h2>
-                  <p className="mt-1 text-sm text-text-secondary">
-                    <strong>{form.name}</strong> is ready. One last thing — connect your domain.
+                  <h1 className="font-display text-2xl font-semibold text-text-primary">You&apos;re all set</h1>
+                  <p className="mt-1.5 text-sm text-text-secondary">
+                    <span className="font-medium text-text-primary">{form.name}</span> is ready.
+                    {form.custom_domain ? ' One last thing: connect your domain.' : ''}
                   </p>
                 </div>
               </div>
 
-              {/* Custom domain DNS setup (primary focus) */}
               {form.custom_domain ? (
-                <div className="rounded-xl border border-brand/20 bg-brand/5 p-4 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <Globe className="h-4 w-4 text-brand shrink-0" />
-                    <p className="text-sm font-semibold text-text-primary">
+                <section className="rounded-lg border border-border bg-surface">
+                  <div className="flex items-center gap-2 border-b border-border-muted px-4 py-3">
+                    <Globe className="size-4 shrink-0 text-text-secondary" aria-hidden="true" />
+                    <h2 className="text-sm font-semibold text-text-primary">
                       Connect <span className="font-mono">{form.custom_domain}</span>
-                    </p>
+                    </h2>
                   </div>
-                  <p className="text-xs text-text-secondary">
-                    Add this DNS record at your domain registrar (GoDaddy, Namecheap, Cloudflare, etc.):
-                  </p>
-                  <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-                    <table className="w-full text-xs">
-                      <thead className="border-b border-border bg-surface-raised">
-                        <tr>
-                          {['Type', 'Name / Host', 'Value / Points to', 'TTL'].map(h => (
-                            <th key={h} className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td className="px-3 py-2 font-mono font-bold text-text-primary">CNAME</td>
-                          <td className="px-3 py-2 font-mono text-text-primary">
-                            {form.custom_domain.split('.').length > 2
-                              ? form.custom_domain.split('.')[0]
-                              : '@'}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-text-primary">cname.vercel-dns.com</td>
-                          <td className="px-3 py-2 text-text-secondary">3600</td>
-                        </tr>
-                      </tbody>
-                    </table>
+                  <div className="flex flex-col gap-3 p-4">
+                    <p className="text-[13px] text-text-secondary">Add this DNS record where you bought your domain (GoDaddy, Namecheap, Cloudflare…):</p>
+                    <div className="overflow-x-auto rounded-md border border-border">
+                      <table className="w-full text-[13px]">
+                        <thead className="bg-surface-raised">
+                          <tr>
+                            {['Type', 'Name / host', 'Value / points to', 'TTL'].map((h) => (
+                              <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-text-secondary">{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-t border-border-muted">
+                            <td className="px-3 py-2.5 font-mono font-semibold text-text-primary">CNAME</td>
+                            <td className="px-3 py-2.5 font-mono text-text-primary">
+                              {form.custom_domain.split('.').length > 2 ? form.custom_domain.split('.')[0] : '@'}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-text-primary">cname.vercel-dns.com</td>
+                            <td className="num px-3 py-2.5 text-text-secondary">3600</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="text-[13px] text-text-tertiary">DNS changes can take 24–48 hours. Until then, use the temporary address below.</p>
                   </div>
-                  <p className="text-xs text-text-tertiary">
-                    DNS changes take 24–48 hours to propagate. Until then, use the temporary URL below.
-                  </p>
-                </div>
+                </section>
               ) : (
-                <div className="rounded-xl border border-border bg-surface-sunken p-4 flex items-start gap-3">
-                  <Globe className="h-4 w-4 text-text-secondary mt-0.5 shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium text-text-primary">No custom domain yet</p>
-                    <p className="text-xs text-text-secondary mt-0.5">
-                      Go to <strong>Settings → Custom Domain</strong> to connect your own domain and remove &quot;gh-hostels&quot; from the URL.
-                    </p>
-                  </div>
-                </div>
+                <Alert tone="neutral" icon={<Globe />} title="No custom domain yet">
+                  Go to <span className="font-medium text-text-primary">Settings › Custom domain</span> to use your own address, with no platform name in it.
+                </Alert>
               )}
 
-              {/* Working URLs */}
-              <div className="rounded-xl border border-border bg-surface divide-y divide-border text-left">
-                <div className="flex items-start gap-3 px-4 py-3">
-                  <div className="mt-0.5 shrink-0">
-                    {form.custom_domain
-                      ? <span className="text-[10px] font-bold uppercase text-warning bg-warning/10 border border-warning/20 rounded px-1.5 py-0.5">Pending DNS</span>
-                      : <span className="text-[10px] font-bold uppercase text-success bg-success/10 border border-success/20 rounded px-1.5 py-0.5">Active</span>
-                    }
+              <ul className="divide-y divide-border-muted rounded-lg border border-border bg-surface">
+                <li className="flex items-start gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] text-text-tertiary">{form.custom_domain ? 'Your custom domain (once DNS is ready)' : 'Your booking page'}</p>
+                    <p className="mt-0.5 truncate font-mono text-[13px] text-text-primary">{form.custom_domain ? `https://${form.custom_domain}` : getBookingUrl()}</p>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs text-text-tertiary mb-0.5">
-                      {form.custom_domain ? 'Your custom domain (after DNS propagates)' : 'Your booking page'}
-                    </p>
-                    <span className="font-mono text-xs text-brand truncate block">
-                      {form.custom_domain ? `https://${form.custom_domain}` : getBookingUrl()}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3 px-4 py-3">
-                  <span className="mt-0.5 shrink-0 text-[10px] font-bold uppercase text-success bg-success/10 border border-success/20 rounded px-1.5 py-0.5">Active</span>
-                  <div className="min-w-0">
-                    <p className="text-xs text-text-tertiary mb-0.5">Temporary subdomain (always works)</p>
-                    <a href={getDashboardUrl()} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-text-secondary hover:underline truncate block">
+                  <StatusBadge status={form.custom_domain ? 'pending' : 'active'} label={form.custom_domain ? 'Waiting for DNS' : 'Live'} />
+                </li>
+                <li className="flex items-start gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] text-text-tertiary">Temporary address (always works)</p>
+                    <a href={getDashboardUrl()} target="_blank" rel="noopener noreferrer" className="mt-0.5 block truncate font-mono text-[13px] text-brand-text underline-offset-4 hover:underline">
                       {getDashboardUrl()}
                     </a>
                   </div>
-                </div>
-              </div>
+                  <StatusBadge status="active" label="Live" />
+                </li>
+              </ul>
 
-              {/* Next steps */}
-              <div className="rounded-xl border border-border bg-surface-raised px-4 py-3 space-y-1.5 text-xs text-text-secondary">
-                <p className="font-medium text-text-primary text-sm">Suggested next steps</p>
-                <ul className="space-y-1 list-disc list-inside">
-                  <li>Add more rooms under <strong>Rooms → Add room</strong></li>
-                  <li>Register your first occupant under <strong>Occupants</strong></li>
-                  <li>Take your first booking under <strong>Bookings → New booking</strong></li>
-                  <li>Upload your logo at <strong>Settings → Branding</strong></li>
-                  <li>Invite staff under <strong>Staff → Invite member</strong></li>
-                </ul>
-              </div>
+              <section className="rounded-lg border border-border bg-surface p-4">
+                <h2 className="text-sm font-semibold text-text-primary">Suggested next steps</h2>
+                <ol className="mt-3 flex flex-col gap-2.5 text-[13px] text-text-secondary">
+                  {[
+                    ['Add more rooms', 'Rooms › Add room'],
+                    ['Register your first occupant', 'Occupants'],
+                    ['Take your first booking', 'Bookings › New booking'],
+                    ['Upload your logo', 'Settings › Branding'],
+                    ['Invite your staff', 'Staff › Invite member'],
+                  ].map(([what, where], i) => (
+                    <li key={what} className="flex items-start gap-3">
+                      <span className="num flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-medium text-text-secondary">{i + 1}</span>
+                      <span>
+                        {what} <span className="text-text-tertiary">in</span> <span className="font-medium text-text-primary">{where}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
 
-              <button
+              <Button
+                size="lg"
+                block
+                trailingIcon={<ArrowRight />}
                 onClick={() => {
                   const url = getDashboardNavTarget()
                   if (isLocalhost || isFixedAppHost) router.push(url)
                   else window.location.href = url
                 }}
-                className="w-full rounded-xl py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-                style={{ backgroundColor: form.primary_color }}
               >
                 {isPaidPlan ? `Subscribe to ${finalPlan}` : 'Go to dashboard'}
-                <ArrowRight className="inline h-4 w-4 ml-1" />
-              </button>
+              </Button>
             </div>
           )}
-        </div>
+        </main>
       </div>
     </div>
   )
@@ -938,63 +903,146 @@ export function OnboardingWizard({ tenantId, businessType, initial }: Onboarding
 
 /* ── Sub-components ─────────────────────────────────────────────────── */
 
-function StepHeader({ icon: Icon, title, sub }: { icon: React.ElementType; title: string; sub: string }) {
+// controlVariants' read-only:bg-surface-raised also matches <select>
+// (selects are :read-only in CSS), which greys them out. Local fix.
+const SELECT_FIX = 'read-only:bg-surface'
+
+const CURRENCY_SYMBOLS: Record<string, string> = { GHS: 'GH₵', USD: '$', NGN: '₦', KES: 'KSh' }
+
+function StepHeader({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div className="mb-6">
+      <h1 className="font-display text-xl font-semibold leading-7 tracking-[-0.015em] text-text-primary sm:text-2xl sm:leading-8">{title}</h1>
+      <p className="mt-1.5 text-sm text-text-secondary">{sub}</p>
+    </div>
+  )
+}
+
+function SlugInput({
+  prefix,
+  value,
+  onChange,
+  placeholder,
+  status,
+}: {
+  prefix: string
+  value: string
+  onChange: (v: string) => void
+  placeholder: string
+  status: 'idle' | 'checking' | 'available' | 'taken'
+}) {
+  const field = useField()
+  return (
+    <div
+      className={cn(
+        'flex h-11 w-full items-stretch overflow-hidden rounded-md border bg-surface transition-[border-color,box-shadow] duration-fast md:h-9',
+        'focus-within:border-brand-text focus-within:ring-[3px] focus-within:ring-brand-text/20',
+        status === 'taken' ? 'border-danger focus-within:ring-danger/20' : 'border-border-input hover:border-text-tertiary',
+      )}
+    >
+      <span className="flex max-w-[45%] items-center truncate border-r border-border bg-surface-sunken px-3 text-[13px] text-text-secondary" aria-hidden="true">
+        {prefix}
+      </span>
+      <input
+        id={field?.id}
+        aria-describedby={field?.describedBy}
+        aria-invalid={status === 'taken' || undefined}
+        className="min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-text-primary outline-none placeholder:text-text-placeholder md:text-sm"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        maxLength={40}
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <span className="flex w-10 items-center justify-center" aria-live="polite">
+        {status === 'checking' && <Loader2 className="size-4 animate-spin text-text-tertiary" aria-label="Checking" />}
+        {status === 'available' && <Check className="size-4 text-success" aria-label="Available" />}
+        {status === 'taken' && <X className="size-4 text-danger" aria-label="Taken" />}
+      </span>
+    </div>
+  )
+}
+
+function UploadRow({
+  label,
+  hint,
+  preview,
+  onRemove,
+  removeLabel,
+  buttonLabel,
+  loading,
+  onPick,
+  status,
+}: {
+  label: string
+  hint: string
+  preview: React.ReactNode
+  onRemove?: () => void
+  removeLabel: string
+  buttonLabel: string
+  loading: boolean
+  onPick: () => void
+  status: React.ReactNode
+}) {
   return (
     <div className="flex items-start gap-4">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10">
-        <Icon className="h-5 w-5 text-brand" />
+      <div className="relative shrink-0">
+        {preview}
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={removeLabel}
+            className="absolute -right-2 -top-2 flex size-7 items-center justify-center rounded-full border border-border bg-surface text-text-secondary shadow-sm transition-colors hover:text-danger"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
-      <div>
-        <h2 className="text-lg font-bold text-text-primary">{title}</h2>
-        <p className="mt-0.5 text-sm text-text-secondary">{sub}</p>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-text-primary">
+          {label} <span className="font-normal text-text-tertiary">(optional)</span>
+        </p>
+        <p className="mt-0.5 text-[13px] text-text-tertiary">{hint}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="secondary" size="sm" leadingIcon={<Upload />} loading={loading} onClick={onPick}>
+            {buttonLabel}
+          </Button>
+          <span className="text-[13px] text-text-tertiary">{status}</span>
+        </div>
       </div>
     </div>
   )
 }
 
-function CheckCircle({ className }: { className?: string }) {
-  return <CheckCircle2 className={className} />
-}
-
-function XCircle({ className }: { className?: string }) {
-  return <X className={className} />
-}
-
-function NavButtons({
+function WizardFooter({
   onBack,
   onNext,
   nextLabel = 'Continue',
-  nextIcon: NextIcon = ChevronRight,
-  nextIconSpin = false,
+  loading = false,
   nextDisabled = false,
 }: {
   onBack?: () => void
   onNext?: () => void
   nextLabel?: string
-  nextIcon?: React.ElementType
-  nextIconSpin?: boolean
+  loading?: boolean
   nextDisabled?: boolean
 }) {
   return (
-    <div className="flex gap-3 pt-2">
+    <FormFooter
+      start={onBack ? undefined : <span className="hidden sm:inline">You can change all of this later in Settings.</span>}
+    >
       {onBack && (
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1 rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" /> Back
-        </button>
+        <Button variant="secondary" leadingIcon={<ChevronLeft />} onClick={onBack}>
+          Back
+        </Button>
       )}
       {onNext && (
-        <button
-          onClick={onNext}
-          disabled={nextDisabled}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        <Button onClick={onNext} disabled={nextDisabled && !loading} loading={loading} trailingIcon={<ChevronRight />} className="sm:min-w-[9rem]">
           {nextLabel}
-          <NextIcon className={`h-4 w-4 ${nextIconSpin ? 'animate-spin' : ''}`} />
-        </button>
+        </Button>
       )}
-    </div>
+    </FormFooter>
   )
 }
