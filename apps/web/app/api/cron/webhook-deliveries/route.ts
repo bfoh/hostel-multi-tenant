@@ -16,12 +16,16 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Also alerts owners about Beddilo Connect bookings not yet acknowledged,
- * and syncs other sites' calendars that are due.
- *
  * Sends webhook events queued by the database triggers in migration 147.
- * Called every minute by Supabase Cron (migration 148). Overlapping runs are
- * safe: claim_webhook_events() hands each event to one run only.
+ * Also alerts owners about Beddilo Connect bookings not yet acknowledged,
+ * syncs other sites' calendars that are due, and trims the Connect request
+ * log hourly.
+ *
+ * Called by Supabase Cron each minute that any of these is due (migrations
+ * 148 and 158): a new kind of work here needs its check added to
+ * private.invoke_webhook_deliveries(), or it only runs when something else
+ * is due. Overlapping runs are safe: claim_webhook_events() hands each
+ * event to one run only.
  */
 async function handle(req: NextRequest) {
   const secret =

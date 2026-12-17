@@ -5,6 +5,12 @@ Tenant webhooks are queued by database triggers (migration 147) and sent by
 (migration 148). `booking.cancelled` is still sent immediately by the
 cancellation service and does not depend on this job.
 
+The same route also syncs other sites' calendars (migration 157), alerts
+owners about Beddilo Connect bookings their own system hasn't acknowledged
+(migration 156) and trims the Connect request log at minute 7 of each hour.
+The job calls the route only when one of these, or a webhook, is due
+(migration 158); otherwise it skips the request.
+
 ## 1. Reuse the scheduler secret
 
 The route checks the same `CRON_SECRET` as the booking-hold sweep
@@ -29,7 +35,8 @@ npx supabase db push
 ```
 
 Migration 147 installs the triggers and `claim_webhook_events()`. Migration
-148 registers `webhook-deliveries-every-minute`. Events queue from the moment
+148 registers `webhook-deliveries-every-minute`; 158 widens its check so
+calendar syncs, acknowledgement alerts and the log trim run too. Events queue from the moment
 147 is applied; until 148 runs successfully they wait as `pending`.
 
 ## 4. Verify
