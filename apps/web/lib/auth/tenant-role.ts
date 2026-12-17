@@ -78,3 +78,10 @@ export async function requireTenantRole(
 
   return { userId: user.id, tenantId, role }
 }
+
+/** For what only an owner may decide, such as where the property's money goes. */
+export async function requireOwner(tenantId: string, message: string): Promise<TenantRoleContext | NextResponse> {
+  const caller = await requireTenantRole(tenantId, ['owner', 'manager'])
+  if (caller instanceof NextResponse || caller.role === 'owner') return caller
+  return NextResponse.json({ error: message }, { status: 403 })
+}

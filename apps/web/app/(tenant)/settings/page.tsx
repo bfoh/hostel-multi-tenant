@@ -21,6 +21,7 @@ import {
   listPlatformPlans, listAllPlanVariants, findPlanByCode, BILLING_INTERVALS,
 } from '@/lib/platform-plans'
 import { listSubscriptions } from '@/lib/paystack'
+import { getOpenPayoutChange } from '@/lib/payouts/change'
 import { Globe, Bot, Link2, CalendarRange, CalendarSync, Cable, Webhook, MessageSquare, Landmark, Receipt, QrCode, ChevronRight, AlertTriangle, CheckCircle2, Inbox, MapPin } from 'lucide-react'
 
 export const metadata: Metadata = { title: 'Settings' }
@@ -210,6 +211,9 @@ export default async function SettingsPage({
   // used everywhere else in (tenant)/).
   const callerRole = (await headers()).get('x-tenant-role')
   const canEditBank = callerRole === 'owner'
+  const pendingBankTransfer = tab === 'branding' && tenant
+    ? await getOpenPayoutChange(createAdminClient() as any, tenant.id, 'bank_transfer').catch(() => null)
+    : null
 
   // Derive effective plan label for display
   const effectivePlan = tenant?.status === 'trial'
@@ -327,6 +331,8 @@ export default async function SettingsPage({
                     bank_instructions:     (tenant as any).bank_instructions     ?? null,
                     bank_deposits_enabled: (tenant as any).bank_deposits_enabled ?? false,
                   }}
+                  pending={pendingBankTransfer}
+                  waits={!!((tenant as any).paystack_subaccount_code || (tenant as any).bank_account_number)}
                   canEdit={canEditBank}
                 />
               </section>

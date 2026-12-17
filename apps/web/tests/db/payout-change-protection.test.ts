@@ -1,10 +1,12 @@
 /**
- * Migration 159: a payout account change waits 72 hours in the database
+ * Migrations 159 and 160: a payout account change waits 72 hours in the database
  * itself, only one can be open, and a signed-in browser session can neither
- * rewrite the payout columns nor make itself an owner. The service role,
- * which the app uses, still can.
+ * write its tenants row (payout columns, plan, trial) nor make itself an
+ * owner. The service role, which the app uses, still can.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 
 import type { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -104,5 +106,41 @@ describe('direct database access with a stolen session', () => {
     const add = (role: string) => `insert into tenant_members (tenant_id, user_id, role) values ('${tenant}', '${newcomer}', '${role}')`
     await db.asUser(claims(manager, 'manager'), async (c) => { expect((await c.query(add('receptionist'))).rowCount).toBe(1) })
     await db.asUser(claims(owner, 'owner'), async (c) => { expect((await c.query(add('owner'))).rowCount).toBe(1) })
+  })
+})
+
+describe('after migration 160', () => {
+  beforeAll(async () => {
+    await client.query(readFileSync(path.resolve(__dirname, '../../../../supabase/migrations/20240001000160_tenant_writes_and_bank_transfer_wait.sql'), 'utf8'))
+  })
+
+  it.each([
+    ['plan', `plan = 'pro'`], ['status', `status = 'active'`], ['trial end', `trial_ends_at = now() + interval '10 years'`],
+    ['name', `name = 'Renamed'`], ['payout account', `paystack_subaccount_code = 'attacker'`],
+  ])("an owner's browser session can't write its %s directly", async (_what, set) => {
+    await expect(db.asUser(claims(owner, 'owner'), async (c) => {
+      await c.query(`update tenants set ${set} where id = $1`, [tenant])
+    })).rejects.toThrow(/permission denied/)
+  })
+
+  it('but can still read its property, and the app can still write it', async () => {
+    await db.asUser(claims(owner, 'owner'), async (c) => {
+      expect((await c.query('select id from tenants')).rowCount).toBe(1)
+    })
+    await client.query('begin; set local role service_role')
+    expect((await client.query(`update tenants set name = 'Renamed' where id = $1`, [tenant])).rowCount).toBe(1)
+    await client.query('rollback')
+  })
+
+  it('a bank-transfer change waits too, beside a payout change, one of each', async () => {
+    await client.query('delete from payout_account_changes')
+    const add = (kind: string, bankCode: string | null) => client.query(
+      `insert into payout_account_changes (tenant_id, kind, bank_code, account_number, account_name, settlement_bank)
+       values ($1, $2, $3, '1234567890', 'Name', 'Bank') returning *`, [tenant, kind, bankCode])
+    await add('payout', 'GCB')
+    const { rows: [row] } = await add('bank_transfer', null)
+    expect(+row.apply_after - +row.requested_at).toBe(72 * 3_600_000)
+    await expect(add('bank_transfer', null)).rejects.toThrow(/payout_account_changes_one_open/)
+    await expect(add('payout', null)).rejects.toThrow(/payout_change_has_bank_code/)
   })
 })

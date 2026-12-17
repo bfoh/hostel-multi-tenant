@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, CheckCircle2, AlertTriangle, Clock, Landmark } from 'lucide-react'
+import { Loader2, CheckCircle2, AlertTriangle, Landmark } from 'lucide-react'
+
+import { PendingChangeNotice, type PendingChange } from './pending-change'
 
 interface Bank {
   name: string
@@ -18,14 +20,7 @@ interface PayoutsState {
   account_name: string | null
   connected_at: string | null
   paystack_status: { active: boolean } | null
-  pending: { settlement_bank: string; account_last4: string; apply_after: string } | null
-}
-
-/** "Sunday 20 December at 19:24", in Ghana time. */
-function formatStart(iso: string) {
-  const at = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'Africa/Accra' }).format(new Date(iso))
-  return `${at({ weekday: 'long', day: 'numeric', month: 'long' })} at ${at({ hour: '2-digit', minute: '2-digit' })}`
+  pending: PendingChange | null
 }
 
 export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEdit: boolean }) {
@@ -50,7 +45,6 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
   const [saving, setSaving]             = useState(false)
   const [saveError, setSaveError]       = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess]   = useState(false)
-  const [cancelling, setCancelling]     = useState(false)
 
   // Load banks once
   useEffect(() => {
@@ -144,21 +138,6 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
     }
   }
 
-  async function handleCancel() {
-    setSaveError(null)
-    setCancelling(true)
-    try {
-      const res = await fetch('/api/settings/payouts/subaccount', { method: 'DELETE' })
-      const json = await res.json()
-      if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Could not cancel the change')
-      router.refresh()
-    } catch (e: any) {
-      setSaveError(e.message)
-    } finally {
-      setCancelling(false)
-    }
-  }
-
   return (
     <form onSubmit={handleSave} className="space-y-5">
       {/* Current status */}
@@ -192,33 +171,16 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
         </div>
       )}
 
-      {/* Waiting change */}
       {pending && (
-        <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
-          <Clock className="h-5 w-5 shrink-0 text-warning" />
-          <div className="space-y-3 text-sm">
-            <div>
-              <p className="font-medium text-text-primary">
-                Payouts move to {pending.settlement_bank} •••• {pending.account_last4} on {formatStart(pending.apply_after)}
-              </p>
-              <p className="text-text-secondary">
-                Until then, payments keep going to your current account.
-                {canEdit && ' If you didn’t ask for this, cancel it and change your password.'}
-              </p>
-            </div>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={cancelling}
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised disabled:opacity-50"
-              >
-                {cancelling && <Loader2 className="h-4 w-4 animate-spin" />}
-                Cancel this change
-              </button>
-            )}
-          </div>
-        </div>
+        <PendingChangeNotice
+          pending={pending}
+          moves="Payouts move"
+          until={initial.connected
+            ? 'Until then, payments keep going to your current account.'
+            : 'Until then, guests pay the way they do now.'}
+          cancelUrl="/api/settings/payouts/subaccount"
+          canEdit={canEdit}
+        />
       )}
 
       {!canEdit && (

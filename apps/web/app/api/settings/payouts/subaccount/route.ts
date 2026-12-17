@@ -2,12 +2,13 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
-import { requireTenantRole } from '@/lib/auth/tenant-role'
+import { requireOwner, requireTenantRole } from '@/lib/auth/tenant-role'
 import { fetchBanks, fetchSubaccount } from '@/lib/paystack'
 import {
+  announcePayoutEvent,
+  cancelPayoutChange,
   getOpenPayoutChange,
-  logPayoutEvent,
-  notifyPayoutOwners,
+  requestPayoutChange,
   savePayoutAccount,
 } from '@/lib/payouts/change'
 
@@ -66,25 +67,18 @@ export async function GET() {
   })
 }
 
-/** Only an owner decides where the property's booking money goes. */
-async function requireOwner(tenantId: string) {
-  const caller = await requireTenantRole(tenantId, ['owner', 'manager'])
-  if (caller instanceof NextResponse) return caller
-  if (caller.role !== 'owner') {
-    return NextResponse.json({ error: 'Only the owner can change the payout account.' }, { status: 403 })
-  }
-  return caller
-}
+const OWNER_ONLY = 'Only the owner can change the payout account.'
 
 // POST /api/settings/payouts/subaccount → connect a bank account, or ask to change it
 //
-// The first account connects at once: no payments go anywhere yet. After
-// that, a different account waits 72 hours (lib/payouts/change.ts).
+// A property's first account works at once. Once guests can already pay it,
+// online or by bank transfer, a new payout account waits 72 hours
+// (lib/payouts/change.ts).
 export async function POST(req: NextRequest) {
   const tenantId = await getServerTenantId()
   if (!tenantId) return NextResponse.json({ error: 'No tenant context' }, { status: 401 })
 
-  const caller = await requireOwner(tenantId)
+  const caller = await requireOwner(tenantId, OWNER_ONLY)
   if (caller instanceof NextResponse) return caller
 
   const body = await req.json().catch(() => null)
@@ -97,7 +91,7 @@ export async function POST(req: NextRequest) {
 
   const { data: tenant } = await admin
     .from('tenants')
-    .select('id, paystack_subaccount_code, paystack_bank_code, paystack_bank_account_no')
+    .select('id, paystack_subaccount_code, paystack_bank_code, paystack_bank_account_no, bank_account_number')
     .eq('id', tenantId)
     .single()
   if (!tenant) return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
@@ -108,53 +102,20 @@ export async function POST(req: NextRequest) {
     const bank = (await fetchBanks({ country: 'ghana', currency: 'GHS' })).find((b) => b.code === parsed.data.bank_code)
     if (!bank) return NextResponse.json({ error: 'Choose a bank from the list.' }, { status: 422 })
     const account = { ...parsed.data, settlement_bank: bank.name }
-    const label = `${bank.name} ending ${account.account_number.slice(-4)}`
 
+    const firstAccount = !tenant.paystack_subaccount_code && !tenant.bank_account_number
     const sameAccount =
       tenant.paystack_bank_code === account.bank_code && tenant.paystack_bank_account_no === account.account_number
 
-    if (!tenant.paystack_subaccount_code || sameAccount) {
+    if (firstAccount || sameAccount) {
       const code = await savePayoutAccount(admin, tenantId, account)
-      if (!sameAccount) {
-        await logPayoutEvent(admin, tenantId, caller.userId, 'payout_account.connected', `Payout account connected: ${label}`)
-        await notifyPayoutOwners(admin, tenantId, 'connected', account)
-          .catch((err) => console.error('[payouts] owner alert failed', err))
-      }
+      if (!sameAccount) await announcePayoutEvent(admin, tenantId, caller.userId, 'payout', 'connected', account)
       return NextResponse.json({ ok: true, subaccount_code: code, pending: null })
     }
 
-    const { data: change, error } = await admin
-      .from('payout_account_changes')
-      .insert({
-        requested_by:    caller.userId,
-        bank_code:       account.bank_code,
-        account_number:  account.account_number,
-        account_name:    account.account_name,
-        settlement_bank: account.settlement_bank,
-      })
-      .select('id, apply_after')
-      .single()
-    if (error?.code === '23505') {
-      return NextResponse.json({ error: 'A change is already waiting. Cancel it first.' }, { status: 409 })
-    }
-    if (error) throw new Error(error.message)
-
-    // The wait only protects an owner who hears about it, so a change
-    // nobody could be told about doesn't go ahead.
-    const told = await notifyPayoutOwners(admin, tenantId, 'requested', account, change.apply_after).catch(() => 0)
-    if (told === 0) {
-      await admin
-        .from('payout_account_changes')
-        .update({ status: 'cancelled', closed_at: new Date().toISOString(), last_error: 'No owner could be emailed' })
-        .eq('id', change.id)
-      return NextResponse.json(
-        { error: "We couldn't email you about this change, so nothing was changed. Please try again later." },
-        { status: 502 },
-      )
-    }
-
-    await logPayoutEvent(admin, tenantId, caller.userId, 'payout_account.requested', `Payout account change requested: ${label}`)
-    return NextResponse.json({ ok: true, pending: await getOpenPayoutChange(admin, tenantId) }, { status: 202 })
+    const result = await requestPayoutChange(admin, tenantId, caller.userId, 'payout', account)
+    if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status })
+    return NextResponse.json({ ok: true, ...result }, { status: 202 })
   } catch (err: any) {
     return NextResponse.json({ error: err.message ?? 'Failed to save payout account' }, { status: 502 })
   }
@@ -165,24 +126,12 @@ export async function DELETE() {
   const tenantId = await getServerTenantId()
   if (!tenantId) return NextResponse.json({ error: 'No tenant context' }, { status: 401 })
 
-  const caller = await requireOwner(tenantId)
+  const caller = await requireOwner(tenantId, OWNER_ONLY)
   if (caller instanceof NextResponse) return caller
 
   const admin = (await createTenantAdminClientFromHeaders()) as any
-  const { data: cancelled, error } = await admin
-    .from('payout_account_changes')
-    .update({ status: 'cancelled', closed_at: new Date().toISOString(), closed_by: caller.userId })
-    .eq('status', 'pending')
-    .select('settlement_bank, account_number')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!cancelled?.length) {
+  if (!(await cancelPayoutChange(admin, tenantId, caller.userId, 'payout'))) {
     return NextResponse.json({ error: 'There is no waiting change to cancel.' }, { status: 409 })
   }
-
-  const account = cancelled[0]
-  await logPayoutEvent(admin, tenantId, caller.userId, 'payout_account.cancelled',
-    `Payout account change cancelled: ${account.settlement_bank} ending ${account.account_number.slice(-4)}`)
-  await notifyPayoutOwners(admin, tenantId, 'cancelled', account)
-    .catch((err) => console.error('[payouts] owner alert failed', err))
   return NextResponse.json({ ok: true })
 }
