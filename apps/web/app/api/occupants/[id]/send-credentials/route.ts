@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { resettableLogin } from '@/lib/auth/login-reset'
 import { sendEmail, portalCredentialsHtml } from '@/lib/email'
 
 /**
@@ -15,6 +17,9 @@ import { sendEmail, portalCredentialsHtml } from '@/lib/email'
  * human can click. A username + password pair survives that prefetch.
  *
  * The owner can resend the invite at any time; that rotates the password.
+ *
+ * Only for a login that exists solely for this property's guest, and only to
+ * that login's own email address (see lib/auth/login-reset.ts).
  */
 export async function POST(
   _req: NextRequest,
@@ -86,6 +91,20 @@ export async function POST(
     }
   }
 
+  const login = await resettableLogin(createAdminClient() as any, { userId: authUserId, tenantId, kind: 'guest' })
+  if (!login) {
+    return NextResponse.json(
+      { error: 'This email already has its own Beddilo login. Ask them to sign in with it, or to use "Forgot password".' },
+      { status: 409 },
+    )
+  }
+  if (login.email.toLowerCase() !== occupant.email.toLowerCase()) {
+    return NextResponse.json(
+      { error: `This person signs in with a different email address. Change their email back to it, or ask them to use "Forgot password".` },
+      { status: 409 },
+    )
+  }
+
   // Set/rotate temp password
   const tempPassword = generatePassword(14)
   const { error: updateAuthErr } = await admin.auth.admin.updateUserById(authUserId, {
@@ -119,14 +138,14 @@ export async function POST(
   }
 
   const delivery = await sendEmail({
-    to:      occupant.email,
+    to:      login.email,
     subject: `${tenantRow?.name ?? 'Resident portal'} — your access details`,
     html:    portalCredentialsHtml({
       hostelName:        tenantRow?.name ?? 'Hostel',
       primaryColor:      tenantRow?.primary_color ?? '#1B4F72',
       logoUrl:           (tenantRow as any)?.logo_url ?? null,
       firstName:         occupant.first_name,
-      email:             occupant.email,
+      email:             login.email,
       password:          tempPassword,
       loginUrl,
       changePasswordUrl,
@@ -137,13 +156,15 @@ export async function POST(
     return NextResponse.json({
       error:
         `Email could not be delivered: ${delivery.error ?? 'unknown error'}. ` +
-        `Share these credentials manually — Email: ${occupant.email}, Temporary password: ${tempPassword}`,
+        (login.createdHere
+          ? `Share these credentials manually — Email: ${login.email}, Temporary password: ${tempPassword}`
+          : 'Ask them to use "Forgot password" on the sign-in page.'),
     }, { status: 500 })
   }
 
   return NextResponse.json({
     ok: true,
-    message: `Portal credentials sent to ${occupant.email}.`,
+    message: `Portal credentials sent to ${login.email}.`,
   }, { status: 200 })
 }
 

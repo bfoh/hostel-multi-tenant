@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { createClient } from '@/lib/supabase/server'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { requireTenantRole } from '@/lib/auth/tenant-role'
 
 const schema = z.object({
   // Auth
@@ -63,6 +64,9 @@ export async function POST(req: NextRequest) {
     const tenantId = await getServerTenantId()
     if (!tenantId) return NextResponse.json({ error: 'No tenant' }, { status: 401 })
 
+    const caller = await requireTenantRole(tenantId, ['owner', 'manager'])
+    if (caller instanceof NextResponse) return caller
+
     const body = await req.json().catch(() => null)
     const parsed = schema.safeParse(body)
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
@@ -96,10 +100,15 @@ export async function POST(req: NextRequest) {
     // 2. Check if this user is already a member of this tenant
     const { data: existingMember } = await admin
       .from('tenant_members')
-      .select('id')
+      .select('id, role')
       .eq('tenant_id', tenantId)
       .eq('user_id', authUserId)
       .maybeSingle()
+
+    // Adding the owner's own email here would turn the owner into staff.
+    if (existingMember?.role === 'owner') {
+      return NextResponse.json({ error: 'This email belongs to an owner of this property.' }, { status: 409 })
+    }
 
     let memberId: string
 

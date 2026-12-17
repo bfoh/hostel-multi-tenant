@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { requireTenantRole } from '@/lib/auth/tenant-role'
 
 const schema = z.object({
   first_name:        z.string().min(1).optional(),
@@ -69,6 +70,9 @@ export async function PATCH(
   
   if (!tenantId) return NextResponse.json({ error: 'No tenant' }, { status: 401 })
 
+  const caller = await requireTenantRole(tenantId, ['owner', 'manager'])
+  if (caller instanceof NextResponse) return caller
+
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
@@ -93,17 +97,25 @@ export async function DELETE(
   
   if (!tenantId) return NextResponse.json({ error: 'No tenant' }, { status: 401 })
 
+  const caller = await requireTenantRole(tenantId, ['owner', 'manager'])
+  if (caller instanceof NextResponse) return caller
+
   const supabase = await createTenantAdminClientFromHeaders()
 
   // Get member_id before deleting so we can clean up tenant_members too
   const { data: profile } = await supabase
     .from('staff_profiles')
-    .select('member_id, user_id')
+    .select('member_id, user_id, member:tenant_members(role)')
     .eq('id', id)
     .eq('tenant_id', tenantId)
     .single()
 
   if (!profile) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  const member = Array.isArray(profile.member) ? profile.member[0] : profile.member
+  if (member?.role === 'owner') {
+    return NextResponse.json({ error: "An owner can't be removed from the staff list." }, { status: 403 })
+  }
 
   // Delete staff profile (cascades attendance_records, leave_requests, payroll_items)
   const { error } = await supabase
