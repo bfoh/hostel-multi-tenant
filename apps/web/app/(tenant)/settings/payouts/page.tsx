@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { PayoutsForm } from '@/components/settings/payouts-form'
+import { getOpenPayoutChange } from '@/lib/payouts/change'
 
 export const metadata: Metadata = { title: 'Payouts' }
 export const dynamic = 'force-dynamic'
@@ -35,11 +37,14 @@ async function getPayoutsState() {
     account_name:     data?.paystack_account_name ?? null,
     connected_at:     data?.paystack_connected_at ?? null,
     paystack_status:  null,
+    pending:          await getOpenPayoutChange(admin as any, tenantId).catch(() => null),
   }
 }
 
 export default async function PayoutsPage() {
   const state = await getPayoutsState()
+  // Display only; the API checks the role itself.
+  const isManager = (await headers()).get('x-tenant-role') === 'manager'
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -63,7 +68,7 @@ export default async function PayoutsPage() {
         {!state ? (
           <p className="text-sm text-danger">Could not load tenant configuration.</p>
         ) : (
-          <PayoutsForm initial={state} />
+          <PayoutsForm initial={state} canEdit={!isManager} />
         )}
       </div>
 
@@ -73,6 +78,7 @@ export default async function PayoutsPage() {
           <li>You keep 100% of each guest payment. Paystack deducts only its own processing fee (~1.95% + GHS 0.50 cap).</li>
           <li>MoMo (MTN, Vodafone, AirtelTigo), card, and bank transfer all route to this account.</li>
           <li>Paystack settles T+1 to your Ghana bank for GHS transactions.</li>
+          <li>Moving payouts to a different account takes 72 hours. Owners are told by email at once and can cancel it here.</li>
           <li>The Beddilo subscription is billed separately on your owner account.</li>
         </ul>
       </div>

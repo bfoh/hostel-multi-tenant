@@ -4,7 +4,8 @@
  * write with the service-role client and used to rely on middleware alone,
  * which only checks that the caller belongs to the property — so a
  * receptionist or housekeeper could rename it, point its domain elsewhere or
- * send its booking money to another bank account. Owner or manager only.
+ * send its booking money to another bank account. Owner or manager only,
+ * and only the owner for the bank account (tests/unit/payout-change.test.ts).
  * Supabase, next/headers and Paystack are mocked — no network, no real
  * accounts.
  */
@@ -32,6 +33,7 @@ const paystack = {
   createSubaccount: vi.fn(async () => ({ subaccount_code: 'ACCT_x' })),
   updateSubaccount: vi.fn(async () => ({ subaccount_code: 'ACCT_x' })),
   fetchSubaccount: vi.fn(async () => ({ active: true })),
+  fetchBanks: vi.fn(async () => [{ name: 'Bank', code: '058' }]),
 }
 vi.mock('@/lib/paystack', () => paystack)
 
@@ -58,7 +60,10 @@ function query(table: string) {
   })
   return builder
 }
-const client = { from: (t: string) => query(t) }
+const client = {
+  from: (t: string) => query(t),
+  auth: { admin: { getUserById: async () => ({ data: { user: null } }) } },
+}
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => client }))
 vi.mock('@/lib/supabase/tenant-admin', () => ({ createTenantAdminClientFromHeaders: async () => client }))
 
@@ -115,6 +120,7 @@ describe.each(CASES)('%s', (_label, call) => {
   it.each(['owner', 'manager'])('lets the %s through', async (r) => {
     role = r
     const res = await call()
-    expect(res.status).toBeLessThan(400)
+    if (r === 'manager' && _label.startsWith('POST /api/settings/payouts')) expect(res.status).toBe(403)
+    else expect(res.status).toBeLessThan(400)
   })
 })

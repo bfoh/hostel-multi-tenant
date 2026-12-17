@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, CheckCircle2, AlertTriangle, Landmark } from 'lucide-react'
+import { Loader2, CheckCircle2, AlertTriangle, Clock, Landmark } from 'lucide-react'
 
 interface Bank {
   name: string
@@ -18,10 +18,19 @@ interface PayoutsState {
   account_name: string | null
   connected_at: string | null
   paystack_status: { active: boolean } | null
+  pending: { settlement_bank: string; account_last4: string; apply_after: string } | null
 }
 
-export function PayoutsForm({ initial }: { initial: PayoutsState }) {
+/** "Sunday 20 December at 19:24", in Ghana time. */
+function formatStart(iso: string) {
+  const at = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'Africa/Accra' }).format(new Date(iso))
+  return `${at({ weekday: 'long', day: 'numeric', month: 'long' })} at ${at({ hour: '2-digit', minute: '2-digit' })}`
+}
+
+export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEdit: boolean }) {
   const router = useRouter()
+  const pending = initial.pending
 
   const [banks, setBanks]               = useState<Bank[]>([])
   const [banksLoading, setBanksLoading] = useState(true)
@@ -41,6 +50,7 @@ export function PayoutsForm({ initial }: { initial: PayoutsState }) {
   const [saving, setSaving]             = useState(false)
   const [saveError, setSaveError]       = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess]   = useState(false)
+  const [cancelling, setCancelling]     = useState(false)
 
   // Load banks once
   useEffect(() => {
@@ -125,12 +135,27 @@ export function PayoutsForm({ initial }: { initial: PayoutsState }) {
       })
       const json = await res.json()
       if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Save failed')
-      setSaveSuccess(true)
+      setSaveSuccess(!json.pending)
       router.refresh()
     } catch (e: any) {
       setSaveError(e.message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleCancel() {
+    setSaveError(null)
+    setCancelling(true)
+    try {
+      const res = await fetch('/api/settings/payouts/subaccount', { method: 'DELETE' })
+      const json = await res.json()
+      if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Could not cancel the change')
+      router.refresh()
+    } catch (e: any) {
+      setSaveError(e.message)
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -167,6 +192,41 @@ export function PayoutsForm({ initial }: { initial: PayoutsState }) {
         </div>
       )}
 
+      {/* Waiting change */}
+      {pending && (
+        <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
+          <Clock className="h-5 w-5 shrink-0 text-warning" />
+          <div className="space-y-3 text-sm">
+            <div>
+              <p className="font-medium text-text-primary">
+                Payouts move to {pending.settlement_bank} •••• {pending.account_last4} on {formatStart(pending.apply_after)}
+              </p>
+              <p className="text-text-secondary">
+                Until then, payments keep going to your current account.
+                {canEdit && ' If you didn’t ask for this, cancel it and change your password.'}
+              </p>
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                disabled={cancelling}
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised disabled:opacity-50"
+              >
+                {cancelling && <Loader2 className="h-4 w-4 animate-spin" />}
+                Cancel this change
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!canEdit && (
+        <p className="text-sm text-text-secondary">Only the owner can change the payout account.</p>
+      )}
+
+      {canEdit && !pending && (
+        <>
       {/* Bank picker */}
       <div className="space-y-1.5">
         <label className="block text-sm font-medium text-text-primary">Bank</label>
@@ -241,7 +301,9 @@ export function PayoutsForm({ initial }: { initial: PayoutsState }) {
       <div className="flex items-center justify-between pt-2">
         <div className="text-xs text-text-secondary flex items-center gap-1.5">
           <Landmark className="h-3.5 w-3.5" />
-          100% of each guest payment settles to this account.
+          {initial.connected
+            ? 'A different account starts after 72 hours. We email you at once.'
+            : '100% of each guest payment settles to this account.'}
         </div>
         <button
           type="submit"
@@ -249,9 +311,12 @@ export function PayoutsForm({ initial }: { initial: PayoutsState }) {
           className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-          {initial.connected ? 'Update payout bank' : 'Connect bank'}
+          {initial.connected ? 'Change payout account' : 'Connect bank'}
         </button>
       </div>
+
+        </>
+      )}
 
       {saveError   && <p className="text-sm text-danger">{saveError}</p>}
       {saveSuccess && <p className="text-sm text-success">Saved. Online payments are live.</p>}
