@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { ARRIVAL_STATUSES } from '@/lib/bookings/arrivals'
 import {
   calculateInvoiceFinancials,
   getBookingFinancialSummary,
@@ -228,7 +229,8 @@ export async function getCashFlowForecast() {
     .eq('tenant_id', tenantId)
     .gte('check_in_date', today)
     .lte('check_in_date', in30)
-    .in('status', ['confirmed', 'pending_payment'])
+    // Shared arrivals rule (daily report, dashboard, front desk).
+    .in('status', [...ARRIVAL_STATUSES])
     .order('check_in_date', { ascending: true })
     .limit(30)
 

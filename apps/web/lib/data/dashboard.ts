@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { ARRIVAL_STATUSES } from '@/lib/bookings/arrivals'
 import { getBookingRevenueBreakdown } from '@/lib/data/booking-finance'
 import { listingPhotoProgress, type ListingPhotoProgress } from '@/lib/listing-photos'
 import type { DirectoryListing } from '@/lib/directory'
@@ -76,7 +77,8 @@ export async function getBookingStats() {
       .select('id', { count: 'exact', head: true })
       .eq('tenant_id', tenantId)
       .eq('check_in_date', today)
-      .in('status', ['confirmed', 'checked_in']),
+      // Same arrivals rule as the daily report, front desk and Intelligence.
+      .in('status', [...ARRIVAL_STATUSES]),
     supabase
       .from('bookings')
       .select('id', { count: 'exact', head: true })

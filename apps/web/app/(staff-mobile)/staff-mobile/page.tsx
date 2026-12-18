@@ -8,8 +8,7 @@ import { ArrowRight, Wrench } from 'lucide-react'
 import { getBookings } from '@/lib/data/bookings'
 import { AMOUNT_ROLES } from '@/components/mobile-portal/amount-roles'
 import { taskPriority, taskState, isTaskOverdue, roomLabel, dueLabel, splitRoomsByDay, roomsSummary } from '@/components/mobile-portal/task-utils'
-
-const ARRIVAL_STATUSES = ['pending_payment', 'pending_confirmation', 'confirmed', 'checked_in', 'checked_out']
+import { isArrivalOn } from '@/lib/bookings/arrivals'
 import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
 import { ListRow } from '@/components/ui/list-row'
 import { getTenantToday, getDailyReport } from '@/lib/reports/daily'
@@ -95,8 +94,7 @@ export default async function StaffMobileHomePage() {
   // Same day split and wording as the Tasks tab (shared helper), so both
   // screens give the same counts.
   const hkSplit = splitRoomsByDay(((nextTasksRaw ?? []) as any[]).map((t) => ({ ...t, due_date: t.due_by })))
-  const toArrive = ((todaysBookings ?? []) as any[]).filter((b) =>
-    String(b.check_in_date ?? '').slice(0, 10) === today && ARRIVAL_STATUSES.includes(b.status))
+  const toArrive = ((todaysBookings ?? []) as any[]).filter((b) => isArrivalOn(b, today))
   const showAmounts = AMOUNT_ROLES.includes(tenantRole)
   // One definition of arrivals everywhere (the daily report's, migration 163):
   // due in today and held, confirmed, checked in or already checked out.

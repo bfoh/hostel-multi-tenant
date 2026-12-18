@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { ARRIVAL_STATUSES } from '@/lib/bookings/arrivals'
 
 export interface ScheduledArrival {
   booking_id:    string
@@ -96,7 +97,8 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
       .select('id, booking_ref, status, actual_check_in, occupant:occupants(first_name,last_name), room:rooms(room_number,block)')
       .eq('tenant_id', tenantId)
       .eq('check_in_date', today)
-      .in('status', ['confirmed', 'checked_in'])
+      // Shared arrivals rule: held and unconfirmed guests arrive today too.
+      .in('status', [...ARRIVAL_STATUSES])
       .order('booking_ref'),
     // Today's expected departures (currently checked in, leaving today or before)
     (supabase as any)
