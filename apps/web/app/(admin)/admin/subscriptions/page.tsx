@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { monthlyRecurringIncome } from '@/lib/billing-mrr'
 
 export const metadata: Metadata = { title: 'Subscriptions — Super Admin' }
 export const dynamic = 'force-dynamic'
@@ -17,6 +18,7 @@ interface Row {
   id: string
   tenant_id: string
   plan_name: string
+  billing_interval: string | null
   amount: number
   currency: string
   status: keyof typeof STATUS_COLOR
@@ -33,7 +35,7 @@ async function getSubscriptions(): Promise<Row[]> {
   const { data } = await admin
     .from('tenant_subscriptions')
     .select(`
-      id, tenant_id, plan_name, amount, currency, status,
+      id, tenant_id, plan_name, billing_interval, amount, currency, status,
       next_payment_at, current_period_end, canceled_at,
       created_at, paystack_subscription_code,
       tenants(name, slug)
@@ -54,9 +56,9 @@ export default async function AdminSubscriptionsPage() {
     acc[s.status] = (acc[s.status] ?? 0) + 1
     return acc
   }, {})
-  const mrr = subs
-    .filter((s) => s.status === 'active' || s.status === 'trialing')
-    .reduce((n, s) => n + s.amount, 0)
+  // Paying subscriptions only, each spread over its billing period (trials
+  // used to count, and a yearly plan counted its full price every month).
+  const mrr = monthlyRecurringIncome(subs)
 
   return (
     <div className="space-y-6 max-w-6xl">

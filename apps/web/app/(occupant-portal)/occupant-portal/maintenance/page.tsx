@@ -7,6 +7,7 @@ import {
   Wrench, Plus, CheckCircle2, Clock, AlertCircle,
   Zap, Droplets, Wind, Building2, Sofa, Cpu, SprayCan, Shield, Bug, MoreHorizontal,
 } from 'lucide-react'
+import { pickCurrentStay, todayUtc } from '@/lib/occupant/current-stay'
 
 export const metadata: Metadata = { title: 'Maintenance · My Portal' }
 
@@ -68,15 +69,14 @@ export default async function MaintenancePage() {
   const admin = createAdminClient()
 
   // Get active booking + room (confirmed or checked_in)
-  const { data: booking } = await admin
+  const { data: stays } = await admin
     .from('bookings')
-    .select('id, booking_ref, room_id, rooms(room_number, block)')
+    .select('id, booking_ref, room_id, rooms(room_number, block), status, check_in_date')
     .eq('occupant_id', occupantId)
     .eq('tenant_id', tenantId)
     .in('status', ['checked_in', 'confirmed'])
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  // The stay they are in now, not simply the newest booking.
+  const booking = pickCurrentStay(stays, todayUtc())
 
   const room = booking ? (Array.isArray(booking.rooms) ? booking.rooms[0] : booking.rooms) as any : null
 

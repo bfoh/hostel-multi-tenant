@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { PayNowButton } from '@/components/occupant-portal/pay-now-button'
 import { BankDepositSection } from '@/components/occupant-portal/bank-deposit-section'
+import { paidExtrasAsPayments } from '@/lib/occupant/paid-extras'
 
 export const metadata: Metadata = { title: 'Payments · My Portal' }
 
@@ -64,7 +65,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     .select(`
       id, booking_ref, status, final_amount, paid_amount, check_in_date, check_out_date,
       rooms(room_number, block),
-      booking_payments(id, amount, method, reference, paystack_reference, paid_at, status, notes, draft_file_path, draft_number, draft_bank_name, rejected_reason, created_at)
+      booking_payments(id, amount, method, reference, paystack_reference, paid_at, status, notes, draft_file_path, draft_number, draft_bank_name, rejected_reason, created_at),
+      booking_charges(id, description, amount, payment_method, paid, created_at)
     `)
     .eq('occupant_id', occupantId)
     .eq('tenant_id', tenantId)
@@ -95,7 +97,11 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   // pending/rejected bank drafts which have no paid_at yet.
   const allPayments = bookings.flatMap(b => {
     const pmts = Array.isArray(b.booking_payments) ? b.booking_payments : (b.booking_payments ? [b.booking_payments] : [])
-    return pmts.map((p: any) => ({ ...p, booking_ref: b.booking_ref }))
+    // Extras paid on the spot (food, laundry…) have no booking_payments row,
+    // so they used to be missing here although the guest paid them.
+    const charges = Array.isArray((b as any).booking_charges) ? (b as any).booking_charges : []
+    const paidExtras = paidExtrasAsPayments(charges)
+    return [...pmts, ...paidExtras].map((p: any) => ({ ...p, booking_ref: b.booking_ref }))
   }).sort((a, b) => {
     const ta = new Date(a.paid_at ?? a.created_at ?? 0).getTime()
     const tb = new Date(b.paid_at ?? b.created_at ?? 0).getTime()

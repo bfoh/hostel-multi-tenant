@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { NewMaintenanceForm } from '@/components/occupant-portal/new-maintenance-form'
+import { pickCurrentStay, todayUtc } from '@/lib/occupant/current-stay'
 
 export const metadata: Metadata = { title: 'New Request · Maintenance · My Portal' }
 
@@ -15,15 +16,14 @@ export default async function NewMaintenancePage() {
   const { occupantId, tenantId, tenantColor: color } = session
   const admin = createAdminClient()
 
-  const { data: booking } = await admin
+  const { data: stays } = await admin
     .from('bookings')
-    .select('id, booking_ref, rooms(room_number, block)')
+    .select('id, booking_ref, rooms(room_number, block), status, check_in_date')
     .eq('occupant_id', occupantId)
     .eq('tenant_id', tenantId)
     .in('status', ['checked_in', 'confirmed'])
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  // The stay they are in now, not simply the newest booking.
+  const booking = pickCurrentStay(stays, todayUtc())
 
   if (!booking) redirect('/occupant-portal/maintenance')
 

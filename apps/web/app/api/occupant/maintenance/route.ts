@@ -6,6 +6,7 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { listMaintenanceStaffUserIds } from '@/lib/maintenance/messages'
 import { sendPushToUsers } from '@/lib/push'
 import { MAINTENANCE_CATEGORIES } from '@/lib/maintenance/categories'
+import { pickCurrentStay, todayUtc } from '@/lib/occupant/current-stay'
 
 const createSchema = z.object({
   title:       z.string().min(3).max(200),
@@ -24,15 +25,14 @@ async function getOccupantContext(userId: string, tenantId: string) {
     .single()
   if (!occupant) return null
 
-  const { data: booking } = await admin
+  const { data: stays } = await admin
     .from('bookings')
-    .select('id, room_id')
+    .select('id, room_id, status, check_in_date')
     .eq('occupant_id', occupant.id)
     .eq('tenant_id', tenantId)
     .in('status', ['checked_in', 'confirmed'])
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
+  // The stay they are in now, not simply the newest booking.
+  const booking = pickCurrentStay(stays, todayUtc())
 
   return { occupant, booking: booking ?? null }
 }
