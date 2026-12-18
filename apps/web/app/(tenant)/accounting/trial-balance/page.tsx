@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-import { getTrialBalance } from '@/lib/data/accounting'
-import { formatDateRange, formatMoney } from '@/lib/format'
+import { getTrialBalance, netTrialBalanceColumns } from '@/lib/data/accounting'
+import { formatDateRange, formatMoney, toISODate } from '@/lib/format'
 import { PeriodPicker } from '@/components/accounting/period-picker'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import {
@@ -24,11 +24,11 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 function defaultPeriod() {
-  const now = new Date()
-  const y = now.getFullYear()
+  // Accra calendar day, so the year start and today always agree.
+  const today = toISODate(new Date())
   return {
-    from: `${y}-01-01`,
-    to:   now.toISOString().slice(0, 10),
+    from: `${today.slice(0, 4)}-01-01`,
+    to:   today,
   }
 }
 
@@ -42,10 +42,14 @@ export default async function TrialBalancePage({
   const dateFrom = fromParam ?? def.from
   const dateTo   = toParam   ?? def.to
 
-  const lines = await getTrialBalance(dateFrom, dateTo)
+  // One net balance per account, in the debit or the credit column.
+  const lines = (await getTrialBalance(dateFrom, dateTo)).map((l) => {
+    const { debit, credit } = netTrialBalanceColumns(l)
+    return { ...l, debit, credit }
+  })
 
-  const totalDebits  = lines.reduce((s, l) => s + l.total_debit,  0)
-  const totalCredits = lines.reduce((s, l) => s + l.total_credit, 0)
+  const totalDebits  = lines.reduce((s, l) => s + l.debit,  0)
+  const totalCredits = lines.reduce((s, l) => s + l.credit, 0)
   const balanced = Math.abs(totalDebits - totalCredits) < 0.01
 
   const grouped = TYPE_ORDER.map((type) => ({
@@ -58,8 +62,8 @@ export default async function TrialBalancePage({
     l.code,
     l.name,
     l.type,
-    (l.total_debit / 100).toFixed(2),
-    (l.total_credit / 100).toFixed(2),
+    (l.debit / 100).toFixed(2),
+    (l.credit / 100).toFixed(2),
   ])
 
   const SPAN = 3
@@ -68,7 +72,7 @@ export default async function TrialBalancePage({
     <div className="flex flex-col gap-6">
       <PageHeader className="mb-0"
         title="Trial balance"
-        description={<>Debits and credits for each account, {formatDateRange(dateFrom, dateTo)}</>}
+        description={<>Each account’s balance, {formatDateRange(dateFrom, dateTo)}</>}
         actions={
           <ExportCsvButton
             filename={`trial-balance-${dateFrom}-to-${dateTo}`}
@@ -119,9 +123,9 @@ export default async function TrialBalancePage({
                         {line.name}
                       </span>
                       <span className="num mt-1 block text-[13px] text-text-secondary">
-                        Debit {line.total_debit > 0 ? formatMoney(line.total_debit) : '—'}
+                        Debit {line.debit > 0 ? formatMoney(line.debit) : '—'}
                         <span className="text-text-tertiary"> · </span>
-                        Credit {line.total_credit > 0 ? formatMoney(line.total_credit) : '—'}
+                        Credit {line.credit > 0 ? formatMoney(line.credit) : '—'}
                       </span>
                     </Link>
                   </li>
@@ -147,7 +151,7 @@ function GroupBlock({
   span,
 }: {
   label: string
-  lines: Awaited<ReturnType<typeof getTrialBalance>>
+  lines: (Awaited<ReturnType<typeof getTrialBalance>>[number] & { debit: number; credit: number })[]
   span: number
 }) {
   return (
@@ -159,7 +163,7 @@ function GroupBlock({
           code={line.code}
           name={line.name}
           href={`/accounting/journal?account=${line.account_id}`}
-          values={[line.total_debit > 0 ? line.total_debit : null, line.total_credit > 0 ? line.total_credit : null]}
+          values={[line.debit > 0 ? line.debit : null, line.credit > 0 ? line.credit : null]}
         />
       ))}
     </>

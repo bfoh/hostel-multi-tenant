@@ -5,6 +5,16 @@ import { applySearchTerms, DEFAULT_LIST_PAGE_SIZE, normalisePage } from '@/lib/d
 export type AssetStatus    = 'active' | 'maintenance' | 'disposed' | 'lost'
 export type AssetCondition = 'excellent' | 'good' | 'fair' | 'poor'
 
+/** Still owned: disposed and lost assets no longer count toward totals. */
+export function isHeldAsset(status: string | null | undefined): boolean {
+  return status !== 'disposed' && status !== 'lost'
+}
+
+/** Purchase cost of the assets still held, in pesewas. */
+export function heldAssetValue(rows: { status: string | null; purchase_price: number | null }[]): number {
+  return rows.filter((r) => isHeldAsset(r.status)).reduce((s, r) => s + (r.purchase_price ?? 0), 0)
+}
+
 export interface Asset {
   id:             string
   name:           string
@@ -122,7 +132,7 @@ export async function getAssetSummary() {
     byCategory[r.category] = (byCategory[r.category] ?? 0) + 1
   }
 
-  const totalValue = rows.reduce((s, r) => s + (r.purchase_price ?? 0), 0)
+  const totalValue = heldAssetValue(rows)
 
   return {
     total:      rows.length,

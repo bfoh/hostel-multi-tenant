@@ -78,3 +78,26 @@ export function cappedPct(part: number, whole: number): number {
   if (whole <= 0) return 0
   return Math.min(100, Math.round((part / whole) * 100))
 }
+
+/**
+ * Whole calendar days from one YYYY-MM-DD to another (negative when `to` is
+ * earlier). Both are read as UTC dates, so the server's time zone can't move
+ * either by a day.
+ */
+export function calendarDaysBetween(from: string, to: string): number {
+  const a = Date.parse(`${from.slice(0, 10)}T00:00:00Z`)
+  const b = Date.parse(`${to.slice(0, 10)}T00:00:00Z`)
+  return Math.round((b - a) / DAY_MS)
+}
+
+/**
+ * GRA filing due date (YYYY-MM-DD) for a tax period (month is 1-based):
+ * PAYE the 15th and SSNIT the 14th of the following month; VAT, NHIL and
+ * GETFund the last day of the following month.
+ */
+export function taxFilingDueDate(kind: 'VAT + NHIL + GETFund' | 'PAYE' | 'SSNIT', year: number, month: number): string {
+  const due = kind === 'PAYE' ? Date.UTC(year, month, 15)
+    : kind === 'SSNIT' ? Date.UTC(year, month, 14)
+    : Date.UTC(year, month + 1, 0)
+  return new Date(due).toISOString().slice(0, 10)
+}

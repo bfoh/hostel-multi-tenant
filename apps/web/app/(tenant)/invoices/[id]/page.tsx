@@ -4,7 +4,7 @@ import { headers } from 'next/headers'
 import { Download } from 'lucide-react'
 
 import { getInvoiceById } from '@/lib/data/invoices'
-import { splitGhanaTax } from '@/lib/tax/ghana'
+import { invoiceTaxNote, splitGhanaTax } from '@/lib/tax/ghana'
 import { formatDate, formatDateRange } from '@/lib/format'
 import { InvoiceMoreMenu } from '@/components/invoices/print-button'
 import { InvoicePayLinkActions } from '@/components/invoices/pay-link-actions'
@@ -76,6 +76,7 @@ export default async function InvoicePage({
 
   const invoiceNumber = (inv as any).invoice_number ?? inv.booking_ref
   const isVatReg      = tenant?.is_vat_registered ?? false
+  const taxNote       = invoiceTaxNote(inv.tax_amount, isVatReg)
 
   const guestName = [occupant?.first_name, occupant?.last_name, occupant?.other_names].filter(Boolean).join(' ') || 'Guest'
   const propertyName = tenant?.name ?? tenantName
@@ -289,14 +290,19 @@ export default async function InvoicePage({
 
           {/* GRA compliance note */}
           <footer className="mt-8 space-y-1 border-t border-border-muted pt-5 text-center text-xs leading-5 text-text-tertiary">
-            {isVatReg ? (
+            {taxNote === 'vat' ? (
               <p>
                 VAT, NHIL and GETFund charged at 15%, 2.5% and 2.5% under GRA guidelines.
                 VAT reg. {tenant?.vat_reg_number} · TIN {tenant?.tin}
               </p>
-            ) : (
+            ) : taxNote === 'levies' ? (
               <p>
                 Includes the NHIL (2.5%) and GETFund (2.5%) levies required by Ghana law.
+                {tenant?.tin && ` TIN ${tenant.tin}.`}
+              </p>
+            ) : (
+              <p>
+                No VAT or levies charged on this invoice.
                 {tenant?.tin && ` TIN ${tenant.tin}.`}
               </p>
             )}

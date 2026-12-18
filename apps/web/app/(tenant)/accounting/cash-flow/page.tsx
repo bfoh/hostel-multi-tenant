@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 import { getCashFlow } from '@/lib/data/accounting'
-import { formatDateRange } from '@/lib/format'
+import { formatDateRange, toISODate } from '@/lib/format'
 import { PeriodPicker } from '@/components/accounting/period-picker'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import {
@@ -14,10 +14,9 @@ import { Card } from '@/components/ui/card'
 export const metadata: Metadata = { title: 'Cash flow' }
 
 function defaultDates() {
-  const now = new Date()
-  const y   = now.getFullYear()
-  const m   = String(now.getMonth() + 1).padStart(2, '0')
-  return { from: `${y}-${m}-01`, to: now.toISOString().slice(0, 10) }
+  // Accra calendar day, so the month start and today never disagree.
+  const today = toISODate(new Date())
+  return { from: `${today.slice(0, 7)}-01`, to: today }
 }
 
 export default async function CashFlowPage({

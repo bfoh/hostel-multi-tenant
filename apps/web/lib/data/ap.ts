@@ -1,7 +1,17 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { toISODate } from '@/lib/format'
+import { calendarDaysBetween } from '@/lib/data/period-math'
 
 export type BillStatus = 'draft' | 'approved' | 'partial' | 'paid' | 'cancelled'
+
+/** The bills list's "Open" tab: everything not yet paid or cancelled, drafts included. */
+export const OPEN_BILL_STATUSES: BillStatus[] = ['draft', 'approved', 'partial']
+
+/** How many bills the "Open" tab lists, from the per-status counts. */
+export function openBillTabCount(byStatus: Record<BillStatus, { count: number }>): number {
+  return OPEN_BILL_STATUSES.reduce((n, st) => n + (byStatus[st]?.count ?? 0), 0)
+}
 
 export interface SupplierBill {
   id:                 string
@@ -42,11 +52,8 @@ export interface ApSummary {
 }
 
 function daysUntil(date: string): number {
-  const t = new Date()
-  t.setHours(0, 0, 0, 0)
-  const d = new Date(date)
-  d.setHours(0, 0, 0, 0)
-  return Math.floor((d.getTime() - t.getTime()) / (24 * 60 * 60 * 1000))
+  // Calendar days in Accra time; local-midnight maths was a day short west of UTC.
+  return calendarDaysBetween(toISODate(new Date()), date)
 }
 
 export async function getBills(filters: BillFilters = {}): Promise<SupplierBill[]> {
@@ -68,7 +75,7 @@ export async function getBills(filters: BillFilters = {}): Promise<SupplierBill[
 
   if (filters.status && filters.status !== 'all') {
     if (filters.status === 'open') {
-      q = q.in('status', ['draft', 'approved', 'partial'])
+      q = q.in('status', OPEN_BILL_STATUSES)
     } else {
       q = q.eq('status', filters.status)
     }

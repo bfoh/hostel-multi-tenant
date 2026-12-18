@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { toISODate } from '@/lib/format'
+import { calendarDaysBetween, taxFilingDueDate } from '@/lib/data/period-math'
 
 /**
  * Ghana statutory taxes the platform tracks via the seeded chart of accounts.
@@ -138,31 +140,18 @@ export async function getFilingCalendar(): Promise<FilingObligation[]> {
   const tenantId = await getServerTenantId()
   if (!tenantId) return []
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  // Accra calendar day; every date below is a date-only string so the
+  // server's time zone can't shift a deadline or the day count.
+  const today = toISODate(new Date())
+  const [ty, tm] = today.split('-').map(Number)
 
   const obligations: FilingObligation[] = []
 
   // Look at the period itself = previous month and the current month (whose filing falls in next month)
   const periods: { year: number; month: number }[] = []
   for (let offset = -1; offset <= 1; offset++) {
-    const d = new Date(today.getFullYear(), today.getMonth() + offset, 1)
-    periods.push({ year: d.getFullYear(), month: d.getMonth() + 1 })
-  }
-
-  const calcDueDate = (kind: FilingObligation['kind'], year: number, month: number): Date => {
-    // Filing month = period month + 1
-    const filingMonthDate = new Date(year, month, 1)  // month is 1-based, so this is the first of the *next* calendar month
-    if (kind === 'PAYE') {
-      filingMonthDate.setDate(15)
-    } else if (kind === 'SSNIT') {
-      filingMonthDate.setDate(14)
-    } else {
-      // last day of the filing month
-      filingMonthDate.setMonth(filingMonthDate.getMonth() + 1)
-      filingMonthDate.setDate(0)
-    }
-    return filingMonthDate
+    const d = new Date(Date.UTC(ty, tm - 1 + offset, 1))
+    periods.push({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 })
   }
 
   const status = (daysUntilDue: number): FilingObligation['status'] => {
@@ -181,15 +170,15 @@ export async function getFilingCalendar(): Promise<FilingObligation[]> {
       { kind: 'SSNIT',                 amount: ret.ssnitEmployer + ret.ssnitEmployee },
     ]
     for (const { kind, amount } of kinds) {
-      const due = calcDueDate(kind, p.year, p.month)
-      const daysUntilDue = Math.floor((due.getTime() - today.getTime()) / (24 * 60 * 60 * 1000))
+      const due = taxFilingDueDate(kind, p.year, p.month)
+      const daysUntilDue = calendarDaysBetween(today, due)
       obligations.push({
         id:        `${kind.toLowerCase().replace(/[^a-z]+/g, '-')}-${p.year}-${String(p.month).padStart(2, '0')}`,
         kind,
         period:    periodLabel,
         year:      p.year,
         month:     p.month,
-        dueDate:   due.toISOString().slice(0, 10),
+        dueDate:   due,
         amountDue: Math.max(0, amount),
         daysUntilDue,
         status:    status(daysUntilDue),

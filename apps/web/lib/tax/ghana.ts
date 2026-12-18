@@ -61,3 +61,12 @@ export function formatGHSTax(pesewas: number): string {
     minimumFractionDigits: 2,
   }).format(pesewas / 100)
 }
+
+/**
+ * Which tax note an invoice footer may print. Saying VAT or levies are
+ * charged or included is only true when the invoice carries tax.
+ */
+export function invoiceTaxNote(taxAmountPesewas: number | null | undefined, isVatRegistered: boolean): 'vat' | 'levies' | 'none' {
+  if (!(Number(taxAmountPesewas ?? 0) > 0)) return 'none'
+  return isVatRegistered ? 'vat' : 'levies'
+}
