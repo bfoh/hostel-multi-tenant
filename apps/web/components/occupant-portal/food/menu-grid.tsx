@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/feedback'
 import { Money } from '@/components/ui/money'
 import { cn } from '@/lib/utils'
 import { MenuItemCard } from './menu-item-card'
+import { createCartSync, setCartQty } from '@/lib/food/cart-sync'
 
 interface Category { id: string; name: string; sort_order: number }
 interface Item {
@@ -28,6 +29,20 @@ function sentence(name: string) {
 
 export function MenuGrid({ categories, items }: { categories: Category[]; items: Item[]; color?: string }) {
   const [cart, setCart] = useState<CartLine[]>([])
+  // Applies each tap to the newest cart and saves one request at a time, so
+  // a quick double-tap keeps both changes.
+  const [sync] = useState(() => createCartSync<CartLine>({
+    initial: [],
+    onShow:  setCart,
+    save:    async (items) => {
+      const res = await fetch('/api/occupant/food/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      })
+      return res.ok
+    },
+  }))
   // Shown when the saved order can't be read (dropped connection). Same request, retried on tap.
   const [cartLoadFailed, setCartLoadFailed] = useState(false)
   const [loadTry, setLoadTry] = useState(0)
@@ -38,11 +53,11 @@ export function MenuGrid({ categories, items }: { categories: Category[]; items:
       .then(j => {
         setCartLoadFailed(false)
         if (j?.items) {
-          setCart(j.items.map((l: any) => ({ menu_item_id: l.menu_item_id, quantity: l.quantity })))
+          sync.reset(j.items.map((l: any) => ({ menu_item_id: l.menu_item_id, quantity: l.quantity })))
         }
       })
       .catch(() => setCartLoadFailed(true))
-  }, [loadTry])
+  }, [loadTry, sync])
 
   const [chipsHidden, setChipsHidden] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -82,30 +97,10 @@ export function MenuGrid({ categories, items }: { categories: Category[]; items:
 
   const qtyOf = (id: string) => cart.find(c => c.menu_item_id === id)?.quantity ?? 0
 
-  const updateQty = async (id: string, qty: number) => {
-    const next = qty === 0
-      ? cart.filter(c => c.menu_item_id !== id)
-      : cart.find(c => c.menu_item_id === id)
-        ? cart.map(c => c.menu_item_id === id ? { ...c, quantity: qty } : c)
-        : [...cart, { menu_item_id: id, quantity: qty }]
-    const prev = cart
-    setCart(next)
-    // Same check as the cart page: a failed save rolls back, and the card
-    // (which awaits this) shows the toast and restores its own count.
-    let ok = false
-    try {
-      const res = await fetch('/api/occupant/food/cart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: next }),
-      })
-      ok = res.ok
-    } catch { ok = false }
-    if (!ok) {
-      setCart(prev)
-      throw new Error('cart save failed')
-    }
-  }
+  // A failed save puts the last saved cart back and rejects, so the card
+  // shows the toast.
+  const updateQty = (id: string, qty: number) =>
+    sync.change(c => setCartQty(c, id, Math.max(0, Math.min(10, qty))))
 
   const cartTotal = useMemo(() => {
     return cart.reduce((sum, c) => {

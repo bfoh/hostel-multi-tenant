@@ -6,6 +6,7 @@ import { Minus, Plus, Trash2 } from 'lucide-react'
 import { Money } from '@/components/ui/money'
 import { toast } from '@/components/ui/toaster'
 import { cn } from '@/lib/utils'
+import { createCartSync, setCartQty } from '@/lib/food/cart-sync'
 
 export interface CartLineView {
   menu_item_id:  string
@@ -25,33 +26,35 @@ export interface CartLineView {
 export function CartLines({ lines: initial }: { lines: CartLineView[] }) {
   const router = useRouter()
   const [lines, setLines] = useState(initial)
-  const [busy,  setBusy]  = useState(false)
-
-  async function save(next: CartLineView[]) {
-    const prev = lines
-    setLines(next)
-    setBusy(true)
-    try {
+  const [pending, setPending] = useState(0)
+  const busy = pending > 0
+  // Applies each tap to the newest cart and saves one request at a time, so
+  // a quick double-tap keeps both changes. A failed save puts back the last
+  // saved cart.
+  const [sync] = useState(() => createCartSync<CartLineView>({
+    initial,
+    onShow: setLines,
+    save:   async (next) => {
       const res = await fetch('/api/occupant/food/cart', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ items: next.map(l => ({ menu_item_id: l.menu_item_id, quantity: l.quantity })) }),
       })
-      if (!res.ok) throw new Error()
+      return res.ok
+    },
+  }))
+
+  const setQty = async (id: string, qty: number) => {
+    if (qty > 10) return
+    setPending(n => n + 1)
+    try {
+      await sync.change(c => setCartQty(c, id, qty))
       router.refresh()
     } catch {
-      setLines(prev)
       toast.error('Couldn’t update your order', 'Check your connection and try again.')
     } finally {
-      setBusy(false)
+      setPending(n => n - 1)
     }
-  }
-
-  const setQty = (id: string, qty: number) => {
-    if (qty > 10) return
-    save(qty <= 0
-      ? lines.filter(l => l.menu_item_id !== id)
-      : lines.map(l => l.menu_item_id === id ? { ...l, quantity: qty } : l))
   }
 
   const total = lines.filter(l => l.available).reduce((s, l) => s + l.price_pesewas * l.quantity, 0)
@@ -83,7 +86,6 @@ export function CartLines({ lines: initial }: { lines: CartLineView[] }) {
                 <button
                   type="button"
                   onClick={() => setQty(l.menu_item_id, l.quantity - 1)}
-                  disabled={busy}
                   aria-label={l.quantity === 1 ? `Remove ${l.name}` : `One fewer ${l.name}`}
                   className={stepBtn}
                 >
@@ -93,7 +95,7 @@ export function CartLines({ lines: initial }: { lines: CartLineView[] }) {
                 <button
                   type="button"
                   onClick={() => setQty(l.menu_item_id, l.quantity + 1)}
-                  disabled={busy || l.quantity >= 10}
+                  disabled={l.quantity >= 10}
                   aria-label={`One more ${l.name}`}
                   className={stepBtn}
                 >
@@ -104,7 +106,6 @@ export function CartLines({ lines: initial }: { lines: CartLineView[] }) {
               <button
                 type="button"
                 onClick={() => setQty(l.menu_item_id, 0)}
-                disabled={busy}
                 className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-text-secondary transition-colors duration-fast hover:bg-surface-raised hover:text-danger disabled:opacity-60"
               >
                 <Trash2 className="size-4" aria-hidden="true" /> Remove
