@@ -77,6 +77,18 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
   const visible = hasMore ? rows.slice(0, 50) : rows
   const nextCursor = hasMore ? visible[visible.length - 1].last_seen_at : null
 
+  // Paging keeps every filter: the next page used to drop the sales point
+  // and resident/guest filters and show everyone.
+  function pageHref(toCursor: string | null) {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (rpId) params.set('rp', rpId)
+    if (linkedFilter) params.set('linked', linkedFilter)
+    if (toCursor) params.set('cursor', toCursor)
+    const qs = params.toString()
+    return qs ? `/visitors?${qs}` : '/visitors'
+  }
+
   // Full export — independent of page cursor, capped at 5000 for safety
   let exportQuery = (supabase as any)
     .from('revenue_point_visitors')
@@ -233,13 +245,13 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
       {(nextCursor || cursor) && (
         <div className="flex items-center justify-between text-xs">
           {cursor ? (
-            <Link href={`/visitors?q=${encodeURIComponent(q)}`} className="text-brand hover:underline">
+            <Link href={pageHref(null)} className="text-brand hover:underline">
               ← First page
             </Link>
           ) : <span />}
           {nextCursor && (
             <Link
-              href={`/visitors?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(nextCursor)}`}
+              href={pageHref(nextCursor)}
               className="text-brand hover:underline"
             >
               Next page →

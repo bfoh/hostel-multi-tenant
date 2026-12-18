@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2, Clock, Loader2, AlertTriangle } from 'lucide-react'
+import { saveJson } from '@/lib/client/save-json'
 
 interface Task {
   id: string
@@ -40,12 +41,9 @@ export function HkTaskRow({
   async function updateStatus(newStatus: string) {
     setLoading(true)
     try {
-      await fetch(`/api/housekeeping/tasks/${task.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      })
-      router.refresh()
+      if (await saveJson(`/api/housekeeping/tasks/${task.id}`, { status: newStatus }, { what: 'the task' })) {
+        router.refresh()
+      }
     } finally {
       setLoading(false)
     }

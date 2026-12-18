@@ -7,6 +7,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 
 import { formatDate } from '@/lib/utils'
 import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
+import { saveJson } from '@/lib/client/save-json'
 
 export interface MaintenanceRow {
   id:             string
@@ -122,12 +123,9 @@ function StatusAction({ requestId, currentStatus }: { requestId: string; current
     e.stopPropagation()
     setBusy(true)
     try {
-      await fetch(`/api/maintenance/${requestId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
-      })
-      router.refresh()
+      if (await saveJson(`/api/maintenance/${requestId}`, { status: nextStatus }, { what: 'the request' })) {
+        router.refresh()
+      }
     } finally {
       setBusy(false)
     }

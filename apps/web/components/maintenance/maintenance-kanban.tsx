@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import type { MaintenanceRow } from './maintenance-list'
+import { saveJson } from '@/lib/client/save-json'
 
 const PRIORITY_STYLES: Record<string, string> = {
   low:    'bg-surface-sunken text-text-secondary border-border',
@@ -65,12 +66,9 @@ function KanbanCard({ req }: { req: MaintenanceRow }) {
     if (!nextStatus) return
     setBusy(true)
     try {
-      await fetch(`/api/maintenance/${req.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
-      })
-      router.refresh()
+      if (await saveJson(`/api/maintenance/${req.id}`, { status: nextStatus }, { what: 'the request' })) {
+        router.refresh()
+      }
     } finally {
       setBusy(false)
     }

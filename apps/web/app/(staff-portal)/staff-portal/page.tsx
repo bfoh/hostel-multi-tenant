@@ -27,7 +27,8 @@ async function getStaffDashboardData(tenantId: string, staffUserId: string) {
       .eq('tenant_id', tenantId)
       .eq('assigned_to', staffUserId)
       .neq('status', 'done')
-      .order('priority', { ascending: false })
+      // hk_task_priority is ordered urgent, high, normal, low: ascending puts urgent first.
+      .order('priority', { ascending: true })
       .limit(20),
 
     // Open maintenance requests for this tenant

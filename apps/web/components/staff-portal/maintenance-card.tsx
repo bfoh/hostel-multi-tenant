@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Loader2, ChevronDown } from 'lucide-react'
+import { saveJson } from '@/lib/client/save-json'
 
 interface Request {
   id:          string
@@ -52,12 +53,9 @@ export function MaintenanceCard({ req, color }: { req: Request; color: string })
     if (newStatus === status) return
     setUpdating(true)
     try {
-      await fetch(`/api/maintenance/${req.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: newStatus }),
-      })
-      setStatus(newStatus)
+      if (await saveJson(`/api/maintenance/${req.id}`, { status: newStatus }, { what: 'the request' })) {
+        setStatus(newStatus)
+      }
     } finally {
       setUpdating(false)
     }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { CheckCircle2, Loader2, Clock, MapPin } from 'lucide-react'
+import { saveJson } from '@/lib/client/save-json'
 
 interface Task {
   id:       string
@@ -28,12 +29,9 @@ export function TaskCard({ task, color }: { task: Task; color: string }) {
   async function markDone() {
     setUpdating(true)
     try {
-      await fetch(`/api/housekeeping/tasks/${task.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: 'done' }),
-      })
-      setStatus('done')
+      if (await saveJson(`/api/housekeeping/tasks/${task.id}`, { status: 'done' }, { what: 'the task' })) {
+        setStatus('done')
+      }
     } finally {
       setUpdating(false)
     }
@@ -42,12 +40,9 @@ export function TaskCard({ task, color }: { task: Task; color: string }) {
   async function markInProgress() {
     setUpdating(true)
     try {
-      await fetch(`/api/housekeeping/tasks/${task.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: 'in_progress' }),
-      })
-      setStatus('in_progress')
+      if (await saveJson(`/api/housekeeping/tasks/${task.id}`, { status: 'in_progress' }, { what: 'the task' })) {
+        setStatus('in_progress')
+      }
     } finally {
       setUpdating(false)
     }
