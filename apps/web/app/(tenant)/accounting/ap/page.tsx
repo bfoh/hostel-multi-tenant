@@ -79,7 +79,7 @@ export default async function AccountsPayablePage({
       {/* KPIs */}
       {summary && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Kpi label="Outstanding"          value={formatGHS(summary.totalOutstanding)} sublabel={`${summary.totalOpenBills} open bill${summary.totalOpenBills === 1 ? '' : 's'}`} tone="brand" />
+          <Kpi label="Outstanding"          value={formatGHS(summary.totalOutstanding)} sublabel={`${summary.totalOpenBills} approved bill${summary.totalOpenBills === 1 ? '' : 's'} · drafts not included`} tone="brand" />
           <Kpi label="Overdue"              value={formatGHS(summary.overdueAmount)}    sublabel={`${summary.overdueCount} bill${summary.overdueCount === 1 ? '' : 's'} past due`} tone={summary.overdueAmount > 0 ? 'danger' : 'neutral'} icon={summary.overdueAmount > 0 ? AlertTriangle : undefined} />
           <Kpi label="Due in ≤ 7 days"      value={formatGHS(summary.dueIn7DaysAmount)} sublabel={`${summary.dueIn7DaysCount} bill${summary.dueIn7DaysCount === 1 ? '' : 's'}`}     tone={summary.dueIn7DaysAmount > 0 ? 'warning' : 'neutral'} />
           <Kpi label="Awaiting approval"    value={formatGHS(summary.byStatus.draft.amount)} sublabel={`${summary.byStatus.draft.count} draft${summary.byStatus.draft.count === 1 ? '' : 's'}`} tone="neutral" />
