@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock } from 'lucide-react'
 
-import { FREQUENCY_LABELS, computeNextDue, type PmFrequency } from '@/lib/data/pm-schedules-shared'
+import { FREQUENCY_LABELS, scheduleNextDue, timingChanged, type PmFrequency } from '@/lib/data/pm-schedules-shared'
 import { everyPhrase, intervalUnit } from '@/components/maintenance/pm-period'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -33,6 +33,7 @@ interface Props {
     interval_value?:        number
     start_date?:            string
     next_due_date?:         string
+    last_run_date?:         string | null
     default_priority?:      string
     default_contractor_id?: string | null
     estimated_cost_ghs?:    number | null
@@ -46,7 +47,7 @@ const CATEGORIES: [string, string][] = [
   ['furniture', 'Furniture'], ['appliance', 'Appliance'], ['cleaning', 'Cleaning'], ['pest_control', 'Pest control'],
   ['security', 'Security'], ['other', 'Other'],
 ]
-const PRIORITIES: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']]
+const PRIORITIES: [string, string][] = [['low', 'Low'], ['medium', 'Normal'], ['high', 'High'], ['urgent', 'Urgent']]
 const FREQUENCIES: PmFrequency[] = ['daily','weekly','fortnightly','monthly','quarterly','biannual','annual']
 
 export function PmScheduleForm({ rooms, contractors, initial }: Props) {
@@ -71,7 +72,17 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState('')
 
-  const previewNext = computeNextDue(startDate || today, frequency, intervalValue)
+  // Same rule as the server: a new schedule's first work order is on Starts;
+  // editing the timing moves the next date, other edits keep the saved one.
+  const timingEdited = isEdit && !!initial?.next_due_date && !!initial.frequency && initial.interval_value != null && !!initial.start_date
+    ? timingChanged(
+        { frequency: initial.frequency, interval_value: initial.interval_value, start_date: initial.start_date },
+        { frequency, interval_value: intervalValue, start_date: startDate },
+      )
+    : true
+  const previewNext = isEdit && initial?.next_due_date && !timingEdited
+    ? initial.next_due_date
+    : scheduleNextDue({ start_date: startDate || today, frequency, interval_value: intervalValue, last_run_date: initial?.last_run_date ?? null })
   const every = everyPhrase(frequency, intervalValue)
 
   async function save() {
@@ -157,10 +168,8 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
           <div className="flex items-start gap-2.5 rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-text-secondary">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-text-tertiary" aria-hidden="true" />
             <p>
-              {/* Editing keeps the saved next date (saving doesn't move it); a new
-                  schedule's first date is worked out from Starts, as the server does. */}
               {isEdit && initial?.next_due_date ? 'Next work order on ' : 'First work order on '}
-              <span className="font-medium text-text-primary">{formatDate(isEdit && initial?.next_due_date ? initial.next_due_date : previewNext)}</span>,
+              <span className="font-medium text-text-primary">{formatDate(previewNext)}</span>,
               then {every}.
             </p>
           </div>

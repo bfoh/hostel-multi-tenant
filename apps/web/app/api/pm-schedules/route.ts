@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
-import { computeNextDue, type PmFrequency } from '@/lib/data/pm-schedules'
+import { scheduleNextDue, type PmFrequency } from '@/lib/data/pm-schedules'
 
 const schema = z.object({
   title:                 z.string().min(1).max(150),
@@ -28,7 +28,8 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
 
   const d = parsed.data
-  const next_due_date = computeNextDue(d.start_date, d.frequency as PmFrequency, d.interval_value)
+  // The first work order is due on the start date, not one period after it.
+  const next_due_date = scheduleNextDue({ start_date: d.start_date, frequency: d.frequency as PmFrequency, interval_value: d.interval_value })
 
   const supabase = await createTenantAdminClientFromHeaders()
   const { data, error } = await supabase

@@ -46,6 +46,7 @@ export default async function PmScheduleDetailPage({ params }: { params: Promise
     interval_value:        schedule.interval_value,
     start_date:            schedule.start_date,
     next_due_date:         schedule.next_due_date,
+    last_run_date:         schedule.last_run_date,
     default_priority:      schedule.default_priority,
     default_contractor_id: schedule.default_contractor_id,
     estimated_cost_ghs:    schedule.estimated_cost_ghs,
