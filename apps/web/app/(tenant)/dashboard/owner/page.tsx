@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   getDailyReport,
@@ -39,6 +40,9 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
   const h        = await headers()
   const tenantId = h.get('x-tenant-id')
   if (!tenantId) redirect('/login')
+  // Takings: owners and managers only. Staff who follow a link land on
+  // their own dashboard.
+  if (!canSeeRevenue(h.get('x-tenant-role'))) redirect('/dashboard')
 
   const auth = await createClient()
   const { data: { user } } = await auth.auth.getUser()

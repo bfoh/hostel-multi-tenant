@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { listDailyReports, type DailyReport } from '@/lib/reports/daily'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -58,6 +59,8 @@ export async function GET(req: NextRequest) {
   const h = await headers()
   const tenantId = h.get('x-tenant-id')
   if (!tenantId) return NextResponse.json({ error: 'No tenant' }, { status: 401 })
+  // Takings: owners and managers only.
+  if (!canSeeRevenue(h.get('x-tenant-role'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const auth = await createClient()
   const { data: { user } } = await auth.auth.getUser()
