@@ -58,9 +58,12 @@ async function getFormData() {
 export default async function NewBookingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ room?: string; occupant?: string; occupant_id?: string }>
+  searchParams: Promise<{ room?: string; room_id?: string; check_in_date?: string; occupant?: string; occupant_id?: string }>
 }) {
-  const { room: preselectedRoom, occupant, occupant_id } = await searchParams
+  const { room, room_id, check_in_date, occupant, occupant_id } = await searchParams
+  // The calendar's "+" cells link with room_id and check_in_date.
+  const preselectedRoom = room ?? room_id
+  const preselectedCheckIn = check_in_date && /^\d{4}-\d{2}-\d{2}$/.test(check_in_date) ? check_in_date : undefined
   const preselectedOccupant = occupant_id ?? occupant
   const [{ rooms, occupants }, isHotel] = await Promise.all([
     getFormData(),
@@ -88,6 +91,7 @@ export default async function NewBookingPage({
         rooms={rooms}
         occupants={occupants}
         preselectedRoomId={preselectedRoom}
+        preselectedCheckIn={preselectedCheckIn}
         preselectedOccupantId={preselectedOccupant}
         isHotel={isHotel}
       />

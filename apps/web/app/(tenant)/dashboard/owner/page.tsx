@@ -456,9 +456,9 @@ function ActivityCard({ primary, rollup, ranged, primaryDate }: {
         { label: 'Walk-in QR sales', value: rollup?.walkin_count ?? 0,  href: `/visitors` },
       ]
     : [
-        { label: 'Check-ins',    value: primary?.arrivals_today ?? 0,    href: `/bookings?status=checked_in&date=${primaryDate}` },
+        { label: 'Arrivals',     value: primary?.arrivals_today ?? 0,    href: `/bookings?from=${primaryDate}&to=${primaryDate}` },
         { label: 'Check-outs',   value: primary?.departures_today ?? 0,  href: `/bookings?status=checked_out&date=${primaryDate}` },
-        { label: 'No-shows',     value: primary?.no_shows_today ?? 0,    href: `/bookings?status=pending_payment&date=${primaryDate}` },
+        { label: 'No-shows',     value: primary?.no_shows_today ?? 0,    href: `/bookings?status=no_show&from=${primaryDate}&to=${primaryDate}` },
         { label: 'Food orders',  value: primary?.food_orders_count ?? 0, href: `/food/orders?date=${primaryDate}` },
         { label: 'Walk-in QR sales', value: primary?.walkin_count ?? 0,  href: `/visitors` },
       ]

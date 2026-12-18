@@ -192,6 +192,8 @@ beforeAll(async () => {
         rev_bank bigint not null default 0,
         rev_online_other bigint not null default 0,
         outstanding_balance bigint not null default 0,
+        arrivals_today int not null default 0,
+        no_shows_today int not null default 0,
         primary key (tenant_id, report_date)
       );
       create function compute_daily_report(p_tenant_id uuid, p_date date default current_date)
@@ -224,6 +226,7 @@ beforeAll(async () => {
       '20240001000144_financial_reconciliation.sql',
       '20240001000145_canonical_financial_reporting.sql',
       '20240001000146_payment_idempotency_and_reconciliation.sql',
+      '20240001000163_daily_report_arrivals_and_no_shows.sql',
     ],
   })
   client = db.client
@@ -380,6 +383,13 @@ describe('financial reconciliation', () => {
       rev_cash: '10000',
       outstanding_balance: '105000',
     })
+    // Migration 163 fills arrivals and no-shows from daily_movement_counts.
+    const movement = await client.query(
+      `select * from daily_movement_counts($1, current_date, current_date)`,
+      [tenantId],
+    )
+    expect(daily.rows[0].arrivals_today).toBe(movement.rows[0].arrivals)
+    expect(daily.rows[0].no_shows_today).toBe(movement.rows[0].noshows)
 
     const cashFlow = await client.query(
       `select * from get_cash_flow_by_source($1, current_date - 1, current_date + 1)`,
