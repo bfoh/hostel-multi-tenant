@@ -84,3 +84,17 @@ export function checkChargeCoversExpected(eventData: unknown, expected: number):
   if (charged < expected) return { ok: false, reason: 'underpaid', charged }
   return { ok: true, amount: charged }
 }
+
+/**
+ * Paystack statuses that mean "not finished yet", not "failed": a mobile
+ * money charge stays here until the payer approves the prompt on their phone,
+ * which can be after Paystack has already sent them back to us. The webhook
+ * records it once it succeeds, so callers should say "waiting for approval",
+ * never "payment failed".
+ */
+const STILL_PROCESSING = new Set(['ongoing', 'pending', 'processing', 'queued'])
+
+export function isStillProcessing(verifyResponse: unknown): boolean {
+  const res = verifyResponse as { status?: unknown; data?: { status?: unknown } } | null
+  return Boolean(res?.status) && typeof res?.data?.status === 'string' && STILL_PROCESSING.has(res.data.status)
+}

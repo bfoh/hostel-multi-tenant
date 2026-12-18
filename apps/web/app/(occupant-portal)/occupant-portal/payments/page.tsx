@@ -130,6 +130,15 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
       )}
+      {payMsg === 'pending' && (
+        <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5">
+          <Clock className="h-5 w-5 shrink-0 text-amber-500" />
+          <div>
+            <p className="text-sm font-semibold text-amber-800">Payment waiting for approval</p>
+            <p className="text-xs text-amber-700">If you paid by mobile money, approve the prompt on your phone. It shows here once it goes through, so there is no need to pay again.</p>
+          </div>
+        </div>
+      )}
       {payMsg === 'failed' && (
         <div className="flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5">
           <XCircle className="h-5 w-5 shrink-0 text-red-500" />

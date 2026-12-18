@@ -4,7 +4,7 @@ import {
   finalizeOnlineBookingPayment,
   notifyOnlinePayment,
 } from '@/lib/payments/record-online-payment'
-import { checkVerifiedBookingCharge } from '@/lib/payments/verified-charge'
+import { checkVerifiedBookingCharge, isStillProcessing } from '@/lib/payments/verified-charge'
 
 // GET /api/public/[slug]/pay/callback?trxref=...&reference=...&booking_id=...
 // Paystack redirects here after payment. Older links also carry &amount=,
@@ -30,6 +30,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   )
   const verifyData = await verifyRes.json()
 
+  // Mobile money can still be waiting for the payer's approval; the webhook
+  // records it when it goes through.
+  if (isStillProcessing(verifyData)) {
+    return NextResponse.redirect(new URL(`/book/${slug}?pay=pending`, req.url))
+  }
   if (!verifyData.status || verifyData.data.status !== 'success') {
     return NextResponse.redirect(new URL(`/book/${slug}?pay=failed`, req.url))
   }

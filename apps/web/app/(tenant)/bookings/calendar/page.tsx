@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Occupancy Calendar' }
 
 function addDays(date: Date, days: number) {
   const d = new Date(date)
-  d.setDate(d.getDate() + days)
+  d.setUTCDate(d.getUTCDate() + days)
   return d
 }
 
@@ -20,18 +20,18 @@ function isoDate(d: Date) {
 }
 
 function dayLabel(d: Date) {
-  return d.toLocaleDateString('en-GH', { weekday: 'short', day: 'numeric' })
+  return d.toLocaleDateString('en-GH', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
 function monthParam(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 function parseMonthParam(s: string | undefined): Date {
   const m = s ? /^(\d{4})-(\d{2})$/.exec(s) : null
   const today = new Date()
-  if (!m) return new Date(today.getFullYear(), today.getMonth(), 1)
-  return new Date(Number(m[1]), Number(m[2]) - 1, 1)
+  if (!m) return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1))
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1))
 }
 
 /* ── Status colours ──────────────────────────────────────────────────────── */
@@ -117,7 +117,7 @@ async function getCalendarData(tenantId: string, windowStart: Date, days: number
   for (const b of (blocksRaw ?? []) as Array<{ room_id: string; starts_on: string; ends_on: string; room_calendar_feeds: { name: string } | Array<{ name: string }> | null }>) {
     const feed = Array.isArray(b.room_calendar_feeds) ? b.room_calendar_feeds[0] : b.room_calendar_feeds
     const days = elsewhere.get(b.room_id) ?? new Map<string, string>()
-    for (let d = new Date(b.starts_on + 'T00:00:00'); isoDate(d) < b.ends_on; d = addDays(d, 1)) {
+    for (let d = new Date(b.starts_on + 'T00:00:00Z'); isoDate(d) < b.ends_on; d = addDays(d, 1)) {
       if (isoDate(d) > endStr) break
       days.set(isoDate(d), feed?.name ?? 'another site')
     }
@@ -174,8 +174,11 @@ export default async function OccupancyCalendarPage({
   const { from, view: rawView, month: rawMonth } = await searchParams
   const view: ViewMode = rawView === 'grid' || rawView === 'list' ? rawView : 'timeline'
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  // Every date here is a UTC calendar day (Ghana's time). Mixing the server's
+  // local midnight with UTC dates shifted the calendar a day on any server
+  // whose clock is ahead of UTC.
+  const now = new Date()
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
   const todayStr = isoDate(today)
 
   const headersList = await headers()
@@ -194,16 +197,16 @@ export default async function OccupancyCalendarPage({
 
   if (view === 'timeline') {
     windowStart = from
-      ? (() => { const d = new Date(from + 'T00:00:00'); return isNaN(d.getTime()) ? today : d })()
+      ? (() => { const d = new Date(from + 'T00:00:00Z'); return isNaN(d.getTime()) ? today : d })()
       : today
     windowDays = TIMELINE_DAYS
   } else {
     // Pad the month out to full weeks (Sun–Sat) so the grid view has
     // complete rows; the list view just ignores the padding days.
-    const monthStart = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1)
-    const monthEnd   = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0)
-    windowStart = addDays(monthStart, -monthStart.getDay())
-    const gridEnd = addDays(monthEnd, 6 - monthEnd.getDay())
+    const monthStart = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth(), 1))
+    const monthEnd   = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 0))
+    windowStart = addDays(monthStart, -monthStart.getUTCDay())
+    const gridEnd = addDays(monthEnd, 6 - monthEnd.getUTCDay())
     windowDays = Math.round((gridEnd.getTime() - windowStart.getTime()) / 86400000) + 1
   }
 
@@ -212,8 +215,8 @@ export default async function OccupancyCalendarPage({
   const dayDates = Array.from({ length: windowDays }, (_, i) => addDays(windowStart, i))
   const prevFrom = isoDate(addDays(windowStart, -TIMELINE_DAYS))
   const nextFrom = isoDate(addDays(windowStart, TIMELINE_DAYS))
-  const prevMonth = monthParam(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))
-  const nextMonth = monthParam(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))
+  const prevMonth = monthParam(new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() - 1, 1)))
+  const nextMonth = monthParam(new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 1)))
   const thisMonth = monthParam(today)
 
   // Group rooms by block (timeline/grid)
@@ -306,7 +309,7 @@ export default async function OccupancyCalendarPage({
                 Next <ChevronRight className="h-4 w-4" />
               </Link>
               <span className="px-2 text-sm font-medium text-text-primary">
-                {monthDate.toLocaleDateString('en-GH', { month: 'long', year: 'numeric' })}
+                {monthDate.toLocaleDateString('en-GH', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
               </span>
             </>
           )}
@@ -361,8 +364,8 @@ export default async function OccupancyCalendarPage({
             .filter((b) => {
               // List view shows bookings whose stay overlaps the actual
               // month, not the grid's padding days.
-              const monthStart = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1))
-              const monthEnd   = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0))
+              const monthStart = isoDate(new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth(), 1)))
+              const monthEnd   = isoDate(new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 0)))
               return b.check_in_date <= monthEnd && b.check_out_date >= monthStart
             })
             .map((b) => ({
@@ -380,7 +383,7 @@ export default async function OccupancyCalendarPage({
 
       {view === 'timeline' && (
         <p className="text-xs text-text-tertiary text-center">
-          Showing {TIMELINE_DAYS} days from {windowStart.toLocaleDateString('en-GH', { dateStyle: 'medium' })}.
+          Showing {TIMELINE_DAYS} days from {windowStart.toLocaleDateString('en-GH', { dateStyle: 'medium', timeZone: 'UTC' })}.
           Click any booking bar to open it. Click an empty cell to create a booking for that room and date.
         </p>
       )}
@@ -414,7 +417,7 @@ function TimelineView({ rooms, blocks, barsByRoom, elsewhere, dayDates, todayStr
               {dayDates.map(d => {
                 const ds     = isoDate(d)
                 const isToday = ds === todayStr
-                const isWeekend = d.getDay() === 0 || d.getDay() === 6
+                const isWeekend = d.getUTCDay() === 0 || d.getUTCDay() === 6
                 return (
                   <th
                     key={ds}
@@ -460,7 +463,7 @@ function TimelineView({ rooms, blocks, barsByRoom, elsewhere, dayDates, todayStr
                         {dayDates.map((d, colIdx) => {
                           const ds      = isoDate(d)
                           const isToday = ds === todayStr
-                          const isWeekend = d.getDay() === 0 || d.getDay() === 6
+                          const isWeekend = d.getUTCDay() === 0 || d.getUTCDay() === 6
 
                           const bar = roomBars.find(b => b.colStart === colIdx)
                           const coveredByBar = roomBars.some(
@@ -548,7 +551,7 @@ function GridView({ monthDate, dayDates, bars, todayStr }: {
   bars: BookingBar[]
   todayStr: string
 }) {
-  const month = monthDate.getMonth()
+  const month = monthDate.getUTCMonth()
   const weeks: Date[][] = []
   for (let i = 0; i < dayDates.length; i += 7) weeks.push(dayDates.slice(i, i + 7))
 
@@ -565,7 +568,7 @@ function GridView({ monthDate, dayDates, bars, todayStr }: {
             {week.map((d) => {
               const ds = isoDate(d)
               const isToday = ds === todayStr
-              const inMonth = d.getMonth() === month
+              const inMonth = d.getUTCMonth() === month
               const dayBars = bars.filter((b) => ds >= b.check_in_date && ds < b.check_out_date)
               return (
                 <div
@@ -573,7 +576,7 @@ function GridView({ monthDate, dayDates, bars, todayStr }: {
                   className={`min-h-[120px] p-1.5 ${inMonth ? '' : 'bg-surface-sunken/40'} ${isToday ? 'bg-primary/5' : ''}`}
                 >
                   <p className={`mb-1 text-[11px] font-medium ${inMonth ? 'text-text-secondary' : 'text-text-disabled'} ${isToday ? 'text-primary font-bold' : ''}`}>
-                    {d.getDate()}
+                    {d.getUTCDate()}
                   </p>
                   <div className="space-y-1">
                     {dayBars.slice(0, 3).map((b) => (

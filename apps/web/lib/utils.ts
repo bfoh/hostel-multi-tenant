@@ -33,11 +33,16 @@ export function rateUnitLabel(unit: string | null | undefined): string {
 
 /** Format a date to Ghana locale: "Mon, 08 Apr 2024" */
 export function formatDate(date: string | Date): string {
+  // A plain calendar date (a check-in day, "2026-11-03") is the same day
+  // everywhere: format it in UTC, or a device behind Ghana's time showed the
+  // day before. Timestamps still show in the viewer's own time.
+  const dateOnly = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
   return new Intl.DateTimeFormat('en-GH', {
     weekday: 'short',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    ...(dateOnly ? { timeZone: 'UTC' } : {}),
   }).format(new Date(date))
 }
 

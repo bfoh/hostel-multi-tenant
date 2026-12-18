@@ -1211,7 +1211,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<BookingResult | null>(null)
-  const [payStatus, setPayStatus] = useState<'success' | 'failed' | 'error' | 'resolution' | null>(null)
+  const [payStatus, setPayStatus] = useState<'success' | 'failed' | 'error' | 'resolution' | 'pending' | null>(null)
 
   // In the widget, a new step starts at the top of the form.
   useEffect(() => {
@@ -1222,7 +1222,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
     const p = sp.get('pay')
-    if (p === 'success' || p === 'failed' || p === 'error' || p === 'resolution') {
+    if (p === 'success' || p === 'failed' || p === 'error' || p === 'resolution' || p === 'pending') {
       setPayStatus(p)
       // Clean URL so banner doesn't reappear on refresh
       const url = new URL(window.location.href)
@@ -1314,6 +1314,11 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
       {payStatus === 'resolution' && (
         <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
           Payment was received after the booking hold expired. The hostel has been notified and will contact you to restore the booking or arrange a refund.
+        </div>
+      )}
+      {payStatus === 'pending' && (
+        <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
+          Your payment is waiting for approval. If you paid by mobile money, approve the prompt on your phone. We confirm your booking by SMS as soon as it goes through, so there is no need to pay again.
         </div>
       )}
       {payStatus === 'failed' && (
