@@ -8,6 +8,7 @@
  * staff↔occupant.
  */
 import { createAdminClient } from '@/lib/supabase/admin'
+import { currentRoomsByOccupant } from '@/lib/occupant/current-rooms'
 
 export interface PeerProfile {
   user_id:     string
@@ -31,10 +32,9 @@ export async function resolvePeerDisplayNames(
   const [{ data: occupants }, { data: staff }] = await Promise.all([
     admin
       .from('occupants')
-      .select(`
-        user_id, first_name, last_name, room_id,
-        rooms:rooms(room_number, block)
-      `)
+      // occupants has no room_id: asking for it failed the whole query, so
+      // residents showed as unnamed. Their room comes from their bookings.
+      .select('id, user_id, first_name, last_name')
       .eq('tenant_id', tenantId)
       .in('user_id', ids),
     // No is_active filter — a deactivated staff member still has a name,
@@ -50,9 +50,13 @@ export async function resolvePeerDisplayNames(
   ])
 
   const map: PeerMap = {}
+  const roomByOccupant = await currentRoomsByOccupant(
+    tenantId,
+    ((occupants ?? []) as any[]).map((o) => o.id),
+  )
 
   for (const o of (occupants ?? []) as any[]) {
-    const r = Array.isArray(o.rooms) ? o.rooms[0] : o.rooms
+    const r = roomByOccupant.get(o.id)
     const subtitle = r
       ? `Room ${r.room_number}${r.block ? ` · Block ${r.block}` : ''}`
       : 'Occupant'

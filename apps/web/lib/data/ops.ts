@@ -123,20 +123,24 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
     // Food orders — open / in progress
     (supabase as any)
       .from('food_orders')
-      .select('id, status, total_amount, created_at')
+      .select('id, status, total_pesewas, placed_at')
       .eq('tenant_id', tenantId)
       .in('status', ['placed', 'preparing', 'ready'])
       .limit(200),
     // Food orders — today (any status, for daily counters)
     (supabase as any)
       .from('food_orders')
-      .select('id, status, total_amount')
+      // food_orders has total_pesewas and placed_at; asking for total_amount
+      // and created_at made both queries fail, so every food count read 0.
+      .select('id, status, total_pesewas, payment_method, paid_at')
       .eq('tenant_id', tenantId)
-      .gte('created_at', startOfDay),
+      .gte('placed_at', startOfDay),
     // Visitor logs
     (supabase as any)
       .from('visitor_logs')
-      .select('id, visitor_name, host_occupant_id, checked_in_at, checked_out_at, host:occupants(first_name,last_name)')
+      // visitor_logs keeps the host as host_name; there is no host_occupant_id
+      // to join on, so this query used to fail and visitors always read 0.
+      .select('id, visitor_name, host_name, checked_in_at, checked_out_at')
       .eq('tenant_id', tenantId)
       .gte('checked_in_at', sevenDaysAgo)
       .order('checked_in_at', { ascending: false })
@@ -238,9 +242,11 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
     preparing:       openOrders.filter((o) => o.status === 'preparing').length,
     ready:           openOrders.filter((o) => o.status === 'ready').length,
     picked_up_today: todaysOrders.filter((o) => o.status === 'picked_up').length,
+    // Money actually taken: online orders once paid, cash orders once
+    // collected at pickup. Unpaid orders used to count too.
     revenue_today:   todaysOrders
-                       .filter((o) => o.status !== 'cancelled')
-                       .reduce((s, o) => s + Number(o.total_amount ?? 0), 0),
+                       .filter(isPaidFoodOrder)
+                       .reduce((s, o) => s + Number(o.total_pesewas ?? 0), 0),
   }
 
   /* ── Visitors ────────────────────────────────────────────────────────── */
@@ -252,11 +258,10 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
       .filter((v) => !v.checked_out_at)
       .slice(0, 8)
       .map((v) => {
-        const host = Array.isArray(v.host) ? v.host[0] : v.host
         return {
           id: v.id,
           name: v.visitor_name,
-          host: host ? `${host.first_name ?? ''} ${host.last_name ?? ''}`.trim() : null,
+          host: v.host_name ?? null,
           checked_in_at: v.checked_in_at,
         }
       }),
@@ -280,4 +285,11 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
     food,
     visitors,
   }
+}
+
+/** A food order whose money has been taken. */
+export function isPaidFoodOrder(o: { status: string; payment_method?: string | null; paid_at?: string | null }): boolean {
+  if (o.status === 'cancelled') return false
+  if (o.payment_method === 'online') return Boolean(o.paid_at)
+  return o.status === 'picked_up'
 }

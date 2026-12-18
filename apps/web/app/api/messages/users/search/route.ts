@@ -11,6 +11,7 @@ import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { resolveParticipantKind } from '@/lib/messages/server'
+import { currentRoomsByOccupant } from '@/lib/occupant/current-rooms'
 
 const LIMIT = 20
 
@@ -106,18 +107,9 @@ export async function GET(req: NextRequest) {
     if (occErr) console.error('messages/users/search occupants:', occErr)
 
     const occIds = (occs ?? []).map((o: any) => o.id)
-    const roomByOccId = new Map<string, { room_number: string; block: string | null }>()
-    if (occIds.length) {
-      const { data: bks } = await admin
-        .from('bookings')
-        .select('occupant_id, rooms:rooms(room_number, block)')
-        .in('occupant_id', occIds)
-        .in('status', ['checked_in', 'confirmed'])
-      for (const b of (bks ?? []) as any[]) {
-        const r = Array.isArray(b.rooms) ? b.rooms[0] : b.rooms
-        if (r) roomByOccId.set(b.occupant_id, r)
-      }
-    }
+    // The room they are in now, not whichever active booking came last
+    // (a guest with next term booked showed next term's room).
+    const roomByOccId = await currentRoomsByOccupant(tenantId, occIds)
 
     for (const o of (occs ?? []) as any[]) {
       const r = roomByOccId.get(o.id)
