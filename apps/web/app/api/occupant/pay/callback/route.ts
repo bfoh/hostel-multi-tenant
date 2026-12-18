@@ -6,7 +6,7 @@ import {
   finalizeOnlineBookingPayment,
   notifyOnlinePayment,
 } from '@/lib/payments/record-online-payment'
-import { checkVerifiedBookingCharge } from '@/lib/payments/verified-charge'
+import { checkVerifiedBookingCharge, isStillProcessing } from '@/lib/payments/verified-charge'
 
 // GET /api/occupant/pay/callback — Paystack redirects here after payment
 export async function GET(req: NextRequest) {
@@ -36,6 +36,11 @@ export async function GET(req: NextRequest) {
   )
   const verifyData = await verifyRes.json()
 
+  // Mobile money can still be waiting for the payer's approval; the webhook
+  // records it when it goes through. Saying "failed" made guests pay twice.
+  if (isStillProcessing(verifyData)) {
+    return NextResponse.redirect(new URL('/occupant-portal/payments?pay=pending', origin))
+  }
   if (!verifyData.status || verifyData.data?.status !== 'success') {
     return NextResponse.redirect(new URL('/occupant-portal/payments?pay=failed', origin))
   }

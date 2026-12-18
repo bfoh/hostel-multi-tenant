@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Mail, PauseCircle } from 'lucide-react'
+import Link from 'next/link'
 import { CONTACT_EMAIL } from '@/lib/brand'
 import { StatusPage, authPrimaryButtonClass } from '@/components/auth/auth-ui'
 
@@ -29,11 +30,23 @@ export default function MaintenancePage() {
         </a>
       }
       secondary={
-        // The address in small print under the button, for anyone without a
-        // mail app on this device. Text, not a second link.
-        <p className="text-[14px] text-bd-slate">
-          or write to <span className="whitespace-nowrap font-semibold text-bd-ink">{CONTACT_EMAIL.support}</span>
-        </p>
+        <>
+          <p className="text-[14px] text-bd-slate">
+            Owner?{' '}
+            <Link
+              href="/settings/billing"
+              className="bd-focus inline-flex min-h-11 items-center rounded-sm font-semibold text-bd-ink underline underline-offset-4"
+            >
+              Sign in and pay
+            </Link>{' '}
+            to turn the account back on.
+          </p>
+          {/* The address in small print under the button, for anyone without a
+              mail app on this device. Text, not a second link. */}
+          <p className="text-[14px] text-bd-slate">
+            or write to <span className="whitespace-nowrap font-semibold text-bd-ink">{CONTACT_EMAIL.support}</span>
+          </p>
+        </>
       }
     >
       This property’s account is suspended for now. If you’re the owner, it’s usually because the

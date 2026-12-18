@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { percentChange, samePeriodLastMonth } from '@/lib/data/period-math'
 
 export interface RevenuePoint {
   id:          string
@@ -131,9 +132,13 @@ export async function getRevenuePointSales(
  */
 export async function getAuxiliaryRevenueSummary(tenantId: string) {
   const supabase = createAdminClient()
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-  const lastMonthStart = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toISOString()
-  const lastMonthEnd = new Date(new Date().getFullYear(), new Date().getMonth(), 0).toISOString()
+  // This month so far against the same days of last month (comparing with
+  // the whole of last month made every month look like a fall).
+  const now = new Date()
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
+  const lastPeriod = samePeriodLastMonth(now)
+  const lastMonthStart = lastPeriod.from.toISOString()
+  const lastMonthEnd = lastPeriod.to.toISOString()
 
   const [thisMonthRes, lastMonthRes] = await Promise.all([
     (supabase as any)
@@ -146,12 +151,12 @@ export async function getAuxiliaryRevenueSummary(tenantId: string) {
       .select('total_amount')
       .eq('tenant_id', tenantId)
       .gte('sold_at', lastMonthStart)
-      .lte('sold_at', lastMonthEnd),
+      .lt('sold_at', lastMonthEnd),
   ])
 
   const thisMonth = (thisMonthRes.data ?? []).reduce((s: number, r: any) => s + r.total_amount, 0)
   const lastMonth = (lastMonthRes.data ?? []).reduce((s: number, r: any) => s + r.total_amount, 0)
-  const change = lastMonth > 0 ? ((thisMonth - lastMonth) / lastMonth) * 100 : 0
+  const change = percentChange(thisMonth, lastMonth)
 
   return { thisMonth, lastMonth, change }
 }

@@ -336,15 +336,17 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
   const supabase = createAdminClient()
 
   const now = new Date()
-  const y   = now.getFullYear()
-  const m   = String(now.getMonth() + 1).padStart(2, '0')
+  // Ghana runs on UTC: every date here is a UTC calendar day. Mixing local
+  // months with toISOString shifted month keys back one on servers ahead
+  // of UTC, so the chart lost the current month and the runway drifted.
+  const y   = now.getUTCFullYear()
+  const m   = String(now.getUTCMonth() + 1).padStart(2, '0')
   const today    = now.toISOString().slice(0, 10)
   const mtdStart = `${y}-${m}-01`
   const ytdStart = `${y}-01-01`
 
   // 6-month window starting first day of (now - 5) months
-  const trendStartDate = new Date(y, now.getMonth() - 5, 1)
-  const trendStart = trendStartDate.toISOString().slice(0, 10)
+  const trendStart = monthKeyUtc(now, -5) + '-01'
 
   const [tb, mtdPnL, ytdPnL, trendLines, bookingFinance, integrityResult] = await Promise.all([
     getTrialBalance(undefined, today),
@@ -418,8 +420,7 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
   // Aggregate trend by month + account type
   const monthlyMap = new Map<string, { revenue: number; expenses: number }>()
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(y, now.getMonth() - i, 1)
-    monthlyMap.set(d.toISOString().slice(0, 7), { revenue: 0, expenses: 0 })
+    monthlyMap.set(monthKeyUtc(now, -i), { revenue: 0, expenses: 0 })
   }
 
   for (const row of ((trendLines as any)?.data ?? []) as any[]) {
@@ -431,10 +432,10 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
   }
 
   const monthlyTrend: MonthlyTrendPoint[] = Array.from(monthlyMap.entries()).map(([month, v]) => {
-    const d = new Date(month + '-01')
+    const d = new Date(month + '-01T00:00:00Z')
     return {
       month,
-      label:    d.toLocaleDateString('en-GH', { month: 'short', year: '2-digit' }),
+      label:    d.toLocaleDateString('en-GH', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
       revenue:  v.revenue,
       expenses: v.expenses,
       netProfit: v.revenue - v.expenses,
@@ -498,8 +499,8 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
 
 export async function getAccountingKpis() {
   const now    = new Date()
-  const y      = now.getFullYear()
-  const m      = String(now.getMonth() + 1).padStart(2, '0')
+  const y      = now.getUTCFullYear()
+  const m      = String(now.getUTCMonth() + 1).padStart(2, '0')
   const mtdStart = `${y}-${m}-01`
   const ytdStart = `${y}-01-01`
   const today  = now.toISOString().slice(0, 10)
@@ -517,4 +518,10 @@ export async function getAccountingKpis() {
     ytdExpenses: ytdPnL.totalExpenses,
     ytdProfit: ytdPnL.netProfit,
   }
+}
+
+/** 'yyyy-mm' of the UTC month `offset` months from `now` (e.g. -5). */
+export function monthKeyUtc(now: Date, offset: number): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1))
+  return d.toISOString().slice(0, 7)
 }

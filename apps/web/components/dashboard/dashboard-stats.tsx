@@ -99,7 +99,7 @@ function TakingsStat({ takings }: { takings: NonNullable<Awaited<ReturnType<type
     return <Stat label="Revenue this month" value="—" hint={other ?? 'Temporarily unavailable'} href="/revenue-points" />
   }
   const parts = [
-    rooms.stats.change !== 0 ? 'vs last month' : rooms.stats.thisMonth === 0 ? 'No takings yet' : null,
+    rooms.stats.change !== 0 ? 'vs same days last month' : rooms.stats.thisMonth === 0 ? 'No takings yet' : null,
     other,
     !other && rooms.breakdown.total > 0 ? `${rooms.breakdown.digitalPct}% digital` : null,
   ].filter(Boolean)

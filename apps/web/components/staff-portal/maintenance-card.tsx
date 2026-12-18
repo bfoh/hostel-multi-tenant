@@ -6,10 +6,10 @@ import {
 } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/badge'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { toast } from '@/components/ui/toaster'
 import { formatRelative } from '@/lib/format'
 import { PriorityIndicator } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { saveJson } from '@/lib/client/save-json'
 
 interface Request {
   id:          string
@@ -63,14 +63,9 @@ export function MaintenanceCard({ req }: { req: Request; color?: string }) {
     if (newStatus === status) return
     setUpdating(true)
     try {
-      await fetch(`/api/maintenance/${req.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: newStatus }),
-      })
-      setStatus(newStatus)
-    } catch {
-      toast.error('Couldn’t update the request', 'Check your connection and try again.')
+      if (await saveJson(`/api/maintenance/${req.id}`, { status: newStatus }, { what: 'the request' })) {
+        setStatus(newStatus)
+      }
     } finally {
       setUpdating(false)
     }

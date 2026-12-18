@@ -97,8 +97,8 @@ export default async function AccountsPayablePage({
             value={<Money value={summary.totalOutstanding} />}
             hint={
               summary.byStatus.draft.count > 0
-                ? `${plural(summary.totalOpenBills, 'open bill')}, incl. ${plural(summary.byStatus.draft.count, 'draft')}`
-                : plural(summary.totalOpenBills, 'open bill')
+                ? `${plural(summary.totalOpenBills, 'approved bill')} · drafts not included`
+                : plural(summary.totalOpenBills, 'approved bill')
             }
           />
           <Stat

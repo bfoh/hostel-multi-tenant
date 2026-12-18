@@ -4,6 +4,7 @@ import {
   getBookingFinancialSummary,
   getBookingRevenueBreakdown,
 } from '@/lib/data/booking-finance'
+import { bookedRoomNights, cappedPct } from '@/lib/data/period-math'
 
 /* ── helpers ──────────────────────────────────────────────────────── */
 
@@ -23,8 +24,10 @@ export async function getRevenueReport(tenantId: string, months = 6) {
   const results: { month: string; label: string; amount: number }[] = []
 
   for (let i = months - 1; i >= 0; i--) {
-    const d = new Date()
-    d.setUTCMonth(d.getUTCMonth() - i)
+    // Labels from the 1st, matching monthStart(-i); stepping back from the
+    // 31st overflowed into the next month and mislabelled the bars.
+    const now = new Date()
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
     const label = d.toLocaleDateString('en-GH', { month: 'short', year: 'numeric' })
     const month = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 
@@ -250,10 +253,14 @@ export async function getRevenueMetrics(tenantId: string, months = 6): Promise<R
   )
 
   const results: RevenueMetricsMonth[] = []
+  const now = new Date()
+  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1))
+    .toISOString().slice(0, 10)
 
   for (let i = months - 1; i >= 0; i--) {
-    const d    = new Date()
-    d.setUTCMonth(d.getUTCMonth() - i)
+    // From the 1st: stepping back from the 31st overflowed (31 Nov became
+    // 1 Dec), so a month was shown twice and another skipped.
+    const d    = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
     const year  = d.getUTCFullYear()
     const month = d.getUTCMonth()
     const label = d.toLocaleDateString('en-GH', { month: 'short', year: 'numeric' })
@@ -262,31 +269,32 @@ export async function getRevenueMetrics(tenantId: string, months = 6): Promise<R
     const daysInMonth  = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
     const monthStartDt = new Date(Date.UTC(year, month, 1)).toISOString()
     const monthEndExclusive = new Date(Date.UTC(year, month + 1, 1)).toISOString()
-    const monthEndDate = new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10)
 
     // Revenue collected this month
     const receipts = await getBookingRevenueBreakdown(tenantId, monthStartDt, monthEndExclusive)
     const revenue = receipts.reduce((sum, row) => sum + row.total_amount, 0)
 
-    // Booked nights: bookings that overlap this month
-    const { data: bookings } = await supabase
+    // Booked room-nights: each room counts once a night however many guests
+    // or beds it holds, so occupancy can't pass 100% (it used to add up
+    // bookings). For the current month only the nights so far count, on both
+    // sides of the division, instead of the whole month's capacity.
+    const nextMonthDate = new Date(Date.UTC(year, month + 1, 1)).toISOString().slice(0, 10)
+    const isCurrentMonth = i === 0
+    const nightsTo = isCurrentMonth ? tomorrow : nextMonthDate
+    const nightsCounted = isCurrentMonth ? now.getUTCDate() : daysInMonth
+
+    const { data: stays } = await supabase
       .from('bookings')
-      .select('check_in_date, check_out_date')
+      .select('room_id, check_in_date, check_out_date')
       .eq('tenant_id', tenantId)
-      .in('status', ['confirmed', 'checked_in', 'checked_out'])
-      .lte('check_in_date', monthEndDate)
-      .gte('check_out_date', monthStartDt.slice(0, 10))
+      .in('status', ['checked_in', 'checked_out'])
+      .lt('check_in_date', nightsTo)
+      .or(`check_out_date.gt.${monthStartDt.slice(0, 10)},check_out_date.is.null`)
 
-    let bookedNights = 0
-    for (const b of bookings ?? []) {
-      const start = Math.max(new Date(b.check_in_date).getTime(),  Date.UTC(year, month, 1))
-      const end   = Math.min(new Date(b.check_out_date).getTime(), Date.UTC(year, month + 1, 1))
-      const nights = Math.max(0, Math.round((end - start) / 86_400_000))
-      bookedNights += nights
-    }
+    const bookedNights = bookedRoomNights(stays ?? [], monthStartDt.slice(0, 10), nightsTo)
 
-    const roomNights    = supply * daysInMonth
-    const occupancyPct  = roomNights > 0 ? Math.round((bookedNights / roomNights) * 100) : 0
+    const roomNights    = supply * nightsCounted
+    const occupancyPct  = cappedPct(bookedNights, roomNights)
     const revpar        = roomNights > 0 ? Math.round(revenue / roomNights) : 0
     const adr           = bookedNights > 0 ? Math.round(revenue / bookedNights) : 0
     const maxRevpar     = maxNightlyRate  // ceiling = max nightly rate at 100% occ

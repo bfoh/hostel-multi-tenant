@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { isInRoomTonight } from '@/lib/data/room-occupancy'
 
 export async function getRooms() {
   const tenantId = await getServerTenantId()
@@ -132,13 +133,6 @@ export async function getRoomsWithCurrentBooking() {
     if ((data ?? []).length < pageSize) break
   }
 
-  const ACTIVE_BOOKING_STATUSES = new Set([
-    'pending_payment',
-    'pending_confirmation',
-    'confirmed',
-    'checked_in',
-  ])
-
   // Derive bed-level occupancy for each room. Effective status reflects
   // multi-occupancy: capacity-N rooms only flip to 'occupied' once all N beds
   // are filled. rooms.status is a manual override only (maintenance/blocked).
@@ -147,11 +141,8 @@ export async function getRoomsWithCurrentBooking() {
     const cat = Array.isArray(room.category) ? room.category[0] : room.category
     const capacity = (cat?.capacity as number | undefined) ?? 1
 
-    const activeBookings = bookings.filter(
-      (b: any) =>
-        ACTIVE_BOOKING_STATUSES.has(b.status as string) &&
-        (b.check_out_date == null || b.check_out_date > today),
-    )
+    // Only bookings in the room tonight (see isInRoomTonight).
+    const activeBookings = bookings.filter((b: any) => isInRoomTonight(b, today))
 
     const inHouseBooking = activeBookings.find(
       (b: any) =>

@@ -11,6 +11,8 @@ interface SendParams {
   html: string
   replyTo?: string
   senderName?: string
+  /** Files to attach: name with extension, content as base64. */
+  attachments?: { name: string; content: string }[]
 }
 
 /**
@@ -58,6 +60,7 @@ export async function sendEmail(params: SendParams): Promise<{ ok: boolean; erro
         subject: params.subject,
         htmlContent: params.html,
         ...(params.replyTo ? { replyTo: { email: params.replyTo } } : {}),
+        ...(params.attachments?.length ? { attachment: params.attachments } : {}),
       }),
     })
     if (!res.ok) {

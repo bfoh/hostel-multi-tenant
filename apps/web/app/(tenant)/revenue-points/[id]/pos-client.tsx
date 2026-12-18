@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, CheckCircle2, Copy, Link2, Minus, PackagePlus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import type { RevenuePointItem } from '@/lib/data/revenue-points'
+import { saveJson } from '@/lib/client/save-json'
+import { toast } from '@/components/ui/toaster'
 
 import { Button, IconButton } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -67,12 +69,9 @@ export function POSClient({
     setRestockQty('')
     setRestockingId(item.id)
     try {
-      await fetch(`/api/revenue-points/items/${item.id}/restock`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity }),
-      })
-      router.refresh()
+      if (await saveJson(`/api/revenue-points/items/${item.id}/restock`, { quantity }, { method: 'POST', what: 'the new stock' })) {
+        router.refresh()
+      }
     } finally {
       setRestockingId(null)
     }
@@ -174,21 +173,27 @@ export function POSClient({
           status:    'pending',
         })
       } else {
+        // Stop at the first sale that fails: what was recorded leaves the
+        // basket, the rest stays so nothing is lost or counted twice.
+        const recorded = new Set<string>()
         for (const item of cart) {
-          await fetch('/api/revenue-points/sales', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              revenue_point_id: revenuePointId,
-              item_id:          item.itemId.startsWith('custom-') ? null : item.itemId,
-              description:      item.name,
-              quantity:         item.quantity,
-              unit_price:       item.unitPrice,
-              total_amount:     item.unitPrice * item.quantity,
-              payment_method:   method,
-              customer_name:    customerName || undefined,
-            }),
-          })
+          const ok = await saveJson('/api/revenue-points/sales', {
+            revenue_point_id: revenuePointId,
+            item_id:          item.itemId.startsWith('custom-') ? null : item.itemId,
+            description:      item.name,
+            quantity:         item.quantity,
+            unit_price:       item.unitPrice,
+            total_amount:     item.unitPrice * item.quantity,
+            payment_method:   method,
+            customer_name:    customerName || undefined,
+          }, { method: 'POST', what: `the sale of ${item.name}` })
+          if (!ok) break
+          recorded.add(item.itemId)
+        }
+        if (recorded.size < cart.length) {
+          setCart((c) => c.filter((line) => !recorded.has(line.itemId)))
+          router.refresh()
+          return
         }
         setSuccess(true)
         setCart([])
@@ -196,8 +201,8 @@ export function POSClient({
         setTimeout(() => setSuccess(false), 3000)
         router.refresh()
       }
-    } catch {
-      // Silently handle
+    } catch (err) {
+      toast({ type: 'error', title: "Couldn't start the online payment", description: err instanceof Error ? err.message : 'Please try again.' })
     } finally {
       setBusy(false)
     }

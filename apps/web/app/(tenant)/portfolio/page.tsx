@@ -41,16 +41,19 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
         { count: alertCount },
       ] = await Promise.all([
         supabase.from('rooms').select('id, status').eq('tenant_id', tid),
-        supabase.from('bookings').select('id, status, payment_status').eq('tenant_id', tid).in('status', ['confirmed', 'pending_payment']),
+        supabase.from('bookings').select('id, status, payment_status').eq('tenant_id', tid).in('status', ['pending_payment', 'confirmed', 'checked_in']),
         getBookingFinancialSummary(tid),
         supabase.from('anomaly_alerts').select('id', { count: 'exact', head: true }).eq('tenant_id', tid).in('severity', ['critical', 'warning']).gte('created_at', start),
       ])
 
       const totalRooms     = (rooms ?? []).length
-      const availableRooms = (rooms ?? []).filter(r => r.status === 'available').length
-      const occupancyRate  = totalRooms > 0 ? Math.round(((totalRooms - availableRooms) / totalRooms) * 100) : 0
+      // Same rule as the dashboard: only rooms with a guest in them are
+      // occupied. Reserved, dirty and repair rooms used to count too.
+      const occupiedRooms  = (rooms ?? []).filter(r => r.status === 'occupied').length
+      const occupancyRate  = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0
+      // Checked-in guests are active too; they used to be left out.
       const activeBookings = (bookings ?? []).length
-      const pendingPayments = (bookings ?? []).filter(b => b.payment_status === 'unpaid').length
+      const pendingPayments = (bookings ?? []).filter(b => b.payment_status === 'unpaid' || b.payment_status === 'partial').length
       const revenueThisMonth = finance.mtd_recognized
 
       return {
@@ -62,7 +65,7 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
         status:           tenant.status,
         role:             m.role,
         totalRooms,
-        availableRooms,
+        occupiedRooms,
         occupancyRate,
         activeBookings,
         revenueThisMonth,

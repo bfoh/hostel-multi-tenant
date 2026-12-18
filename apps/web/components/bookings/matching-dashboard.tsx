@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/input'
 import { formatDateRange } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { calculateCompatibility, calculateRoomHarmonyScore, type OccupantMatchingProfile } from '@/lib/matching'
+import { isInRoomTonight } from '@/lib/data/room-occupancy'
 
 interface Occupant {
   id: string
@@ -61,11 +62,13 @@ interface Room {
 interface Props {
   rooms: Room[]
   bookings: Booking[]
+  /** yyyy-mm-dd, from the server, so the server and browser agree. */
+  today: string
   profiles: OccupantMatchingProfile[]
   matchingEnabled: boolean
 }
 
-export function MatchingDashboard({ rooms, bookings, profiles, matchingEnabled }: Props) {
+export function MatchingDashboard({ rooms, bookings, profiles, matchingEnabled, today }: Props) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   
@@ -117,7 +120,8 @@ export function MatchingDashboard({ rooms, bookings, profiles, matchingEnabled }
     return list
   }, [rooms])
 
-  // Map of room_id to active bookings currently in that room
+  // Map of room_id to every current or future booking in that room. The
+  // clash checks need all of them; the room cards show tonight's only.
   const activeBookingsByRoom = useMemo(() => {
     const map = new Map<string, Booking[]>()
     bookings.forEach(b => {
@@ -164,8 +168,10 @@ export function MatchingDashboard({ rooms, bookings, profiles, matchingEnabled }
   }, [bookings, rooms, searchQuery])
 
   // Date overlapping helper
+  // Stays share a night only if one starts before the other ends: leaving
+  // on the day another arrives is not a clash.
   function doDatesOverlap(checkIn1: string, checkOut1: string, checkIn2: string, checkOut2: string) {
-    return checkIn1 <= checkOut2 && checkOut1 >= checkIn2
+    return checkIn1 < checkOut2 && checkOut1 > checkIn2
   }
 
   // Calculate compatibility mapping for the selected booking against all shared rooms
@@ -712,7 +718,7 @@ export function MatchingDashboard({ rooms, bookings, profiles, matchingEnabled }
                 const liveStats = selectedBooking ? roomCompatibilityScores.get(room.id) : null
                 const roommates = selectedBooking
                   ? roomBookings.filter((b) => b.id !== selectedBooking.id && doDatesOverlap(selectedBooking.check_in_date, selectedBooking.check_out_date, b.check_in_date, b.check_out_date))
-                  : roomBookings
+                  : roomBookings.filter((b) => isInRoomTonight(b, today))
                 const occupCount = roommates.length
                 const isRoomFull = liveStats?.isFull ?? occupCount >= capacity
                 const score = liveStats?.score ?? 100

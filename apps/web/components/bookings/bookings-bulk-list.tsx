@@ -65,7 +65,7 @@ function stayLabel(b: Booking) {
 }
 
 function balanceOf(b: Booking) {
-  if (b.payment_status === 'paid' || b.payment_status === 'refunded' || b.status === 'cancelled') return 0
+  if (b.payment_status === 'paid' || b.payment_status === 'refunded' || owesNothing(b.status)) return 0
   const due = (b.final_amount ?? 0) - (b.paid_amount ?? 0)
   return due > 0 ? due : 0
 }
@@ -73,11 +73,18 @@ function balanceOf(b: Booking) {
 /** The payment chip only when it adds something the booking status doesn't
  *  already say ("Awaiting payment" + "Unpaid" is the same fact twice). */
 function showPaymentBadge(b: Booking) {
-  if (b.payment_status === 'unpaid' && (b.status === 'pending_payment' || b.status === 'cancelled')) return false
+  // A cancelled or no-show booking owes nothing, so "Unpaid" or "Partial" would mislead.
+  if (owesNothing(b.status) && b.payment_status !== 'paid' && b.payment_status !== 'refunded') return false
+  if (b.payment_status === 'unpaid' && b.status === 'pending_payment') return false
   return Boolean(b.payment_status)
 }
 
 const PHONE_PAGE = 20
+
+/** A cancelled or no-show booking owes nothing, whatever its payment status says. */
+function owesNothing(status: string) {
+  return status === 'cancelled' || status === 'no_show'
+}
 
 export function BookingsBulkList({
   bookings,

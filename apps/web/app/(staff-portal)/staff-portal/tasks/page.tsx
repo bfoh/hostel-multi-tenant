@@ -22,7 +22,8 @@ export default async function StaffTasksPage() {
     .select('id, status, priority, notes, due_date, rooms(room_number, block)')
     .eq('tenant_id', tenantId)
     .eq('assigned_to', user.id)
-    .order('priority', { ascending: false })
+    // hk_task_priority is ordered urgent, high, normal, low: ascending puts urgent first.
+    .order('priority', { ascending: true })
     .order('created_at', { ascending: false })
     .limit(50)
 

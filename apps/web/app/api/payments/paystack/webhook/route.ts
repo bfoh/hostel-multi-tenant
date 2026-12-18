@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { verifyWebhookSignature } from '@/lib/paystack-webhook'
 import { findPlanByCode } from '@/lib/platform-plans'
-import { checkChargeCoversExpected } from '@/lib/payments/verified-charge'
+import { checkChargeCoversExpected, checkVerifiedBookingCharge } from '@/lib/payments/verified-charge'
+import { finalizeOnlineBookingPayment, notifyOnlinePayment } from '@/lib/payments/record-online-payment'
 
 /**
  * Unified Paystack webhook.
@@ -429,6 +430,39 @@ async function handleChargeSuccess(event: PaystackWebhookPayload, supabase: Admi
       } catch (err) {
         console.error('[food order webhook push]', err)
       }
+    }
+    return
+  }
+
+  // Hosted checkouts (guest portal, public booking page, booking widget) are
+  // recorded by their redirect callback, but only when the charge has
+  // already succeeded. Mobile money often succeeds after the payer is sent
+  // back (they approve the prompt later), and then nothing recorded it.
+  // Record it here; finalize_online_booking_payment is idempotent on the
+  // reference, so a callback that already recorded it changes nothing.
+  if (source === 'occupant_portal' || source === 'public_booking' || source === 'widget_booking') {
+    const md = (metadata ?? {}) as Record<string, unknown>
+    const bookingId = typeof md.booking_id === 'string' ? md.booking_id : null
+    const tenantId  = typeof md.tenant_id === 'string' ? md.tenant_id : null
+    if (!bookingId || !tenantId || !reference) return
+
+    const charge = checkVerifiedBookingCharge({ status: true, data: event.data }, { bookingId, tenantId })
+    if (!charge.ok) {
+      console.warn('[paystack] hosted booking charge not recorded', { reference, reason: charge.reason })
+      return
+    }
+
+    const { recorded, requiresResolution } = await finalizeOnlineBookingPayment(supabase, {
+      tenantId,
+      bookingId,
+      amount: charge.amount,
+      reference,
+      method: inferMethodFromChannel(event.data.channel) as any,
+      notes: 'Paid online via Paystack (confirmed by webhook)',
+    })
+    if (recorded) {
+      notifyOnlinePayment(supabase, { tenantId, bookingId, amount: charge.amount, requiresResolution })
+        .catch(() => {})
     }
     return
   }

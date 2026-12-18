@@ -3,6 +3,8 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { getBookingRevenueBreakdown } from '@/lib/data/booking-finance'
 import { listingPhotoProgress, type ListingPhotoProgress } from '@/lib/listing-photos'
 import type { DirectoryListing } from '@/lib/directory'
+import { getOverdueRent } from '@/lib/data/reports'
+import { cappedPct, percentChange, roomsInUseByNight, samePeriodLastMonth } from '@/lib/data/period-math'
 
 /**
  * Occupancy summary: total rooms, occupied rooms, pct.
@@ -28,7 +30,9 @@ export async function getOccupancySummary() {
 }
 
 /**
- * Revenue this month and last month (in pesewas).
+ * Revenue this month so far, and for the same days of last month (in
+ * pesewas). Comparing month-to-date with the whole of last month made every
+ * month look like a fall until its last day.
  */
 export async function getRevenueStats() {
   const tenantId = await getServerTenantId()
@@ -37,16 +41,16 @@ export async function getRevenueStats() {
   const now = new Date()
   const thisMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
   const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-  const lastMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
+  const lastPeriod = samePeriodLastMonth(now)
 
   const [thisMonthRows, lastMonthRows] = await Promise.all([
     getBookingRevenueBreakdown(tenantId, thisMonthStart, nextMonthStart),
-    getBookingRevenueBreakdown(tenantId, lastMonthStart, thisMonthStart),
+    getBookingRevenueBreakdown(tenantId, lastPeriod.from, lastPeriod.to),
   ])
 
   const thisMonth = thisMonthRows.reduce((sum, row) => sum + row.total_amount, 0)
   const lastMonth = lastMonthRows.reduce((sum, row) => sum + row.total_amount, 0)
-  const change = lastMonth > 0 ? ((thisMonth - lastMonth) / lastMonth) * 100 : 0
+  const change = percentChange(thisMonth, lastMonth)
 
   return { thisMonth, lastMonth, change }
 }
@@ -89,24 +93,16 @@ export async function getBookingStats() {
 }
 
 /**
- * Alert count: overdue bookings (unpaid + check_in_date passed) + pending maintenance.
+ * Alert count: bookings past their check-in date that still owe money,
+ * part-paid included. Uses the same list as the Reports overdue figure, so
+ * the two always agree (this used to count only bookings with nothing paid).
  */
 export async function getAlertCount() {
   const tenantId = await getServerTenantId()
   if (!tenantId) return 0
 
-  const supabase = createAdminClient()
-  const today = new Date().toISOString().slice(0, 10)
-
-  const { count } = await supabase
-    .from('bookings')
-    .select('id', { count: 'exact', head: true })
-    .eq('tenant_id', tenantId)
-    .eq('payment_status', 'unpaid')
-    .lt('check_in_date', today)
-    .in('status', ['confirmed', 'checked_in'])
-
-  return count ?? 0
+  const overdue = await getOverdueRent(tenantId)
+  return overdue.length
 }
 
 /**
@@ -142,7 +138,9 @@ export async function getRecentBookings(limit = 8) {
 }
 
 /**
- * 7-day occupancy trend for the chart.
+ * 7-day occupancy trend for the chart: rooms with a guest staying each night,
+ * out of all rooms. A room counts once however many guests or beds it holds,
+ * so the line can never pass 100% (it used to count bookings against rooms).
  */
 export async function getOccupancyTrend() {
   const tenantId = await getServerTenantId()
@@ -150,41 +148,37 @@ export async function getOccupancyTrend() {
 
   const supabase = createAdminClient()
 
-  // Get room count first
-  const { data: rooms } = await supabase
+  const { count: roomCount } = await supabase
     .from('rooms')
-    .select('status')
+    .select('id', { count: 'exact', head: true })
     .eq('tenant_id', tenantId)
 
-  const totalRooms = rooms?.length ?? 0
+  const totalRooms = roomCount ?? 0
   if (totalRooms === 0) return []
 
-  // For each of the last 7 days, count bookings that were checked_in
-  const days: { date: string; occupied: number; total: number; pct: number }[] = []
+  const today = new Date()
+  const toDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 1))
+    .toISOString().slice(0, 10)
+  const fromDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 6))
+    .toISOString().slice(0, 10)
 
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date()
-    date.setDate(date.getDate() - i)
-    const dateStr = date.toISOString().slice(0, 10)
+  // Stays that overlap the 7 nights. Only guests who actually arrived:
+  // a confirmed booking that never checked in left its room empty.
+  const { data: stays } = await supabase
+    .from('bookings')
+    .select('room_id, check_in_date, check_out_date')
+    .eq('tenant_id', tenantId)
+    .lt('check_in_date', toDate)
+    .or(`check_out_date.gt.${fromDate},check_out_date.is.null`)
+    .in('status', ['checked_in', 'checked_out'])
 
-    const { count } = await supabase
-      .from('bookings')
-      .select('id', { count: 'exact', head: true })
-      .eq('tenant_id', tenantId)
-      .lte('check_in_date', dateStr)
-      .or(`check_out_date.gt.${dateStr},check_out_date.is.null`)
-      .in('status', ['confirmed', 'checked_in', 'checked_out'])
-
-    const occupied = count ?? 0
-    days.push({
-      date: dateStr,
-      occupied,
-      total: totalRooms,
-      pct: Math.round((occupied / totalRooms) * 100),
-    })
-  }
-
-  return days
+  const nights = roomsInUseByNight(stays ?? [], fromDate, toDate)
+  return [...nights].map(([date, occupied]) => ({
+    date,
+    occupied,
+    total: totalRooms,
+    pct: cappedPct(occupied, totalRooms),
+  }))
 }
 
 /**

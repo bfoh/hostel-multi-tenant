@@ -73,10 +73,12 @@ interface Props {
   occupants: Occupant[]
   preselectedRoomId?: string
   preselectedOccupantId?: string
+  /** yyyy-mm-dd, e.g. from a calendar cell. */
+  preselectedCheckIn?: string
   isHotel?: boolean
 }
 
-export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOccupantId, isHotel }: Props) {
+export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOccupantId, preselectedCheckIn, isHotel }: Props) {
   const router = useRouter()
   const [serverError, setServerError] = useState<string | null>(null)
   // Hotels capture guest details inline by default (matching the "guest
@@ -100,6 +102,7 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
       discount_amount: 0,
       room_id:         preselectedRoomId ?? '',
       occupant_id:     preselectedOccupantId ?? '',
+      ...(preselectedCheckIn ? { check_in_date: preselectedCheckIn } : {}),
     },
   })
 

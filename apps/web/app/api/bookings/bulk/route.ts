@@ -183,7 +183,12 @@ export async function POST(req: NextRequest) {
 
     if (fetchErr) return NextResponse.json({ error: fetchErr.message }, { status: 500 })
 
-    const payable = (rows ?? []).filter((b) => b.final_amount > b.paid_amount)
+    // A cancelled or no-show booking owes nothing, so never record cash
+    // against it even if it is in the selection.
+    const NOT_PAYABLE = ['cancelled', 'no_show']
+    const payable = (rows ?? []).filter(
+      (b) => b.final_amount > b.paid_amount && !NOT_PAYABLE.includes(b.status),
+    )
     const results = await Promise.allSettled(
       payable.map((b) => (supabase as any).rpc('record_booking_payment', {
         p_tenant_id: tenantId,
@@ -215,7 +220,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: failures.length === 0,
       affected: payable.length - failures.length,
-      alreadyPaid: (rows?.length ?? 0) - payable.length,
+      alreadyPaid: (rows ?? []).filter((b) => b.final_amount <= b.paid_amount).length,
+      skippedCancelled: (rows ?? []).filter((b) => b.final_amount > b.paid_amount && NOT_PAYABLE.includes(b.status)).length,
       failed: failures,
     }, { status: failures.length > 0 ? 207 : 200 })
   }

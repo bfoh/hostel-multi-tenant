@@ -52,6 +52,8 @@ export default async function RoommateMatchingPage() {
     redirect('/dashboard')
   }
 
+  const today = new Date().toISOString().slice(0, 10)
+
   // Fetch rooms with categories
   const { data: roomsData } = await supabase
     .from('rooms')
@@ -72,6 +74,9 @@ export default async function RoommateMatchingPage() {
     `)
     .eq('tenant_id', tenantId)
     .in('status', ['pending_payment', 'confirmed', 'checked_in'])
+    // Stays already over are not roommates any more; a checked-in guest
+    // stays until checked out.
+    .or(`check_out_date.is.null,check_out_date.gt.${today},status.eq.checked_in`)
 
   // Fetch occupant matching profiles
   const { data: profilesData } = await supabase
@@ -97,6 +102,7 @@ export default async function RoommateMatchingPage() {
       bookings={bookings}
       profiles={profiles}
       matchingEnabled={matchingEnabled}
+      today={today}
     />
   )
 }

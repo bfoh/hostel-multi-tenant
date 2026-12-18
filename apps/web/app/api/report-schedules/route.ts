@@ -3,6 +3,9 @@ import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { z } from 'zod'
 
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
+import { computeNextRun } from '@/lib/reports/schedule-time'
+
 const schema = z.object({
   name:         z.string().min(1).max(100),
   report_type:  z.enum(['bookings', 'occupants', 'payments', 'maintenance', 'expenses']),
@@ -13,32 +16,13 @@ const schema = z.object({
   is_active:    z.boolean().default(true),
 })
 
-function computeNextRun(frequency: string, dayOfWeek?: number, dayOfMonth?: number): Date {
-  const now = new Date()
-  const next = new Date(now)
-
-  if (frequency === 'daily') {
-    next.setDate(next.getDate() + 1)
-    next.setHours(6, 0, 0, 0)
-  } else if (frequency === 'weekly') {
-    const dow = dayOfWeek ?? 1 // Monday default
-    const diff = (dow - now.getDay() + 7) % 7 || 7
-    next.setDate(next.getDate() + diff)
-    next.setHours(6, 0, 0, 0)
-  } else {
-    // monthly
-    const dom = dayOfMonth ?? 1
-    next.setMonth(next.getMonth() + 1, dom)
-    next.setHours(6, 0, 0, 0)
-  }
-  return next
-}
-
 // GET /api/report-schedules
 export async function GET() {
   const h = await headers()
   const tenantId = h.get('x-tenant-id')
   if (!tenantId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Reports carry takings and guest details: owners and managers only.
+  if (!canSeeRevenue(h.get('x-tenant-role'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -56,6 +40,8 @@ export async function POST(req: NextRequest) {
   const h = await headers()
   const tenantId = h.get('x-tenant-id')
   if (!tenantId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Reports carry takings and guest details: owners and managers only.
+  if (!canSeeRevenue(h.get('x-tenant-role'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)

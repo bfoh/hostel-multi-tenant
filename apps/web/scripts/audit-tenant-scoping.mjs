@@ -116,6 +116,9 @@ const SAFE_BY_DESIGN_PREFIXES = [
   'lib/auth/mobile-context.ts',
   // Multi-tenant insert (each row carries its own tenant_id)
   'lib/anomaly-detector.ts',
+  // Report scheduler: finds due schedules across properties, then builds
+  // each report with createTenantAdminClient(schedule.tenant_id).
+  'lib/reports/scheduled.ts',
   // device_push_tokens is intentionally user-scoped, not tenant-scoped —
   // a device token belongs to a person, not a hostel, and the same
   // physical device should receive pushes regardless of which tenant

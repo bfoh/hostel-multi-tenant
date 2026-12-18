@@ -146,7 +146,7 @@ export function ReportSchedulesClient({
         className="mb-2"
         breadcrumbs={breadcrumbs}
         title="Scheduled reports"
-        description="Have a report emailed to your team as a CSV file every day, week or month."
+        description="Have a report emailed to your team as a CSV file every day, week or month. Reports go out at 6:00 in the morning, Ghana time, and guest reports leave out ID numbers."
         actions={newButton}
       />
       {/* Header spans the page so its action sits at the right edge; the list keeps form width. */}

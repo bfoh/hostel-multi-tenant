@@ -110,8 +110,10 @@ export async function getApSummary(): Promise<ApSummary | null> {
     summary.byStatus[b.status].count += 1
     summary.byStatus[b.status].amount += b.amount
 
-    const isOpen = b.status === 'draft' || b.status === 'approved' || b.status === 'partial'
-    if (!isOpen) continue
+    // Only approved bills are owed (and posted to the books). Drafts were
+    // counted too, so Outstanding disagreed with the overview's "owed to
+    // suppliers"; they have their own "Awaiting approval" tile.
+    if (!isOwedBill(b.status)) continue
 
     summary.totalOpenBills   += 1
     summary.totalOutstanding += b.balance
@@ -138,6 +140,7 @@ export async function getVendorBalances(): Promise<VendorBalance[]> {
   const bills = await getBills({ status: 'open' })
   const map = new Map<string, VendorBalance>()
   for (const b of bills) {
+    if (!isOwedBill(b.status)) continue
     const k = b.vendor_name.trim().toLowerCase()
     let v = map.get(k)
     if (!v) {
@@ -149,4 +152,9 @@ export async function getVendorBalances(): Promise<VendorBalance[]> {
     if (!v.oldestDueDate || b.due_date < v.oldestDueDate) v.oldestDueDate = b.due_date
   }
   return Array.from(map.values()).sort((a, b) => b.totalOutstanding - a.totalOutstanding)
+}
+
+/** A bill that is owed: approved and not yet fully paid. */
+export function isOwedBill(status: BillStatus): boolean {
+  return status === 'approved' || status === 'partial'
 }

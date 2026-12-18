@@ -266,13 +266,50 @@ async function checkShiftDiscrepancy(tenantId: string, rule: any, now: Date, sup
   return null
 }
 
-/** Persist detected anomalies to the alerts table */
-export async function saveAnomalyAlerts(anomalies: AnomalyResult[]): Promise<void> {
-  if (anomalies.length === 0) return
-  const supabase = createAdminClient()
+/** How long one rule stays quiet after it alerts, so a lasting problem isn't re-sent every check. */
+export const ALERT_QUIET_HOURS = 24
 
-  await (supabase as any).from('anomaly_alerts').insert(
-    anomalies.map(a => ({
+/**
+ * Leave out anomalies whose rule already alerted in the quiet window.
+ * Pure, so it can be tested without a database.
+ */
+export function withoutRecentlyAlerted(
+  anomalies: AnomalyResult[],
+  recentRuleIds: Iterable<string>,
+): AnomalyResult[] {
+  const recent = new Set(recentRuleIds)
+  return anomalies.filter((a) => !recent.has(a.ruleId))
+}
+
+/**
+ * Persist detected anomalies to the alerts table, skipping any rule that
+ * alerted in the last ALERT_QUIET_HOURS. Returns the ones actually saved,
+ * which are the only ones to notify about.
+ */
+export async function saveAnomalyAlerts(
+  anomalies: AnomalyResult[],
+  now: Date = new Date(),
+): Promise<AnomalyResult[]> {
+  if (anomalies.length === 0) return []
+  const supabase = createAdminClient()
+  const tenantId = anomalies[0].tenantId
+  const since = new Date(now.getTime() - ALERT_QUIET_HOURS * 3_600_000).toISOString()
+
+  const { data: recent } = await (supabase as any)
+    .from('anomaly_alerts')
+    .select('rule_id')
+    .eq('tenant_id', tenantId)
+    .in('rule_id', anomalies.map((a) => a.ruleId))
+    .gte('created_at', since)
+
+  const fresh = withoutRecentlyAlerted(
+    anomalies.filter((a) => a.tenantId === tenantId),
+    ((recent ?? []) as { rule_id: string | null }[]).map((r) => r.rule_id).filter((id): id is string => !!id),
+  )
+  if (fresh.length === 0) return []
+
+  const { error } = await (supabase as any).from('anomaly_alerts').insert(
+    fresh.map(a => ({
       tenant_id: a.tenantId,
       rule_id:   a.ruleId,
       metric:    a.metric,
@@ -281,4 +318,82 @@ export async function saveAnomalyAlerts(anomalies: AnomalyResult[]): Promise<voi
       details:   a.details,
     }))
   )
+  if (error) throw new Error(`anomaly alerts: ${error.message}`)
+  return fresh
+}
+
+/** The owner text message for newly saved alerts. Plain text, no emoji (they cost extra SMS parts). */
+export function anomalySmsBody(propertyName: string, alerts: AnomalyResult[]): string | null {
+  const criticals = alerts.filter((a) => a.severity === 'critical')
+  const warnings  = alerts.filter((a) => a.severity === 'warning')
+  if (criticals.length === 0 && warnings.length === 0) return null
+  const lines = [
+    `Unusual activity at ${propertyName}:`,
+    ...criticals.map((a) => `Urgent: ${a.message}`),
+    ...warnings.map((a)  => `Check: ${a.message}`),
+    'Open Beddilo for details.',
+  ]
+  return lines.join('\n').slice(0, 459) // at most 3 SMS parts
+}
+
+/**
+ * Check every active property that has rules switched on. Called every
+ * 15 minutes from the every-minute job (migration 161), and by hand from
+ * /api/cron/anomaly-check.
+ */
+export async function runAnomalyChecks(
+  { now = new Date() }: { now?: Date } = {},
+): Promise<{ checked: number; alerts: number }> {
+  const supabase = createAdminClient()
+
+  const { data: ruleRows } = await (supabase as any)
+    .from('anomaly_rules')
+    .select('tenant_id')
+    .eq('is_enabled', true)
+  const tenantIds = Array.from(new Set(((ruleRows ?? []) as { tenant_id: string }[]).map((r) => r.tenant_id)))
+  if (tenantIds.length === 0) return { checked: 0, alerts: 0 }
+
+  const { data: tenants } = await supabase
+    .from('tenants')
+    .select('id, name, contact_phone')
+    .eq('is_active', true)
+    .in('id', tenantIds)
+
+  const { sendPushToTenant } = await import('@/lib/push')
+  const { sendBulkSms } = await import('@/lib/sms')
+
+  let alerts = 0
+  for (const tenant of tenants ?? []) {
+    try {
+      const fresh = await saveAnomalyAlerts(await detectAnomalies(tenant.id), now)
+      if (fresh.length === 0) continue
+      alerts += fresh.length
+
+      const urgent = fresh.filter((a) => a.severity === 'critical' || a.severity === 'warning')
+      if (urgent.length === 0) continue
+      const top = urgent.find((a) => a.severity === 'critical') ?? urgent[0]
+
+      sendPushToTenant(tenant.id, {
+        title: `${urgent.length} unusual ${urgent.length === 1 ? 'thing' : 'things'} at ${tenant.name}`,
+        body:  top.message + (urgent.length > 1 ? ` (+${urgent.length - 1} more)` : ''),
+        url:   '/intelligence/anomalies',
+        tag:   `anomaly-${tenant.id}`,
+      }).catch(() => {})
+
+      const body = anomalySmsBody(tenant.name, fresh)
+      if (tenant.contact_phone && body) {
+        await sendBulkSms([tenant.contact_phone], body)
+        await (supabase as any)
+          .from('anomaly_alerts')
+          .update({ sms_sent: true, sms_sent_at: now.toISOString() })
+          .eq('tenant_id', tenant.id)
+          .in('rule_id', fresh.map((a) => a.ruleId))
+          .eq('sms_sent', false)
+      }
+    } catch (err) {
+      console.error('[anomaly] check failed', tenant.id, err instanceof Error ? err.message : err)
+    }
+  }
+
+  return { checked: (tenants ?? []).length, alerts }
 }

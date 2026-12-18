@@ -19,7 +19,7 @@ export interface PropertySummary {
   status: string
   role: string
   totalRooms: number
-  availableRooms: number
+  occupiedRooms: number
   occupancyRate: number
   activeBookings: number
   revenueThisMonth: number
@@ -32,15 +32,17 @@ export function PortfolioView({ properties }: { properties: PropertySummary[] })
   const totals = properties.reduce(
     (acc, p) => ({
       rooms: acc.rooms + p.totalRooms,
+      occupied: acc.occupied + p.occupiedRooms,
       bookings: acc.bookings + p.activeBookings,
       revenue: acc.revenue + p.revenueThisMonth,
       alerts: acc.alerts + p.openAlerts,
     }),
-    { rooms: 0, bookings: 0, revenue: 0, alerts: 0 },
+    { rooms: 0, occupied: 0, bookings: 0, revenue: 0, alerts: 0 },
   )
 
-  const avgOccupancy =
-    properties.length > 0 ? Math.round(properties.reduce((s, p) => s + p.occupancyRate, 0) / properties.length) : 0
+  // All occupied rooms over all rooms, so a 4-room guesthouse doesn't weigh
+  // the same as a 120-room hostel.
+  const avgOccupancy = totals.rooms > 0 ? Math.round((totals.occupied / totals.rooms) * 100) : 0
 
   return (
     <div className="w-full">
@@ -106,7 +108,7 @@ export function PortfolioView({ properties }: { properties: PropertySummary[] })
 }
 
 function PropertyCard({ p }: { p: PropertySummary }) {
-  const occupied = p.totalRooms - p.availableRooms
+  const occupied = p.occupiedRooms
   const location = [p.address_city, p.address_region].filter(Boolean).join(', ') || 'Location not set'
   return (
     <article className="flex h-full flex-col rounded-lg border border-border bg-surface">
@@ -133,7 +135,7 @@ function PropertyCard({ p }: { p: PropertySummary }) {
       <div className="px-4 pt-4 sm:px-5">
         <Progress value={p.occupancyRate} size="sm" label="Occupancy tonight" showValue />
         <p className="num mt-1.5 text-xs text-text-tertiary">
-          {occupied} of {p.totalRooms} rooms taken, incl. reserved and repairs
+          {occupied} of {p.totalRooms} rooms with a guest tonight
         </p>
       </div>
 

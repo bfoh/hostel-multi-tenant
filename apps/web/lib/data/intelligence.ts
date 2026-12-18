@@ -91,6 +91,7 @@ export async function getAnomalyAlerts() {
       .select(`
         id, booking_ref, check_in_date, final_amount, paid_amount,
         booking_charges(amount, paid),
+        booking_payments(amount, method, status),
         occupant:occupants(first_name, last_name),
         room:rooms(room_number)
       `)
@@ -146,12 +147,29 @@ export async function getAnomalyAlerts() {
     const balance = calculateInvoiceFinancials(b).outstanding
     if (balance <= 0) continue
     const days    = Math.floor((Date.now() - new Date(b.check_in_date).getTime()) / 86_400_000)
+    const name    = `${occ?.first_name ?? ''} ${occ?.last_name ?? ''}`
+    // A bank transfer the guest has sent but staff haven't approved yet is
+    // not overdue money; it used to be flagged critical all the same.
+    const awaiting = pendingBankDraftTotal((b as any).booking_payments)
+    const stillDue = balance - awaiting
+    if (stillDue <= 0) {
+      alerts.push({
+        id:       `draft-${b.id}`,
+        severity: 'info',
+        type:     'Bank Transfer to Approve',
+        title:    `${name} — GH₵${(awaiting / 100).toFixed(2)} bank transfer waiting for approval`,
+        detail:   `Room ${room?.room_number ?? '—'} · covers what is owed once approved`,
+        link:     `/bookings/${b.id}`,
+      })
+      continue
+    }
     alerts.push({
       id:       `overdue-${b.id}`,
       severity: days > 14 ? 'critical' : 'warning',
       type:     'Overdue Rent',
-      title:    `${occ?.first_name ?? ''} ${occ?.last_name ?? ''} — GH₵${(balance / 100).toFixed(2)} unpaid`,
-      detail:   `Room ${room?.room_number ?? '—'} · ${days} day${days !== 1 ? 's' : ''} overdue`,
+      title:    `${name} — GH₵${(stillDue / 100).toFixed(2)} unpaid`,
+      detail:   `Room ${room?.room_number ?? '—'} · ${days} day${days !== 1 ? 's' : ''} since check-in`
+        + (awaiting > 0 ? ` · GH₵${(awaiting / 100).toFixed(2)} bank transfer waiting for approval` : ''),
       link:     `/bookings/${b.id}`,
     })
   }
@@ -228,4 +246,13 @@ export async function getCashFlowForecast() {
       invoicePaymentStatus: financials.paymentStatus,
     }
   })
+}
+
+/** Bank transfers (drafts) sent by the guest and still waiting for staff approval. */
+export function pendingBankDraftTotal(
+  payments: { amount: number; method: string; status: string }[] | null | undefined,
+): number {
+  return (payments ?? [])
+    .filter((p) => p.method === 'bank_draft' && p.status === 'pending')
+    .reduce((sum, p) => sum + Number(p.amount ?? 0), 0)
 }

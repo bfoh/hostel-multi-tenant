@@ -54,6 +54,7 @@ export async function getOccupantById(id: string) {
       status, type, gender, date_of_birth, national_id_type, national_id_number,
       photo_url, institution, student_id, programme, year_of_study, semester,
       home_address, region_of_origin, emergency_contact, notes,
+      user_id, id_verified, id_verified_at, id_rejection_notes,
       created_at, updated_at,
       bookings(
         id, booking_ref, status, payment_status, check_in_date, check_out_date,

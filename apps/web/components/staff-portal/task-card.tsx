@@ -4,10 +4,10 @@ import { useState } from 'react'
 import { Check, Play, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/badge'
-import { toast } from '@/components/ui/toaster'
 import { taskState, isTaskOverdue, roomLabel, dueLabel } from '@/components/mobile-portal/task-utils'
 import { PriorityIndicator } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { saveJson } from '@/lib/client/save-json'
 
 interface Task {
   id:       string
@@ -32,14 +32,9 @@ export function TaskCard({ task }: { task: Task; color?: string }) {
   async function markDone() {
     setUpdating(true)
     try {
-      await fetch(`/api/housekeeping/tasks/${task.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: 'done' }),
-      })
-      setStatus('done')
-    } catch {
-      toast.error('Couldn’t update the task', 'Check your connection and try again.')
+      if (await saveJson(`/api/housekeeping/tasks/${task.id}`, { status: 'done' }, { what: 'the task' })) {
+        setStatus('done')
+      }
     } finally {
       setUpdating(false)
     }
@@ -48,14 +43,9 @@ export function TaskCard({ task }: { task: Task; color?: string }) {
   async function markInProgress() {
     setUpdating(true)
     try {
-      await fetch(`/api/housekeeping/tasks/${task.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: 'in_progress' }),
-      })
-      setStatus('in_progress')
-    } catch {
-      toast.error('Couldn’t start the task', 'Check your connection and try again.')
+      if (await saveJson(`/api/housekeeping/tasks/${task.id}`, { status: 'in_progress' }, { what: 'the task' })) {
+        setStatus('in_progress')
+      }
     } finally {
       setUpdating(false)
     }
