@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { APP_LINK_EXACT, APP_LINK_SECTIONS, universalLinkComponents } from '@/lib/native/app-link-paths'
+import { APP_LINK_EXACT, APP_LINK_SECTIONS, appLinkFor, opensInApp, phonePlatform, universalLinkComponents } from '@/lib/native/app-link-paths'
 import { GET } from '@/app/.well-known/apple-app-site-association/route'
 
 const manifest = readFileSync(join(__dirname, '../../../mobile/android/app/src/main/AndroidManifest.xml'), 'utf8')
@@ -31,5 +31,22 @@ describe('app links', () => {
     expect(body.applinks.details[0].appIDs).toEqual(['Y6UZX79KB8.com.beddilo.app'])
     expect(body.applinks.details[0].components).toEqual(universalLinkComponents())
     expect(body.applinks.details[0].components).toContainEqual({ '/': '/dashboard/*' })
+  })
+
+  it('the open-in-app bar links to the other Beddilo host, so the phone hands it to the app', () => {
+    expect(appLinkFor('gh-hostels.com', '/messages?ref=email-digest', 'gh-hostels.com'))
+      .toBe('https://app.gh-hostels.com/messages?ref=email-digest')
+    expect(appLinkFor('acacia.gh-hostels.com', '/dashboard/owner', 'gh-hostels.com'))
+      .toBe('https://app.gh-hostels.com/dashboard/owner')
+    expect(appLinkFor('app.gh-hostels.com', '/messages', 'gh-hostels.com'))
+      .toBe('https://gh-hostels.com/messages')
+  })
+
+  it('offers the app only on pages the app opens, and only on phones', () => {
+    expect(opensInApp('/dashboard/owner')).toBe(true)
+    expect(opensInApp('/settings/billing')).toBe(false)
+    expect(phonePlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')).toBe('ios')
+    expect(phonePlatform('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/130 Mobile')).toBe('android')
+    expect(phonePlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15')).toBe(null)
   })
 })

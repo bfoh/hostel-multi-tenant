@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { AppShell } from '@/components/layout/app-shell'
 import { TrialBanner } from '@/components/layout/trial-banner'
+import { OpenInAppBar } from '@/components/layout/open-in-app-bar'
 
 export default async function TenantLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
@@ -57,7 +58,7 @@ export default async function TenantLayout({ children }: { children: React.React
       initialDraftCount={initialDraftCount}
       initialEnquiryCount={initialEnquiryCount}
       isImpersonating={isImpersonating}
-      trialBanner={<TrialBanner />}
+      trialBanner={<><OpenInAppBar userId={user.id} /><TrialBanner /></>}
     >
       {children}
     </AppShell>

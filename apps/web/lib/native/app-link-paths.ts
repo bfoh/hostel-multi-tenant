@@ -33,3 +33,28 @@ export function universalLinkComponents(): { '/': string; comment?: string }[] {
     ...APP_LINK_SECTIONS.flatMap((p) => [{ '/': p }, { '/': `${p}/*` }]),
   ]
 }
+
+/** Whether a link to `path` opens the installed app (same rule as both platforms' lists). */
+export function opensInApp(path: string): boolean {
+  return (APP_LINK_EXACT as readonly string[]).includes(path)
+    || APP_LINK_SECTIONS.some((s) => path === s || path.startsWith(`${s}/`))
+}
+
+/**
+ * The same page on the *other* Beddilo host. Phones only hand a link to the
+ * app when it is tapped from a different domain, so a page on gh-hostels.com
+ * links to app.gh-hostels.com and the reverse. (The app moves signed-in
+ * pages to its own host either way.)
+ */
+export function appLinkFor(host: string, path: string, rootDomain: string): string {
+  const target = host === `app.${rootDomain}` ? rootDomain : `app.${rootDomain}`
+  return `https://${target}${path}`
+}
+
+/** Which phone platform a browser user agent is, if any. */
+export function phonePlatform(ua: string | null | undefined): 'ios' | 'android' | null {
+  if (!ua) return null
+  if (/iPhone|iPad|iPod/.test(ua)) return 'ios'
+  if (/Android/.test(ua)) return 'android'
+  return null
+}
