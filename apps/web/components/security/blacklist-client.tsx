@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Alert, EmptyState } from '@/components/ui/feedback'
 import { SearchInput } from '@/components/ui/filter-bar'
-import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/ui/field'
@@ -159,21 +159,20 @@ export function BlacklistClient({ initialEntries }: { initialEntries: BlacklistE
         actions={addButton}
       />
 
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="w-full sm:max-w-sm">
-          <SearchInput
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onClear={() => setSearch('')}
-            placeholder="Search name, phone or reason"
-            aria-label="Search the blacklist"
-          />
-        </div>
-        <SegmentedControl
-          aria-label="Which entries"
-          value={showAll ? 'all' : 'active'}
-          onValueChange={(v) => setShowAll(v === 'all')}
-          options={[{ value: 'active', label: 'Active' }, { value: 'all', label: 'Include lifted' }]}
+      <Tabs value={showAll ? 'all' : 'active'} onValueChange={(v) => setShowAll(v === 'all')} className="mb-4">
+        <TabsList aria-label="Which entries">
+          <TabsTrigger value="active">Active</TabsTrigger>
+          <TabsTrigger value="all">All, including lifted</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      <div className="mb-4 w-full sm:max-w-sm">
+        <SearchInput
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={() => setSearch('')}
+          placeholder="Search the blacklist"
+          aria-label="Search name, phone or reason"
         />
       </div>
 

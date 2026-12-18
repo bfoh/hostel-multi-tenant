@@ -175,7 +175,7 @@ export function RadioCard({
       className={cn(
         'relative flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border border-border-strong bg-surface p-3.5 transition-colors duration-fast',
         'hover:border-border-input has-[:checked]:border-brand has-[:checked]:bg-brand-subtle/60 has-[:checked]:ring-1 has-[:checked]:ring-brand',
-        'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-text',
+        'focus-ring-within',
         'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60',
         className,
       )}

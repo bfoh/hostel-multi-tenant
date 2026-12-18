@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, MessageSquareText, X } from 'lucide-react'
+import { ArrowRight, MessageSquareText } from 'lucide-react'
 
-import { Button, IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Money } from '@/components/ui/money'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
@@ -57,8 +57,12 @@ export function OrderCard({ order, now }: { order: Order; now?: number | null })
     ? `${order.occupant.first_name} ${order.occupant.last_name}`.trim()
     : null
   const placed = order.placed_at ?? order.created_at ?? null
-  const mins = now && placed ? Math.max(0, Math.floor((now - new Date(placed).getTime()) / 60000)) : null
+  // Age is worked out from the time the order was placed. A placed time
+  // ahead of this device's clock has no sensible age, so only the time shows.
+  const diff = now && placed ? Math.floor((now - new Date(placed).getTime()) / 60000) : null
+  const mins = diff !== null && diff >= -1 ? Math.max(0, diff) : null
   const late = mins !== null && order.status !== 'ready' && mins >= 20
+  const age = mins === null ? null : mins < 1 ? 'Just now' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`
 
   async function move(to: string, why?: string) {
     setBusy(to)
@@ -105,9 +109,10 @@ export function OrderCard({ order, now }: { order: Order; now?: number | null })
         </div>
         <div className="shrink-0 text-right">
           <p className={cn('num text-[15px] font-semibold', late ? 'text-warning' : 'text-text-primary')}>
-            {mins === null ? (placed ? formatTime(placed) : '—') : mins < 1 ? 'Just now' : `${mins} min`}
+            {age ?? (placed ? formatTime(placed) : '—')}
           </p>
-          {mins !== null && placed && <p className="text-[13px] text-text-tertiary">Placed {formatTime(placed)}</p>}
+          {age !== null && placed && <p className="text-[13px] text-text-tertiary">Placed {formatTime(placed)}</p>}
+          {age === null && placed && <p className="text-[13px] text-text-tertiary">Time placed</p>}
         </div>
       </div>
 
@@ -139,15 +144,16 @@ export function OrderCard({ order, now }: { order: Order; now?: number | null })
           </Button>
         )}
         {order.status !== 'picked_up' && order.status !== 'cancelled' && (
-          <IconButton
-            label={`Cancel order ${order.order_ref}`}
-            title="Cancel order"
-            icon={<X />}
+          <Button
             variant="secondary"
             size="lg"
+            className={next ? 'shrink-0' : 'flex-1'}
+            aria-label={`Cancel order ${order.order_ref}`}
             disabled={!!busy}
             onClick={() => setCancelOpen(true)}
-          />
+          >
+            Cancel order
+          </Button>
         )}
       </div>
 

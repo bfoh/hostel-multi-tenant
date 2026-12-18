@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Data export' }
 
 export default function ExportPage() {
   return (
-    <div className="w-full max-w-form">
+    <div className="w-full max-w-4xl">
       <PageHeader
         breadcrumbs={[REPORTS_CRUMB, { label: 'Data export' }]}
         title="Data export"

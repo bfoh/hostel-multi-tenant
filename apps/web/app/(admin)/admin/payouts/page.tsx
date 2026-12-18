@@ -93,7 +93,6 @@ export default async function AdminPayoutsPage() {
           value={formatNumber(missing.length)}
           tone={missing.length > 0 ? 'warning' : 'default'}
           hint={missing.length > 0 ? 'Can’t receive guest payments yet' : 'All set'}
-          className="[@container(max-width:599px)]:col-span-2"
         />
       </StatStrip>
 

@@ -26,7 +26,7 @@ export const STATUS_MAP: Record<string, StatusDef> = {
   // Bookings
   enquiry: s('neutral', 'Enquiry'),
   pending: s('warning', 'Pending'),
-  pending_payment: s('warning', 'Awaiting payment'),
+  pending_payment: s('warning', 'Not paid'),
   confirmed: s('info', 'Confirmed'),
   checked_in: s('success', 'Checked in'),
   checked_out: s('neutral', 'Checked out'),

@@ -8,6 +8,7 @@ import { MaintenanceEditPanel } from '@/components/maintenance/maintenance-edit-
 import { ConversationView } from '@/components/maintenance/conversation-view'
 import { PageHeader } from '@/components/ui/page-header'
 import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import { mrDisplayStatus } from '@/components/maintenance/status-word'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DescriptionList } from '@/components/ui/description-list'
 import { Money } from '@/components/ui/money'
@@ -56,17 +57,17 @@ export default async function MaintenanceDetailPage({
   const timeline = [
     { label: 'Reported', date: req.created_at as string | null },
     { label: 'Contractor assigned', date: req.assigned_at as string | null },
-    { label: 'Resolved', date: req.resolved_at as string | null },
+    { label: 'Completed', date: req.resolved_at as string | null },
   ]
 
   return (
     <div>
       <PageHeader
         breadcrumbs={[{ label: 'Maintenance', href: '/maintenance' }, { label: req.ref_number }]}
-        title={req.title}
+        title={<span className="[text-wrap:balance]">{req.title}</span>}
         meta={
           <>
-            <StatusBadge status={req.status} size="md" />
+            <StatusBadge status={mrDisplayStatus(req.status)} size="md" />
             <PriorityIndicator level={req.priority} />
           </>
         }

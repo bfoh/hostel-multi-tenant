@@ -21,7 +21,7 @@ export default async function CartPage() {
   if (cart.length === 0) {
     return (
       <div>
-        <PortalPageHeader back={{ href: '/occupant-portal/food', label: 'Menu' }} title="Your order" />
+        <PortalPageHeader back={{ href: '/occupant-portal/food', label: 'Food' }} title="Your order" />
         <EmptyState
           className="rounded-xl border border-border bg-surface"
           icon={<ShoppingBag aria-hidden="true" />}
@@ -68,7 +68,7 @@ export default async function CartPage() {
   return (
     <div className="space-y-6">
       <PortalPageHeader
-        back={{ href: '/occupant-portal/food', label: 'Menu' }}
+        back={{ href: '/occupant-portal/food', label: 'Food' }}
         title="Your order"
         description="Check it over, choose how to pay, then send it to the kitchen."
         className="mb-0"

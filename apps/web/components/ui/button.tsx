@@ -104,13 +104,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         aria-disabled={loading || props['aria-disabled'] || undefined}
         aria-busy={loading || undefined}
         {...props}
-        onClick={(e) => {
-          if (loading) {
-            e.preventDefault()
-            return
-          }
-          props.onClick?.(e)
-        }}
+        // Only attach a handler while loading: Button also renders from server
+        // components, which can't pass functions to the DOM.
+        {...(loading ? { onClick: (e: React.MouseEvent<HTMLButtonElement>) => e.preventDefault() } : {})}
       >
         {loading && (
           <span className="absolute inset-0 flex items-center justify-center">

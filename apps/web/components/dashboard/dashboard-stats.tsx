@@ -28,7 +28,7 @@ export async function DashboardStats({ showRevenue }: { showRevenue: boolean }) 
   const overdueHint = alerts === 0 ? 'None overdue' : `${formatNumber(alerts)} overdue after check-in`
 
   // Always one row of 4. Owners and managers trade the Overdue cell for
-  // revenue; the overdue count moves into the Awaiting payment hint, and
+  // revenue; the overdue count moves into the Not paid hint, and
   // other income folds into the revenue hint, so no cell is ever empty.
   return (
     <StatStrip columns={4}>
@@ -47,7 +47,7 @@ export async function DashboardStats({ showRevenue }: { showRevenue: boolean }) 
       {takings ? (
         <>
           <Stat
-            label="Awaiting payment"
+            label="Not paid"
             value={formatNumber(bookings.pending)}
             tone={alerts > 0 ? 'warning' : 'default'}
             hint={overdueHint}
@@ -58,7 +58,7 @@ export async function DashboardStats({ showRevenue }: { showRevenue: boolean }) 
       ) : (
         <>
           <Stat
-            label="Awaiting payment"
+            label="Not paid"
             value={formatNumber(bookings.pending)}
             hint={bookings.pending === 1 ? 'booking' : 'bookings'}
             href="/bookings?status=pending_payment"
@@ -96,7 +96,7 @@ function TakingsStat({ takings }: { takings: NonNullable<Awaited<ReturnType<type
   const { rooms, aux } = takings
   const other = aux.thisMonth > 0 ? `+${formatMoney(aux.thisMonth, { trimZeros: true })} other income` : null
   if (!rooms) {
-    return <Stat label="Revenue this month" value="—" hint={other ?? 'Temporarily unavailable'} href="/revenue-points" />
+    return <Stat label="Earned this month" value="—" hint={other ?? 'Temporarily unavailable'} href="/revenue-points" />
   }
   const parts = [
     rooms.stats.change !== 0 ? 'vs same days last month' : rooms.stats.thisMonth === 0 ? 'No takings yet' : null,
@@ -105,7 +105,7 @@ function TakingsStat({ takings }: { takings: NonNullable<Awaited<ReturnType<type
   ].filter(Boolean)
   return (
     <Stat
-      label="Revenue this month"
+      label="Earned this month"
       value={<Money value={rooms.stats.thisMonth} />}
       delta={rooms.stats.change !== 0 ? <PercentDelta value={rooms.stats.change} /> : undefined}
       hint={parts.join(' · ') || undefined}

@@ -51,15 +51,16 @@ export function NoPhotoCover({ name, color, logoUrl, size = 'card', className = 
         ) : (
           <Building2 className={`${page ? 'h-8 w-8' : 'h-6 w-6 sm:h-7 sm:w-7'} text-prop-text`} strokeWidth={1.5} aria-hidden="true" />
         )}
-        <span
+        {/* The card already names the property under the cover; the page shows it here */}
+        {page && <span
           aria-hidden="true"
           className={`mt-2 line-clamp-2 max-w-[90%] font-display font-bold tracking-[-0.015em] text-bd-ink [overflow-wrap:anywhere] ${
             page ? 'text-[20px] sm:text-[24px]' : 'text-[14px] leading-snug sm:text-[17px]'
           }`}
         >
           {name}
-        </span>
-        <span aria-hidden="true" className={`mt-1 font-medium text-bd-slate ${page ? 'text-[14px]' : 'text-[12px] sm:text-[13px]'}`}>
+        </span>}
+        <span aria-hidden="true" className={`${page ? 'mt-1' : 'mt-2'} font-medium text-bd-slate ${page ? 'text-[14px]' : 'text-[12px] sm:text-[13px]'}`}>
           Photos coming soon
         </span>
       </div>
@@ -122,7 +123,7 @@ export function StayCard({ listing, priority = false }: {
         </h3>
         <p className="mt-0.5 truncate text-[13px] text-bd-slate sm:text-[14px]">
           <span className="font-medium text-bd-violet-700">{kind}</span>
-          {town && <><span aria-hidden="true"> · </span><span className="sr-only">, </span>{town}</>}
+          {town && <> · {town}</>}
         </p>
         <div className="mt-auto pt-2.5 sm:pt-3">
           <div className="border-t border-bd-ink/[0.07] pt-2 sm:pt-3">

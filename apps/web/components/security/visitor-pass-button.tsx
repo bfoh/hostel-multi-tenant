@@ -41,11 +41,12 @@ export function VisitorPassButton({ visitorId, visitorName }: { visitorId: strin
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Button
-        variant="ghost"
+        variant="secondary"
         size="sm"
         className="max-md:h-11"
         leadingIcon={<QrCode />}
         aria-label={visitorName ? `Visitor pass for ${visitorName}` : 'Visitor pass'}
+        title="Show the visitor’s QR pass for the gate"
         loading={loading}
         onClick={openPass}
       >

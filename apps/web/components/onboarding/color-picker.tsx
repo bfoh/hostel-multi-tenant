@@ -79,7 +79,7 @@ function ColorSlider({ label, value, min, max, background, thumbColor, pct, onCh
         <p className="text-xs font-medium text-text-secondary" aria-hidden="true">{label}</p>
         <p className="num text-xs text-text-tertiary" aria-hidden="true">{value}</p>
       </div>
-      <div className="relative h-5 rounded-full ring-1 ring-inset ring-black/5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-text" style={{ background }}>
+      <div className="relative h-5 rounded-full ring-1 ring-inset ring-black/5 focus-ring-within" style={{ background }}>
         <input
           type="range"
           aria-label={label}

@@ -1358,7 +1358,14 @@ export function Confirmation({
           className={`${SECONDARY} min-w-0 py-2.5`}
         >
           <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 truncate">{waNumber ? `Message ${tenantName} on WhatsApp` : 'Share via WhatsApp'}</span>
+          {waNumber ? (
+            <>
+              <span className="whitespace-nowrap" aria-hidden="true">Message on WhatsApp</span>
+              <span className="sr-only">{`Message ${tenantName} on WhatsApp`}</span>
+            </>
+          ) : (
+            <span className="whitespace-nowrap">Share via WhatsApp</span>
+          )}
         </a>
         {hostelPhone && (
           <a
@@ -1553,7 +1560,8 @@ export function BookingFlow({
       )}
       {payStatus === 'pending' && (
         <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
-          Your payment is waiting for approval. If you paid by mobile money, approve the prompt on your phone. We confirm your booking by SMS as soon as it goes through, so there is no need to pay again.
+          <Clock className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p><span className="font-semibold">Waiting for payment approval.</span> If you paid by Mobile Money, approve the prompt on your phone. We confirm your booking by SMS as soon as it goes through, so there is no need to pay again.</p>
         </div>
       )}
       {payStatus === 'failed' && (

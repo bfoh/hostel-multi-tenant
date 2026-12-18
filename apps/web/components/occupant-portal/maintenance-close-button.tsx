@@ -41,7 +41,7 @@ export function MaintenanceCloseButton({
       onClick={close}
       disabled={busy}
       aria-busy={busy || undefined}
-      className={cn('prop-ring inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-border bg-transparent px-4 text-sm font-medium text-text-secondary transition-colors duration-fast hover:border-border-strong hover:text-text-primary disabled:opacity-60', className)}
+      className={cn('prop-ring inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-border-input bg-surface px-4 text-sm font-medium text-text-primary transition-colors duration-fast hover:bg-surface-raised disabled:opacity-60', className)}
     >
       {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="size-4" aria-hidden="true" />}
       Mark as completed

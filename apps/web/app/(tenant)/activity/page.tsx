@@ -8,7 +8,7 @@ import {
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { applySearchTerms, DEFAULT_LIST_PAGE_SIZE, normalisePage } from '@/lib/data/listing'
 import { ListPagination } from '@/components/ui/list-pagination'
-import { formatDate, formatDateTime, formatNumber, formatRelative, formatTime, toISODate } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber, formatTime, toISODate } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
 import { FilterBar, SearchInput } from '@/components/ui/filter-bar'
 import { filterChipClass } from '@/components/ui/filter-chip'
@@ -216,8 +216,7 @@ export default async function ActivityPage({
                     const entityLink = entry.entity_type && entry.entity_id
                       ? ENTITY_LINKS[entry.entity_type]?.(entry.entity_id)
                       : null
-                    // One time format per day group: "9 h ago" under Today, clock times under earlier days.
-                    const relative = g.label === 'Today'
+                    // One time style on every row: the day heading gives the date, the row gives the clock time.
                     const what = entry.description || cfg.label
 
                     return (
@@ -232,7 +231,7 @@ export default async function ActivityPage({
                               title={formatDateTime(entry.occurred_at)}
                               className="shrink-0 whitespace-nowrap text-xs text-text-tertiary"
                             >
-                              {relative ? formatRelative(entry.occurred_at) : formatTime(entry.occurred_at)}
+                              {formatTime(entry.occurred_at)}
                             </time>
                           </div>
 

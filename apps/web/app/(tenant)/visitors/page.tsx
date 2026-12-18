@@ -4,7 +4,7 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { ChevronLeft, ChevronRight, SearchX, Users } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { formatDateTime, formatNumber, toISODate } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber, toISODate } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Avatar } from '@/components/ui/avatar'
@@ -13,12 +13,12 @@ import { Card } from '@/components/ui/card'
 import { Money } from '@/components/ui/money'
 import { EmptyState } from '@/components/ui/feedback'
 import { SearchInput } from '@/components/ui/filter-bar'
-import { NativeSelect } from '@/components/ui/input'
-import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { filterChipClass } from '@/components/ui/filter-chip'
+import { LinkTabs } from '@/components/ui/tabs'
 import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 
-export const metadata: Metadata = { title: 'Walk-in visitors' }
+export const metadata: Metadata = { title: 'Walk-in customers' }
 export const dynamic = 'force-dynamic'
 
 interface PageProps {
@@ -100,6 +100,19 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
     return qs ? `/visitors?${qs}` : '/visitors'
   }
 
+  // Tabs and chips apply at once: each is a link to the same list with one
+  // filter changed (paging starts again, the search is kept).
+  function filterHref(next: { rp?: string; linked?: string }) {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    const rp = next.rp ?? rpId
+    const linked = next.linked ?? linkedFilter
+    if (rp) params.set('rp', rp)
+    if (linked) params.set('linked', linked)
+    const qs = params.toString()
+    return qs ? `/visitors?${qs}` : '/visitors'
+  }
+
   // Full export — independent of page cursor, capped at 5000 for safety
   let exportQuery = (supabase as any)
     .from('revenue_point_visitors')
@@ -124,17 +137,17 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
   ])
 
   const filtered = Boolean(q || rpId || linkedFilter)
-  const nameOf = (v: any) => [v.first_name, v.last_name].filter(Boolean).join(' ') || v.phone || 'Unnamed visitor'
+  const nameOf = (v: any) => [v.first_name, v.last_name].filter(Boolean).join(' ') || v.phone || 'Unnamed customer'
 
   return (
     <div>
       <PageHeader
-        title="Walk-in visitors"
-        breadcrumbs={[{ label: 'Revenue points', href: '/revenue-points' }, { label: 'Walk-in visitors' }]}
+        title="Walk-in customers"
+        breadcrumbs={[{ label: 'Revenue points', href: '/revenue-points' }, { label: 'Walk-in customers' }]}
         description="Everyone who has paid at a revenue point by QR code, one entry per phone number. Use it to reach regulars."
         actions={
           <ExportCsvButton
-            filename={`walkin-visitors-${toISODate(new Date())}`}
+            filename={`walkin-customers-${toISODate(new Date())}`}
             headers={['Name', 'Phone', 'Email', 'Type', 'Visits', 'Total spend (GHS)', 'First seen', 'Last seen']}
             rows={csvRows}
             label={`Export ${csvRows.length} for marketing`}
@@ -142,48 +155,55 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
         }
       />
 
-      <form role="search" className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center">
-        <div className="w-full lg:max-w-xs">
-          <SearchInput name="q" defaultValue={q} placeholder="Search name, phone or email" aria-label="Search visitors" />
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex">
-          {rps.length > 0 && (
-            <NativeSelect name="rp" defaultValue={rpId} aria-label="Revenue point" className="lg:w-52">
-              <option value="">All revenue points</option>
-              {rps.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </NativeSelect>
-          )}
-          <NativeSelect name="linked" defaultValue={linkedFilter} aria-label="Visitor type" className="lg:w-48">
-            <option value="">Residents and guests</option>
-            <option value="occupant">Residents only</option>
-            <option value="guest">Outside guests only</option>
-          </NativeSelect>
-        </div>
-        <div className="flex gap-2">
-          <Button type="submit" variant="secondary" className="max-lg:flex-1">Apply</Button>
-          {filtered && (
-            <Button variant="ghost" asChild>
-              <Link href="/visitors">Clear</Link>
-            </Button>
-          )}
-        </div>
-      </form>
+      <LinkTabs
+        aria-label="Customer type"
+        className="mb-4"
+        active={filterHref({ linked: linkedFilter })}
+        items={[
+          { href: filterHref({ linked: '' }), label: 'Everyone' },
+          { href: filterHref({ linked: 'occupant' }), label: 'Residents' },
+          { href: filterHref({ linked: 'guest' }), label: 'Outside guests' },
+        ]}
+      />
+
+      <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center">
+        <form role="search" action="/visitors" className="w-full lg:max-w-xs">
+          {rpId && <input type="hidden" name="rp" value={rpId} />}
+          {linkedFilter && <input type="hidden" name="linked" value={linkedFilter} />}
+          <SearchInput name="q" defaultValue={q} placeholder="Search name, phone or email" aria-label="Search customers" />
+        </form>
+        {rps.length > 0 && (
+          <nav aria-label="Revenue point" className="scroll-fade-x no-scrollbar -mx-4 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0 lg:[mask-image:none]">
+            <Link href={filterHref({ rp: '' })} aria-current={!rpId ? 'page' : undefined} className={filterChipClass(!rpId)}>
+              All points
+            </Link>
+            {rps.map((p) => (
+              <Link key={p.id} href={filterHref({ rp: p.id })} aria-current={rpId === p.id ? 'page' : undefined} className={filterChipClass(rpId === p.id)}>
+                {p.name}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {filtered && (
+          <Button variant="ghost" className="shrink-0 self-start lg:self-auto" asChild>
+            <Link href="/visitors">Clear filters</Link>
+          </Button>
+        )}
+      </div>
 
       {visible.length === 0 ? (
         <Card>
           {filtered ? (
             <EmptyState
               icon={<SearchX />}
-              title="No visitors match"
+              title="No customers match"
               description="Try another name or number, or clear the filters."
               action={<Button variant="secondary" asChild><Link href="/visitors">Clear filters</Link></Button>}
             />
           ) : (
             <EmptyState
               icon={<Users />}
-              title="No walk-in visitors yet"
+              title="No walk-in customers yet"
               description="Anyone who pays through a revenue point’s QR code will appear here."
             />
           )}
@@ -191,10 +211,10 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
       ) : (
         <>
           <TableCard className="hidden md:block">
-            <Table caption="Walk-in visitors">
+            <Table caption="Walk-in customers">
               <THead>
                 <TR>
-                  <TH>Visitor</TH>
+                  <TH>Customer</TH>
                   <TH>Contact</TH>
                   <TH align="right">Visits</TH>
                   <TH align="right">Total spend</TH>
@@ -233,19 +253,35 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
             </Table>
           </TableCard>
 
-          <ListGroup inset className="md:hidden">
+          <ul className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface md:hidden">
             {visible.map((v) => (
-              <ListRow
-                key={v.id}
-                href={v.occupant_id ? `/occupants/${v.occupant_id}` : undefined}
-                leading={<Avatar name={nameOf(v)} size="lg" />}
-                title={nameOf(v)}
-                subtitle={`${v.phone ?? ''}${v.phone ? ' · ' : ''}${formatNumber(v.visit_count ?? 0)} ${v.visit_count === 1 ? 'visit' : 'visits'}`}
-                trailing={<Money value={v.total_spend ?? 0} />}
-                meta={v.occupant_id ? <Badge tone="info" dot>Resident</Badge> : <Badge tone="neutral" dot>Guest</Badge>}
-              />
+              <li key={v.id} className="flex items-start gap-3 px-4 py-3">
+                <Avatar name={nameOf(v)} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 text-[15px] font-medium leading-5 text-text-primary">{nameOf(v)}</p>
+                    <Money value={v.total_spend ?? 0} className="shrink-0 text-sm font-medium text-text-primary" />
+                  </div>
+                  {v.phone && (
+                    <a href={`tel:${v.phone}`} className="mt-0.5 block whitespace-nowrap text-[13px] text-text-secondary">{v.phone}</a>
+                  )}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-text-tertiary">
+                    {v.occupant_id ? (
+                      <Link href={`/occupants/${v.occupant_id}`} className="inline-flex rounded-full">
+                        <Badge tone="info" dot>Resident</Badge>
+                      </Link>
+                    ) : (
+                      <Badge tone="neutral" dot>Guest</Badge>
+                    )}
+                    <span className="whitespace-nowrap">
+                      {formatNumber(v.visit_count ?? 0)} {v.visit_count === 1 ? 'visit' : 'visits'}
+                      {v.last_seen_at ? ` · last ${formatDate(v.last_seen_at, 'dayMonth')}` : ''}
+                    </span>
+                  </div>
+                </div>
+              </li>
             ))}
-          </ListGroup>
+          </ul>
         </>
       )}
 

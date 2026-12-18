@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { OrderCard } from './order-card'
 import { SearchInput } from '@/components/ui/filter-bar'
-import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CountBadge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
@@ -109,13 +109,13 @@ export function OrderQueue({ tenantId, initialOrders }: { tenantId: string; init
         />
       </div>
 
-      <SegmentedControl
-        aria-label="Kitchen column"
-        className="w-full lg:hidden [&>*]:flex-1"
-        value={phoneCol}
-        onValueChange={setPhoneCol}
-        options={COLUMNS.map((c) => ({ value: c.key, label: c.label, count: byCol[c.key].length }))}
-      />
+      <Tabs value={phoneCol} onValueChange={setPhoneCol} className="lg:hidden">
+        <TabsList aria-label="Order status">
+          {COLUMNS.map((c) => (
+            <TabsTrigger key={c.key} value={c.key} count={byCol[c.key].length}>{c.label}</TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {COLUMNS.map(col => {
@@ -124,7 +124,7 @@ export function OrderQueue({ tenantId, initialOrders }: { tenantId: string; init
             <section
               key={col.key}
               aria-label={`${col.label} orders`}
-              className={cn('flex-col gap-3 rounded-xl bg-surface-sunken p-3', col.key === phoneCol ? 'flex' : 'hidden lg:flex')}
+              className={cn('flex-col gap-3 lg:rounded-xl lg:bg-surface-sunken lg:p-3', col.key === phoneCol ? 'flex' : 'hidden lg:flex')}
             >
               <header className="hidden items-center justify-between px-1 lg:flex">
                 <h2 className="text-[15px] font-semibold text-text-primary">{col.label}</h2>

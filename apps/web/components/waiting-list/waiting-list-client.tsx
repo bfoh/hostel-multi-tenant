@@ -221,12 +221,12 @@ export function WaitingListClient({
 
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
 
-  function rowActions(entry: WLEntry, name: string | null) {
+  function rowActions(entry: WLEntry, name: string | null, block = false) {
     const loading = actingId === entry.id
     return (
-      <div className="flex items-center justify-end gap-1">
+      <div className={cn('flex items-center justify-end gap-1', block && 'w-full gap-2')}>
         {entry.status === 'waiting' && (
-          <Button size="sm" variant="secondary" leadingIcon={<Check />} loading={loading} onClick={() => updateStatus(entry.id, 'offered')}>
+          <Button size="sm" variant="secondary" className={cn(block && 'flex-1')} leadingIcon={<Check />} loading={loading} onClick={() => updateStatus(entry.id, 'offered')}>
             Offer room
           </Button>
         )}
@@ -429,13 +429,22 @@ export function WaitingListClient({
                         {cat?.name ?? 'Any room type'} · {entry.preferred_check_in ? `from ${formatDate(entry.preferred_check_in)}` : 'any date'}
                       </p>
                       {entry.message && <p className="line-clamp-2 text-[13px] text-text-secondary">“{entry.message}”</p>}
+                      {/* Source and phone share one meta line; actions get their own row. */}
                       <div className="flex items-center justify-between gap-2">
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-[13px] text-text-tertiary">
-                          <span>{sourceLabel(entry.source)}</span>
-                          {phone && <><a href={`tel:${phone}`} className="num inline-flex min-h-11 items-center gap-1 hover:text-text-primary"><Phone className="size-3.5" aria-hidden="true" />{phone}</a></>}
-                        </span>
-                        {rowActions(entry, name)}
+                      <p className="flex min-w-0 items-center gap-x-1.5 text-[13px] text-text-tertiary">
+                        <span className="shrink-0">{sourceLabel(entry.source)}</span>
+                        {phone && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <a href={`tel:${phone}`} className="num inline-flex min-h-11 min-w-0 items-center gap-1 whitespace-nowrap hover:text-text-primary">
+                              <Phone className="size-3.5 shrink-0" aria-hidden="true" />{phone}
+                            </a>
+                          </>
+                        )}
+                      </p>
+                      {entry.status !== 'waiting' && rowActions(entry, name)}
                       </div>
+                      {entry.status === 'waiting' && <div className="-mt-1">{rowActions(entry, name, true)}</div>}
                     </div>
                   </li>
                 ))}

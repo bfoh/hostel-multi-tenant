@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Alert, EmptyState } from '@/components/ui/feedback'
 import { SearchInput } from '@/components/ui/filter-bar'
-import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -209,27 +209,23 @@ export function KeysClient({ initialKeys, rooms }: { initialKeys: RoomKey[]; roo
         </Alert>
       )}
 
-      <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="w-full lg:max-w-sm">
-          <SearchInput
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onClear={() => setSearch('')}
-            placeholder="Search key, room, booking or resident"
-            aria-label="Search keys"
-          />
-        </div>
-        <SegmentedControl
-          aria-label="Filter by status"
-          value={filter}
-          onValueChange={setFilter}
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'available', label: 'Available', count: count('available') },
-            { value: 'issued', label: 'Issued', count: count('issued') },
-            { value: 'lost', label: 'Lost', count: count('lost') },
-            { value: 'damaged', label: 'Damaged', count: count('damaged') },
-          ]}
+      <Tabs value={filter} onValueChange={setFilter} className="mb-4">
+        <TabsList aria-label="Filter by status">
+          <TabsTrigger value="all">All</TabsTrigger>
+          <TabsTrigger value="available" count={count('available')}>Available</TabsTrigger>
+          <TabsTrigger value="issued" count={count('issued')}>Issued</TabsTrigger>
+          <TabsTrigger value="lost" count={count('lost')}>Lost</TabsTrigger>
+          <TabsTrigger value="damaged" count={count('damaged')}>Damaged</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      <div className="mb-4 w-full lg:max-w-sm">
+        <SearchInput
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={() => setSearch('')}
+          placeholder="Search keys"
+          aria-label="Search key, room, booking or resident"
         />
       </div>
 

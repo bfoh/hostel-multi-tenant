@@ -198,10 +198,11 @@ export function ListingSettingsForm({
             No room types yet. <Link href="/rooms/categories" className="font-medium text-brand-text underline-offset-4 hover:underline">Add room types</Link> to show prices.
           </p>
         ) : (
-          <div className="overflow-hidden rounded-md border border-border">
-            <ul className="divide-y divide-border-muted">
+          // A plain list, no box: it already sits inside the settings card
+          <div>
+            <ul className="divide-y divide-border-muted border-y border-border-muted">
               {categories.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm">
+                <li key={c.id} className="flex items-center justify-between gap-4 py-2.5 text-sm">
                   <span className="min-w-0 truncate text-text-primary">{c.name}</span>
                   <span className="shrink-0 text-text-secondary">
                     <Money value={c.base_rate} className="font-medium text-text-primary" /> / {c.rate_unit}

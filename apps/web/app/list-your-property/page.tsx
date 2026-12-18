@@ -184,7 +184,7 @@ const STEPS = [
 /* The same owner offer as on the homepage and /for-owners. */
 const OWNER_POINTS = [
   'Free for 30 days, no card needed',
-  'MoMo and card payments through Paystack',
+  'Mobile Money, card or bank transfer payments through Paystack',
   'Bookings, rooms and payments in one dashboard',
   'Your listing stays up after the trial',
 ] as const

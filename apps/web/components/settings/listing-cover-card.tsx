@@ -74,7 +74,7 @@ export function ListingCoverCard({ initialUrl, propertyName }: { initialUrl: str
             aria-disabled={busy}
             className={cn(
               buttonVariants({ variant: url ? 'secondary' : 'primary', size: 'md' }),
-              'cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-text',
+              'cursor-pointer focus-ring-within',
               busy && 'pointer-events-none opacity-60',
             )}
           >

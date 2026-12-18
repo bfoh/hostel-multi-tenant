@@ -1,9 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import {
-  Store, Dumbbell, UtensilsCrossed, ShoppingCart, WashingMachine,
-  Printer, Car, Trophy, SearchX, Users,
-} from 'lucide-react'
+import { SearchX, Store, Users } from 'lucide-react'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { getRevenuePoints } from '@/lib/data/revenue-points'
 import { formatNumber } from '@/lib/format'
@@ -22,17 +19,7 @@ import { AddRevenuePointForm } from './add-point-form'
 
 export const metadata: Metadata = { title: 'Revenue points' }
 
-const TYPE_ICON: Record<string, typeof Store> = {
-  gym:        Dumbbell,
-  sports:     Trophy,
-  cafeteria:  UtensilsCrossed,
-  restaurant: UtensilsCrossed,
-  mini_mart:  ShoppingCart,
-  laundry:    WashingMachine,
-  printing:   Printer,
-  parking:    Car,
-  other:      Store,
-}
+const typeLabel = (t: string) => TYPE_LABEL[t] ?? (t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ') : 'Other')
 
 const TYPE_LABEL: Record<string, string> = {
   gym:        'Gym',
@@ -72,7 +59,7 @@ export default async function RevenuePointsPage({ searchParams }: { searchParams
         actions={
           <>
             <Button variant="secondary" leadingIcon={<Users />} asChild>
-              <Link href="/visitors">Walk-in visitors</Link>
+              <Link href="/visitors">Walk-in customers</Link>
             </Button>
             <AddRevenuePointForm />
           </>
@@ -105,6 +92,7 @@ export default async function RevenuePointsPage({ searchParams }: { searchParams
               <THead>
                 <TR>
                   <TH>Point</TH>
+                  <TH>Type</TH>
                   <TH align="right">Takings today</TH>
                   <TH align="right">Sales today</TH>
                   <TH align="right">This month</TH>
@@ -112,25 +100,17 @@ export default async function RevenuePointsPage({ searchParams }: { searchParams
               </THead>
               <TBody>
                 {visiblePoints.map((point) => {
-                  const Icon = TYPE_ICON[point.type] ?? Store
                   return (
                     <TR key={point.id} href={`/revenue-points/${point.id}`}>
                       <TD>
-                        <div className="flex items-center gap-3">
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-text-secondary">
-                            <Icon className="size-4" aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <Link href={`/revenue-points/${point.id}`} className="truncate font-medium text-text-primary hover:underline underline-offset-4 focus-visible:outline-offset-[-2px]">
-                                {point.name}
-                              </Link>
-                              {!point.is_active && <Badge tone="neutral" dot>Inactive</Badge>}
-                            </div>
-                            <span className="block text-[13px] text-text-tertiary">{TYPE_LABEL[point.type] ?? point.type}</span>
-                          </div>
+                        <div className="flex items-center gap-2">
+                          <Link href={`/revenue-points/${point.id}`} className="truncate font-medium text-text-primary hover:underline underline-offset-4 focus-visible:outline-offset-[-2px]">
+                            {point.name}
+                          </Link>
+                          {!point.is_active && <Badge tone="neutral" dot>Inactive</Badge>}
                         </div>
                       </TD>
+                      <TD muted>{typeLabel(point.type)}</TD>
                       <TD align="right"><Money value={point.todaySales} /></TD>
                       <TD align="right" muted>{formatNumber(point.todayCount)}</TD>
                       <TD align="right"><Money value={point.monthSales} /></TD>
@@ -143,18 +123,16 @@ export default async function RevenuePointsPage({ searchParams }: { searchParams
 
           <ListGroup inset className="md:hidden">
             {visiblePoints.map((point) => {
-              const Icon = TYPE_ICON[point.type] ?? Store
+              const type = typeLabel(point.type)
               return (
                 <ListRow
                   key={point.id}
                   href={`/revenue-points/${point.id}`}
-                  leading={
-                    <span className="flex size-10 items-center justify-center rounded-md bg-surface-sunken text-text-secondary">
-                      <Icon className="size-4" aria-hidden="true" />
-                    </span>
-                  }
                   title={point.name}
-                  subtitle={`${TYPE_LABEL[point.type] ?? point.type} · ${formatNumber(point.todayCount)} ${point.todayCount === 1 ? 'sale' : 'sales'} today`}
+                  subtitle={[
+                    type.toLowerCase() !== String(point.name).trim().toLowerCase() ? type : null,
+                    `${formatNumber(point.todayCount)} ${point.todayCount === 1 ? 'sale' : 'sales'} today`,
+                  ].filter(Boolean).join(' · ')}
                   trailing={<Money value={point.todaySales} />}
                   meta={!point.is_active ? <Badge tone="neutral" dot>Inactive</Badge> : undefined}
                 />

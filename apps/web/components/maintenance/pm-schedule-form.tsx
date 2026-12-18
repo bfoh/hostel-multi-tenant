@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { CalendarClock } from 'lucide-react'
 
 import { FREQUENCY_LABELS, computeNextDue, type PmFrequency } from '@/lib/data/pm-schedules-shared'
+import { everyPhrase, intervalUnit } from '@/components/maintenance/pm-period'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Input, NativeSelect, Textarea } from '@/components/ui/input'
@@ -71,7 +72,7 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
   const [error,  setError]  = useState('')
 
   const previewNext = computeNextDue(startDate || today, frequency, intervalValue)
-  const unit = FREQUENCY_LABELS[frequency].toLowerCase()
+  const every = everyPhrase(frequency, intervalValue)
 
   async function save() {
     if (!title.trim()) { setError('Title is required.'); return }
@@ -144,7 +145,7 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
               {FREQUENCIES.map(f => <option key={f} value={f}>{FREQUENCY_LABELS[f]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Every" help={intervalValue > 1 ? `Every ${intervalValue} periods (${unit})` : 'Every period'}>
+          <Field label="Every" help={intervalValue > 1 || frequency === 'fortnightly' || frequency === 'quarterly' || frequency === 'biannual' ? `${intervalValue} × ${intervalUnit(frequency, 1)}, so ${every}` : every.charAt(0).toUpperCase() + every.slice(1)}>
             <Input type="number" inputMode="numeric" min={1} max={52} value={intervalValue}
               onChange={e => setIntervalValue(Math.max(1, parseInt(e.target.value) || 1))} />
           </Field>
@@ -156,8 +157,11 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
           <div className="flex items-start gap-2.5 rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-text-secondary">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-text-tertiary" aria-hidden="true" />
             <p>
-              First work order on <span className="font-medium text-text-primary">{formatDate(previewNext, 'weekday')}</span>,
-              then {intervalValue > 1 ? `every ${intervalValue} periods (${unit})` : unit}.
+              {/* Editing keeps the saved next date (saving doesn't move it); a new
+                  schedule's first date is worked out from Starts, as the server does. */}
+              {isEdit && initial?.next_due_date ? 'Next work order on ' : 'First work order on '}
+              <span className="font-medium text-text-primary">{formatDate(isEdit && initial?.next_due_date ? initial.next_due_date : previewNext)}</span>,
+              then {every}.
             </p>
           </div>
         )}

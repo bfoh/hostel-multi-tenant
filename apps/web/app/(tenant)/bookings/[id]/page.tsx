@@ -203,8 +203,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
     ...(room?.floor != null ? [{ label: 'Floor', value: room.floor }] : []),
     { label: 'Check-in', value: formatDate(booking.check_in_date) },
     { label: 'Check-out', value: booking.check_out_date ? formatDate(booking.check_out_date) : 'Open-ended' },
-    ...(booking.actual_check_in ? [{ label: 'Checked in', value: formatDate(booking.actual_check_in) }] : []),
-    ...(booking.actual_check_out ? [{ label: 'Checked out', value: formatDate(booking.actual_check_out) }] : []),
+    ...(booking.actual_check_in ? [{ label: 'Arrived', value: formatDate(booking.actual_check_in) }] : []),
+    ...(booking.actual_check_out ? [{ label: 'Left', value: formatDate(booking.actual_check_out) }] : []),
     ...(!isHotel && booking.semester ? [{ label: 'Semester', value: sentence(booking.semester) }] : []),
     ...(!isHotel && booking.academic_year ? [{ label: 'Academic year', value: booking.academic_year }] : []),
     { label: 'Source', value: SOURCE_LABEL[booking.source] ?? sentence(booking.source) },
@@ -512,12 +512,12 @@ type LinkRowItem = { label: string; value: string; href: string; external?: bool
 function LinkRow({ label, value, href, external, icon }: LinkRowItem) {
   const Icon = icon === 'phone' ? Phone : icon === 'mail' ? Mail : ChevronRight
   const cls =
-    'group -mx-2 flex min-h-11 items-center justify-between gap-4 rounded-md px-2 py-1.5 text-sm transition-colors duration-fast hover:bg-surface-raised focus-visible:outline-offset-[-2px]'
+    'group flex min-h-11 items-center justify-between gap-4 py-1.5 text-sm transition-colors duration-fast focus-visible:outline-offset-2 [&:hover_.lr-v]:underline'
   const inner = (
     <>
       <span className="shrink-0 text-text-tertiary">{label}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-right font-medium text-brand-text">
-        <span className={cn('min-w-0 break-all', icon === 'phone' && 'num')}>{value}</span>
+        <span className={cn('lr-v min-w-0 break-all underline-offset-4', icon === 'phone' && 'num')}>{value}</span>
         <Icon className="size-4 shrink-0 text-text-tertiary group-hover:text-brand-text" aria-hidden="true" />
       </span>
     </>

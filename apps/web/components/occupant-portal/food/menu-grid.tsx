@@ -88,12 +88,23 @@ export function MenuGrid({ categories, items }: { categories: Category[]; items:
       : cart.find(c => c.menu_item_id === id)
         ? cart.map(c => c.menu_item_id === id ? { ...c, quantity: qty } : c)
         : [...cart, { menu_item_id: id, quantity: qty }]
+    const prev = cart
     setCart(next)
-    await fetch('/api/occupant/food/cart', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: next }),
-    })
+    // Same check as the cart page: a failed save rolls back, and the card
+    // (which awaits this) shows the toast and restores its own count.
+    let ok = false
+    try {
+      const res = await fetch('/api/occupant/food/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: next }),
+      })
+      ok = res.ok
+    } catch { ok = false }
+    if (!ok) {
+      setCart(prev)
+      throw new Error('cart save failed')
+    }
   }
 
   const cartTotal = useMemo(() => {

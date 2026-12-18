@@ -18,7 +18,7 @@ import { MinimalDashboardView } from '@/components/dashboard/minimal-dashboard-v
 import { MyTasksToday, MyTasksTodaySkeleton } from '@/components/dashboard/my-tasks-today'
 
 export const metadata: Metadata = {
-  title: 'Dashboard',
+  title: 'Home',
 }
 
 /** Time of day and date in Ghana (GMT all year), whatever the server's zone. */
@@ -83,7 +83,7 @@ export default async function DashboardPage() {
       <div className="flex flex-col gap-6">
         <PageHeader
           title={`${today.greeting}`}
-          description={`${tenantName} · ${today.date}`}
+          description={today.date}
           actions={
             <Button asChild variant="secondary" leadingIcon={<SprayCan />}>
               <Link href="/housekeeping">All rooms</Link>
@@ -99,18 +99,20 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* The property name is in the top bar (phone) and the sidebar (desktop), so the title is the greeting */}
       <PageHeader
-        title={tenantName}
-        description={`${today.greeting} · ${today.date}`}
+        title={today.greeting}
+        description={today.date}
         actions={
-          <>
+          // Phones: a full-width pair of equal buttons
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
             <Button asChild variant="secondary" leadingIcon={<UserPlus />}>
               <Link href="/occupants/new">Add occupant</Link>
             </Button>
             <Button asChild leadingIcon={<CalendarPlus />}>
               <Link href="/bookings/new">New booking</Link>
             </Button>
-          </>
+          </div>
         }
       />
 

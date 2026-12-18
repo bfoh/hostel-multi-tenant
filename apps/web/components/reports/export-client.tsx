@@ -45,7 +45,7 @@ export function ExportClient() {
   }
 
   return (
-    <div className="flex max-w-form flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <FormSection
         title="Date range"
         description="Optional. Leave empty to export everything."

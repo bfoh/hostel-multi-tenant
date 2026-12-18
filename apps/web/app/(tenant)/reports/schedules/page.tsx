@@ -13,7 +13,8 @@ export default async function ReportSchedulesPage() {
     .order('created_at', { ascending: false })
 
   return (
-    <div className="w-full">
+    // Same width as Data export and Custom report; the header action stays in this column.
+    <div className="w-full max-w-4xl">
       {/* The header lives in the client so "New schedule" can sit beside the title. */}
       <ReportSchedulesClient
         initialSchedules={(schedules ?? []) as any}

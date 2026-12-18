@@ -21,6 +21,16 @@ function humanMetric(metric: string) {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** What a rule looks at, in words. Only trend rules use the look-back window, so only they mention it. */
+function ruleCheck(metric: string, windowDays: number) {
+  const m = metric ?? ''
+  if (m === 'overdue_balance') return 'Any unpaid balance after check-in'
+  if (m === 'stale_reservation') return 'Reservations still unpaid after the set time'
+  if (m === 'room_out_of_order') return 'Any room marked out of order'
+  if (/drop|rise|spike|trend|revenue|occupancy/.test(m)) return `${humanMetric(m)} · compares the last ${windowDays} days`
+  return humanMetric(m)
+}
+
 export default async function AnomalyAlertsPage() {
   const headersList = await headers()
   const tenantId    = headersList.get('x-tenant-id')
@@ -121,9 +131,7 @@ export default async function AnomalyAlertsPage() {
                 <li key={r.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                   <div className="min-w-0 flex-1">
                     <p className={`text-sm font-medium ${r.is_enabled ? 'text-text-primary' : 'text-text-tertiary'}`}>{r.name}</p>
-                    <p className="text-xs text-text-tertiary">
-                      {humanMetric(r.metric) ? `${humanMetric(r.metric)} · ` : ''}compares the last {r.window_days} days
-                    </p>
+                    <p className="text-xs text-text-tertiary">{ruleCheck(r.metric, r.window_days)}</p>
                   </div>
                   <StatusBadge status={r.severity ?? 'info'} size="sm" />
                   <Badge tone={r.is_enabled ? 'success' : 'neutral'} size="sm" className="w-16 justify-center">

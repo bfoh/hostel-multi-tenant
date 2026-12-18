@@ -83,7 +83,7 @@ export default async function AdminSubscriptionsPage() {
           tone={pastDue > 0 ? 'danger' : 'default'}
           hint={pastDue > 0 ? 'Last payment failed' : 'None overdue'}
         />
-        <Stat label="Monthly recurring" value={<Money value={mrr} />} hint="Active and on trial" />
+        <Stat label="Monthly recurring" value={<Money value={mrr} />} hint="Paying plans only, per month" />
       </StatStrip>
 
       <SectionHeader title={`Billing by property (${subs.length})`} />

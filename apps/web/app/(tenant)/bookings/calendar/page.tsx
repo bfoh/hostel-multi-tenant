@@ -391,7 +391,7 @@ export default async function OccupancyCalendarPage({
             </p>
           </div>
           {phoneAgenda && (
-            <CalendarListView className="md:hidden" bookings={listBookings(false)} todayStr={todayStr} emptyLabel="in these 14 days" />
+            <CalendarListView className="md:hidden" bookings={listBookings(false)} todayStr={todayStr} rangeStart={isoDate(windowStart)} emptyLabel="in these 14 days" />
           )}
         </>
       )}

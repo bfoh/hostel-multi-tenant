@@ -226,7 +226,7 @@ export default async function BrowseDirectoryPage({
               </nav>
             ) : <span className="hidden sm:block" />}
             {(showFilters || total > 1) && (
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2 max-sm:[&>label]:flex-1 max-sm:[&_select]:w-full">
                 {showFilters && (
                   <FiltersDisclosure activeCount={activeFilters}>
                     <form action="/browse" method="get" className="flex min-h-0 flex-1 flex-col">

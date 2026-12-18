@@ -13,13 +13,15 @@ interface Props {
   yesterday?: DailyReport | null
   /** Today's view: each tile opens its live list. Off for past days, whose lists have moved on. */
   links?: boolean
+  /** One headline figure per row under 380 px (narrow phones, the Owner Today page) */
+  stackNarrow?: boolean
 }
 
 /**
  * Read-only daily digest. Used by today's view (tiles open their lists) and
  * the per-day history view. Amounts are pesewas.
  */
-export function DigestCard({ report, yesterday, links = false }: Props) {
+export function DigestCard({ report, yesterday, links = false, stackNarrow = false }: Props) {
   // Compare the whole percentages people see (88% → 83% reads as 5 points, not 4.2).
   const occDelta = yesterday ? Math.round(Number(report.occupancy_pct)) - Math.round(Number(yesterday.occupancy_pct)) : null
   const alertCount = report.anomalies_critical + report.anomalies_warning
@@ -35,7 +37,8 @@ export function DigestCard({ report, yesterday, links = false }: Props) {
         // (The daily report holds counts by severity and the first message only, not a count per alert type.)
         <Alert
           tone={report.anomalies_critical > 0 ? 'danger' : 'warning'}
-          className={cn(links && 'relative transition-colors duration-fast hover:brightness-[0.98]')}
+          // Fill only, no border
+          className={cn('border-transparent', links && 'relative transition-colors duration-fast hover:brightness-[0.98]')}
           title={
             links ? (
               <Link href="/intelligence" className="after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[hsl(var(--color-brand-text))]">
@@ -62,11 +65,12 @@ export function DigestCard({ report, yesterday, links = false }: Props) {
               .filter(Boolean)
               .join(' · ')}
           </p>
-          {report.first_anomaly_msg && <p className="mt-1">Most urgent: {report.first_anomaly_msg}</p>}
+          {/* Non-breaking hyphens keep room numbers like B-109 on one line */}
+          {report.first_anomaly_msg && <p className="mt-1">Most urgent: {report.first_anomaly_msg.replace(/(\w)-(\w)/g, '$1\u2011$2')}</p>}
         </Alert>
       )}
 
-      <StatStrip columns={4}>
+      <StatStrip columns={4} stackNarrow={stackNarrow}>
         <Stat
           label="Occupancy"
           info="Rooms occupied that night ÷ all rooms."
@@ -76,8 +80,8 @@ export function DigestCard({ report, yesterday, links = false }: Props) {
           hint={occDelta === null ? undefined : Math.round(occDelta) === 0 ? 'Same as the day before' : 'vs the day before'}
         />
         <Stat
-          label="Earned (all sales)"
-          info="Earned (all sales): booking income (rooms and extras) plus food, shop and walk-in sales that day. Reports’ Earned counts bookings only, so the two differ. The breakdown is below."
+          label="Earned"
+          info="Earned: booking income (rooms and extras) plus food, shop and walk-in sales that day. Reports’ Earned counts bookings only, so the two differ. The breakdown is below."
           value={<Money value={report.revenue_total} />}
           href={links ? '/payments' : undefined}
           delta={revDelta !== null && revDelta !== 0 ? <MoneyDelta value={revDelta} /> : undefined}
@@ -121,12 +125,12 @@ export function DigestCard({ report, yesterday, links = false }: Props) {
             ]}
           />
 
-          <Section title="Earned (all sales), by source">
+          <Section title="Earned, by source">
             <Row slot={links} k="Bookings (rooms and extras)" v={<Money value={report.revenue_rooms} />} zero={Number(report.revenue_rooms) === 0} href={links ? '/payments' : undefined} />
             <Row slot={links} k="Food" v={<Money value={report.revenue_food} />} zero={Number(report.revenue_food) === 0} href={links ? '/food/orders' : undefined} />
             <Row slot={links} k="Shop and bar" v={<Money value={report.revenue_pos} />} zero={Number(report.revenue_pos) === 0} />
             <Row slot={links} k="Walk-in" v={<Money value={report.revenue_walkin} />} zero={Number(report.revenue_walkin) === 0} />
-            <Row slot={links} k="Earned (all sales)" v={<Money value={report.revenue_total} />} strong />
+            <Row slot={links} k="Earned" v={<Money value={report.revenue_total} />} strong />
             <Row slot={links} k="Deposits held (not sales)" v={<Money value={report.revenue_deposits} />} zero={Number(report.revenue_deposits) === 0} />
           </Section>
         </div>
@@ -143,7 +147,7 @@ export function DigestCard({ report, yesterday, links = false }: Props) {
           k="Bank drafts waiting"
           v={formatNumber(report.bank_drafts_pending)}
           zero={report.bank_drafts_pending === 0}
-          href={links && report.bank_drafts_pending > 0 ? '/payments/drafts' : undefined}
+          href={links ? '/payments/drafts' : undefined}
         />
       </FigureStrip>
     </div>

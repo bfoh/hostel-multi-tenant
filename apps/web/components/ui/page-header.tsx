@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { RegisterCrumbs } from './header-crumbs'
+import { PageHeaderSlot } from './page-header-slot'
 
 /**
  * PageHeader — title, context and the page's main actions.
@@ -105,6 +106,10 @@ export function PageHeader({
             {meta && <div className="flex flex-wrap items-center gap-2">{meta}</div>}
           </div>
           {description && <p className="mt-1 max-w-[70ch] text-sm text-text-secondary">{description}</p>}
+          {/* e.g. the settings "Jump to" select on phones, under the title rather than above it */}
+          <div className="mt-3 empty:hidden max-lg:max-w-sm lg:hidden">
+            <PageHeaderSlot />
+          </div>
         </div>
         {(actions || mobileActions) && (
           <>

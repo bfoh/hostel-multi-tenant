@@ -904,7 +904,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                   display={publicAddress('/book')}
                 />
                 <LinkRow
-                  label={isPaidPlan ? 'Your dashboard (finish your plan here)' : 'Your dashboard'}
+                  label={isPaidPlan ? 'Your Home page (finish your plan here)' : 'Your Home page'}
                   href={getDashboardUrl()}
                   display={publicAddress('/dashboard')}
                 />
@@ -969,7 +969,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
               {/* Same sticky footer as the steps, so the next action is always in view on a phone */}
               <WizardFooter
                 hint="You can find these links again in Settings."
-                nextLabel={isPaidPlan ? `Subscribe to ${finalPlan}` : 'Go to dashboard'}
+                nextLabel={isPaidPlan ? `Subscribe to ${finalPlan}` : 'Go to Home'}
                 nextIcon={<ArrowRight />}
                 onNext={() => {
                   const url = getDashboardNavTarget()

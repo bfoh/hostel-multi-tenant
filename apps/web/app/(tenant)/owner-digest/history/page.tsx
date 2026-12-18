@@ -74,7 +74,7 @@ export default async function OwnerDigestHistoryPage() {
               series={[{ key: 'earned', label: 'Earned (all sales)', kind: 'area', tone: 1 }]}
               format="money"
               legend={false}
-              height={64}
+              height={120}
               caption={`Earned (all sales) each day over the last ${HISTORY_DAYS} days`}
             />
           </ReportCard>
@@ -85,8 +85,9 @@ export default async function OwnerDigestHistoryPage() {
               <THead>
                 <TR>
                   <TH>Day</TH>
-                  <TH align="right">Occupied</TH>
-                  <TH align="right">Earned (all sales)</TH>
+                  {/* Fixed widths keep the two number columns together on the right. */}
+                  <TH align="right" className="w-28 sm:w-36">Occupied</TH>
+                  <TH align="right" className="w-36 sm:w-48">Earned (all sales)</TH>
                 </TR>
               </THead>
               {months.map((m) => (

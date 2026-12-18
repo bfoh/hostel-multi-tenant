@@ -9,6 +9,7 @@ import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import { mrDisplayStatus } from '@/components/maintenance/status-word'
 import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
 import { toast } from '@/components/ui/toaster'
 import { formatDate, toISODate } from '@/lib/format'
@@ -117,7 +118,8 @@ export function MaintenanceList({
       toolbar={
         <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:gap-3">
           {search && <div className="min-w-[10rem] flex-1 lg:max-w-xs lg:flex-none lg:basis-80">{search}</div>}
-          <div className="ml-auto flex shrink-0 justify-end lg:order-last">
+          {/* Icons hidden on phone so the search keeps room for its placeholder. */}
+          <div className="ml-auto flex shrink-0 justify-end max-sm:[&_svg]:hidden lg:order-last">
             <BulkActionBar bulk={bulk} resource="maintenance_requests" itemNoun="request" />
           </div>
           {filters && <div className="w-full min-w-0 lg:w-auto lg:flex-1">{filters}</div>}
@@ -171,7 +173,7 @@ export function MaintenanceList({
                   )}
                 </TD>
                 <TD className="max-w-0">
-                  <p className="truncate font-medium text-text-primary">{req.title}</p>
+                  <p className="line-clamp-2 font-medium text-text-primary">{req.title}</p>
                   <p className="truncate text-[13px] text-text-tertiary">
                     {categoryLabel(req.category)}
                     {req.contractorName ? ` · ${req.contractorName}` : ''}
@@ -179,7 +181,7 @@ export function MaintenanceList({
                 </TD>
                 <TD muted className="whitespace-nowrap">{req.roomLabel ?? 'Common area'}</TD>
                 <TD muted className="num whitespace-nowrap" title={formatDate(req.created_at)}>{ageLabel(req.created_at)}</TD>
-                <TD><StatusBadge status={req.status} /></TD>
+                <TD><StatusBadge status={mrDisplayStatus(req.status)} /></TD>
                 <TD actions>{!bulk.selectMode && <NextStepButton req={req} />}</TD>
               </TR>
             ))}
@@ -202,9 +204,9 @@ export function MaintenanceList({
                 />
               )}
               <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="flex items-center justify-between gap-3">
-                  <span className="truncate text-[15px] font-medium leading-5 text-text-primary">{req.title}</span>
-                  <StatusBadge status={req.status} className="shrink-0" />
+                <span className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 text-[15px] font-medium leading-5 text-text-primary [overflow-wrap:anywhere]">{req.title}</span>
+                  <StatusBadge status={mrDisplayStatus(req.status)} className="shrink-0" />
                 </span>
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-text-tertiary">
                   <PriorityIndicator level={req.priority} />

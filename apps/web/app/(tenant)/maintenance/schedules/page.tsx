@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Plus, CalendarClock } from 'lucide-react'
 import { getPmSchedules, getPmStats, FREQUENCY_LABELS } from '@/lib/data/pm-schedules'
+import { everyLabel } from '@/components/maintenance/pm-period'
 import { PageHeader } from '@/components/ui/page-header'
 import { LinkTabs } from '@/components/ui/tabs'
 import { StatStrip, Stat } from '@/components/ui/stat'
@@ -48,7 +49,7 @@ export default async function PmSchedulesPage({
 
   const tabHref = (s: string) => (s === 'active' ? '/maintenance/schedules' : `/maintenance/schedules?status=${s}`)
   const repeat = (s: { interval_value: number; frequency: keyof typeof FREQUENCY_LABELS }) =>
-    s.interval_value > 1 ? `Every ${s.interval_value} · ${FREQUENCY_LABELS[s.frequency].toLowerCase()}` : FREQUENCY_LABELS[s.frequency]
+    everyLabel(s.frequency, s.interval_value)
 
   return (
     <div className="space-y-6">

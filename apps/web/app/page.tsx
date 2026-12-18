@@ -37,7 +37,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Beddilo — Find your stay. Feel at home.',
   description:
-    'Hostels, hotels and apartments across Ghana, booked directly with the property. Compare rooms and prices, then pay by MoMo or card.',
+    'Hostels, hotels and apartments across Ghana, booked directly with the property. Compare rooms and prices, then pay by Mobile Money, card or bank transfer.',
   keywords: [
     'accommodation booking',
     'book hotels',

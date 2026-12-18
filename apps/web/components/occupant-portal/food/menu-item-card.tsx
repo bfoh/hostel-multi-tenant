@@ -67,12 +67,12 @@ export function MenuItemCard({ id, name, description, price_pesewas, photo_url, 
             onClick={() => update(1)}
             disabled={busy}
             aria-label={`Add ${name}`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 text-sm font-semibold text-prop-text transition-colors duration-fast hover:border-[rgb(var(--prop))] hover:bg-prop-soft disabled:opacity-60"
+            className="inline-flex min-h-11 w-[116px] items-center justify-center gap-1.5 rounded-full border border-border-input bg-surface px-4 text-sm font-semibold text-prop-text transition-colors duration-fast hover:border-[rgb(var(--prop))] hover:bg-prop-soft disabled:opacity-60"
           >
             <Plus className="size-4" aria-hidden="true" /> Add
           </button>
         ) : (
-          <div role="group" aria-label={`${name} quantity`} className="inline-flex items-center rounded-full border border-[rgb(var(--prop))] bg-prop-soft">
+          <div role="group" aria-label={`${name} quantity`} className="inline-flex w-[116px] items-center justify-between rounded-full border border-[rgb(var(--prop))] bg-prop-soft">
             <button type="button" onClick={() => update(qty - 1)} disabled={busy} aria-label={qty === 1 ? `Remove ${name}` : `One fewer ${name}`} className={stepBtn}>
               <Minus className="size-4" aria-hidden="true" />
             </button>

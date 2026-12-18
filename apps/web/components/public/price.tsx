@@ -26,7 +26,8 @@ export function Price({
   const discounted = was !== null && was > amount
   return (
     <p className={`leading-tight text-bd-slate ${size === 'lg' ? 'text-[15px]' : 'text-[14px]'} ${className}`}>
-      {from && <span>From{'\u00A0'}</span>}
+      {/* nowrap keeps "From" with the amount: no break at its trailing space */}
+      {from && <span className="whitespace-nowrap">From </span>}
       {discounted && (
         <>
           <s className="whitespace-nowrap tabular-nums decoration-bd-slate/70">

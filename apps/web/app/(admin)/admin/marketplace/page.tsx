@@ -125,7 +125,6 @@ export default async function MarketplaceFunnelPage({
               info="How long the main content takes to appear on phones, for 3 in 4 visits (75th percentile, LCP)."
               value={lcpHome.samples > 0 ? formatVital('LCP', lcpHome.p75) : '—'}
               hint={`Target under ${PLAN_LCP_TARGET_MS / 1000} s · ${fmt.format(lcpHome.samples)} page loads${lcpHome.samples > 0 && !lcpHome.enough ? ', too few to judge' : ''}`}
-              className="[@container(max-width:599px)]:col-span-2"
             />
           </StatStrip>
         </section>

@@ -31,6 +31,7 @@ type Step = { status: string; label: string; done: string; icon: React.ReactNode
 
 const START: Step = { status: 'in_progress', label: 'Start cleaning', done: 'cleaning started', icon: <Play /> }
 const DONE: Step = { status: 'done', label: 'Mark done', done: 'marked done', icon: <CheckCircle2 /> }
+const PASS: Step = { status: 'done', label: 'Pass inspection', done: 'passed inspection', icon: <CheckCircle2 /> }
 const BACK: Step = { status: 'pending', label: 'Move back to to-do', done: 'moved back to to-do', icon: <RotateCcw /> }
 const SKIP: Step = { status: 'skipped', label: 'Skip this task', done: 'skipped', icon: <SkipForward /> }
 
@@ -39,7 +40,8 @@ const SKIP: Step = { status: 'skipped', label: 'Skip this task', done: 'skipped'
 function stepsFor(status: string): { primary: Step; others: Step[] } {
   if (status === 'pending') return { primary: START, others: [DONE, SKIP] }
   if (status === 'in_progress') return { primary: DONE, others: [BACK, SKIP] }
-  return { primary: DONE, others: [START, BACK, SKIP] }
+  // Waiting for inspection: same "done" status, named for what the checker does.
+  return { primary: PASS, others: [START, BACK, SKIP] }
 }
 
 /** `due_by` is a calendar date. Compare calendar days in Accra time so a task

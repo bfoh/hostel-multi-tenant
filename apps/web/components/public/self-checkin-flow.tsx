@@ -368,7 +368,7 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                   return (
                     <label
                       key={c.id}
-                      className={`flex cursor-pointer items-start gap-3.5 rounded-2xl p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--prop-text))] ${
+                      className={`flex cursor-pointer items-start gap-3.5 rounded-2xl p-4 transition-colors focus-ring-within-prop ${
                         on ? 'bg-prop-soft ring-2 ring-prop' : 'bg-white ring-1 ring-bd-ink/15 hover:ring-bd-ink/30'
                       }`}
                     >

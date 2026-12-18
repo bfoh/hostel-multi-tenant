@@ -70,8 +70,8 @@ export function PortfolioView({ properties }: { properties: PropertySummary[] })
             <Stat
               label="Occupancy"
               value={`${avgOccupancy}%`}
-              hint={properties.length === 1 ? 'Tonight, incl. reserved and repairs' : 'Tonight, average, incl. reserved and repairs'}
-              info="Rooms not available tonight ÷ all rooms. Portfolio also counts reserved and under-repair rooms, so it can read higher than the dashboard."
+              hint={properties.length === 1 ? 'Rooms with a guest tonight' : 'Rooms with a guest tonight, all properties'}
+              info="Rooms with a guest tonight ÷ all rooms, the same as the dashboard. With several properties, bigger properties count for more."
             />
             <Stat label="Active bookings" value={formatNumber(totals.bookings)} hint="Confirmed or awaiting payment" />
             <Stat label="Earned this month" value={<Money value={totals.revenue} />} hint="From the 1st to today" />

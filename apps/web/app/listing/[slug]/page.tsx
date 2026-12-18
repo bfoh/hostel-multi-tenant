@@ -117,7 +117,7 @@ const TRUST = [
   { icon: BadgeCheck, text: 'Book directly with the property' },
   { icon: Receipt, text: 'No booking fee from Beddilo' },
   { icon: CreditCard, text: 'Mobile Money, card or bank transfer through Paystack' },
-  { icon: Wallet, text: 'Some properties let you pay on arrival' },
+  { icon: Wallet, text: 'Pay online, or on arrival where the property offers it' },
 ] as const
 
 const STAY_ICON = { hostel: BedDouble, hotel: Building2, apartment: Home } as const
@@ -383,7 +383,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                           const free = beds.get(c.id)?.available ?? 0
                           const freeLabel = !bookingOpen ? null
                             : soldOut ? 'Fully booked'
-                            : isHostel ? `${free} bed${free === 1 ? '' : 's'} free`
+                            : isHostel ? `${free} bed${free === 1 ? '' : 's'} available`
                             : 'Available'
                           const amenities = (c.amenities ?? []).map(amenityLabel)
                           return (
@@ -440,7 +440,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                       </ul>
                       {bookingOpen && (
                         <p className="mt-4 text-[14px] leading-snug text-bd-slate">
-                          You&apos;ll choose your {isHostel ? 'room and stay' : 'dates'} and pay on {name}&apos;s booking page.
+                          You&apos;ll choose your {isHostel ? 'room and stay' : 'dates'} and pay on the property&apos;s own booking page.
                         </p>
                       )}
                     </>

@@ -102,17 +102,18 @@ export function OrderTracker({ initial }: { initial: Order; color?: string }) {
 
       {/* ── Status ──────────────────────────────────────────────── */}
       <section aria-label="Order status" className="rounded-xl border border-border bg-surface">
-        <div className="flex items-start justify-between gap-3 px-4 pt-4">
-          <div className="min-w-0">
-            <StatusBadge status={order.status} size="md" />
-            <p className="mt-2 text-[15px] leading-[22px] text-text-primary" aria-live="polite">
-              {cancelled ? 'This order was cancelled.' : NEXT[order.status] ?? ''}
-            </p>
+        {/* Badge and total share the top line; the next-step sentence runs full width. */}
+        <div className="px-4 pt-4">
+          <div className="flex items-start justify-between gap-3">
+            <StatusBadge status={order.status} size="md" label={STEPS.find(st => st.key === order.status)?.label} />
+            <div className="shrink-0 text-right">
+              <p className="text-[17px] font-semibold leading-6 text-text-primary"><Money value={order.total_pesewas} /></p>
+              <p className="mt-0.5 text-[13px] text-text-tertiary">{paymentLine}</p>
+            </div>
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-[17px] font-semibold text-text-primary"><Money value={order.total_pesewas} /></p>
-            <p className="mt-0.5 text-[13px] text-text-tertiary">{paymentLine}</p>
-          </div>
+          <p className="mt-2 text-[15px] leading-[22px] text-text-primary [text-wrap:pretty]" aria-live="polite">
+            {cancelled ? 'This order was cancelled.' : NEXT[order.status] ?? ''}
+          </p>
         </div>
 
         {cancelled ? (

@@ -68,7 +68,8 @@ export default async function AttendancePage({
             ))}
           </AutoSubmitSelect>
         </Field>
-        <noscript><Button type="submit" variant="secondary">Show</Button></noscript>
+        {/* Applies on change; this stays for keyboard and no-JS users. (A <noscript> button caused a hydration error.) */}
+            <span className="sr-only focus-within:not-sr-only"><Button type="submit" variant="secondary">Show</Button></span>
       </form>
 
       <StatStrip columns={4} className="mb-6">

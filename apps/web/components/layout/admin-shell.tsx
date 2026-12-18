@@ -114,8 +114,9 @@ export function AdminShell({ user, children }: { user: User; children: React.Rea
           </main>
         </div>
 
+        {/* Side padding so "Overview" and "Marketplace" never touch the screen edges */}
         <BottomTabBar
-          className="lg:hidden"
+          className="px-1 lg:hidden"
           aria-label="Platform admin"
           items={ITEMS.map((i) => ({ href: i.href, label: i.label, icon: <i.icon />, exact: i.exact }))}
         />

@@ -8,6 +8,7 @@ import { getOccupantSession } from '@/lib/auth/occupant-session'
 import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
 import { EmptyState, Alert } from '@/components/ui/feedback'
 import { filterChipClass } from '@/components/ui/filter-chip'
+import { cn } from '@/lib/utils'
 import { PortalPageHeader } from '@/components/occupant-portal/page-header'
 import { categoryOf, roomLabel, reportedAgo, STATUS_BUCKETS, type StatusBucket } from './_lib/categories'
 import { ChevronRight } from 'lucide-react'
@@ -140,9 +141,11 @@ export default async function MaintenancePage({
               sideways on narrow phones, with a fade at the edge. */}
           <nav
             aria-label="Filter requests by status"
-            className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-24px),transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-24px),transparent)] min-[380px]:[mask-image:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
           >
-            <ul role="list" className="flex w-max gap-2 pr-6 sm:pr-0">
+            {/* Four chips fit whole from 380 px (no "All" count: it's the
+                list itself); narrower phones scroll, with a fade at both edges. */}
+            <ul role="list" className="flex w-max gap-1.5 pr-6 min-[380px]:pr-0 sm:gap-2">
               {FILTERS.map(f => {
                 const on = filter === f.key
                 const n = counts[f.key]
@@ -151,10 +154,10 @@ export default async function MaintenancePage({
                     <Link
                       href={f.key === 'all' ? '/occupant-portal/maintenance' : `/occupant-portal/maintenance?status=${f.key}`}
                       aria-current={on ? 'page' : undefined}
-                      className={`${filterChipClass(on)} prop-ring`}
+                      className={cn(filterChipClass(on), 'prop-ring px-3 sm:px-3.5')}
                     >
                       {f.label}
-                      {n > 0 && <span className={on ? 'num text-xs opacity-80' : 'num text-xs text-text-tertiary'}>{n}</span>}
+                      {n > 0 && f.key !== 'all' && <span className={on ? 'num text-xs opacity-80' : 'num text-xs text-text-tertiary'}>{n}</span>}
                     </Link>
                   </li>
                 )

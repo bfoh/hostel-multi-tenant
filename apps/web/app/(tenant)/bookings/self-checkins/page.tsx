@@ -172,10 +172,10 @@ export default async function SelfCheckinsPage() {
                         <Avatar name={name} size="lg" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <h2 className="truncate text-base font-semibold text-text-primary">{name}</h2>
+                            <h2 className="break-words text-base font-semibold text-text-primary">{name}</h2>
                             <StatusBadge status={b.payment_status} domain="payment" />
                           </div>
-                          <p className="mt-0.5 truncate text-[13px] text-text-tertiary">
+                          <p className="mt-0.5 break-words text-[13px] text-text-tertiary">
                             <Link href={`/bookings/${b.id}`} className="font-mono hover:text-text-primary hover:underline underline-offset-4">
                               {b.booking_ref}
                             </Link>
@@ -184,7 +184,7 @@ export default async function SelfCheckinsPage() {
                         </div>
                       </div>
 
-                      <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 text-sm min-[400px]:grid-cols-2 sm:grid-cols-4">
+                      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4 sm:gap-x-6">
                         <div>
                           <dt className="text-[13px] text-text-tertiary">Room</dt>
                           <dd className="mt-0.5 font-medium text-text-primary">
@@ -192,7 +192,8 @@ export default async function SelfCheckinsPage() {
                             {b.room?.category && <span className="block truncate text-[13px] font-normal text-text-secondary">{b.room.category.name}</span>}
                           </dd>
                         </div>
-                        <div>
+                        {/* Full width first on phone so the date range never clips. */}
+                        <div className="order-first col-span-2 sm:order-none sm:col-span-1">
                           <dt className="text-[13px] text-text-tertiary">Stay</dt>
                           <dd className="num mt-0.5 font-medium text-text-primary">{formatDateRange(b.check_in_date, b.check_out_date)}</dd>
                         </div>
@@ -245,7 +246,11 @@ export default async function SelfCheckinsPage() {
                     </div>
                   </div>
                   <div className="border-t border-border-muted bg-surface-raised px-4 py-3 sm:px-5">
-                    <SelfCheckinConfirmPanel bookingId={b.id} bookingRef={b.booking_ref} />
+                    <SelfCheckinConfirmPanel
+                      bookingId={b.id}
+                      bookingRef={b.booking_ref}
+                      missingId={[...(b.front_url ? [] : ['front' as const]), ...(b.back_url ? [] : ['back' as const])]}
+                    />
                   </div>
                 </article>
               </li>

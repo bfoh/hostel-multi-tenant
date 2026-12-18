@@ -43,3 +43,33 @@ export function dueLabel(due: string | null | undefined, overdue: boolean): stri
   if (d === toISODate(new Date(Date.now() + 86400000))) return 'Due tomorrow'
   return `Due ${formatDate(due)}`
 }
+
+/**
+ * One day split for a housekeeper's rooms, used by Home and Tasks so both
+ * screens give the same numbers. "Today" includes overdue and undated rooms;
+ * done rooms are counted separately. Dates compare as Accra calendar days.
+ */
+export function splitRoomsByDay<T extends { status: string; due_date: string | null }>(tasks: T[], now: Date = new Date()) {
+  const todayIso    = toISODate(now)
+  const tomorrowIso = toISODate(new Date(now.getTime() + 86400000))
+  const dayOf = (t: T) => (t.due_date ? toISODate(t.due_date) : null)
+  const open  = tasks.filter((t) => taskState(t.status) !== 'done')
+  const today    = open.filter((t) => { const d = dayOf(t); return !d || d <= todayIso })
+  const tomorrow = open.filter((t) => dayOf(t) === tomorrowIso)
+  const later    = open.filter((t) => { const d = dayOf(t); return !!d && d > tomorrowIso })
+  const overdue  = open.filter((t) => isTaskOverdue(t))
+  // Done today: finished rooms that were due today or earlier (or undated).
+  const done     = tasks.filter((t) => { if (taskState(t.status) !== 'done') return false; const d = dayOf(t); return !d || d <= todayIso })
+  return { today, tomorrow, later, overdue, done }
+}
+
+/** "11 rooms today · 1 overdue · 3 done", the same line on Home and Tasks. */
+export function roomsSummary(split: ReturnType<typeof splitRoomsByDay>): string {
+  const n = split.today.length
+  return [
+    n === 1 ? '1 room today' : `${n} rooms today`,
+    split.overdue.length > 0 ? `${split.overdue.length} overdue` : null,
+    split.done.length > 0 ? `${split.done.length} done` : null,
+    split.tomorrow.length > 0 ? `${split.tomorrow.length} tomorrow` : null,
+  ].filter(Boolean).join(' · ')
+}

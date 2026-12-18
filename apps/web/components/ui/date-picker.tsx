@@ -53,7 +53,7 @@ export function Calendar({ className, classNames, ...props }: DayPickerProps) {
         caption_label: 'inline-flex items-center gap-1 text-sm font-semibold text-text-primary [&>svg]:size-3.5 [&>svg]:text-text-tertiary',
         dropdowns: 'flex items-center gap-1',
         dropdown_root:
-          'relative inline-flex h-11 items-center rounded-md px-2 hover:bg-surface-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[hsl(var(--color-brand-text))] md:h-9',
+          'relative inline-flex h-11 items-center rounded-md px-2 hover:bg-surface-sunken focus-ring-within md:h-9',
         dropdown: 'absolute inset-0 z-[1] w-full cursor-pointer opacity-0',
         nav: 'absolute inset-x-0 top-0 flex items-center justify-between',
         button_previous:

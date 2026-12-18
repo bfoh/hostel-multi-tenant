@@ -152,7 +152,8 @@ export default async function RetentionPage() {
         </div>
       </ReportCard>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      {/* The two lists stack full width: their rows differ in height, so side by side they never end together. */}
+      <div className="flex flex-col gap-6">
         <ReportCard title="Top spenders" description="By total paid, all stays" flush>
           {summary.topSpenders.length === 0 ? (
             <EmptyState size="sm" title="No payments yet" />
@@ -163,12 +164,14 @@ export default async function RetentionPage() {
                   <span className="num w-5 shrink-0 text-right text-[13px] font-medium text-text-tertiary">{i + 1}</span>
                   <Avatar name={name(g)} size="md" />
                   <div className="min-w-0 flex-1">
-                    {/* Names wrap rather than cut off; details sit on their own lines. */}
+                    {/* Names wrap rather than cut off. Details take two lines on phones and one from 640 px. */}
                     <p className="text-sm font-medium text-text-primary">{name(g)}</p>
                     <p className="text-xs text-text-tertiary">
-                      {g.stayCount} stay{g.stayCount !== 1 ? 's' : ''} · {g.stayCount > 1 ? 'usually ' : ''}{stayLength(g.avgStayDays)}
-                    </p>
-                    <p className="text-xs text-text-tertiary">
+                      <span className="max-sm:block">
+                        {g.stayCount} stay{g.stayCount !== 1 ? 's' : ''} · {g.stayCount > 1 ? 'usually ' : ''}{stayLength(g.avgStayDays)}
+                      </span>
+                      <span className="max-sm:hidden" aria-hidden="true"> · </span>
+                      <span className="max-sm:block">
                       {/* lastStay is the latest check-in date, so it is when that stay starts. */}
                       {g.lastStay === todayIso() ? (
                         'Latest stay starts today'
@@ -178,6 +181,7 @@ export default async function RetentionPage() {
                           <span className="whitespace-nowrap">{formatDate(g.lastStay)}</span>
                         </>
                       )}
+                      </span>
                     </p>
                   </div>
                   <Money value={g.totalSpent} className="shrink-0 self-start text-right text-sm font-semibold text-text-primary" />

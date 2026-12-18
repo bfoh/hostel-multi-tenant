@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Trash2 } from 'lucide-react'
+import { Trash2, ListChecks, X } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { Avatar } from '@/components/ui/avatar'
 import { StatusBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { FilterChip } from '@/components/ui/filter-bar'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { toast } from '@/components/ui/toaster'
 import { DeleteOccupantButton } from '@/components/occupants/delete-occupant-button'
@@ -70,6 +71,10 @@ function BulkDelete({ ids, clear }: { ids: string[]; clear: () => void }) {
 
 const PHONE_BATCH = 20
 
+/** Past = no longer staying (checked out or made inactive); everyone else is current. */
+const isPast = (o: OccupantRow) => o.status === 'checked_out' || o.status === 'inactive'
+type Show = 'all' | 'current' | 'past'
+
 export function OccupantsTable({
   occupants,
   isHotel,
@@ -95,15 +100,21 @@ export function OccupantsTable({
     mq.addEventListener('change', update)
     return () => mq.removeEventListener('change', update)
   }, [])
-  useEffect(() => setShown(PHONE_BATCH), [occupants])
-  const rows = isPhone ? occupants.slice(0, shown) : occupants
-  const remaining = occupants.length - rows.length
+  // Current / Past: client-side over the rows already loaded for this page.
+  const [show, setShow] = useState<Show>('all')
+  // Checkboxes only while Select is on (one Tab stop per row otherwise).
+  const [selectMode, setSelectMode] = useState(false)
+  useEffect(() => setShown(PHONE_BATCH), [occupants, show])
+  const pastCount = occupants.filter(isPast).length
+  const visible = show === 'all' ? occupants : occupants.filter((o) => (show === 'past' ? isPast(o) : !isPast(o)))
+  const rows = isPhone ? visible.slice(0, shown) : visible
+  const remaining = visible.length - rows.length
   const phoneMore = isPhone && remaining > 0 ? (
     <div className="flex flex-col items-center gap-1 px-4 py-3">
       <Button variant="secondary" block onClick={() => setShown((n) => n + PHONE_BATCH)}>
         Show {Math.min(PHONE_BATCH, remaining)} more
       </Button>
-      <p className="text-xs text-text-tertiary">Showing {rows.length} of {occupants.length}</p>
+      <p className="text-xs text-text-tertiary">Showing {rows.length} of {visible.length}</p>
     </div>
   ) : null
   const columns: DataTableColumn<OccupantRow>[] = [
@@ -157,20 +168,57 @@ export function OccupantsTable({
       getRowId={(o) => o.id}
       rowHref={(o) => `/occupants/${o.id}`}
       rowActions={(o) => <DeleteOccupantButton occupantId={o.id} occupantName={fullName(o)} />}
-      selectable
+      // Remount when Select mode changes so leaving it clears the selection.
+      key={selectMode ? 'select' : 'browse'}
+      selectable={selectMode}
       bulkActions={(ids, clear) => <BulkDelete ids={ids} clear={clear} />}
-      toolbar={toolbar}
+      toolbar={
+        <div className="flex flex-col gap-2.5">
+          {toolbar}
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+              <FilterChip active={show === 'all'} count={occupants.length} onClick={() => setShow('all')}>All</FilterChip>
+              <FilterChip active={show === 'current'} count={occupants.length - pastCount} onClick={() => setShow('current')}>Current</FilterChip>
+              <FilterChip active={show === 'past'} count={pastCount} onClick={() => setShow('past')}>Past</FilterChip>
+            </div>
+            <Button
+              size="sm"
+              variant={selectMode ? 'ghost' : 'secondary'}
+              leadingIcon={selectMode ? <X /> : <ListChecks />}
+              aria-pressed={selectMode}
+              onClick={() => setSelectMode((v) => !v)}
+              className="ml-auto shrink-0 max-md:h-11"
+            >
+              {selectMode ? 'Done' : 'Select'}
+            </Button>
+          </div>
+        </div>
+      }
       footer={phoneMore || footer ? <>{phoneMore}{(!isPhone || remaining === 0) && footer}</> : undefined}
       caption="Occupants"
       empty={{
-        title: query ? `No one matches “${query}”` : 'No occupants on this page',
+        title: query
+          ? `No one matches “${query}”`
+          : show === 'past'
+            ? 'No past occupants on this page'
+            : show === 'current'
+              ? 'No current occupants on this page'
+              : 'No occupants on this page',
         description: query ? 'Check the spelling, or search by phone number or student ID.' : undefined,
       }}
       mobile={{
         leading: (o) => <Avatar name={fullName(o)} src={o.photo_url ?? undefined} size="lg" />,
-        title: (o) => fullName(o),
-        subtitle: (o) => [o.roomLabel ?? 'No room', o.phone].filter(Boolean).join(' · '),
-        meta: (o) => (o.status === 'active' ? undefined : <StatusBadge status={o.status} />),
+        // Name, room · phone and status each on their own line; nothing is cut off.
+        title: (o) => <span className="block whitespace-normal break-words">{fullName(o)}</span>,
+        subtitle: (o) => (
+          <span className="flex flex-col items-start gap-1.5 whitespace-normal">
+            <span className="break-words">
+              {o.roomLabel ?? 'No room'}
+              {o.phone && <> · <span className="num whitespace-nowrap">{o.phone}</span></>}
+            </span>
+            <StatusBadge status={o.status} />
+          </span>
+        ),
       }}
     />
   )

@@ -94,6 +94,8 @@ export function MenuEditor({ initialCategories, initialItems, aside }: {
     return searchTerms.every(term => haystack.includes(term))
   })
   const bulk = useBulkSelect(visibleItems.map((i) => i.id))
+  // Thumbnails only once the menu has photos; a column of empty placeholders is noise.
+  const anyPhotos = items.some((i) => i.photo_url)
 
   async function readError(res: Response): Promise<string> {
     try {
@@ -272,10 +274,10 @@ export function MenuEditor({ initialCategories, initialItems, aside }: {
                       aria-label={`Edit ${it.name}`}
                       className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken focus-visible:outline-offset-[-2px]"
                     >
-                      <DishThumb url={it.photo_url} />
+                      {anyPhotos && <DishThumb url={it.photo_url} />}
                       <span className="min-w-0 flex-1">
                         <span className="line-clamp-2 text-[15px] font-medium text-text-primary sm:line-clamp-1">{it.name}</span>
-                        <span className="block truncate text-[13px] text-text-tertiary">
+                        <span className="mt-0.5 line-clamp-2 text-[13px] text-text-tertiary sm:line-clamp-1">
                           <Money value={it.price_pesewas} className="font-medium text-text-secondary sm:hidden" />
                           <span className="sm:hidden">{' · '}</span>
                           {[it.description, it.publish_date ? `Only on ${formatDate(it.publish_date, 'dayMonth')}` : null].filter(Boolean).join(' · ') || 'Every day'}

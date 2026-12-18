@@ -1,12 +1,14 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getPmScheduleById, FREQUENCY_LABELS } from '@/lib/data/pm-schedules'
+import { getPmScheduleById } from '@/lib/data/pm-schedules'
+import { everyLabel } from '@/components/maintenance/pm-period'
 import { RunNowButton } from '@/components/maintenance/run-now-button'
 import { PmScheduleForm } from '@/components/maintenance/pm-schedule-form'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/badge'
+import { mrDisplayStatus } from '@/components/maintenance/status-word'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { formatDate, toISODate } from '@/lib/format'
 
@@ -51,9 +53,7 @@ export default async function PmScheduleDetailPage({ params }: { params: Promise
     notes:                 schedule.notes,
   }
 
-  const repeats = schedule.interval_value > 1
-    ? `Every ${schedule.interval_value} periods (${FREQUENCY_LABELS[schedule.frequency].toLowerCase()})`
-    : FREQUENCY_LABELS[schedule.frequency]
+  const repeats = everyLabel(schedule.frequency, schedule.interval_value)
 
   return (
     <div>
@@ -67,9 +67,9 @@ export default async function PmScheduleDetailPage({ params }: { params: Promise
         meta={<StatusBadge status={schedule.status} size="md" />}
         description={
           <>
-            {repeats} · Next due{' '}
-            <span className={isOverdue ? 'font-medium text-danger' : isToday ? 'font-medium text-warning' : 'text-text-primary'}>
-              {formatDate(schedule.next_due_date, 'weekday')}{isOverdue ? ' (overdue)' : isToday ? ' (today)' : ''}
+            {repeats} · next{' '}
+            <span className={isOverdue ? 'font-medium text-danger' : isToday ? 'font-medium text-warning' : 'font-medium text-text-primary'}>
+              {formatDate(schedule.next_due_date)}{isOverdue ? ' (overdue)' : isToday ? ' (today)' : ''}
             </span>
           </>
         }
@@ -100,12 +100,12 @@ export default async function PmScheduleDetailPage({ params }: { params: Promise
                     <li key={wo.id}>
                       <Link href={`/maintenance/${wo.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-surface-raised sm:px-5">
                         <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium text-text-primary">{wo.title.replace('[PM] ', '')}</span>
+                          <span className="line-clamp-2 block text-sm font-medium text-text-primary">{wo.title.replace('[PM] ', '')}</span>
                           <span className="block text-[13px] text-text-tertiary">
                             <span className="font-mono">{wo.ref_number}</span> · {formatDate(wo.created_at)}
                           </span>
                         </span>
-                        <StatusBadge status={wo.status} className="shrink-0" />
+                        <StatusBadge status={mrDisplayStatus(wo.status)} className="shrink-0" />
                       </Link>
                     </li>
                   ))}

@@ -22,6 +22,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const { occupantId, tenantId, tenantColor: color } = session
   const sp     = await searchParams
   const payMsg = sp.pay
+  const awaiting = payMsg === 'pending'
 
   const admin = createAdminClient()
 
@@ -120,11 +121,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       )}
       {/* "pending" comes from the mobile-money fix (fix/calculations): Paystack
           returned before the guest approved the prompt on their phone. */}
-      {payMsg === 'pending' && (
-        <Alert tone="warning" title="Waiting for your approval">
-          Approve the mobile money prompt on your phone. The payment shows under Payment history once it goes through, so there’s no need to pay again.
-        </Alert>
-      )}
+      {/* ?pay=pending: the Pay button itself shows "Waiting for approval" and "Check again". */}
       {payMsg === 'failed' && (
         <Alert tone="danger" title="Payment didn’t go through">
           Nothing was taken from your account. You can try again below, or pay at reception.
@@ -189,7 +186,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                       Each booking is paid on its own. Start with {roomName(payTarget)} ({payTarget.booking_ref}).
                     </p>
                   )}
-                  <PayNowButton bookingId={payTarget.id} balance={payTargetBalance} color={color} />
+                  <PayNowButton bookingId={payTarget.id} balance={payTargetBalance} color={color} waiting={awaiting} />
                 </>
               ) : (
                 <div>
@@ -249,10 +246,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                         </span>
                         <StatusBadge status={payState(b)} label={payState(b) === 'unpaid' ? 'Not paid' : undefined} className="shrink-0" />
                       </span>
-                      <span className="mt-0.5 block text-[13px] leading-[18px] text-text-secondary [text-wrap:pretty]">
-                        {stayOf(b)}
-                        {due > 0 && <> · <span className="font-medium text-text-primary"><Money value={due} /> left to pay</span></>}
-                      </span>
+                      {due > 0 && (
+                        <span className="mt-0.5 block text-[13px] font-medium leading-[18px] text-text-primary"><Money value={due} /> left to pay</span>
+                      )}
+                      <span className="block text-[13px] leading-[18px] text-text-tertiary">{stayOf(b)}</span>
                     </span>
                     <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
                   </Link>
@@ -271,11 +268,27 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           </div>
         ) : (
           <ul role="list" className={portalListCls}>
+            {/* The attempt the guest just made: not recorded until approved. */}
+            {awaiting && payTarget && payTargetBalance > 0 && (
+              <li className="px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 text-[15px] font-medium leading-5 text-text-primary">Mobile money</p>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="text-[15px] font-medium leading-5 text-text-secondary"><Money value={payTargetBalance} /></span>
+                    <StatusBadge status="pending" label="Waiting for approval" />
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[13px] leading-[18px] text-text-secondary">{roomName(payTarget)} · {stayOf(payTarget)}</p>
+                <p className="text-[13px] leading-[18px] text-text-tertiary">Just now</p>
+              </li>
+            )}
             {allPayments.map((p: any) => {
                             const isPending  = p.status === 'pending'
               const isRejected = p.status === 'failed'
               const ts         = p.paid_at ?? p.created_at
               const ref        = p.reference ?? p.paystack_reference
+              // Extras paid at the property arrive as charge rows; their 'reference' is the description.
+              const isExtra    = String(p.id).startsWith('charge-')
               return (
                 <li key={p.id} className="px-4 py-3">
                   {/* Method and amount share the top line; the details run full width below. */}
@@ -292,7 +305,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     {roomName(p.booking)} · {stayOf(p.booking)}
                   </p>
                   <p className="text-[13px] leading-[18px] text-text-tertiary">
-                    {ts ? formatDateTime(ts) : '—'}{ref && <> · <span className="break-all">Ref. {ref}</span></>}
+                    {ts ? formatDateTime(ts) : '—'}{ref && <> · <span className={isExtra ? undefined : 'break-all'}>{isExtra ? `Extras: ${ref}` : `Ref. ${ref}`}</span></>}
                   </p>
                   {isRejected && p.rejected_reason && (
                     <p className="mt-1 text-[13px] text-danger">Rejected: {p.rejected_reason}</p>

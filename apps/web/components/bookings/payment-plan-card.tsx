@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CheckCircle2, Clock, AlertCircle, Minus, Link2, Copy, Check } from 'lucide-react'
+import { CalendarClock, CheckCircle2, Clock, AlertCircle, Minus, Link2, Copy, Check, MoreHorizontal } from 'lucide-react'
 import { formatMoney, formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { PAYMENT_METHOD_OPTIONS as PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from '@/lib/payments/methods'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
 import { Field } from '@/components/ui/field'
@@ -226,7 +227,7 @@ export function PaymentPlanCard({
         <CardDescription>{plan.name}</CardDescription>
       </CardHeader>
       <div className="px-4 pt-3 sm:px-5">
-        <Progress value={total > 0 ? (paid / total) * 100 : 0} tone="success" size="sm" />
+        <Progress value={total > 0 ? (paid / total) * 100 : 0} size="sm" />
       </div>
 
       <ul role="list" className="mt-3 divide-y divide-border-muted border-t border-border-muted">
@@ -259,13 +260,13 @@ export function PaymentPlanCard({
                 </p>
               </div>
               {open ? (
-                // One button style for every instalment action; equal widths on phone.
-                <div className="flex w-full shrink-0 items-center gap-2 pl-11 sm:w-auto sm:pl-0 [&>*]:flex-1 sm:[&>*]:flex-none">
+                // One button style. On phone only "Mark paid" shows; Pay link and Waive sit in "⋯".
+                <div className="flex w-full shrink-0 items-center gap-2 pl-11 sm:w-auto sm:pl-0">
                   {paystackEnabled && !payLinks[ins.id] && (
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="max-md:h-11"
+                      className="hidden sm:inline-flex"
                       loading={linkingId === ins.id}
                       onClick={() => generatePayLink(ins.id, plan.id)}
                       leadingIcon={<Link2 aria-hidden="true" />}
@@ -277,7 +278,7 @@ export function PaymentPlanCard({
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="max-md:h-11"
+                    className="hidden sm:inline-flex"
                     disabled={loading}
                     onClick={() => markInstallment(ins.id, plan.id, 'waived')}
                     leadingIcon={<Minus aria-hidden="true" />}
@@ -287,13 +288,34 @@ export function PaymentPlanCard({
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="max-md:h-11"
+                    className="flex-1 max-md:h-11 sm:flex-none"
                     loading={loading}
                     onClick={() => markInstallment(ins.id, plan.id, 'paid')}
                     leadingIcon={<Check aria-hidden="true" />}
                   >
                     Mark paid
                   </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton
+                        variant="secondary"
+                        className="shrink-0 sm:hidden"
+                        label={`More actions for instalment ${ins.installment_number}`}
+                        icon={<MoreHorizontal />}
+                        disabled={loading || linkingId === ins.id}
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {paystackEnabled && !payLinks[ins.id] && (
+                        <DropdownMenuItem icon={<Link2 />} onSelect={() => generatePayLink(ins.id, plan.id)}>
+                          Create pay link
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem icon={<Minus />} onSelect={() => markInstallment(ins.id, plan.id, 'waived')}>
+                        Waive instalment
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               ) : (
                 <StatusBadge status={ins.status} size="sm" label={actualCfg.label} />

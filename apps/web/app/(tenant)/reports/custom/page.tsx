@@ -211,7 +211,8 @@ export default async function CustomReportPage({
   const groupLabel = groups.find((g) => g.value === groupBy)?.label ?? groupBy
 
   return (
-    <div className="flex flex-col gap-6">
+    // Same width as Data export and Scheduled reports.
+    <div className="flex w-full max-w-4xl flex-col gap-6">
       <PageHeader
         className="mb-0"
         breadcrumbs={[REPORTS_CRUMB, { label: 'Custom report' }]}

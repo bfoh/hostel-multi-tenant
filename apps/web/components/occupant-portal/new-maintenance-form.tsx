@@ -35,11 +35,13 @@ async function preparePhoto(file: File): Promise<File | string> {
   return file
 }
 
+// Each level has its own tint as well as its own mark (1, 2, 3 bars, then a
+// triangle), so they can't be confused at a glance.
 const PRIORITIES = [
-  { value: 'low',    label: 'Low',    desc: 'No rush. A loose hinge, a dim bulb.' },
-  { value: 'medium', label: 'Normal', desc: 'In a day or two. A slow drain, one socket out.' },
-  { value: 'high',   label: 'High',   desc: 'Today. No hot water, toilet won’t flush.' },
-  { value: 'urgent', label: 'Urgent', desc: 'Right now. No water, sparks, flooding, door won’t lock.' },
+  { value: 'low',    label: 'Low',    when: 'No rush',         desc: 'A loose hinge, a dim bulb.',                 tint: 'bg-surface-sunken text-text-secondary', word: 'text-text-primary' },
+  { value: 'medium', label: 'Normal', when: 'In a day or two', desc: 'A slow drain, one socket out.',              tint: 'bg-info-subtle text-info',              word: 'text-text-primary' },
+  { value: 'high',   label: 'High',   when: 'Today',           desc: 'No hot water, toilet won’t flush.',          tint: 'bg-warning-subtle text-warning',        word: 'text-warning' },
+  { value: 'urgent', label: 'Urgent', when: 'Right now',       desc: 'No water, sparks, flooding, door won’t lock.', tint: 'bg-danger-subtle text-danger',          word: 'text-danger' },
 ]
 
 const CATEGORY_ERROR = 'Please select a category.'
@@ -51,14 +53,14 @@ const chip = cn(
   'relative inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-full border border-border-strong bg-surface px-3.5 text-sm font-medium text-text-secondary transition-colors duration-fast',
   'hover:border-border-input hover:text-text-primary',
   'has-[:checked]:border-prop has-[:checked]:bg-prop-soft has-[:checked]:text-prop-text',
-  'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-prop-text',
+  'focus-ring-within-prop',
   '[&_svg]:size-4 [&_svg]:shrink-0',
 )
 const levelCard = cn(
   'relative flex min-h-16 cursor-pointer select-none flex-col justify-center gap-0.5 rounded-lg border border-border-strong bg-surface px-3 py-2.5 transition-colors duration-fast',
   'hover:border-border-input',
   'has-[:checked]:border-prop has-[:checked]:bg-prop-soft has-[:checked]:shadow-[inset_0_0_0_2px_rgb(var(--prop))]',
-  'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-prop-text',
+  'focus-ring-within-prop',
 )
 
 /** 2 px solid focus ring in the property colour (1 px border + 1 px shadow),
@@ -70,9 +72,8 @@ export function NewMaintenanceForm(_props: { color: string }) {
   const titleRef = useRef<HTMLInputElement>(null)
 
   const [category,    setCategory]    = useState('')
-  // Nothing is preselected. If the guest skips it, the request is sent
-  // without a level and is saved as Normal, the same as before.
-  const [priority,    setPriority]    = useState('')
+  // Normal is preselected: 'medium' is the value the API saves by default.
+  const [priority,    setPriority]    = useState('medium')
   const [title,       setTitle]       = useState('')
   const [description, setDescription] = useState('')
   const [submitting,  setSubmitting]  = useState(false)
@@ -149,7 +150,9 @@ export function NewMaintenanceForm(_props: { color: string }) {
     <form onSubmit={submit} noValidate data-report-form="" className="space-y-7 pb-4 lg:pb-0">
       {/* The tab bar is hidden here; the Send bar (72 px + safe area) takes
           its place, so keep focused fields 16 px clear of it (WCAG 2.4.11). */}
-      <style>{`@media (max-width:1023.98px){html:has([data-report-form]){scroll-padding-bottom:calc(73px + env(safe-area-inset-bottom) + 16px)}}`}</style>
+      <style>{`@media (max-width:1023.98px){html:has([data-report-form]){scroll-padding-bottom:calc(73px + env(safe-area-inset-bottom) + 24px);scroll-behavior:auto}}`}</style>
+
+      <p className="-mb-3 text-[13px] text-text-tertiary">Everything is needed unless it says (optional).</p>
 
       {/* What kind of problem */}
       <fieldset id="category-group" aria-describedby={categoryError ? 'category-error' : undefined}>
@@ -211,10 +214,7 @@ export function NewMaintenanceForm(_props: { color: string }) {
 
       {/* Urgency */}
       <fieldset>
-        <legend className="mb-1 text-sm font-medium text-text-primary">
-          How urgent is it? <span className="font-normal text-text-tertiary">(optional)</span>
-        </legend>
-        <p className="mb-3 text-[13px] text-text-tertiary">Leave it blank and it’s sent as Normal.</p>
+        <legend className="mb-3 text-sm font-medium text-text-primary">How urgent is it?</legend>
         <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
           {PRIORITIES.map(p => (
             <label key={p.value} className={levelCard}>
@@ -226,11 +226,16 @@ export function NewMaintenanceForm(_props: { color: string }) {
                 onChange={() => setPriority(p.value)}
                 className="sr-only"
               />
-              <span className="flex items-center gap-2">
-                <PriorityIcon level={p.value} />
-                <span className={cn('text-[15px] font-medium', p.value === 'urgent' ? 'text-danger' : p.value === 'high' ? 'text-warning' : 'text-text-primary')}>{p.label}</span>
+              <span className="flex items-center gap-2.5">
+                <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-md', p.tint)}>
+                  <PriorityIcon level={p.value} className="scale-125" />
+                </span>
+                <span className="min-w-0 leading-5">
+                  <span className={cn('block text-[15px] font-medium', p.word)}>{p.label}</span>
+                  <span className="block text-[13px] text-text-secondary">{p.when}</span>
+                </span>
               </span>
-              <span className="text-[13px] leading-[18px] text-text-secondary [text-wrap:pretty]">{p.desc}</span>
+              <span className="mt-1 text-[13px] leading-[18px] text-text-tertiary [text-wrap:pretty]">{p.desc}</span>
             </label>
           ))}
         </div>
@@ -344,7 +349,7 @@ function PhotoPicker({
         ) : (
           // A real <label> tap opens the picker everywhere, including the iOS
           // app's WebView (Take Photo / Photo Library), with no scripted click.
-          <label className={cn(tile, 'cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-prop-text')}>
+          <label className={cn(tile, 'cursor-pointer focus-ring-within-prop')}>
             {tileBody}
             <input
               type="file"

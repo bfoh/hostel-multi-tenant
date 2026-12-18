@@ -25,6 +25,12 @@
 }
 
 @layer base {
+  /* Default size for .ref-number; :where() keeps it at zero specificity so a
+     text-* class on the element (e.g. a big check-in code) wins. */
+  :where(.ref-number) {
+    font-size: 0.8125rem;
+  }
+
   /* ── PRIMITIVE COLOURS ───────────────────────────────────────── */
   :root {
     /* Warm neutrals (owner app). Hex in comments; contrast on white. */
@@ -357,7 +363,6 @@
   /* Booking reference, invoice numbers, codes people type */
   .ref-number {
     font-family: var(--font-cedi), var(--font-mono), 'JetBrains Mono', monospace;
-    font-size: 0.8125rem;
     letter-spacing: 0.02em;
   }
 
@@ -391,6 +396,16 @@
       mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
       -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
     }
+  }
+
+  /* Focus ring on a wrapper (label, tile) whose hidden input has keyboard focus. */
+  .focus-ring-within:has(:focus-visible) {
+    outline: 2px solid hsl(var(--color-brand-text));
+    outline-offset: 2px;
+  }
+  .focus-ring-within-prop:has(:focus-visible) {
+    outline: 2px solid rgb(var(--prop-text));
+    outline-offset: 2px;
   }
 
   /* Public focus rings */

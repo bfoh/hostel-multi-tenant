@@ -94,7 +94,7 @@ export default async function OccupantThreadPage({ params }: PageProps) {
     <div
       className="fixed inset-0 z-40 flex flex-col bg-surface pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:static lg:z-auto lg:-mb-4 lg:h-[calc(100dvh-3.5rem-4rem-env(safe-area-inset-top))] lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:p-0"
     >
-      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-surface px-1 py-1.5 sm:px-2">
+      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 py-1.5 sm:px-3">
         <Link
           href="/occupant-portal/messages"
           aria-label="Back to messages"

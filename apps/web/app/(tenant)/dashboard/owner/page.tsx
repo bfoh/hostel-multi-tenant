@@ -135,8 +135,9 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
         toolbar={<PeriodSwitch current={tab} />}
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-        <div className="min-w-0 lg:col-span-3">
+      {/* Both card rows sit on one 12-column grid (7 + 5), so their edges line up */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-7">
           <HeroCard
             primary={primary}
             comparison={comparison}
@@ -146,16 +147,20 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
             sdlwDelta={sdlwDelta}
           />
         </div>
-        <div className="min-w-0 lg:col-span-2">
+        <div className="min-w-0 lg:col-span-5">
           <RevenueByMethod primary={primary} rollup={rollup} ranged={ranged} />
         </div>
       </div>
 
       <KpiStrip primary={primary} rollup={rollup} ranged={ranged} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <ActivityCard primary={primary} rollup={rollup} ranged={ranged} primaryDate={primaryDate} />
-        <OpenIssuesCard primary={primary} ranged={ranged} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="min-w-0 lg:col-span-7">
+          <ActivityCard primary={primary} rollup={rollup} ranged={ranged} primaryDate={primaryDate} />
+        </div>
+        <div className="min-w-0 lg:col-span-5">
+          <OpenIssuesCard primary={primary} ranged={ranged} />
+        </div>
       </div>
 
       {/* Outlook (only meaningful for today/yesterday) */}

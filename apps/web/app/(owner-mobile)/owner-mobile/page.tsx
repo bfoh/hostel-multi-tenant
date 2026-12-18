@@ -50,12 +50,9 @@ export default async function OwnerMobileTodayPage() {
       />
 
       {todayReport ? (
-        // Below 380 px the four KPI tiles stack one per row, so a six-figure
-        // amount ("GH₵35,050.00") never runs into the divider. Page-level
-        // override of the kit StatStrip's two-up grid (lead asked to adopt it).
-        <div className="max-[379px]:[&_div.grid-cols-2]:grid-cols-1">
-          <DigestCard report={todayReport} yesterday={yesterdayReport ?? null} links />
-        </div>
+        // Below 380 px the four KPI tiles stack one per row (kit stackNarrow),
+        // so a six-figure amount never runs into the divider.
+        <DigestCard report={todayReport} yesterday={yesterdayReport ?? null} links stackNarrow />
       ) : (
         <div className="rounded-lg border border-border bg-surface">
           <EmptyState

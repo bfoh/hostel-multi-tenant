@@ -11,8 +11,7 @@ import { UserPlus, Users, BedDouble } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
-import { Input, Textarea } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { Combobox } from '@/components/ui/combobox'
 import { DatePicker } from '@/components/ui/date-picker'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -183,7 +182,6 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
   }
 
   const occupantValue = watch('occupant_id') ?? ''
-  const source = watch('source')
   const guestNoun = isHotel ? 'guest' : 'occupant'
   const selectedOccupant = occupants.find((o) => o.id === occupantValue)
   const nights =
@@ -299,7 +297,6 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
       <input type="hidden" {...register('room_id')} />
       <input type="hidden" {...register('check_in_date')} />
       <input type="hidden" {...register('check_out_date')} />
-      <input type="hidden" {...register('source')} />
 
       {/* Summary: right rail on wide screens; above the submit bar on phone and tablet. */}
       <FormPage aside={<div className="hidden xl:block">{summary}</div>}>
@@ -446,16 +443,13 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
                 </Field>
               )}
               <Field label="Booking source">
-                <Select
-                  value={source}
-                  onValueChange={(v) => setValue('source', v as FormValues['source'], { shouldDirty: true })}
-                  options={[
-                    { value: 'walk_in', label: 'Walk-in' },
-                    { value: 'phone', label: 'Phone' },
-                    { value: 'website', label: 'Website' },
-                    { value: 'referral', label: 'Referral' },
-                  ]}
-                />
+                {/* Native select: the chosen value is in the server HTML, never blank before hydration. */}
+                <NativeSelect {...register('source')}>
+                  <option value="walk_in">Walk-in</option>
+                  <option value="phone">Phone</option>
+                  <option value="website">Website</option>
+                  <option value="referral">Referral</option>
+                </NativeSelect>
               </Field>
             </FormGrid>
           </FormSection>

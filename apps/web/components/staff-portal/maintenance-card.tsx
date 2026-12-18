@@ -75,7 +75,7 @@ export function MaintenanceCard({ req }: { req: Request; color?: string }) {
   const reported = new Date(Math.min(new Date(req.created_at).getTime(), Date.now()))
   const roomNo = room?.room_number ? String(room.room_number) : null
   // "A-103" reads on its own; a bare number needs "Room".
-  const roomText = roomNo ? (/^\d+$/.test(roomNo) ? `Room ${roomNo}` : roomNo) : null
+  const roomText = roomNo ? `Room ${roomNo}` : null
   // The one relative-time formatter, shared with the guest pages.
   const meta = [categoryLabel(req.category), formatRelative(reported)].join(' · ')
 
@@ -93,20 +93,19 @@ export function MaintenanceCard({ req }: { req: Request; color?: string }) {
           <Icon />
         </span>
         <span className="min-w-0 flex-1">
-          {/* Title gets the full width (two lines at most); room first, as staff look rooms up. */}
-          <span className="line-clamp-2 text-[15px] font-medium leading-5 text-text-primary [text-wrap:pretty]">
-            {roomText && <span className="num text-text-secondary">{roomText} · </span>}
-            {req.title}
-          </span>
-          {/* Details row, as on the guest list: "▮▮▮ Urgent · Plumbing · 1d ago", then the status chip.
-              The details never wrap; the chip drops to the next line only on very narrow screens. */}
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap text-[13px] leading-[18px] text-text-tertiary">
-              <PriorityIndicator level={req.priority} className="text-[13px]" />
-              <span aria-hidden="true">·</span>
-              <span className="truncate" suppressHydrationWarning>{meta}</span>
+          {/* Top line: title (three lines at most, so the room and the fault both show), status pinned top-right beside the chevron. */}
+          <span className="flex items-start justify-between gap-3">
+            <span className="line-clamp-3 min-w-0 text-[15px] font-medium leading-5 text-text-primary [text-wrap:pretty]">
+              {roomText && <>{roomText} · </>}
+              {req.title}
             </span>
-            <StatusBadge status={status} size="sm" className="ml-auto shrink-0" />
+            <StatusBadge status={status} size="sm" className="mt-px shrink-0" />
+          </span>
+          {/* Details row, as on the guest list: "Urgent · Plumbing · 1d ago", never wrapping. */}
+          <span className="mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[13px] leading-[18px] text-text-tertiary">
+            <PriorityIndicator level={req.priority} className="text-[13px]" />
+            <span aria-hidden="true">·</span>
+            <span className="truncate" suppressHydrationWarning>{meta}</span>
           </span>
         </span>
         <ChevronDown

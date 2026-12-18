@@ -41,37 +41,52 @@ export default async function OccupantFoodPage() {
 
   // The guest's order still in progress, if any: read-only, same table and
   // filters as the order page, so the menu can link to it.
-  const { data: active } = await admin
+  // The guest's orders still in progress: read-only, same table and filters
+  // as the order page, so the menu can link to each one.
+  const { data: activeRows } = await admin
     .from('food_orders')
     .select('id, order_ref, status')
     .eq('tenant_id', session.tenantId)
     .eq('occupant_id', session.occupantId)
     .in('status', ['placed', 'preparing', 'ready'])
     .order('placed_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  const activeLabel: Record<string, string> = { placed: 'Sent to the kitchen', preparing: 'Being prepared', ready: 'Ready to collect' }
+    .limit(3)
+  const active = (activeRows ?? []) as { id: string; order_ref: string; status: string }[]
+  // The same words as the steps on the order page.
+  const stepWord: Record<string, string> = { placed: 'Placed', preparing: 'Preparing', ready: 'Ready' }
 
   return (
     <div>
-      <PortalPageHeader title="Today’s menu" description="Order for pickup. Pay online or when you collect." />
-      {active && (
-        <Link
-          href={`/occupant-portal/food/orders/${active.id}`}
-          className={cn(
-            'mb-4 flex min-h-14 items-center gap-3 rounded-xl border px-4 py-3 transition-colors duration-fast focus-visible:outline-offset-2',
-            active.status === 'ready' ? 'border-success-border bg-success-subtle hover:bg-success-subtle/70' : 'border-border bg-surface hover:bg-surface-raised',
-          )}
-        >
-          <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', active.status === 'ready' ? 'bg-surface text-success' : 'bg-prop-soft text-prop-text')}>
-            <ChefHat className="size-[18px]" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-medium leading-5 text-text-primary">Your order {active.order_ref}</span>
-            <span className="block text-[13px] leading-[18px] text-text-secondary">{activeLabel[active.status] ?? 'In progress'} · Track it</span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
-        </Link>
+      <PortalPageHeader title="Food" description="Today’s menu. Order for pickup, pay online or when you collect." />
+      {active.length > 0 && (
+        <section aria-label="Your orders in progress" className="mb-4 overflow-hidden rounded-xl border border-border bg-surface">
+          <ul role="list" className="divide-y divide-border-muted">
+            {active.map((o) => {
+              const ready = o.status === 'ready'
+              return (
+                <li key={o.id}>
+                  <Link
+                    href={`/occupant-portal/food/orders/${o.id}`}
+                    className={cn(
+                      'flex min-h-14 items-center gap-3 px-4 py-3 transition-colors duration-fast focus-visible:outline-offset-[-2px]',
+                      ready ? 'bg-success-subtle hover:bg-success-subtle/70' : 'hover:bg-surface-raised',
+                    )}
+                  >
+                    <ChefHat className={cn('size-5 shrink-0', ready ? 'text-success' : 'text-text-secondary')} aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-medium leading-5 text-text-primary">Order {o.order_ref}</span>
+                      <span className={cn('block text-[13px] leading-[18px]', ready ? 'font-medium text-success' : 'text-text-secondary')}>
+                        {stepWord[o.status] ?? 'In progress'}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[13px] font-medium text-prop-text">Track</span>
+                    <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
       <MenuGrid categories={categories} items={items} color={session.tenantColor} />
     </div>

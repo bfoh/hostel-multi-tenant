@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { headers } from 'next/headers'
 import { BedDouble } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
@@ -12,7 +13,7 @@ import { applySearchTerms, DEFAULT_LIST_PAGE_SIZE, normalisePage } from '@/lib/d
 import { ListPagination } from '@/components/ui/list-pagination'
 import { PageHeader, SectionHeader } from '@/components/ui/page-header'
 import { LinkTabs } from '@/components/ui/tabs'
-import { SearchInput } from '@/components/ui/filter-bar'
+import { RoomSearch } from '@/components/housekeeping/room-search'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatStrip, Stat } from '@/components/ui/stat'
@@ -165,11 +166,11 @@ export default async function HousekeepingPage({
               count: f.value === 'all' ? undefined : counts[f.value as keyof typeof counts],
             }))}
           />
-          <form method="get" role="search" className="flex w-full gap-2 md:w-72">
-            {status !== 'all' && <input type="hidden" name="status" value={status} />}
-            <SearchInput name="q" defaultValue={q} placeholder="Search room or block" className="flex-1" />
-            <Button type="submit" variant="secondary" className="md:hidden">Search</Button>
-          </form>
+          <div role="search" className="w-full md:w-72">
+            <Suspense fallback={<div className="h-11 rounded-md border border-border-input bg-surface md:h-9" />}>
+              <RoomSearch initial={q} />
+            </Suspense>
+          </div>
         </div>
 
         {rooms.length === 0 ? (

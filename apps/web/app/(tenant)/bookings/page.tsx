@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: 'Bookings' }
 
 const STATUSES = [
   { value: 'all', label: 'All' },
-  { value: 'pending_payment', label: 'Awaiting payment' },
+  { value: 'pending_payment', label: 'Not paid' },
   { value: 'confirmed', label: 'Confirmed' },
   { value: 'checked_in', label: 'Checked in' },
   { value: 'checked_out', label: 'Checked out' },

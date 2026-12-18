@@ -7,7 +7,9 @@ import { redirect } from 'next/navigation'
 import { ArrowRight, Wrench } from 'lucide-react'
 import { getBookings } from '@/lib/data/bookings'
 import { AMOUNT_ROLES } from '@/components/mobile-portal/amount-roles'
-import { taskPriority, taskState, isTaskOverdue, roomLabel, dueLabel } from '@/components/mobile-portal/task-utils'
+import { taskPriority, taskState, isTaskOverdue, roomLabel, dueLabel, splitRoomsByDay, roomsSummary } from '@/components/mobile-portal/task-utils'
+
+const ARRIVAL_STATUSES = ['pending_payment', 'pending_confirmation', 'confirmed', 'checked_in', 'checked_out']
 import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
 import { ListRow } from '@/components/ui/list-row'
 import { getTenantToday, getDailyReport } from '@/lib/reports/daily'
@@ -74,7 +76,6 @@ export default async function StaffMobileHomePage() {
           .select('id, status, priority, notes, due_by, rooms:rooms(room_number, block)')
           .eq('tenant_id', tenantId)
           .eq('assigned_to', staffProfile.id)
-          .neq('status', 'done')
           .order('created_at', { ascending: false })
           .limit(50)
       : Promise.resolve({ data: [] }),
@@ -91,18 +92,22 @@ export default async function StaffMobileHomePage() {
       || Number(isTaskOverdue(b)) - Number(isTaskOverdue(a))
       || RANK[taskPriority(a.priority)] - RANK[taskPriority(b.priority)]
       || String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999')))
-  // Same day split as the Tasks tab, so both screens give the same count.
-  const openHk = ((nextTasksRaw ?? []) as any[]).filter((t) => taskState(t.status) !== 'done')
-  const hkDay = (t: any) => (t.due_by ? toISODate(t.due_by) : null)
-  const tomorrowIso = toISODate(new Date(Date.now() + 86400000))
-  const hkToday = openHk.filter((t) => { const d = hkDay(t); return !d || d <= today }).length
-  const hkTomorrow = openHk.filter((t) => hkDay(t) === tomorrowIso).length
+  // Same day split and wording as the Tasks tab (shared helper), so both
+  // screens give the same counts.
+  const hkSplit = splitRoomsByDay(((nextTasksRaw ?? []) as any[]).map((t) => ({ ...t, due_date: t.due_by })))
   const toArrive = ((todaysBookings ?? []) as any[]).filter((b) =>
-    String(b.check_in_date ?? '').slice(0, 10) === today && ['enquiry', 'pending_payment', 'confirmed'].includes(b.status))
+    String(b.check_in_date ?? '').slice(0, 10) === today && ARRIVAL_STATUSES.includes(b.status))
   const showAmounts = AMOUNT_ROLES.includes(tenantRole)
-  // One definition of arrivals everywhere: checking in today, not yet in.
+  // One definition of arrivals everywhere (the daily report's, migration 163):
+  // due in today and held, confirmed, checked in or already checked out.
   // "Not paid" = nothing paid yet on a booking that has a price.
+  const toConfirm = toArrive.filter((b) => b.status === 'pending_confirmation').length
   const notPaid = toArrive.filter((b) => Number(b.final_amount ?? 0) > 0 && Number(b.paid_amount ?? 0) <= 0).length
+  // "2 to confirm · 1 not paid": what still needs doing about today's arrivals.
+  const arrivalHint = [
+    toConfirm > 0 ? `${toConfirm} to confirm` : null,
+    showAmounts && notPaid > 0 ? `${notPaid} not paid` : null,
+  ].filter(Boolean).join(' · ') || 'Checking in today'
 
   const tasks       = myTaskCount ?? 0
   const openMaint   = openMaintCount ?? 0
@@ -114,17 +119,15 @@ export default async function StaffMobileHomePage() {
   // One role-aware line about the shift, and the one place to go next.
   const shift = isHousekeeper
     ? {
-        line: tasks > 0
-          ? hkToday > 0 || hkTomorrow > 0
-            ? `${plural(hkToday, 'room')} to clean today${hkTomorrow > 0 ? `, ${hkTomorrow} tomorrow` : ''}.`
-            : `${plural(tasks, 'room')} to clean, assigned to you.`
+        line: tasks > 0 || hkSplit.done.length > 0
+          ? `${roomsSummary(hkSplit)}.`
           : 'No rooms assigned to you right now.',
         cta: { href: '/staff-mobile/tasks', label: tasks > 0 ? 'See my rooms' : 'Open my tasks' },
       }
     : isFrontDesk
       ? {
           line: arrivals + departures > 0
-            ? `Today: ${arrivals} arriving · ${departures} departing`
+            ? `Today: ${arrivals} arriving · ${departures} leaving`
             : 'No arrivals or departures expected today.',
           cta: { href: '/staff-mobile/bookings', label: arrivals > 0 ? 'See today’s arrivals' : 'See bookings' },
         }
@@ -166,7 +169,7 @@ export default async function StaffMobileHomePage() {
           /* What a cleaner plans around: rooms turning over and repairs. */
           <>
             <StatStrip columns={2}>
-              <Stat label="Departing" value={departures} hint="Leaving today" href="/staff-mobile/bookings?show=today" />
+              <Stat label="Leaving" value={departures} hint="Checking out today" href="/staff-mobile/bookings?show=today" />
               <Stat label="Arriving" value={arrivals} hint="Checking in today" href="/staff-mobile/bookings?show=today" />
             </StatStrip>
             <ul role="list" className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -189,10 +192,10 @@ export default async function StaffMobileHomePage() {
             <Stat
               label="Arriving"
               value={arrivals}
-              hint={showAmounts && notPaid > 0 ? `${notPaid} not paid` : 'Checking in today'}
+              hint={arrivalHint}
               href="/staff-mobile/bookings?show=today"
             />
-            <Stat label="Departing" value={departures} hint="Checking out today" href="/staff-mobile/bookings?show=today" />
+            <Stat label="Leaving" value={departures} hint="Checking out today" href="/staff-mobile/bookings?show=today" />
             <Stat
               label="Open repairs"
               value={openMaint}
@@ -235,7 +238,7 @@ export default async function StaffMobileHomePage() {
 
       {!isHousekeeperRole && toArrive.length > 0 && (
         <MobileGroup
-          title={showAmounts && notPaid > 0 ? `Arriving today · ${notPaid} not paid` : 'Arriving today'}
+          title={arrivalHint !== 'Checking in today' ? `Arriving today · ${arrivalHint}` : 'Arriving today'}
           action={toArrive.length > 3 ? <Link href="/staff-mobile/bookings?show=today" className="inline-flex min-h-11 items-center font-medium text-brand-text">See all {toArrive.length}</Link> : undefined}
         >
           {toArrive.slice(0, 3).map((b) => {

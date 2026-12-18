@@ -54,7 +54,7 @@ async function getRecentTenants() {
   const admin = createAdminClient()
   const { data } = await admin
     .from('tenants')
-    .select('id, name, slug, status, plan, created_at')
+    .select('id, name, slug, status, plan, business_type, created_at')
     .order('created_at', { ascending: false })
     .limit(10)
   return data ?? []
@@ -88,14 +88,13 @@ export default async function AdminOverviewPage() {
       </StatStrip>
       <h2 className="sr-only">Activity</h2>
       <StatStrip columns={3} className="mb-8">
-        <Stat label="Rooms" value={formatNumber(stats.totalRooms)} hint="Across all properties" />
-        <Stat label="Bookings" value={formatNumber(stats.totalBookings)} hint="All time" />
         <Stat
           label="Earned (all time)"
           value={<Money value={stats.totalRevenue} />}
           hint="Booking income, all properties"
-          className="[@container(max-width:599px)]:col-span-2"
         />
+        <Stat label="Rooms" value={formatNumber(stats.totalRooms)} hint="Across all properties" />
+        <Stat label="Bookings" value={formatNumber(stats.totalBookings)} hint="All time" />
       </StatStrip>
 
       <div>
@@ -128,7 +127,7 @@ export default async function AdminOverviewPage() {
                         <RowLink href={`/admin/tenants/${t.id}`}>{t.name}</RowLink>
                         <span className="ref-number block text-text-tertiary">{t.slug}</span>
                       </TD>
-                      <TD muted>{planLabel(t.plan)}</TD>
+                      <TD muted>{planLabel(t.plan, t.business_type)}</TD>
                       <TD>
                         <TenantStatusBadge status={t.status} />
                       </TD>
@@ -146,7 +145,7 @@ export default async function AdminOverviewPage() {
                   key={t.id}
                   href={`/admin/tenants/${t.id}`}
                   title={t.name}
-                  subtitle={`${planLabel(t.plan)} · Joined ${formatDate(t.created_at)}`}
+                  subtitle={`${planLabel(t.plan, t.business_type)} · Joined ${formatDate(t.created_at)}`}
                   meta={<TenantStatusBadge status={t.status} />}
                 />
               ))}

@@ -7,9 +7,8 @@ import { ChevronDown, Sparkles, Wrench } from 'lucide-react'
 import { EmptyState } from '@/components/ui/feedback'
 import { MobilePageTitle } from '@/components/owner-mobile/mobile-shell'
 import { TaskCard } from '@/components/staff-portal/task-card'
-import { taskState, taskPriority, isTaskOverdue } from '@/components/mobile-portal/task-utils'
+import { taskState, taskPriority, isTaskOverdue, splitRoomsByDay, roomsSummary } from '@/components/mobile-portal/task-utils'
 import { MaintenanceCard } from '@/components/staff-portal/maintenance-card'
-import { toISODate } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Tasks · Staff' }
 export const dynamic = 'force-dynamic'
@@ -71,19 +70,14 @@ export default async function StaffMobileTasksPage() {
     || String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999'))
   const hkPending = hkTasks.filter((t) => taskState(t.status) !== 'done').sort(byUrgency)
   const hkDone    = hkTasks.filter((t) => taskState(t.status) === 'done')
-  const overdueCount = hkPending.filter((t) => isTaskOverdue(t)).length
 
-  // Split by due day: today (with anything overdue or undated), tomorrow, later.
-  const todayIso    = toISODate(new Date())
-  const tomorrowIso = toISODate(new Date(Date.now() + 86400000))
-  const dueDay = (t: any) => (t.due_date ? toISODate(t.due_date) : null)
+  // Split by due day with the same helper Home uses, so both screens agree.
+  const split = splitRoomsByDay(hkPending)
   const hkGroups = [
-    { key: 'today',    label: 'Today',    rows: hkPending.filter((t) => { const d = dueDay(t); return !d || d <= todayIso }) },
-    { key: 'tomorrow', label: 'Tomorrow', rows: hkPending.filter((t) => dueDay(t) === tomorrowIso) },
-    { key: 'later',    label: 'Later',    rows: hkPending.filter((t) => { const d = dueDay(t); return !!d && d > tomorrowIso }) },
+    { key: 'today',    label: 'Today',    rows: split.today },
+    { key: 'tomorrow', label: 'Tomorrow', rows: split.tomorrow },
+    { key: 'later',    label: 'Later',    rows: split.later },
   ].filter((g) => g.rows.length > 0)
-  const todayCount = hkGroups.find((g) => g.key === 'today')?.rows.length ?? 0
-  const tomorrowCount = hkGroups.find((g) => g.key === 'tomorrow')?.rows.length ?? 0
 
   // Front desk and other non-cleaning roles only see the repairs list,
   // unless someone has assigned them a room anyway.
@@ -99,11 +93,7 @@ export default async function StaffMobileTasksPage() {
 
   // The repairs count lives on its own section heading, so it isn't repeated here.
   const summary = showHousekeeping
-    ? [
-        todayCount === 1 ? '1 room today' : `${todayCount} rooms today`,
-        overdueCount > 0 ? `${overdueCount} overdue` : null,
-        tomorrowCount > 0 ? `${tomorrowCount} tomorrow` : null,
-      ].filter(Boolean).join(' · ')
+    ? roomsSummary({ ...split, done: splitRoomsByDay(hkTasks).done })
     : 'Repairs reported by guests and staff, most urgent first.'
   // One heading per group of rooms: "My rooms today · 8", not two stacked labels.
   const groupTitle = (key: string, label: string) =>

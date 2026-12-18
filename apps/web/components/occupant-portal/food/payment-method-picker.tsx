@@ -48,8 +48,10 @@ export function PaymentMethodPicker({ total, onlineEnabled }: {
 
   return (
     <div data-cart-actions="" className="space-y-6 pb-24 lg:pb-0">
-      {/* Keep the note field 16 px clear of the Place order bar + tab bar (WCAG 2.4.11). */}
-      <style>{`@media (max-width:1023.98px){html:has([data-cart-actions]){scroll-padding-bottom:calc(var(--tabbar-h,3.5rem) + env(safe-area-inset-bottom) + 73px + 16px)}}`}</style>
+      {/* Keep the note field clear of the Place order bar (73 px) + tab bar
+          (WCAG 2.4.11). Focus scrolling is instant here: a smooth scroll
+          leaves the field under the bar while it animates. */}
+      <style>{`@media (max-width:1023.98px){html:has([data-cart-actions]){scroll-padding-bottom:calc(var(--tabbar-h,3.5rem) + env(safe-area-inset-bottom) + 73px + 24px);scroll-behavior:auto}}`}</style>
       <RadioGroup
         name="payment_method"
         legend="How will you pay?"

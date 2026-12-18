@@ -180,7 +180,7 @@ export default async function SecurityPage({
                     <TH>Purpose</TH>
                     <TH>Visiting</TH>
                     <TH>Checked in</TH>
-                    <TH>Checked out</TH>
+                    <TH>Status</TH>
                     <TH align="right"><span className="sr-only">Check out and pass</span></TH>
                   </TR>
                 </THead>
@@ -194,12 +194,12 @@ export default async function SecurityPage({
                       <TD muted>{sentence(v.purpose) || '—'}</TD>
                       <TD muted>
                         {v.host_name ?? '—'}
-                        {v.room_number && <span className="block text-[13px] text-text-tertiary">{roomLabel(v.room_number)}</span>}
+                        {v.room_number && <span className="block whitespace-nowrap text-[13px] text-text-tertiary">{roomLabel(v.room_number)}</span>}
                       </TD>
                       <TD muted className="whitespace-nowrap">{when(v.check_in_at)}</TD>
                       <TD className="whitespace-nowrap">
                         {v.check_out_at ? (
-                          <span className="text-text-secondary">{when(v.check_out_at)}</span>
+                          <span className="text-text-secondary">Left {when(v.check_out_at)}</span>
                         ) : (
                           <StatusBadge status="active" label="On site" />
                         )}
@@ -223,7 +223,13 @@ export default async function SecurityPage({
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-medium text-text-primary">{v.visitor_name}</p>
                       <p className="text-[13px] text-text-tertiary">
-                        {[v.host_name ? `Visiting ${v.host_name}` : sentence(v.purpose), roomLabel(v.room_number)].filter(Boolean).join(' · ')}
+                        {v.host_name ? `Visiting ${v.host_name}` : sentence(v.purpose)}
+                        {v.room_number && (
+                          <>
+                            {' · '}
+                            <span className="whitespace-nowrap">{roomLabel(v.room_number)}</span>
+                          </>
+                        )}
                       </p>
                     </div>
                     {v.check_out_at ? (

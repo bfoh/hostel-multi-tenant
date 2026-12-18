@@ -50,19 +50,18 @@ describe('StayCard', () => {
 
   it('shows the stay type, location and unit price', () => {
     const t = text(renderToStaticMarkup(createElement(StayCard, { listing })))
-    expect(t).toContain('Student hostel')
-    expect(t).toContain('Accra, Greater Accra')
+    expect(t).toContain('Student hostel · Accra')
+    expect(t).not.toContain(', Accra')
     expect(t).toContain('per semester')
   })
 
   it('uses a designed cover with real facts, not a stock image, when there is no photo', () => {
     const html = renderToStaticMarkup(createElement(StayCard, { listing }))
     expect(html).not.toContain('<img')
-    expect(html).toContain('aria-label="Adenta Heights Hostel: no photos yet"')
+    // Round-2 design: a tint of the property's colour, its name and "Photos coming soon"
+    expect(html).toContain('aria-label="Adenta Heights Hostel: photos coming soon"')
     const t = text(html)
-    expect(t).toContain('No photos yet')
-    expect(t).toContain('AH')
-    expect(t).toContain('2 room types')
+    expect(t).toContain('Photos coming soon')
   })
 
   it("shows the owner's logo on the cover when there is no photo but a logo", () => {
@@ -76,14 +75,15 @@ describe('StayCard', () => {
       listing: { ...listing, name: 'KENTE HOUSE HOSTEL', address_city: 'accra' },
     })))
     expect(t).toContain('Kente House Hostel')
-    expect(t).toContain('Accra, Greater Accra')
+    // The card names the town only (the region stays in the photo's alt text)
+    expect(t).toContain('Student hostel · Accra')
   })
 
   it("leads with the owner's photo when there is one", () => {
     const html = renderToStaticMarkup(createElement(StayCard, { listing: { ...listing, hero_image_url: 'https://cdn.example/p.jpg' } }))
     expect(html).toContain('src="https://cdn.example/p.jpg"')
     expect(html).toContain('alt="Adenta Heights Hostel, Accra, Greater Accra"')
-    expect(text(html)).not.toContain('No photos yet')
+    expect(text(html)).not.toContain('Photos coming soon')
   })
 
   it('shows live beds free on hostels, calmly, and nothing when unknown', () => {
@@ -97,8 +97,7 @@ describe('StayCard', () => {
 
   it('labels apartments and hotels by their accommodation type', () => {
     const apt = text(renderToStaticMarkup(createElement(StayCard, { listing: { ...listing, business_type: 'hotel', accommodation_type: 'apartment', category_count: 1 } })))
-    expect(apt).toContain('Apartment')
-    expect(apt).toContain('1 room type')
+    expect(apt).toContain('Apartment · Accra')
   })
 })
 

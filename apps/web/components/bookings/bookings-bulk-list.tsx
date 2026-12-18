@@ -71,7 +71,7 @@ function balanceOf(b: Booking) {
 }
 
 /** The payment chip only when it adds something the booking status doesn't
- *  already say ("Awaiting payment" + "Unpaid" is the same fact twice). */
+ *  already say ("Not paid" + "Unpaid" is the same fact twice). */
 function showPaymentBadge(b: Booking) {
   // A cancelled or no-show booking owes nothing, so "Unpaid" or "Partial" would mislead.
   if (owesNothing(b.status) && b.payment_status !== 'paid' && b.payment_status !== 'refunded') return false
@@ -266,7 +266,7 @@ export function BookingsBulkList({
       {canSelect && !someSelected && (
         <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border-muted px-4 py-1.5">
           <p className="text-[13px] text-text-tertiary">
-            {selectMode ? 'Choose bookings to change several at once.' : <><span className="num">{bookings.length}</span> on this page</>}
+            {selectMode ? 'Choose bookings to change several at once.' : 'Change several bookings at once.'}
           </p>
           <Button
             size="sm"
@@ -412,10 +412,14 @@ export function BookingsBulkList({
                     )}
                   </TD>
                   <TD className="hidden lg:table-cell">
-                    {showPaymentBadge(b) ? (
+                    {/* Its own column, so "Unpaid" shows even beside "Not paid". */}
+                    {b.payment_status && !(owesNothing(b.status) && b.payment_status !== 'paid' && b.payment_status !== 'refunded') ? (
                       <StatusBadge status={b.payment_status} domain="payment" />
                     ) : (
-                      <span className="text-text-tertiary" aria-label="See status">—</span>
+                      <span className="text-text-tertiary">
+                        <span aria-hidden="true">—</span>
+                        <span className="sr-only">Nothing owed</span>
+                      </span>
                     )}
                   </TD>
                   <TD align="right" className="whitespace-nowrap">

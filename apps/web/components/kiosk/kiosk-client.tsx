@@ -29,6 +29,7 @@ export interface BookingResult {
 
 const ALLOWED_CHECK_IN_STATUSES = ['confirmed', 'pending_payment']
 const RESET_SECONDS = 8
+const HOLD_MS = 2000
 
 /**
  * Self check-in kiosk. Same lookup and check-in calls as before; the
@@ -51,6 +52,24 @@ export function KioskClient({
   const [errorMsg, setErrorMsg] = useState(initialError)
   const [fullscreen, setFullscreen] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState(RESET_SECONDS)
+
+  // Staff-only exit: revealed by a 2-second hold on the property name, hidden again after 10 s.
+  const [staffExit, setStaffExit] = useState(false)
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current)
+    holdTimer.current = null
+  }, [])
+  const startHold = useCallback(() => {
+    cancelHold()
+    holdTimer.current = setTimeout(() => setStaffExit(true), HOLD_MS)
+  }, [cancelHold])
+  useEffect(() => {
+    if (!staffExit) return
+    const t = setTimeout(() => setStaffExit(false), 10_000)
+    return () => clearTimeout(t)
+  }, [staffExit])
+  useEffect(() => cancelHold, [cancelHold])
   const inputRef = useRef<HTMLInputElement>(null)
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -151,16 +170,28 @@ export function KioskClient({
     <div className="fixed inset-0 z-[55] flex flex-col overflow-y-auto bg-surface pb-[env(safe-area-inset-bottom)]">
       {/* ── Top bar ──────────────────────────────────────────────── */}
       <header className="flex items-center justify-between gap-4 border-b border-border-muted px-5 py-4 sm:px-8">
-        <div className="min-w-0">
-          <p className="truncate font-display text-lg font-semibold leading-6 text-text-primary">{propertyName || 'Reception'}</p>
+        {/* Staff only: press and hold the property name for 2 seconds to
+            show "Leave kiosk". Guests see no way out of the kiosk. */}
+        <div
+          className="min-w-0 select-none [-webkit-touch-callout:none]"
+          onPointerDown={startHold}
+          onPointerUp={cancelHold}
+          onPointerLeave={cancelHold}
+          onPointerCancel={cancelHold}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <p className="line-clamp-2 font-display text-lg font-semibold leading-6 text-text-primary">{propertyName || 'Reception'}</p>
           <p className="text-[13px] text-text-tertiary">Self check-in</p>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <Clock />
           {phase !== 'idle' && (
-            <Button variant="secondary" leadingIcon={<RotateCcw />} onClick={reset}>
-              Start over
-            </Button>
+            <>
+              <Button variant="secondary" leadingIcon={<RotateCcw />} onClick={reset} className="max-sm:hidden">
+                Start over
+              </Button>
+              <IconButton label="Start over" icon={<RotateCcw />} variant="secondary" size="lg" onClick={reset} className="sm:hidden" />
+            </>
           )}
           <IconButton
             label={fullscreen ? 'Exit full screen' : 'Full screen'}
@@ -169,12 +200,9 @@ export function KioskClient({
             className="max-sm:hidden"
             onClick={toggleFullscreen}
           />
-          {!fullscreen && (
-            <Button asChild variant="ghost" className="max-sm:w-11 max-sm:px-0">
-              <Link href="/dashboard" title="Leave kiosk">
-                <X aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">Leave kiosk</span>
-              </Link>
+          {staffExit && (
+            <Button asChild variant="secondary" leadingIcon={<X />}>
+              <Link href="/dashboard">Leave kiosk</Link>
             </Button>
           )}
         </div>
@@ -234,7 +262,9 @@ export function KioskClient({
                   {cat && <span className="block text-sm font-normal text-text-tertiary">{cat.name}</span>}
                 </KioskRow>
                 <KioskRow label="Staying">
-                  {formatDate(booking.check_in_date, 'weekday')} to {formatDate(booking.check_out_date, 'weekday')}
+                  {/* Each date stays whole; a narrow screen breaks only at "to". */}
+                  <span className="whitespace-nowrap">{formatDate(booking.check_in_date, 'weekday')}</span> to{' '}
+                  <span className="whitespace-nowrap">{formatDate(booking.check_out_date, 'weekday')}</span>
                 </KioskRow>
                 <KioskRow label="Balance">
                   {balance > 0 ? (
@@ -360,8 +390,8 @@ function Steps({ current }: { current: number }) {
 
 function KioskRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-6 px-5 py-4">
-      <dt className="text-base text-text-tertiary">{label}</dt>
+    <div className="flex items-start justify-between gap-4 px-5 py-4">
+      <dt className="shrink-0 text-base text-text-tertiary">{label}</dt>
       <dd className="text-right text-lg font-medium text-text-primary">{children}</dd>
     </div>
   )

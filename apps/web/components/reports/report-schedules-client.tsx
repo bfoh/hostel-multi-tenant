@@ -147,10 +147,10 @@ export function ReportSchedulesClient({
         breadcrumbs={breadcrumbs}
         title="Scheduled reports"
         description="Have a report emailed to your team as a CSV file every day, week or month. Reports go out at 6:00 in the morning, Ghana time, and guest reports leave out ID numbers."
-        actions={newButton}
+        // One button only: while the list is empty it lives in the empty state.
+        actions={schedules.length > 0 ? newButton : undefined}
       />
-      {/* Header spans the page so its action sits at the right edge; the list keeps form width. */}
-      <div className="flex max-w-form flex-col gap-4">
+      <div className="flex flex-col gap-4">
 
       <Dialog open={showNew} onOpenChange={setShowNew}>
         <DialogContent title="New report schedule" description="A CSV of this report is emailed to everyone on the list.">
@@ -232,7 +232,7 @@ export function ReportSchedulesClient({
           <EmptyState
             icon={<CalendarClock />}
             title="No scheduled reports yet"
-            description="Have bookings, payments or expenses emailed to you as a CSV file every day, week or month."
+            description="Schedules you set up are listed here, and you can delete one at any time."
             action={newButton}
           />
         </Card>

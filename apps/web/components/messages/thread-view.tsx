@@ -669,13 +669,15 @@ function BubbleActions({
 
       {/* Touch: no permanent button. Long-press the bubble, or reach this
           by keyboard / switch access, where it appears on focus. */}
-      <IconButton
-        label={optionsLabel}
-        icon={<MoreHorizontal />}
-        size="md"
-        className={cn(TOUCH_ONLY, 'sr-only shrink-0 self-center rounded-full text-text-secondary focus-visible:not-sr-only')}
-        onClick={() => setOpen(true)}
-      />
+      <span className={cn(TOUCH_ONLY, 'sr-only shrink-0 self-center focus-within:not-sr-only')}>
+        <IconButton
+          label={optionsLabel}
+          icon={<MoreHorizontal />}
+          size="md"
+          className="rounded-full text-text-secondary"
+          onClick={() => setOpen(true)}
+        />
+      </span>
       <Sheet open={open} onOpenChange={setOpen}>
         <BottomSheet title="Message" hideTitle>
           <div role="group" aria-label="Add a reaction" className="mb-2 flex justify-between gap-1">

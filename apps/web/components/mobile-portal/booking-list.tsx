@@ -22,7 +22,7 @@ const GROUPS: { key: Bucket; label: string }[] = [
   { key: 'late',        label: 'Not yet arrived' },
   { key: 'arriving',    label: 'Arriving today' },
   { key: 'overdue_out', label: 'Overdue check-out' },
-  { key: 'departing',   label: 'Departing today' },
+  { key: 'departing',   label: 'Leaving today' },
   { key: 'in_house',    label: 'In house' },
   { key: 'upcoming',    label: 'Upcoming' },
   { key: 'past',        label: 'Past' },
@@ -146,8 +146,9 @@ export function BookingList({
   const chips: { value: BookingFilter; label: string; count?: number }[] = [
     { value: 'all', label: 'All' },
     { value: 'today', label: 'Today', count: counts.today },
-    { value: 'in_house', label: 'In house', count: counts.in_house },
+    // Owes money sits third so its count is never under the edge fade.
     ...(showAmounts ? [{ value: 'owes' as const, label: 'Owes money', count: counts.owes }] : []),
+    { value: 'in_house', label: 'In house', count: counts.in_house },
     { value: 'upcoming', label: 'Upcoming', count: counts.upcoming },
     { value: 'past', label: 'Past', count: counts.past },
   ]
@@ -169,12 +170,12 @@ export function BookingList({
         placeholder="Search guest, room or reference"
         className="[&_input:focus]:border-brand-text [&_input:focus]:ring-1 [&_input:focus]:ring-brand-text [&_input]:h-11 [&_input]:text-base"
       />
-      {/* One row that scrolls sideways, never wrapping. A wide fade at the
-          right edge shows there is more to scroll to. */}
+      {/* One row that scrolls sideways, never wrapping. Soft fades at both
+          edges show there is more to scroll to. */}
       <div
         role="group"
         aria-label="Filter bookings"
-        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 [-webkit-mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-56px),transparent)] [mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-56px),transparent)]"
+        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 [-webkit-mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-24px),transparent)] [mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-24px),transparent)]"
       >
         {chips.map((c) => (
           <FilterChip
@@ -279,7 +280,7 @@ function BookingRow({ b, showAmounts }: { b: any; showAmounts: boolean }) {
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-start justify-between gap-3">
             <span className="min-w-0 text-[15px] font-medium leading-5 text-text-primary">{name}</span>
-            <StatusBadge status={b.status} domain="booking" size="sm" label={b.status === 'pending_payment' ? 'Not paid' : undefined} className="shrink-0" />
+            <StatusBadge status={b.status} domain="booking" size="sm" label={b.status === 'pending_payment' ? 'Not paid' : b.status === 'pending_confirmation' ? 'To confirm' : undefined} className="shrink-0" />
           </span>
           <span className="text-[13px] leading-[18px] text-text-secondary">{place}</span>
           <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px] leading-[18px]">

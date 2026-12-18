@@ -12,7 +12,7 @@ import { ageLabel, categoryLabel, useAdvance, type MaintenanceRow } from './main
 const COLUMNS: Array<{ key: 'open' | 'in_progress' | 'completed'; label: string; dot: string; statuses: string[] }> = [
   { key: 'open',        label: 'Open',        dot: 'bg-warning-solid', statuses: ['open'] },
   { key: 'in_progress', label: 'In progress', dot: 'bg-info-solid',    statuses: ['in_progress', 'on_hold'] },
-  { key: 'completed',   label: 'Completed',   dot: 'bg-success-solid', statuses: ['completed'] },
+  { key: 'completed',   label: 'Completed',   dot: 'bg-success-solid', statuses: ['completed', 'resolved'] },
 ]
 
 /**

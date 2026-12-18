@@ -89,7 +89,6 @@ export function MaintenanceMessageForm({
         onSubmit={submit}
         canSend={!!body.trim() || files.length > 0}
         busy={busy}
-        placeholder="Message the team"
         onAttach={() => fileRef.current?.click()}
         above={above}
         className="lg:rounded-lg lg:border lg:border-border lg:shadow-sm"

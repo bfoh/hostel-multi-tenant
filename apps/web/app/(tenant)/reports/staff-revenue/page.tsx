@@ -114,7 +114,7 @@ export default async function StaffRevenuePage({
                 ))}
               </div>
               <div className="mt-2.5">
-                <Legend items={methodBars.slice(0, 4).map(([m], i) => ({ label: methodLabel(m), tone: METHOD_TONES[i % 5] }))} />
+                <Legend items={methodBars.slice(0, 4).map(([m, v], i) => ({ label: <>{methodLabel(m)} <span className="num font-medium text-text-primary">{formatMoney(v.amount)}</span></>, tone: METHOD_TONES[i % 5] }))} />
               </div>
             </>
           )}

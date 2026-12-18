@@ -1,5 +1,6 @@
 import { SectionNav } from '@/components/ui/section-nav'
 import { SETTINGS_NAV } from '@/components/settings/settings-nav'
+import { PageHeaderSlotProvider } from '@/components/ui/page-header-slot'
 
 /*
  * Settings frame: grouped rail (≥1024 px) or "Jump to" select (phones),
@@ -13,11 +14,17 @@ export default function SettingsSectionLayout({ children }: { children: React.Re
     <div className="mx-auto w-full max-w-page">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         <SectionNav
+          part="rail"
           groups={SETTINGS_NAV}
           aria-label="Settings"
-          className="max-w-sm lg:sticky lg:top-8 lg:max-h-[calc(100dvh-var(--header-h)-4rem)] lg:max-w-none lg:self-start lg:overflow-y-auto"
+          className="lg:sticky lg:top-8 lg:max-h-[calc(100dvh-var(--header-h)-4rem)] lg:self-start lg:overflow-y-auto"
         />
-        <div className="w-full min-w-0 max-w-[60rem]">{children}</div>
+        {/* Phones: the "Jump to" select sits under each page's title, and is left out on the index, which lists every page */}
+        <div className="w-full min-w-0 max-w-[60rem]">
+          <PageHeaderSlotProvider slot={<SectionNav part="select" groups={SETTINGS_NAV} aria-label="Settings" selectHiddenOn={['/settings']} />}>
+            {children}
+          </PageHeaderSlotProvider>
+        </div>
       </div>
     </div>
   )

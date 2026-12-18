@@ -156,7 +156,8 @@ export default async function StaffPerformancePage({
             <AutoSubmitSelect id="perf-month" name="month" defaultValue={currentMonth} className="w-48">
               {recentMonths(currentMonth).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
             </AutoSubmitSelect>
-            <noscript><Button type="submit" variant="secondary">Show</Button></noscript>
+            {/* Applies on change; this stays for keyboard and no-JS users. (A <noscript> button caused a hydration error.) */}
+            <span className="sr-only focus-within:not-sr-only"><Button type="submit" variant="secondary">Show</Button></span>
           </form>
         }
         toolbar={<StaffNav />}
