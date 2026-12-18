@@ -5,5 +5,15 @@
 	<!-- Push notifications. Xcode switches this to "production" when archiving for the App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Universal Links: Beddilo links open in the app when it is installed.
+	     The paths are in https://gh-hostels.com/.well-known/apple-app-site-association
+	     (apps/web/app/.well-known/apple-app-site-association/route.ts). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:gh-hostels.com</string>
+		<string>applinks:www.gh-hostels.com</string>
+		<string>applinks:app.gh-hostels.com</string>
+		<string>applinks:*.gh-hostels.com</string>
+	</array>
 </dict>
 </plist>

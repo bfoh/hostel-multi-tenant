@@ -30,18 +30,46 @@ export function navigateWebview(path: string, { replace = false, automatic = fal
 }
 
 /**
- * Links that open the app (App Links / Universal Links once the domain
- * association files are published): stay on Beddilo hosts only.
+ * Guest pages that belong to the host they were sent from (a property's own
+ * site, <slug>.gh-hostels.com): they keep that host. Every other page that
+ * opens the app is a signed-in page (dashboard, messages, bookings…).
+ */
+const HOST_BOUND_SECTIONS = ['/listing', '/browse', '/book', '/visit', '/checkin', '/order', '/portal']
+
+/**
+ * Where a link that opened the app should go. Signed-in pages move to the
+ * app host, where the app's sign-in lives (cookies are per host): an emailed
+ * https://gh-hostels.com/messages link would otherwise ask the owner to sign
+ * in again. Returns null for links that aren't Beddilo's.
+ */
+export function inAppTarget(href: string): string | null {
+  const url = new URL(href)
+  if (url.protocol !== 'https:' || !isBeddiloHost(url.host)) return null
+  const path = url.pathname
+  const hostBound = path === '/' || HOST_BOUND_SECTIONS.some((s) => path === s || path.startsWith(`${s}/`))
+  if (hostBound) return url.href
+  const app = new URL(PORTAL_BASE)
+  url.protocol = app.protocol
+  url.host = app.host
+  return url.href
+}
+
+/**
+ * Links that open the app (App Links on Android, Universal Links on iOS;
+ * the list is apps/web/lib/native/app-link-paths.ts): stay on Beddilo hosts.
  */
 export function setupDeepLinks(): void {
   void App.addListener('appUrlOpen', (event: URLOpenListenerEvent) => {
     try {
-      const url = new URL(event.url)
-      if (url.protocol === 'https:' && isBeddiloHost(url.host)) {
-        if (url.href !== window.location.href) window.location.assign(url.href)
-      } else {
+      const target = inAppTarget(event.url)
+      if (!target) {
         log.warn('deep-link: ignored', { url: event.url })
+        return
       }
+      if (target === window.location.href) return
+      log.info('deep-link: opening', { url: target })
+      leaving = true
+      window.location.assign(target)
     } catch (err) {
       log.error('deep-link: parse failed', err)
     }

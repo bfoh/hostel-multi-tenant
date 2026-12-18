@@ -26,11 +26,11 @@
               App Links: these Beddilo links open in the app when it is
               installed (verified against https://gh-hostels.com/.well-known/assetlinks.json,
               served by apps/web/app/.well-known/assetlinks.json/route.ts).
-              Shareable guest pages only: listings, search, a property's
-              booking/visit/check-in/order pages and the resident portal
-              (review links land there). Sign-in, password reset, /api
-              (Paystack callbacks) and the owner dashboard stay in the browser,
-              where the flow that started them lives.
+              The path list mirrors apps/web/lib/native/app-link-paths.ts (iOS
+              reads the same list); tests/unit/app-link-paths.test.ts checks it.
+              Guest pages, and the owner and staff pages notification emails
+              link to. Sign-in, sign-up, password reset, /auth, /api (Paystack
+              callbacks), onboarding and billing stay in the browser.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -41,6 +41,7 @@
                 <data android:host="www.gh-hostels.com" />
                 <data android:host="*.gh-hostels.com" />
                 <data android:path="/" />
+                <data android:path="/settings" />
                 <data android:path="/listing" />
                 <data android:pathPrefix="/listing/" />
                 <data android:path="/browse" />
@@ -55,6 +56,50 @@
                 <data android:pathPrefix="/order/" />
                 <data android:path="/portal" />
                 <data android:pathPrefix="/portal/" />
+                <data android:path="/dashboard" />
+                <data android:pathPrefix="/dashboard/" />
+                <data android:path="/owner-mobile" />
+                <data android:pathPrefix="/owner-mobile/" />
+                <data android:path="/staff-mobile" />
+                <data android:pathPrefix="/staff-mobile/" />
+                <data android:path="/staff-portal" />
+                <data android:pathPrefix="/staff-portal/" />
+                <data android:path="/occupant-portal" />
+                <data android:pathPrefix="/occupant-portal/" />
+                <data android:path="/owner-digest" />
+                <data android:pathPrefix="/owner-digest/" />
+                <data android:path="/messages" />
+                <data android:pathPrefix="/messages/" />
+                <data android:path="/bookings" />
+                <data android:pathPrefix="/bookings/" />
+                <data android:path="/waiting-list" />
+                <data android:pathPrefix="/waiting-list/" />
+                <data android:path="/maintenance" />
+                <data android:pathPrefix="/maintenance/" />
+                <data android:path="/housekeeping" />
+                <data android:pathPrefix="/housekeeping/" />
+                <data android:path="/occupants" />
+                <data android:pathPrefix="/occupants/" />
+                <data android:path="/rooms" />
+                <data android:pathPrefix="/rooms/" />
+                <data android:path="/reports" />
+                <data android:pathPrefix="/reports/" />
+                <data android:path="/payments" />
+                <data android:pathPrefix="/payments/" />
+                <data android:path="/invoices" />
+                <data android:pathPrefix="/invoices/" />
+                <data android:path="/accounting" />
+                <data android:pathPrefix="/accounting/" />
+                <data android:path="/intelligence" />
+                <data android:pathPrefix="/intelligence/" />
+                <data android:path="/activity" />
+                <data android:pathPrefix="/activity/" />
+                <data android:path="/ops" />
+                <data android:pathPrefix="/ops/" />
+                <data android:path="/food" />
+                <data android:pathPrefix="/food/" />
+                <data android:path="/settings/payouts" />
+                <data android:pathPrefix="/settings/payouts/" />
             </intent-filter>
 
         </activity>

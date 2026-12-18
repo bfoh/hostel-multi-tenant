@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { canSeeRevenue } from '@/lib/auth/revenue-access'
+import { isInAppUserAgent } from '@/lib/native/in-app'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   getDailyReport,
@@ -50,6 +51,9 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
   // Takings: owners and managers only. Staff who follow a link land on
   // their own dashboard.
   if (!canSeeRevenue(h.get('x-tenant-role'))) redirect('/dashboard')
+  // In the Beddilo app, owners have their own phone home: an emailed
+  // "Open dashboard" link that opens in the app lands there.
+  if (h.get('x-tenant-role') === 'owner' && isInAppUserAgent(h.get('user-agent'))) redirect('/owner-mobile')
 
   const auth = await createClient()
   const { data: { user } } = await auth.auth.getUser()
