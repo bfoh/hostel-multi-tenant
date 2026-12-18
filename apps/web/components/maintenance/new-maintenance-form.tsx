@@ -28,7 +28,7 @@ const CATEGORIES = [
 
 const PRIORITIES = [
   { value: 'low',    label: 'Low',    description: 'When there’s time' },
-  { value: 'medium', label: 'Medium', description: 'This week' },
+  { value: 'medium', label: 'Normal', description: 'This week' },
   { value: 'high',   label: 'High',   description: 'Within a day' },
   { value: 'urgent', label: 'Urgent', description: 'Now: safety or no water' },
 ]

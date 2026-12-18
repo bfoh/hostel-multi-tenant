@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { scheduleNextDue, timingChanged, type PmFrequency } from '@/lib/data/pm-schedules-shared'
 
 const schema = z.object({
   title:                 z.string().min(1).max(150).optional(),
@@ -30,9 +31,31 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
 
   const supabase = await createTenantAdminClientFromHeaders()
+  const update: Record<string, unknown> = { ...parsed.data }
+
+  // Changing how often or when it starts moves the next due date, unless the
+  // caller set one explicitly.
+  if (!parsed.data.next_due_date && (parsed.data.frequency || parsed.data.interval_value || parsed.data.start_date)) {
+    const { data } = await supabase
+      .from('pm_schedules')
+      .select('*')
+      .eq('id', id)
+      .eq('tenant_id', tenantId)
+      .maybeSingle()
+    const current = data as { frequency: PmFrequency; interval_value: number; start_date: string; last_run_date?: string | null } | null
+    if (current && timingChanged(current, parsed.data)) {
+      update.next_due_date = scheduleNextDue({
+        start_date:     parsed.data.start_date     ?? current.start_date,
+        frequency:      (parsed.data.frequency     ?? current.frequency) as PmFrequency,
+        interval_value: parsed.data.interval_value ?? current.interval_value,
+        last_run_date:  current.last_run_date ?? null,
+      })
+    }
+  }
+
   const { error } = await supabase
     .from('pm_schedules')
-    .update(parsed.data)
+    .update(update as any)
     .eq('id', id)
     .eq('tenant_id', tenantId)
 

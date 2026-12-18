@@ -73,7 +73,9 @@ export const STATUS_MAP: Record<string, StatusDef> = {
 
   // Housekeeping
   clean: s('success', 'Clean'),
-  dirty: s('danger', 'Dirty'),
+  // One name for a room or task waiting to be cleaned: "Needs cleaning"
+  // (not Dirty / To clean / Pending). Stored values are unchanged.
+  dirty: s('danger', 'Needs cleaning'),
   cleaning: s('info', 'Cleaning'),
   inspecting: s('warning', 'Inspecting'),
   inspected: s('success', 'Inspected'),
@@ -165,6 +167,7 @@ export const STATUS_MAP: Record<string, StatusDef> = {
   'attendance:on_leave': s('info', 'On leave'),
   'attendance:sick': s('info', 'Sick'),
   'attendance:holiday': s('neutral', 'Holiday'),
+  'housekeeping:pending': s('warning', 'Needs cleaning'),
   'asset:maintenance': s('warning', 'In repair'),
   'asset:active': s('success', 'In use'),
 }

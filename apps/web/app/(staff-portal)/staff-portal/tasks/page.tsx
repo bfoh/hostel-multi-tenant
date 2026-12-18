@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { ClipboardList, CheckCircle2 } from 'lucide-react'
 import { TaskCard } from '@/components/staff-portal/task-card'
+import { byPriority } from '@/components/mobile-portal/task-utils'
 
 export const metadata: Metadata = { title: 'My Tasks · Staff Portal' }
 
@@ -19,15 +20,15 @@ export default async function StaffTasksPage() {
 
   const { data: tasksRaw } = await supabase
     .from('housekeeping_tasks')
-    .select('id, status, priority, notes, due_date, rooms(room_number, block)')
+    .select('id, status, priority, notes, due_date:due_by, rooms(room_number, block)')
     .eq('tenant_id', tenantId)
     .eq('assigned_to', user.id)
-    // hk_task_priority is ordered urgent, high, normal, low: ascending puts urgent first.
     .order('priority', { ascending: true })
     .order('created_at', { ascending: false })
     .limit(50)
 
-  const tasks   = (tasksRaw ?? []) as any[]
+  // Most urgent first, ranked (not sorted as text); newest first within a priority.
+  const tasks   = ((tasksRaw ?? []) as any[]).sort(byPriority)
   const pending = tasks.filter(t => t.status !== 'done' && t.status !== 'skipped')
   const done    = tasks.filter(t => t.status === 'done')
 

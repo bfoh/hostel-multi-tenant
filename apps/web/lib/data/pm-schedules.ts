@@ -1,13 +1,13 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
-import { computeNextDue, type PmFrequency, type PmSchedule } from './pm-schedules-shared'
+import { scheduleNextDue, type PmFrequency, type PmSchedule } from './pm-schedules-shared'
 
 // Re-export pure types + helpers so existing server-side callers can keep
 // importing them from '@/lib/data/pm-schedules'. Client components that need
 // them must import directly from './pm-schedules-shared' to avoid pulling
 // next/headers into the browser bundle.
 export type { PmFrequency, PmStatus, PmSchedule } from './pm-schedules-shared'
-export { computeNextDue, FREQUENCY_LABELS } from './pm-schedules-shared'
+export { computeNextDue, scheduleNextDue, FREQUENCY_LABELS } from './pm-schedules-shared'
 
 export async function getPmSchedules(filters?: { status?: string }): Promise<PmSchedule[]> {
   const tenantId = await getServerTenantId()
@@ -67,10 +67,15 @@ export async function advancePmSchedule(id: string) {
 
   const supabase = createAdminClient()
   const { data: s } = await supabase
-    .from('pm_schedules').select('frequency, interval_value, next_due_date').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
+    .from('pm_schedules').select('frequency, interval_value, start_date, next_due_date').eq('id', id).eq('tenant_id', tenantId).maybeSingle()
   if (!s || !s.next_due_date) return
 
-  const next = computeNextDue(s.next_due_date, s.frequency as PmFrequency, s.interval_value)
+  // Next date in the series after the one just run (stepped from the start,
+  // so month-end dates don't drift).
+  const next = scheduleNextDue({
+    start_date: s.start_date ?? s.next_due_date, frequency: s.frequency as PmFrequency,
+    interval_value: s.interval_value, last_run_date: s.next_due_date,
+  })
   await (supabase as any).from('pm_schedules').update({ next_due_date: next, last_run_date: s.next_due_date }).eq('id', id).eq('tenant_id', tenantId)
 }
 

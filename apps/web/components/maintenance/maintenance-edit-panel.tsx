@@ -36,7 +36,7 @@ const STATUS_OPTIONS = [
 
 const PRIORITY_OPTIONS = [
   { value: 'low',    label: 'Low' },
-  { value: 'medium', label: 'Medium' },
+  { value: 'medium', label: 'Normal' },
   { value: 'high',   label: 'High' },
   { value: 'urgent', label: 'Urgent' },
 ]

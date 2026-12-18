@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { Wrench, CheckCircle2 } from 'lucide-react'
 import { MaintenanceCard } from '@/components/staff-portal/maintenance-card'
+import { byPriority } from '@/components/mobile-portal/task-utils'
 
 export const metadata: Metadata = { title: 'Maintenance · Staff Portal' }
 
@@ -34,7 +35,8 @@ export default async function StaffMaintenancePage() {
     .order('created_at', { ascending: false })
     .limit(10)
 
-  const open   = (openRaw   ?? []) as any[]
+  // Most urgent first, ranked (not sorted as text); newest first within a priority.
+  const open   = ((openRaw   ?? []) as any[]).sort(byPriority)
   const recent = (recentRaw ?? []) as any[]
 
   const normalise = (r: any) => ({ ...r, rooms: Array.isArray(r.rooms) ? r.rooms[0] : r.rooms })

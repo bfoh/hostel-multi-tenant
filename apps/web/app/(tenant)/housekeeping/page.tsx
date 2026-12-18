@@ -24,7 +24,7 @@ type HKStatus = 'clean' | 'dirty' | 'inspecting' | 'out_of_order'
 
 const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: 'all',          label: 'All rooms' },
-  { value: 'dirty',        label: 'Dirty' },
+  { value: 'dirty',        label: 'Needs cleaning' },
   { value: 'inspecting',   label: 'Inspecting' },
   { value: 'clean',        label: 'Clean' },
   { value: 'out_of_order', label: 'Out of order' },
@@ -136,7 +136,7 @@ export default async function HousekeepingPage({
 
       {/* Task tiles use the board's own groups, so names and counts match its columns. */}
       <StatStrip columns={4}>
-        <Stat label="To clean" value={taskCounts.todo} hint="open tasks" tone={taskCounts.todo > 0 ? 'danger' : 'default'} href="#hk-tasks-heading" />
+        <Stat label="Needs cleaning" value={taskCounts.todo} hint="open tasks" tone={taskCounts.todo > 0 ? 'danger' : 'default'} href="#hk-tasks-heading" />
         <Stat label="In progress" value={taskCounts.doing} hint="being cleaned now" href="#hk-tasks-heading" />
         <Stat label="Inspecting" value={taskCounts.check} hint="cleaned, to be checked" href="#hk-tasks-heading" />
         <Stat
