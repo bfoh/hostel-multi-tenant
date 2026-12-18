@@ -4,6 +4,15 @@ import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { initializeTransaction } from '@/lib/paystack'
+import {
+  EARLIER_CHARGE_MESSAGES,
+  PENDING_CHARGE_COOKIE,
+  PENDING_CHARGE_COOKIE_PATH,
+  PENDING_CHARGE_MAX_AGE_S,
+  checkEarlierCharge,
+  encodePendingCharge,
+  verifyWithPaystack,
+} from '@/lib/payments/pending-charge-guard'
 
 const schema = z.object({
   booking_id: z.string().uuid(),
@@ -70,6 +79,18 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  // Don't start a second charge while the last one is still waiting for the
+  // guest's approval: approving both prompts used to charge them twice.
+  const secretKey = process.env.PAYSTACK_SECRET_KEY as string // checked above
+  const earlier = await checkEarlierCharge(
+    req.cookies.get(PENDING_CHARGE_COOKIE)?.value,
+    booking.id,
+    (ref) => verifyWithPaystack(ref, secretKey),
+  )
+  if (earlier !== 'none') {
+    return NextResponse.json({ error: EARLIER_CHARGE_MESSAGES[earlier], earlier }, { status: 409 })
+  }
+
   const host    = req.headers.get('host') ?? 'localhost:3000'
   const proto   = host.includes('localhost') ? 'http' : 'https'
   const appUrl  = process.env.NEXT_PUBLIC_APP_URL ?? `${proto}://${host}`
@@ -92,11 +113,19 @@ export async function POST(req: NextRequest) {
       bearer: 'subaccount',
     })
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       authorization_url: result.authorizationUrl,
       reference:         result.reference,
       amount,
     })
+    res.cookies.set(PENDING_CHARGE_COOKIE, encodePendingCharge({ ref: result.reference, bookingId: booking.id, at: Date.now() }), {
+      httpOnly: true,
+      secure:   proto === 'https',
+      sameSite: 'lax',
+      path:     PENDING_CHARGE_COOKIE_PATH,
+      maxAge:   PENDING_CHARGE_MAX_AGE_S,
+    })
+    return res
   } catch (err: any) {
     return NextResponse.json({ error: err.message ?? 'Paystack error' }, { status: 502 })
   }

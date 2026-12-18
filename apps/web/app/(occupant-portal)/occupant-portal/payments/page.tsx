@@ -201,6 +201,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     bookingId={featured.id}
                     balance={featuredBalance}
                     color={color}
+                    waiting={payMsg === 'pending'}
                   />
                 </div>
               )}
