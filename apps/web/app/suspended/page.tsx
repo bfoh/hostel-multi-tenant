@@ -46,6 +46,17 @@ export default function MaintenancePage() {
             </div>
 
             <p className="mt-6 border-t border-bd-ink/[0.08] pt-5 text-[14px] leading-relaxed text-bd-slate">
+              Owner?{' '}
+              <Link
+                href="/settings/billing"
+                className="bd-focus rounded-sm font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet"
+              >
+                Sign in and pay
+              </Link>{' '}
+              to turn the account back on.
+            </p>
+
+            <p className="mt-3 text-[14px] leading-relaxed text-bd-slate">
               If you believe this is an error, reach out to{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL.support}`}

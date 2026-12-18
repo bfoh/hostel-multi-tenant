@@ -30,7 +30,7 @@ export async function AuxRevenueCard() {
             </p>
             {summary.thisMonth > 0 && summary.change !== 0 ? (
               <p className={`mt-1 text-xs ${up ? 'text-success' : 'text-danger'}`}>
-                {up ? '↑' : '↓'} {Math.abs(summary.change).toFixed(1)}% vs last month
+                {up ? '↑' : '↓'} {Math.abs(summary.change).toFixed(1)}% vs same days last month
               </p>
             ) : (
               <p className="mt-1 text-xs text-text-tertiary">Gym, cafeteria, laundry, etc.</p>

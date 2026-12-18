@@ -21,7 +21,7 @@ interface PropertySummary {
   status: string
   role: string
   totalRooms: number
-  availableRooms: number
+  occupiedRooms: number
   occupancyRate: number
   activeBookings: number
   revenueThisMonth: number
@@ -59,16 +59,19 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
         { count: alertCount },
       ] = await Promise.all([
         supabase.from('rooms').select('id, status').eq('tenant_id', tid),
-        supabase.from('bookings').select('id, status, payment_status').eq('tenant_id', tid).in('status', ['confirmed', 'pending_payment']),
+        supabase.from('bookings').select('id, status, payment_status').eq('tenant_id', tid).in('status', ['pending_payment', 'confirmed', 'checked_in']),
         getBookingFinancialSummary(tid),
         supabase.from('anomaly_alerts').select('id', { count: 'exact', head: true }).eq('tenant_id', tid).in('severity', ['critical', 'warning']).gte('created_at', start),
       ])
 
       const totalRooms     = (rooms ?? []).length
-      const availableRooms = (rooms ?? []).filter(r => r.status === 'available').length
-      const occupancyRate  = totalRooms > 0 ? Math.round(((totalRooms - availableRooms) / totalRooms) * 100) : 0
+      // Same rule as the dashboard: only rooms with a guest in them are
+      // occupied. Reserved, dirty and repair rooms used to count too.
+      const occupiedRooms  = (rooms ?? []).filter(r => r.status === 'occupied').length
+      const occupancyRate  = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0
+      // Checked-in guests are active too; they used to be left out.
       const activeBookings = (bookings ?? []).length
-      const pendingPayments = (bookings ?? []).filter(b => b.payment_status === 'unpaid').length
+      const pendingPayments = (bookings ?? []).filter(b => b.payment_status === 'unpaid' || b.payment_status === 'partial').length
       const revenueThisMonth = finance.mtd_recognized
 
       return {
@@ -80,7 +83,7 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
         status:           tenant.status,
         role:             m.role,
         totalRooms,
-        availableRooms,
+        occupiedRooms,
         occupancyRate,
         activeBookings,
         revenueThisMonth,
@@ -120,15 +123,18 @@ export default async function PortfolioPage() {
   const totals = properties.reduce(
     (acc, p) => ({
       rooms:    acc.rooms    + p.totalRooms,
+      occupied: acc.occupied + p.occupiedRooms,
       bookings: acc.bookings + p.activeBookings,
       revenue:  acc.revenue  + p.revenueThisMonth,
       alerts:   acc.alerts   + p.openAlerts,
     }),
-    { rooms: 0, bookings: 0, revenue: 0, alerts: 0 }
+    { rooms: 0, occupied: 0, bookings: 0, revenue: 0, alerts: 0 }
   )
 
-  const avgOccupancy = properties.length > 0
-    ? Math.round(properties.reduce((s, p) => s + p.occupancyRate, 0) / properties.length)
+  // All occupied rooms over all rooms, so a 4-room guesthouse doesn't weigh
+  // the same as a 120-room hostel (it used to average the percentages).
+  const avgOccupancy = totals.rooms > 0
+    ? Math.round((totals.occupied / totals.rooms) * 100)
     : 0
 
   return (
@@ -205,7 +211,7 @@ export default async function PortfolioPage() {
                 <div>
                   <div className="flex justify-between text-xs text-text-secondary mb-1">
                     <span>Occupancy</span>
-                    <span>{p.totalRooms - p.availableRooms}/{p.totalRooms} rooms</span>
+                    <span>{p.occupiedRooms}/{p.totalRooms} rooms</span>
                   </div>
                   <OccupancyBar rate={p.occupancyRate} />
                 </div>
@@ -221,7 +227,7 @@ export default async function PortfolioPage() {
                     <p className="text-sm font-bold text-text-primary mt-0.5">{formatGHS(p.revenueThisMonth)}</p>
                   </div>
                   <div className="rounded-lg bg-surface-raised px-3 py-2">
-                    <p className="text-[11px] text-text-tertiary">Unpaid bookings</p>
+                    <p className="text-[11px] text-text-tertiary">Bookings owing money</p>
                     <p className={`text-sm font-bold mt-0.5 ${p.pendingPayments > 0 ? 'text-warning' : 'text-text-primary'}`}>{p.pendingPayments}</p>
                   </div>
                   <div className="rounded-lg bg-surface-raised px-3 py-2">

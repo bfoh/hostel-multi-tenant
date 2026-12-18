@@ -80,9 +80,11 @@ export default async function AdminOverviewPage() {
           { label: 'Total Rooms',      value: stats.totalRooms,       sub: 'across all properties' },
           { label: 'Total Bookings',   value: stats.totalBookings,    sub: 'all time' },
           {
-            label: 'Platform Revenue',
+            // Room and charge income the properties have earned (recognised
+            // revenue), not money Beddilo received and not raw payments.
+            label: 'Property earnings',
             value: `GHS ${stats.totalRevenue.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            sub: 'all-time payments',
+            sub: 'earned by all properties, all time',
           },
         ].map((k) => (
           <div

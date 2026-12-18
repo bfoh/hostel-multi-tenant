@@ -41,6 +41,11 @@ const BULK_STATUSES = [
   { value: 'checked_out', label: 'Check Out' },
 ]
 
+/** A cancelled or no-show booking owes nothing, whatever its payment status says. */
+function owesNothing(status: string) {
+  return status === 'cancelled' || status === 'no_show'
+}
+
 export function BookingsBulkList({
   bookings,
   canManage = false,
@@ -307,10 +312,10 @@ export function BookingsBulkList({
                   <div className="text-text-secondary mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     {b.room && <span>Room {b.room.room_number}</span>}
                     <span>{formatDate(b.check_in_date)}</span>
-                    <span className={PAYMENT_STYLES[b.payment_status] ?? 'text-text-tertiary'}>
-                      {b.payment_status}
+                    <span className={owesNothing(b.status) ? 'text-text-tertiary' : PAYMENT_STYLES[b.payment_status] ?? 'text-text-tertiary'}>
+                      {owesNothing(b.status) ? 'nothing due' : b.payment_status}
                     </span>
-                    <span className="text-text-primary ml-auto font-semibold">
+                    <span className={owesNothing(b.status) ? 'text-text-tertiary ml-auto line-through' : 'text-text-primary ml-auto font-semibold'}>
                       {formatGHS(b.final_amount)}
                     </span>
                   </div>
@@ -444,13 +449,13 @@ export function BookingsBulkList({
                       {b.status.replace(/_/g, ' ')}
                     </span>
                     <p
-                      className={`mt-0.5 text-[11px] ${PAYMENT_STYLES[b.payment_status] ?? 'text-text-tertiary'}`}
+                      className={`mt-0.5 text-[11px] ${owesNothing(b.status) ? 'text-text-tertiary' : PAYMENT_STYLES[b.payment_status] ?? 'text-text-tertiary'}`}
                     >
-                      {b.payment_status}
+                      {owesNothing(b.status) ? 'nothing due' : b.payment_status}
                     </p>
                   </td>
                   <td className="hidden px-4 py-3 text-right lg:table-cell">
-                    <p className="text-text-primary text-sm font-medium">
+                    <p className={owesNothing(b.status) ? 'text-text-tertiary text-sm line-through' : 'text-text-primary text-sm font-medium'}>
                       {formatGHS(b.final_amount)}
                     </p>
                   </td>

@@ -26,6 +26,9 @@ const BYPASS_PATHS = [
 const NO_AUTH_PATHS = ['/book', '/checkin', '/portal', '/order', '/visit', '/compare', '/privacy', '/terms', '/browse', '/listing', '/for-owners', '/list-your-property', '/offline', '/account/delete', '/api/account/delete', '/api/public', '/api/connect', '/api/ical', '/developers', '/api/mobile/role', '/api/mobile/tenant-theme', '/manifest.webmanifest', '/opengraph-image', '/twitter-image', '/.well-known']
 const AUTH_PATHS    = ['/login', '/signup', '/forgot-password', '/reset-password', '/invite', '/auth/invite']
 const PORTAL_PATHS  = ['/staff-portal', '/occupant-portal']
+// What a suspended property's owner can still open: sign-in and password
+// pages, and the billing page to pay. Everything else shows /suspended.
+const SUSPENDED_ALLOWED_PATHS = [...AUTH_PATHS, '/auth', '/settings/billing']
 // Reachable by a signed-in user who is not a member of the request's tenant:
 // sign-out and account flows (set-password, OTP, invite acceptance), and the
 // super-admin console, whose pages and APIs check platform_admins themselves.
@@ -87,7 +90,16 @@ export async function middleware(request: NextRequest) {
   if (!tenant && !isAppDomain(hostname)) {
     return new NextResponse('Hostel not found', { status: 404 })
   }
-  if (tenant && !tenant.isActive && !pathname.startsWith('/api/')) {
+  // A lapsed trial ('trial_expired') is not locked out here: it gets the
+  // minimal dashboard further down, which keeps billing reachable. (is_active
+  // is false for it too, so this rule used to catch it first and the minimal
+  // dashboard never showed.) A suspended owner may still sign in and open
+  // billing, so paying is possible; paying reactivates the property.
+  if (
+    tenant && !tenant.isActive && !pathname.startsWith('/api/') &&
+    tenant.status !== 'trial_expired' &&
+    !(tenant.status === 'suspended' && SUSPENDED_ALLOWED_PATHS.some((p) => isUnderPath(pathname, p)))
+  ) {
     return NextResponse.rewrite(new URL('/suspended', request.url))
   }
 

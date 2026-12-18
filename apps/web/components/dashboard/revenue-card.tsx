@@ -51,7 +51,7 @@ export async function RevenueCard() {
             </p>
             {change !== 0 ? (
               <p className={`mt-1 text-xs ${up ? 'text-success' : 'text-danger'}`}>
-                {up ? '↑' : '↓'} {Math.abs(change).toFixed(1)}% vs last month
+                {up ? '↑' : '↓'} {Math.abs(change).toFixed(1)}% vs same days last month
               </p>
             ) : (
               <p className="mt-1 text-xs text-text-tertiary">No data for last month</p>
