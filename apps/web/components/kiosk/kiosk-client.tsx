@@ -11,6 +11,7 @@ import { Money } from '@/components/ui/money'
 import { StatusBadge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/feedback'
 import { formatDate, formatTime } from '@/lib/format'
+import { inertOthers } from '@/lib/client/inert-others'
 import { cn } from '@/lib/utils'
 
 type Phase = 'idle' | 'loading' | 'found' | 'confirming' | 'success' | 'error'
@@ -71,6 +72,13 @@ export function KioskClient({
   }, [staffExit])
   useEffect(() => cancelHold, [cancelHold])
   const inputRef = useRef<HTMLInputElement>(null)
+  // The staff app stays mounted behind the kiosk; make it inert so Tab and
+  // screen readers stay inside the kiosk.
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!rootRef.current) return
+    return inertOthers(rootRef.current, document.body)
+  }, [])
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Auto-focus input when idle
@@ -167,7 +175,7 @@ export function KioskClient({
     // Always a full-window layer above the staff shell (its sidebar, header
     // and tab bar), so guests see only the kiosk. Full screen also hides the
     // browser's own bars.
-    <div className="fixed inset-0 z-[55] flex flex-col overflow-y-auto bg-surface pb-[env(safe-area-inset-bottom)]">
+    <div ref={rootRef} className="fixed inset-0 z-[55] flex flex-col overflow-y-auto bg-surface pb-[env(safe-area-inset-bottom)]">
       {/* ── Top bar ──────────────────────────────────────────────── */}
       <header className="flex items-center justify-between gap-4 border-b border-border-muted px-5 py-4 sm:px-8">
         {/* Staff only: press and hold the property name for 2 seconds to
