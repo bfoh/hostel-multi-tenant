@@ -4,14 +4,16 @@ import { PageHeader, SectionHeader } from '@/components/ui/page-header'
 import { Stat, StatStrip } from '@/components/ui/stat'
 import { Money } from '@/components/ui/money'
 import { StatusBadge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { BootstrapPlansButton } from '@/components/admin/bootstrap-plans-button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { RowLink, TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { ListGroup, ListRow } from '@/components/ui/list-row'
 import { formatDate, formatNumber } from '@/lib/format'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { planLabel } from '@/components/admin/tenant-status'
 
-export const metadata: Metadata = { title: 'Subscriptions — Platform admin' }
+export const metadata: Metadata = { title: 'Plans — Platform admin' }
 export const dynamic = 'force-dynamic'
 
 type SubStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete'
@@ -46,6 +48,11 @@ async function getSubscriptions(): Promise<Row[]> {
   return ((data as unknown) as Row[]) ?? []
 }
 
+/** "26 Dec": phone rows have room for the day and month only. */
+function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Accra' })
+}
+
 export default async function AdminSubscriptionsPage() {
   const subs = await getSubscriptions()
 
@@ -59,28 +66,33 @@ export default async function AdminSubscriptionsPage() {
   const pastDue = counts.past_due ?? 0
 
   return (
-    <div className="mx-auto max-w-page">
+    <div className="w-full">
       <PageHeader
-        title="Subscriptions"
-        description="Every property's subscription to Beddilo (Flow A)."
+        title="Plans"
+        description="Each property’s plan and billing status, billed through Paystack."
       />
 
       <StatStrip columns={4} className="mb-6">
-        <Stat label="Active" value={formatNumber(counts.active ?? 0)} />
-        <Stat label="Trialing" value={formatNumber(counts.trialing ?? 0)} />
-        <Stat label="Past due" value={formatNumber(pastDue)} tone={pastDue > 0 ? 'danger' : 'default'} />
-        <Stat label="Monthly recurring" value={<Money value={mrr} />} hint="Active and trialing" />
+        <Stat label="Active" value={formatNumber(counts.active ?? 0)} hint={(counts.active ?? 0) > 0 ? 'Paying now' : 'None paying yet'} />
+        <Stat label="On trial" value={formatNumber(counts.trialing ?? 0)} hint={(counts.trialing ?? 0) > 0 ? 'Not billed yet' : 'None on trial'} />
+        <Stat
+          label="Past due"
+          value={formatNumber(pastDue)}
+          tone={pastDue > 0 ? 'danger' : 'default'}
+          hint={pastDue > 0 ? 'Last payment failed' : 'None overdue'}
+        />
+        <Stat label="Monthly recurring" value={<Money value={mrr} />} hint="Active and on trial" />
       </StatStrip>
 
-      <SectionHeader title={`All subscriptions (${subs.length})`} />
+      <SectionHeader title={`Billing by property (${subs.length})`} />
       {subs.length === 0 ? (
         <Card>
-          <EmptyState icon={<CreditCard />} title="No subscriptions yet" description="They appear here when a property picks a plan." />
+          <EmptyState icon={<CreditCard />} title="No properties on a paid plan yet" description="They appear here when a property picks a plan." />
         </Card>
       ) : (
         <>
           <TableCard className="hidden md:block">
-            <Table caption="Subscriptions">
+            <Table caption="Billing by property">
               <THead>
                 <TR>
                   <TH>Property</TH>
@@ -88,17 +100,17 @@ export default async function AdminSubscriptionsPage() {
                   <TH align="right">Amount</TH>
                   <TH>Status</TH>
                   <TH>Next payment</TH>
-                  <TH className="hidden lg:table-cell">Paystack code</TH>
+                  <TH className="hidden lg:table-cell">Paystack reference</TH>
                 </TR>
               </THead>
               <TBody>
                 {subs.map((s) => (
                   <TR key={s.id} href={`/admin/tenants/${s.tenant_id}`}>
                     <TD>
-                      <RowLink href={`/admin/tenants/${s.tenant_id}`}>{s.tenants?.name ?? '—'}</RowLink>
+                      <RowLink href={`/admin/tenants/${s.tenant_id}`}>{s.tenants?.name ?? `Unknown property (ID …${s.tenant_id.slice(-6)})`}</RowLink>
                       <span className="ref-number block text-text-tertiary">{s.tenants?.slug ?? ''}</span>
                     </TD>
-                    <TD className="capitalize">{s.plan_name}</TD>
+                    <TD>{planLabel(s.plan_name)}</TD>
                     <TD align="right">
                       <Money value={s.amount} currency={s.currency} />
                     </TD>
@@ -107,7 +119,7 @@ export default async function AdminSubscriptionsPage() {
                     </TD>
                     <TD muted className="whitespace-nowrap">{s.next_payment_at ? formatDate(s.next_payment_at) : '—'}</TD>
                     <TD className="ref-number hidden text-text-tertiary lg:table-cell">
-                      {s.paystack_subscription_code?.slice(0, 16) ?? '—'}
+                      {s.paystack_subscription_code?.slice(0, 16) ?? <span className="font-sans">—</span>}
                     </TD>
                   </TR>
                 ))}
@@ -120,8 +132,8 @@ export default async function AdminSubscriptionsPage() {
                 <ListRow
                   key={s.id}
                   href={`/admin/tenants/${s.tenant_id}`}
-                  title={s.tenants?.name ?? '—'}
-                  subtitle={`${s.plan_name}${s.next_payment_at ? ` · next ${formatDate(s.next_payment_at)}` : ''}`}
+                  title={s.tenants?.name ?? `Unknown property (ID …${s.tenant_id.slice(-6)})`}
+                  subtitle={`${planLabel(s.plan_name)}${s.next_payment_at ? ` · next ${shortDate(s.next_payment_at)}` : ''}`}
                   trailing={<Money value={s.amount} currency={s.currency} />}
                   meta={<StatusBadge status={s.status} />}
                 />
@@ -130,6 +142,24 @@ export default async function AdminSubscriptionsPage() {
           </div>
         </>
       )}
+
+      {/* One-time Paystack setup lives here, next to the plans it creates, not on the overview. */}
+      <section aria-labelledby="plans-setup-heading" className="mt-8 max-w-form">
+        <SectionHeader title={<span id="plans-setup-heading">Plans in Paystack</span>} />
+        <Card>
+          <CardHeader>
+            <CardTitle as="h3">Subscription plans</CardTitle>
+            <CardDescription>
+              One-time setup: creates the 16 plans owners subscribe to. Starter and Growth for hostels, Hotel Starter
+              and Hotel Growth for hotels, each billed monthly, quarterly, every 6 months or yearly. Safe to run again:
+              plans that already exist are skipped.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BootstrapPlansButton />
+          </CardContent>
+        </Card>
+      </section>
     </div>
   )
 }

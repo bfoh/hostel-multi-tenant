@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Upload, Loader2, X, ImageIcon } from 'lucide-react'
+import { Upload, Loader2, X } from 'lucide-react'
 
 const MAX_PHOTOS = 12
 
@@ -76,10 +76,13 @@ export function RoomPhotosField({ tenantId, value, onChange }: {
               type="button"
               onClick={() => removePhoto(url)}
               disabled={removing === url}
-              className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white opacity-100 transition-opacity focus-visible:opacity-100 disabled:opacity-100 md:h-7 md:w-7 md:opacity-0 md:group-hover:opacity-100"
+              // 44 px tap area on phones; the visible dot stays small
+              className="absolute right-0 top-0 flex size-11 items-center justify-center text-white opacity-100 transition-opacity focus-visible:opacity-100 disabled:opacity-100 md:size-9 md:opacity-0 md:group-hover:opacity-100"
               aria-label="Remove photo"
             >
-              {removing === url ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3.5 w-3.5" />}
+              <span className="flex size-8 items-center justify-center rounded-full bg-black/65 md:size-7">
+                {removing === url ? <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <X className="h-3.5 w-3.5" aria-hidden="true" />}
+              </span>
             </button>
           </div>
         ))}
@@ -96,12 +99,6 @@ export function RoomPhotosField({ tenantId, value, onChange }: {
           </button>
         )}
 
-        {value.length === 0 && !busy && (
-          <div className="flex h-24 items-center gap-2 px-2 text-[13px] text-text-tertiary">
-            <ImageIcon className="h-4 w-4" />
-            No photos yet
-          </div>
-        )}
       </div>
 
       <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPick} />

@@ -1,17 +1,17 @@
 import type { Metadata } from 'next'
 import { BulkImportWizard } from '@/components/occupants/bulk-import-wizard'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'Bulk Import Occupants' }
+export const metadata: Metadata = { title: 'Import occupants' }
 
 export default function BulkImportPage() {
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Bulk Import Occupants</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Upload an Excel or CSV file to add many occupants at once. All occupants will be created with status <span className="font-medium">pending</span>.
-        </p>
-      </div>
+    <div className="mx-auto w-full max-w-reading">
+      <PageHeader
+        breadcrumbs={[{ label: 'Occupants', href: '/occupants' }, { label: 'Import' }]}
+        title="Import occupants"
+        description="Add many people at once from an Excel or CSV file."
+      />
       <BulkImportWizard />
     </div>
   )

@@ -1,8 +1,19 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Copy, Eye, EyeOff, RefreshCw, Check, AlertTriangle, ExternalLink } from 'lucide-react'
+import { Copy, Eye, EyeOff, RefreshCw, Check } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { FormSection } from '@/components/ui/form-layout'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Button, IconButton } from '@/components/ui/button'
+import { Alert } from '@/components/ui/feedback'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { CopyField } from '@/components/settings/copy-field'
+import { SettingsGuide, GuideSteps } from '@/components/settings/settings-guide'
 
 interface Props {
   webhookUrl: string
@@ -10,27 +21,40 @@ interface Props {
   websiteUrl: string | null
 }
 
+const FIELD_NAMES: [string, string | null][] = [
+  ['full_name', 'name'],
+  ['phone', 'phone_number'],
+  ['email', null],
+  ['preferred_move_in', 'move_in_date; format YYYY-MM-DD'],
+  ['room_of_interest', 'room_type'],
+  ['message', 'enquiry, notes'],
+]
+
 export function EnquiryWebhookClient({ webhookUrl, secret, websiteUrl }: Props) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [revealed, setRevealed] = useState(false)
-  const [copied, setCopied]     = useState<string | null>(null)
+  const [copied, setCopied]     = useState(false)
   const [rotating, setRotating] = useState(false)
   const [error, setError]       = useState<string | null>(null)
 
-  async function copy(label: string, value: string) {
+  async function copySecret() {
     try {
-      await navigator.clipboard.writeText(value)
-      setCopied(label)
-      setTimeout(() => setCopied((c) => (c === label ? null : c)), 1500)
+      await navigator.clipboard.writeText(secret)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
     } catch {
-      setError('Could not copy to clipboard')
+      toast.error('Couldn’t copy', 'Show the secret and copy it by hand.')
     }
   }
 
   async function rotate() {
-    if (!confirm('Rotate the webhook secret? Any existing integrations will stop working until you paste the new secret into them.')) {
-      return
-    }
+    if (!(await confirm({
+      title: 'Make a new secret?',
+      description: 'Forms using the current secret stop working until you paste the new one into them.',
+      confirmLabel: 'Make a new secret',
+      tone: 'danger',
+    }))) return
     setRotating(true)
     setError(null)
     try {
@@ -39,6 +63,7 @@ export function EnquiryWebhookClient({ webhookUrl, secret, websiteUrl }: Props) 
       if (!res.ok) throw new Error(data.error ?? 'Rotation failed')
       router.refresh()
       setRevealed(true)
+      toast.success('New secret made', 'Paste it into your form tool.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Rotation failed')
     } finally {
@@ -47,171 +72,92 @@ export function EnquiryWebhookClient({ webhookUrl, secret, websiteUrl }: Props) 
   }
 
   const masked = secret ? `${secret.slice(0, 4)}${'•'.repeat(24)}${secret.slice(-4)}` : ''
+  const directUrl = webhookUrl.replace('/api/webhooks/enquiry/', '/api/public/').replace(/\/[^/]+$/, (m) => `${m}/enquiry`)
 
   return (
-    <div className="space-y-5">
-      {/* Webhook URL */}
-      <Field
-        label="Webhook URL"
-        help="The endpoint your form service should POST enquiries to."
-      >
-        <div className="flex gap-2">
-          <input
-            readOnly
-            value={webhookUrl}
-            className="flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm font-mono text-text-primary"
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <CopyButton label="url" copied={copied} onClick={() => copy('url', webhookUrl)} />
-        </div>
-      </Field>
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardContent>
+          <FormSection layout="split" title="Webhook address" description="Your form tool sends each enquiry here.">
+            <Field label="Webhook URL" help="Send enquiries to this address with POST.">
+              <CopyField value={webhookUrl} label="Copy URL" />
+            </Field>
+          </FormSection>
+          <FormSection layout="split" title="Shared secret" description="Proves the enquiry came from your form, not a stranger.">
+            <Field
+              label="Secret"
+              help={<>Send it in an <code className="font-mono">x-enquiry-secret</code> header, an <code className="font-mono">Authorization: Bearer</code> header, or a <code className="font-mono">?secret=</code> query string.</>}
+            >
+              <div className="flex items-center gap-2">
+                <Input readOnly value={revealed ? secret : masked} className="font-mono text-[13px]" onFocus={(e) => e.currentTarget.select()} />
+                <IconButton variant="secondary" label={revealed ? 'Hide secret' : 'Show secret'} icon={revealed ? <EyeOff /> : <Eye />} onClick={() => setRevealed((v) => !v)} />
+                <IconButton variant="secondary" label={copied ? 'Copied' : 'Copy secret'} icon={copied ? <Check className="text-success" /> : <Copy />} onClick={copySecret} />
+              </div>
+            </Field>
+            <div>
+              <Button size="sm" variant="secondary" leadingIcon={<RefreshCw />} loading={rotating} onClick={rotate}>
+                Make a new secret
+              </Button>
+            </div>
+            {error && <Alert tone="danger">{error}</Alert>}
+          </FormSection>
+        </CardContent>
+      </Card>
 
-      {/* Secret */}
-      <Field
-        label="Shared secret"
-        help="Send this in an `x-enquiry-secret` HTTP header, an `Authorization: Bearer <secret>` header, or a `?secret=<value>` query string."
-      >
-        <div className="flex gap-2">
-          <input
-            readOnly
-            value={revealed ? secret : masked}
-            className="flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm font-mono text-text-primary"
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <button
-            type="button"
-            onClick={() => setRevealed((v) => !v)}
-            className="rounded-md border border-border bg-surface px-3 py-2 text-text-secondary hover:text-text-primary transition-colors"
-            title={revealed ? 'Hide' : 'Reveal'}
-          >
-            {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-          <CopyButton label="secret" copied={copied} onClick={() => copy('secret', secret)} />
-          <button
-            type="button"
-            onClick={rotate}
-            disabled={rotating}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-text-secondary hover:text-text-primary disabled:opacity-50 transition-colors"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${rotating ? 'animate-spin' : ''}`} />
-            {rotating ? 'Rotating…' : 'Rotate'}
-          </button>
-        </div>
-      </Field>
+      <SettingsGuide title="Set it up in your form tool">
+        <GuideSteps
+          steps={[
+            <>
+              <p className="font-medium text-text-primary">Open your form tool&apos;s settings</p>
+              <p>Most no-code builders (Readdy.ai, FormBold, Webflow, Framer) can forward submissions to a webhook. Look for Webhooks, Integrations or Notifications.</p>
+            </>,
+            <>
+              <p className="font-medium text-text-primary">Add a new webhook</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>Address: the webhook URL above</li>
+                <li>Method: POST</li>
+                <li>Content type: JSON or form-urlencoded (either is fine)</li>
+                <li>Header: <code className="font-mono text-[13px]">x-enquiry-secret</code> set to the secret above. If the tool can&apos;t send headers, add <code className="font-mono text-[13px]">?secret=…</code> to the address.</li>
+              </ul>
+            </>,
+            <>
+              <p className="font-medium text-text-primary">Name your form fields</p>
+              <p className="mb-2">Use these field names, or map your existing ones to them:</p>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13px]">
+                {FIELD_NAMES.map(([n, alt]) => (
+                  <div key={n} className="contents">
+                    <dt className="font-mono text-text-primary">{n}</dt>
+                    <dd className="text-text-secondary">{alt ? `also accepts ${alt}` : ''}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>,
+            <>
+              <p className="font-medium text-text-primary">Test it</p>
+              <p>
+                Send a test enquiry through your live form. It should appear on the{' '}
+                <Link href="/waiting-list?source=website" className="font-medium text-brand-text underline-offset-4 hover:underline">waiting list</Link>{' '}
+                within a few seconds, and you&apos;ll get an email and SMS too.
+              </p>
+            </>,
+          ]}
+        />
+      </SettingsGuide>
 
-      {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Setup guide */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-text-primary">Setup guide</h2>
-
-        <Step n={1} title="Open your form-service dashboard">
-          <p className="text-sm text-text-secondary">
-            Most no-code builders (Readdy.ai, FormBold, Webflow, Framer) let you forward
-            form submissions to a webhook. Look for <em>Webhooks</em>, <em>Integrations</em>,
-            or <em>Notifications</em>.
-          </p>
-        </Step>
-
-        <Step n={2} title="Add a new webhook">
-          <ul className="text-sm text-text-secondary space-y-1">
-            <li><strong>URL:</strong> the Webhook URL above</li>
-            <li><strong>Method:</strong> POST</li>
-            <li><strong>Content type:</strong> JSON or form-urlencoded (either is fine)</li>
-            <li><strong>Header:</strong> <code className="text-xs">x-enquiry-secret</code> = secret above. If the service can't send custom headers, append <code className="text-xs">?secret=&lt;value&gt;</code> to the URL.</li>
-          </ul>
-        </Step>
-
-        <Step n={3} title="Map fields (or use these names)">
-          <p className="text-sm text-text-secondary mb-2">
-            Use these field names in your form, or map your existing names to them:
-          </p>
-          <ul className="text-xs text-text-secondary font-mono space-y-0.5">
-            <li>full_name <span className="text-text-tertiary">(also accepts: name)</span></li>
-            <li>phone <span className="text-text-tertiary">(also: phone_number)</span></li>
-            <li>email</li>
-            <li>preferred_move_in <span className="text-text-tertiary">(also: move_in_date) — YYYY-MM-DD</span></li>
-            <li>room_of_interest <span className="text-text-tertiary">(also: room_type)</span></li>
-            <li>message <span className="text-text-tertiary">(also: enquiry, notes)</span></li>
-          </ul>
-        </Step>
-
-        <Step n={4} title="Test it">
-          <p className="text-sm text-text-secondary mb-2">
-            Submit a test enquiry through your live form. It should appear on the{' '}
-            <a href="/waiting-list?source=website" className="text-brand underline">
-              Waiting List
-            </a>{' '}
-            within a few seconds. You'll also get an email + SMS notification.
-          </p>
-        </Step>
-      </div>
-
-      {/* Browser-direct alternative */}
       {websiteUrl && (
-        <div className="rounded-xl border border-border bg-surface p-5">
-          <h2 className="text-sm font-semibold text-text-primary mb-2">
-            Alternative: browser-direct fetch
-          </h2>
-          <p className="text-sm text-text-secondary mb-3">
-            If your form is hand-coded and you'd rather POST directly from the browser
-            (no shared secret), use the CORS-gated endpoint instead. It only accepts requests
-            whose <code className="text-xs">Origin</code> matches your saved Website URL
-            ({websiteUrl}).
-          </p>
-          <code className="block rounded-md border border-border bg-surface-raised px-3 py-2 text-xs font-mono text-text-primary break-all">
-            POST {webhookUrl.replace('/api/webhooks/enquiry/', '/api/public/').replace(/\/[^/]+$/, (m) => `${m}/enquiry`)}
-          </code>
-          <p className="mt-2 text-xs text-text-tertiary inline-flex items-center gap-1">
-            <ExternalLink className="h-3 w-3" />
-            See <code>docs/external-enquiry-snippet.md</code> for a ready-to-paste snippet.
-          </p>
-        </div>
+        <SettingsGuide title="For hand-coded forms: send straight from the browser">
+          <div className="flex flex-col gap-3">
+            <p>
+              If you wrote the form yourself and would rather send enquiries straight from the visitor&apos;s browser (no secret), use this address instead.
+              It only accepts requests from your saved website ({websiteUrl}).
+            </p>
+            <CopyField value={`POST ${directUrl}`} label="Copy" />
+            <p className="text-[13px] text-text-secondary">
+              A ready-to-paste snippet is in <code className="font-mono">docs/external-enquiry-snippet.md</code>.
+            </p>
+          </div>
+        </SettingsGuide>
       )}
-    </div>
-  )
-}
-
-function Field({ label, help, children }: { label: string; help: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-text-primary">{label}</label>
-      {children}
-      <p className="text-xs text-text-tertiary">{help}</p>
-    </div>
-  )
-}
-
-function CopyButton({ label, copied, onClick }: { label: string; copied: string | null; onClick: () => void }) {
-  const active = copied === label
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors"
-      title="Copy"
-    >
-      {active ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
-      {active ? 'Copied' : 'Copy'}
-    </button>
-  )
-}
-
-function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex gap-3">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-brand-fg text-xs font-bold">
-        {n}
-      </span>
-      <div className="flex-1">
-        <p className="text-sm font-medium text-text-primary mb-1">{title}</p>
-        {children}
-      </div>
     </div>
   )
 }

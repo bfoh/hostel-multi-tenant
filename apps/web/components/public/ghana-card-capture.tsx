@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Camera, X, Loader2 } from 'lucide-react'
+import { Camera, Check, X, Loader2 } from 'lucide-react'
 
 interface Props {
   label: string
@@ -60,9 +60,9 @@ export function GhanaCardCapture({ label, onCapture, onClear, previewUrl }: Prop
 
   if (previewUrl) {
     return (
-      <div className="relative rounded-xl overflow-hidden border border-border bg-surface-sunken">
+      <div className="relative overflow-hidden rounded-2xl bg-bd-lilac ring-1 ring-bd-ink/10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={previewUrl} alt={label} className="block w-full h-44 object-cover" />
+        <img src={previewUrl} alt={`Ghana Card, ${label.toLowerCase()}`} className="block h-48 w-full object-cover" />
         <button
           type="button"
           onClick={() => {
@@ -70,12 +70,14 @@ export function GhanaCardCapture({ label, onCapture, onClear, previewUrl }: Prop
             onClear()
             if (inputRef.current) inputRef.current.value = ''
           }}
-          className="absolute right-2 top-2 rounded-full bg-black/70 p-1.5 text-white"
-          aria-label="Remove"
+          className="bd-focus absolute right-2 top-2 inline-flex h-11 items-center gap-1.5 rounded-full bg-bd-ink/80 px-3.5 text-[14px] font-semibold text-white backdrop-blur hover:bg-bd-ink"
+          aria-label={`Retake the ${label.toLowerCase()}`}
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
+          Retake
         </button>
-        <div className="absolute bottom-2 left-2 rounded-md bg-black/70 px-2 py-0.5 text-xs text-white">
+        <div className="absolute bottom-2 left-2 inline-flex h-7 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-bd-ink">
+          <Check className="h-3.5 w-3.5 text-bd-success" aria-hidden="true" />
           {label}
         </div>
       </div>
@@ -87,11 +89,13 @@ export function GhanaCardCapture({ label, onCapture, onClear, previewUrl }: Prop
       type="button"
       onClick={() => inputRef.current?.click()}
       disabled={busy}
-      className="flex h-44 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-surface-sunken text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-50"
+      className="prop-ring flex h-48 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-bd-ink/20 bg-white text-bd-ink transition-colors hover:border-prop hover:bg-prop-soft disabled:opacity-50"
     >
-      {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Camera className="h-7 w-7" />}
-      <span className="text-sm font-medium">{busy ? 'Processing…' : `Tap to capture ${label}`}</span>
-      <span className="text-xs text-text-tertiary">Camera or upload</span>
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-prop-soft text-prop-text" aria-hidden="true">
+        {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Camera className="h-6 w-6" />}
+      </span>
+      <span className="text-[15px] font-semibold">{busy ? 'Processing…' : `Take a photo of the ${label.toLowerCase()}`}</span>
+      <span className="text-[13px] text-bd-slate">Use your camera or upload a photo</span>
       <input
         ref={inputRef}
         type="file"

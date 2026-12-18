@@ -2,11 +2,16 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useForm } from 'react-hook-form'
+import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { FormFooter, FormGrid, FormSection } from '@/components/ui/form-layout'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
 
 const GHANA_REGIONS = [
   'Greater Accra', 'Ashanti', 'Eastern', 'Western', 'Central',
@@ -62,6 +67,7 @@ export function OccupantForm({ defaultValues, occupantId, returnTo, isHotel }: P
     register,
     handleSubmit,
     watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -128,207 +134,146 @@ export function OccupantForm({ defaultValues, occupantId, returnTo, isHotel }: P
     router.refresh()
   }
 
+  const today = new Date().toISOString().slice(0, 10)
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-      {/* Personal details */}
-      <Card>
-        <CardHeader><CardTitle>Personal Details</CardTitle></CardHeader>
-        <CardContent className="space-y-4 pt-0">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="First name" required error={errors.first_name?.message}>
-              <input {...register('first_name')} placeholder="Kofi" className="input-base" />
-            </Field>
-            <Field label="Last name" required error={errors.last_name?.message}>
-              <input {...register('last_name')} placeholder="Asante" className="input-base" />
-            </Field>
-          </div>
-          <Field label="Other names" error={errors.other_names?.message}>
-            <input {...register('other_names')} placeholder="Middle name(s)" className="input-base" />
+    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
+      <FormSection title="Personal details">
+        <FormGrid>
+          <Field label="First name" required error={errors.first_name?.message}>
+            <Input autoComplete="off" {...register('first_name')} />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Gender">
-              <select {...register('gender')} className="input-base">
-                <option value="">Select…</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
-              </select>
-            </Field>
-            <Field label="Date of birth">
-              <input type="date" {...register('date_of_birth')} className="input-base" />
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="ID type">
-              <select {...register('national_id_type')} className="input-base">
-                <option value="">Select…</option>
-                <option value="ghana_card">Ghana Card</option>
-                <option value="passport">Passport</option>
-                <option value="voters_id">Voter's ID</option>
-                <option value="nhis">NHIS Card</option>
-              </select>
-            </Field>
-            <Field label="ID number" error={errors.national_id_number?.message}>
-              <input {...register('national_id_number')} placeholder="GHA-XXXXXXXXX-X" className="input-base" />
-            </Field>
-          </div>
-        </CardContent>
-      </Card>
+          <Field label="Last name" required error={errors.last_name?.message}>
+            <Input autoComplete="off" {...register('last_name')} />
+          </Field>
+        </FormGrid>
+        <Field label="Other names" optional error={errors.other_names?.message}>
+          <Input autoComplete="off" {...register('other_names')} />
+        </Field>
+        <FormGrid>
+          <Field label="Gender" optional>
+            <NativeSelect placeholder="Choose" {...register('gender')}>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="prefer_not_to_say">Prefer not to say</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Date of birth" optional>
+            <Controller
+              control={control}
+              name="date_of_birth"
+              render={({ field }) => (
+                <DatePicker value={field.value ?? ''} onValueChange={field.onChange} max={today} placeholder="Choose a date" clearable />
+              )}
+            />
+          </Field>
+        </FormGrid>
+        <FormGrid>
+          <Field label="ID type" optional>
+            <NativeSelect placeholder="Choose" {...register('national_id_type')}>
+              <option value="ghana_card">Ghana Card</option>
+              <option value="passport">Passport</option>
+              <option value="voters_id">Voter’s ID</option>
+              <option value="nhis">NHIS card</option>
+            </NativeSelect>
+          </Field>
+          <Field label="ID number" optional error={errors.national_id_number?.message} help="Ghana Card format: GHA-123456789-0">
+            <Input autoComplete="off" {...register('national_id_number')} />
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-      {/* Contact */}
-      <Card>
-        <CardHeader><CardTitle>Contact</CardTitle></CardHeader>
-        <CardContent className="space-y-4 pt-0">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Phone number" required error={errors.phone?.message}>
-              <input {...register('phone')} type="tel" placeholder="0241234567" className="input-base" />
-            </Field>
-            <Field label="Alternate phone" error={errors.alternate_phone?.message}>
-              <input {...register('alternate_phone')} type="tel" placeholder="Optional" className="input-base" />
-            </Field>
-          </div>
-          <Field label="Email address" error={errors.email?.message}>
-            <input {...register('email')} type="email" placeholder="kofi@example.com" className="input-base" />
+      <FormSection title="Contact" description="We use the phone number for receipts and reminders.">
+        <FormGrid>
+          <Field label="Phone number" required error={errors.phone?.message}>
+            <Input type="tel" inputMode="tel" autoComplete="off" placeholder="e.g. 024 123 4567" {...register('phone')} />
           </Field>
-          <Field label="Home address" error={errors.home_address?.message}>
-            <input {...register('home_address')} placeholder="Street, City, Region" className="input-base" />
+          <Field label="Other phone" optional error={errors.alternate_phone?.message}>
+            <Input type="tel" inputMode="tel" autoComplete="off" {...register('alternate_phone')} />
           </Field>
-          <Field label="Region of origin">
-            <select {...register('region_of_origin')} className="input-base">
-              <option value="">Select region…</option>
-              {GHANA_REGIONS.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
-          </Field>
-        </CardContent>
-      </Card>
+        </FormGrid>
+        <Field label="Email" optional error={errors.email?.message} help="Needed to send guest portal access.">
+          <Input type="email" autoComplete="off" {...register('email')} />
+        </Field>
+        <Field label="Home address" optional error={errors.home_address?.message}>
+          <Input autoComplete="off" placeholder="e.g. Bantama, Kumasi" {...register('home_address')} />
+        </Field>
+        <Field label="Region of origin" optional>
+          <NativeSelect placeholder="Choose a region" {...register('region_of_origin')}>
+            {GHANA_REGIONS.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </FormSection>
 
-      {/* Occupant type + academic */}
-      <Card>
-        <CardHeader><CardTitle>Occupant Type</CardTitle></CardHeader>
-        <CardContent className="space-y-4 pt-0">
-          <Field label="Type" required>
-            <select {...register('type')} className="input-base">
-              {!isHotel && <option value="student">Student</option>}
-              <option value="professional">Working Professional</option>
-              <option value="guest">Guest</option>
-              <option value="staff">Staff</option>
-            </select>
-          </Field>
+      <FormSection title={isHotel ? 'Guest type' : 'Occupant type and studies'}>
+        <Field label="Type" required>
+          <NativeSelect {...register('type')}>
+            {!isHotel && <option value="student">Student</option>}
+            <option value="professional">Working professional</option>
+            <option value="guest">Guest</option>
+            <option value="staff">Staff</option>
+          </NativeSelect>
+        </Field>
 
-          {!isHotel && occupantType === 'student' && (
-            <>
-              <Field label="Institution" error={errors.institution?.message}>
-                <input {...register('institution')} placeholder="KNUST, UG, UCC…" className="input-base" />
+        {!isHotel && occupantType === 'student' && (
+          <>
+            <Field label="Institution" optional error={errors.institution?.message}>
+              <Input autoComplete="off" placeholder="e.g. KNUST" {...register('institution')} />
+            </Field>
+            <FormGrid>
+              <Field label="Student ID" optional error={errors.student_id?.message}>
+                <Input autoComplete="off" {...register('student_id')} />
               </Field>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Student ID" error={errors.student_id?.message}>
-                  <input {...register('student_id')} placeholder="20/0001234" className="input-base" />
-                </Field>
-                <Field label="Year of study" error={errors.year_of_study?.message}>
-                  <input type="number" min={1} max={10} {...register('year_of_study')} placeholder="1-10" className="input-base" />
-                </Field>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Programme" error={errors.programme?.message}>
-                  <input {...register('programme')} placeholder="BSc Computer Science…" className="input-base" />
-                </Field>
-                <Field label="Semester">
-                  <select {...register('semester')} className="input-base">
-                    <option value="">Select…</option>
-                    <option value="first">First semester</option>
-                    <option value="second">Second semester</option>
-                    <option value="summer">Summer</option>
-                  </select>
-                </Field>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+              <Field label="Year of study" optional error={errors.year_of_study?.message}>
+                <Input type="number" inputMode="numeric" min={1} max={10} {...register('year_of_study')} />
+              </Field>
+            </FormGrid>
+            <FormGrid>
+              <Field label="Programme" optional error={errors.programme?.message}>
+                <Input autoComplete="off" placeholder="e.g. BSc Computer Science" {...register('programme')} />
+              </Field>
+              <Field label="Semester" optional>
+                <NativeSelect placeholder="Choose" {...register('semester')}>
+                  <option value="first">First semester</option>
+                  <option value="second">Second semester</option>
+                  <option value="summer">Summer</option>
+                </NativeSelect>
+              </Field>
+            </FormGrid>
+          </>
+        )}
+      </FormSection>
 
-      {/* Emergency contact */}
-      <Card>
-        <CardHeader><CardTitle>Emergency Contact</CardTitle></CardHeader>
-        <CardContent className="space-y-4 pt-0">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Full name">
-              <input {...register('ec_name')} placeholder="Ama Asante" className="input-base" />
-            </Field>
-            <Field label="Relationship">
-              <input {...register('ec_relationship')} placeholder="Mother, Father…" className="input-base" />
-            </Field>
-          </div>
-          <Field label="Phone number" error={errors.ec_phone?.message}>
-            <input {...register('ec_phone')} type="tel" placeholder="0241234567" className="input-base" />
+      <FormSection title="Emergency contact" description="Who to call if something happens.">
+        <FormGrid>
+          <Field label="Full name" optional>
+            <Input autoComplete="off" {...register('ec_name')} />
           </Field>
-        </CardContent>
-      </Card>
+          <Field label="Relationship" optional>
+            <Input autoComplete="off" placeholder="e.g. Mother" {...register('ec_relationship')} />
+          </Field>
+        </FormGrid>
+        <Field label="Phone number" optional error={errors.ec_phone?.message}>
+          <Input type="tel" inputMode="tel" autoComplete="off" {...register('ec_phone')} />
+        </Field>
+      </FormSection>
 
-      {/* Notes */}
-      <Card>
-        <CardHeader><CardTitle>Notes</CardTitle></CardHeader>
-        <CardContent className="pt-0">
-          <textarea
-            {...register('notes')}
-            rows={3}
-            placeholder="Any special notes about this occupant…"
-            className="input-base resize-none"
-          />
-        </CardContent>
-      </Card>
+      <FormSection title="Notes" description="Only staff see these.">
+        <Field label="Notes" hideLabel optional error={errors.notes?.message}>
+          <Textarea rows={3} placeholder="e.g. Prefers a lower bunk" {...register('notes')} />
+        </Field>
+      </FormSection>
 
-      {/* Spacer so content isn't hidden behind sticky bar */}
-      <div className="h-24" />
+      {serverError && <Alert tone="danger" title="Couldn’t save">{serverError}</Alert>}
 
-      {/* ── Sticky action bar ─────────────────────────────────────────── */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-surface/95 backdrop-blur-sm px-4 py-3 md:px-6">
-        <div className="mx-auto flex max-w-4xl gap-3">
-          {serverError && (
-            <p className="flex-1 self-center truncate text-xs text-danger">{serverError}</p>
-          )}
-          <div className={`flex gap-3 ${serverError ? 'shrink-0' : 'flex-1'}`}>
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex-1 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? 'Saving…' : occupantId ? 'Save changes' : 'Add occupant'}
-            </button>
-          </div>
-        </div>
-      </div>
+      <FormFooter>
+        <Button variant="secondary" onClick={() => router.back()}>Cancel</Button>
+        <Button type="submit" loading={isSubmitting}>
+          {occupantId ? 'Save changes' : 'Add occupant'}
+        </Button>
+      </FormFooter>
     </form>
-  )
-}
-
-function Field({
-  label,
-  required,
-  error,
-  children,
-}: {
-  label: string
-  required?: boolean
-  error?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-sm font-medium text-text-primary">
-        {label}
-        {required && <span className="ml-0.5 text-danger">*</span>}
-      </label>
-      {children}
-      {error && <p className="text-xs text-danger">{error}</p>}
-    </div>
   )
 }

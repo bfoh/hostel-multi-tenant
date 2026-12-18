@@ -1,13 +1,21 @@
 'use client'
 
+import * as React from 'react'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Loader2, Smartphone, ClipboardList, CheckCircle2, Link2, Copy, Building2 } from 'lucide-react'
-import { formatGHS } from '@/lib/utils'
+import { Loader2, Smartphone, ClipboardList, CheckCircle2, Link2, Copy, Building2, Plus } from 'lucide-react'
+import { formatMoney } from '@/lib/format'
 import { PAYMENT_METHODS, PAYMENT_METHOD_OPTIONS } from '@/lib/payments/methods'
+import { Button, type ButtonProps } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, InputGroup, NativeSelect } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { toast } from '@/components/ui/toaster'
 
 /* ─────────────────────────── Manual form ────────────────────────── */
 
@@ -46,6 +54,8 @@ interface Props {
   bookingId: string
   balance:   number   // pesewas
   paystackEnabled?: boolean
+  /** Called after a manual payment is recorded (e.g. to close a dialog) */
+  onRecorded?: () => void
 }
 
 type Tab = 'manual' | 'momo' | 'paylink' | 'nuban'
@@ -56,13 +66,12 @@ const nubanSchema = z.object({
 })
 type NubanValues = z.infer<typeof nubanSchema>
 
-export function RecordPaymentForm({ bookingId, balance, paystackEnabled = false }: Props) {
+export function RecordPaymentForm({ bookingId, balance, paystackEnabled = false, onRecorded }: Props) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>('manual')
 
   /* ── Manual ── */
   const [manualError, setManualError] = useState<string | null>(null)
-  const [manualSuccess, setManualSuccess] = useState(false)
   const manualIdempotencyKey = useRef<string | null>(null)
 
   const manual = useForm<ManualValues>({
@@ -93,11 +102,11 @@ export function RecordPaymentForm({ bookingId, balance, paystackEnabled = false 
         )
         return
       }
-      setManualSuccess(true)
       manualIdempotencyKey.current = null
       manual.reset()
+      toast.success('Payment recorded', `${formatMoney(Math.round(values.amount * 100))} added to this booking.`)
       router.refresh()
-      setTimeout(() => setManualSuccess(false), 3000)
+      onRecorded?.()
     } catch {
       setManualError(
         'Network error. It is safe to retry: this payment attempt keeps the same receipt key and cannot be posted twice.',
@@ -365,200 +374,135 @@ export function RecordPaymentForm({ bookingId, balance, paystackEnabled = false 
     setTimeout(poll, 5000)
   }
 
+  function changeTab(next: string) {
+    const t = next as Tab
+    setTab(t)
+    if (t === 'momo') { setMomoStage('form'); setMomoError(null) }
+    if (t === 'paylink') resetPayLink()
+    if (t === 'nuban') resetNuban()
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-text-primary">Record Payment</p>
-        <p className="text-xs text-text-tertiary">
-          Balance: <span className="font-semibold text-danger">{formatGHS(balance)}</span>
-        </p>
-      </div>
-
-      {/* Tab switcher — only show online tabs if Paystack is configured */}
+      {/* Online tabs only when Paystack is configured */}
       {paystackEnabled && (
-        <div className="flex gap-1 rounded-lg border border-border bg-surface-sunken p-1">
-          <button
-            type="button"
-            onClick={() => setTab('manual')}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
-              tab === 'manual' ? 'bg-surface shadow-sm text-text-primary' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <ClipboardList className="h-3.5 w-3.5" />
-            Manual
-          </button>
-          <button
-            type="button"
-            onClick={() => { setTab('momo'); setMomoStage('form'); setMomoError(null) }}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
-              tab === 'momo' ? 'bg-surface shadow-sm text-text-primary' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <Smartphone className="h-3.5 w-3.5" />
-            MoMo prompt
-          </button>
-          <button
-            type="button"
-            onClick={() => { setTab('paylink'); resetPayLink() }}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
-              tab === 'paylink' ? 'bg-surface shadow-sm text-text-primary' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <Link2 className="h-3.5 w-3.5" />
-            Pay link
-          </button>
-          <button
-            type="button"
-            onClick={() => { setTab('nuban'); resetNuban() }}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
-              tab === 'nuban' ? 'bg-surface shadow-sm text-text-primary' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            Bank transfer
-          </button>
-        </div>
+        <SegmentedControl
+          aria-label="Payment type"
+          value={tab}
+          onValueChange={changeTab}
+          size="sm"
+          className="w-full [&>button]:flex-1"
+          options={[
+            { value: 'manual', label: 'Manual', icon: <ClipboardList aria-hidden="true" /> },
+            { value: 'momo', label: 'MoMo prompt', icon: <Smartphone aria-hidden="true" /> },
+            { value: 'paylink', label: 'Pay link', icon: <Link2 aria-hidden="true" /> },
+            { value: 'nuban', label: 'Bank transfer', icon: <Building2 aria-hidden="true" /> },
+          ]}
+        />
       )}
 
       {/* ── Manual tab ── */}
       {tab === 'manual' && (
-        <form onSubmit={manual.handleSubmit((values) => submitManual(values))} className="space-y-3" noValidate>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-text-secondary">Amount (GH₵)</label>
-              <div className="relative">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-                <input type="number" min={0.01} step={0.01} {...manual.register('amount')} className="input-base pl-10 font-mono text-sm" />
-              </div>
-              {manual.formState.errors.amount && <p className="text-[11px] text-danger">{manual.formState.errors.amount.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-text-secondary">Method</label>
-              <select {...manual.register('method')} className="input-base text-sm">
+        <form onSubmit={manual.handleSubmit((values) => submitManual(values))} className="space-y-4" noValidate>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Amount" error={manual.formState.errors.amount?.message}>
+              <InputGroup prefix="GH₵">
+                <Input type="number" inputMode="decimal" min={0.01} step={0.01} className="num" {...manual.register('amount')} />
+              </InputGroup>
+            </Field>
+            <Field label="Method">
+              <NativeSelect {...manual.register('method')}>
                 {PAYMENT_METHOD_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
-              </select>
-            </div>
+              </NativeSelect>
+            </Field>
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-text-secondary">Reference (optional)</label>
-            <input type="text" placeholder="MoMo ref, bank ref…" {...manual.register('reference')} className="input-base text-sm" />
-          </div>
-          {manualError   && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{manualError}</div>}
-          {manualSuccess && <div className="rounded-md bg-success-subtle px-3 py-2 text-xs text-success">Payment recorded successfully.</div>}
-          <button
-            type="submit"
-            disabled={manual.formState.isSubmitting}
-            className="w-full rounded-md bg-success px-4 py-2.5 text-sm font-semibold text-success-fg hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            {manual.formState.isSubmitting ? 'Recording…' : 'Record Payment'}
-          </button>
+          <Field label="Reference" optional>
+            <Input type="text" placeholder="MoMo or bank reference" {...manual.register('reference')} />
+          </Field>
+          {manualError && <Alert tone="danger">{manualError}</Alert>}
+          <Button type="submit" block loading={manual.formState.isSubmitting}>
+            Record payment
+          </Button>
         </form>
       )}
 
       {/* ── MoMo via Paystack tab ── */}
       {tab === 'momo' && (
-        <div className="space-y-3">
-          {/* Form stage */}
+        <div className="space-y-4">
           {momoStage === 'form' && (
-            <form onSubmit={momo.handleSubmit(submitMoMo)} className="space-y-3" noValidate>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-text-secondary">Amount (GH₵)</label>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-                    <input type="number" min={0.01} step={0.01} {...momo.register('amount')} className="input-base pl-10 font-mono text-sm" />
-                  </div>
-                  {momo.formState.errors.amount && <p className="text-[11px] text-danger">{momo.formState.errors.amount.message}</p>}
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-text-secondary">Network</label>
-                  <select {...momo.register('provider')} className="input-base text-sm">
+            <form onSubmit={momo.handleSubmit(submitMoMo)} className="space-y-4" noValidate>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Amount" error={momo.formState.errors.amount?.message}>
+                  <InputGroup prefix="GH₵">
+                    <Input type="number" inputMode="decimal" min={0.01} step={0.01} className="num" {...momo.register('amount')} />
+                  </InputGroup>
+                </Field>
+                <Field label="Network">
+                  <NativeSelect {...momo.register('provider')}>
                     <option value="mtn">MTN MoMo</option>
                     <option value="vod">Vodafone Cash</option>
                     <option value="atl">AirtelTigo Money</option>
-                  </select>
-                </div>
+                  </NativeSelect>
+                </Field>
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Occupant MoMo number</label>
-                <input type="tel" placeholder="0244 000 000" {...momo.register('phone')} className="input-base text-sm" />
-                {momo.formState.errors.phone && <p className="text-[11px] text-danger">{momo.formState.errors.phone.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Occupant email</label>
-                <input type="email" placeholder="For Paystack receipt" {...momo.register('email')} className="input-base text-sm" />
-                {momo.formState.errors.email && <p className="text-[11px] text-danger">{momo.formState.errors.email.message}</p>}
-              </div>
-              {momoError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{momoError}</div>}
-              <button
-                type="submit"
-                disabled={momoLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-              >
-                {momoLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {momoLoading ? 'Sending request…' : 'Send MoMo request'}
-              </button>
+              <Field label="Guest’s MoMo number" error={momo.formState.errors.phone?.message}>
+                <Input type="tel" placeholder="0244 000 000" {...momo.register('phone')} />
+              </Field>
+              <Field label="Guest’s email" help="Paystack sends the receipt here." error={momo.formState.errors.email?.message}>
+                <Input type="email" {...momo.register('email')} />
+              </Field>
+              {momoError && <Alert tone="danger">{momoError}</Alert>}
+              <Button type="submit" block loading={momoLoading}>
+                Send MoMo request
+              </Button>
             </form>
           )}
 
-          {/* OTP stage */}
           {momoStage === 'otp' && (
-            <div className="space-y-3">
-              <div className="rounded-lg border border-info/20 bg-info-subtle px-4 py-3 text-sm text-info">{momoMessage}</div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Enter OTP from your phone</label>
-                <input
+            <div className="space-y-4">
+              <Alert tone="info">{momoMessage}</Alert>
+              <Field label="Code from the guest’s phone">
+                <Input
                   type="text"
                   inputMode="numeric"
                   maxLength={8}
                   value={otp}
                   onChange={(e) => setOtp(e.target.value)}
                   placeholder="123456"
-                  className="input-base font-mono tracking-widest text-center text-lg"
+                  className="num text-center text-lg tracking-widest"
                 />
-              </div>
-              {momoError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{momoError}</div>}
-              <button
-                onClick={submitMoMoOtp}
-                disabled={momoLoading || otp.length < 4}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg disabled:opacity-50"
-              >
-                {momoLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {momoLoading ? 'Verifying…' : 'Submit OTP'}
-              </button>
+              </Field>
+              {momoError && <Alert tone="danger">{momoError}</Alert>}
+              <Button block onClick={submitMoMoOtp} loading={momoLoading} disabled={otp.length < 4}>
+                Submit code
+              </Button>
             </div>
           )}
 
-          {/* Waiting stage */}
           {momoStage === 'waiting' && (
-            <div className="flex flex-col items-center gap-3 py-6 text-center">
-              <Loader2 className="h-8 w-8 animate-spin text-brand" />
-              <p className="font-medium text-text-primary">Waiting for approval…</p>
-              <p className="text-xs text-text-secondary max-w-xs">{momoMessage}</p>
+            <div className="flex flex-col items-center gap-2 py-6 text-center" role="status">
+              <Loader2 className="size-7 animate-spin text-brand" aria-hidden="true" />
+              <p className="font-medium text-text-primary">Waiting for the guest to approve…</p>
+              <p className="max-w-xs text-[13px] text-text-secondary">{momoMessage}</p>
             </div>
           )}
 
-          {/* Success stage */}
           {momoStage === 'success' && (
-            <div className="flex flex-col items-center gap-3 py-6 text-center">
-              <CheckCircle2 className="h-10 w-10 text-success" />
-              <p className="font-semibold text-success">Payment confirmed!</p>
-              <p className="text-xs text-text-secondary">The booking has been updated automatically.</p>
+            <div className="flex flex-col items-center gap-2 py-6 text-center" role="status">
+              <CheckCircle2 className="size-9 text-success" aria-hidden="true" />
+              <p className="font-semibold text-text-primary">Payment confirmed</p>
+              <p className="text-[13px] text-text-secondary">The booking has been updated.</p>
             </div>
           )}
 
-          {/* Failed stage */}
           {momoStage === 'failed' && (
-            <div className="space-y-3">
-              {momoError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{momoError}</div>}
-              <button
-                onClick={() => { setMomoStage('form'); setMomoError(null) }}
-                className="w-full rounded-md border border-border px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-              >
+            <div className="space-y-4">
+              {momoError && <Alert tone="danger">{momoError}</Alert>}
+              <Button variant="secondary" block onClick={() => { setMomoStage('form'); setMomoError(null) }}>
                 Try again
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -566,86 +510,53 @@ export function RecordPaymentForm({ bookingId, balance, paystackEnabled = false 
 
       {/* ── Pay link tab ── */}
       {tab === 'paylink' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {!payLinkUrl && (
-            <form onSubmit={payLink.handleSubmit(submitPayLink)} className="space-y-3" noValidate>
-              <p className="text-[11px] text-text-tertiary">
-                Generates a Paystack hosted page. Guest can pay with Mobile Money, Card or Bank Transfer.
-                Payment auto-records on success.
+            <form onSubmit={payLink.handleSubmit(submitPayLink)} className="space-y-4" noValidate>
+              <p className="text-[13px] text-text-secondary">
+                Creates a Paystack payment page. The guest can pay by mobile money, card or bank transfer, and the
+                payment records itself.
               </p>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Amount (GH₵)</label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-                  <input type="number" min={0.01} step={0.01} {...payLink.register('amount')} className="input-base pl-10 font-mono text-sm" />
-                </div>
-                {payLink.formState.errors.amount && <p className="text-[11px] text-danger">{payLink.formState.errors.amount.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Occupant email (optional)</label>
-                <input type="email" placeholder="For Paystack receipt" {...payLink.register('email')} className="input-base text-sm" />
-                {payLink.formState.errors.email && <p className="text-[11px] text-danger">{payLink.formState.errors.email.message}</p>}
-              </div>
-              <label className="flex items-center gap-2 text-xs text-text-secondary">
-                <input type="checkbox" {...payLink.register('send_sms')} className="h-3.5 w-3.5" />
-                Send link to occupant by SMS
+              <Field label="Amount" error={payLink.formState.errors.amount?.message}>
+                <InputGroup prefix="GH₵">
+                  <Input type="number" inputMode="decimal" min={0.01} step={0.01} className="num" {...payLink.register('amount')} />
+                </InputGroup>
+              </Field>
+              <Field label="Guest’s email" optional help="Paystack sends the receipt here." error={payLink.formState.errors.email?.message}>
+                <Input type="email" {...payLink.register('email')} />
+              </Field>
+              <label className="flex items-center gap-2.5 text-sm text-text-primary">
+                <input type="checkbox" {...payLink.register('send_sms')} className="size-4 accent-brand" />
+                Text the link to the guest
               </label>
-              {payLinkError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{payLinkError}</div>}
-              <button
-                type="submit"
-                disabled={payLinkLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-              >
-                {payLinkLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {payLinkLoading ? 'Generating link…' : 'Generate pay link'}
-              </button>
+              {payLinkError && <Alert tone="danger">{payLinkError}</Alert>}
+              <Button type="submit" block loading={payLinkLoading}>
+                Create pay link
+              </Button>
             </form>
           )}
 
           {payLinkUrl && (
-            <div className="space-y-3">
-              <div className="rounded-lg border border-success/30 bg-success-subtle px-3 py-2 text-xs text-success">
-                Pay link ready{payLinkSmsSent ? ' · SMS sent to occupant' : ''}.
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Share this link with the guest</label>
+            <div className="space-y-4">
+              <Alert tone="success">Pay link ready{payLinkSmsSent ? ' · sent to the guest by text' : ''}.</Alert>
+              <Field label="Share this link with the guest">
                 <div className="flex gap-2">
-                  <input
-                    readOnly
-                    value={payLinkUrl}
-                    className="input-base flex-1 text-xs font-mono"
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                  <button
-                    type="button"
-                    onClick={copyPayLink}
-                    className="flex items-center gap-1 rounded-md border border-border bg-surface-raised px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-sunken transition-colors"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
+                  <Input readOnly value={payLinkUrl} className="flex-1 font-mono text-[13px]" onFocus={(e) => e.currentTarget.select()} />
+                  <Button type="button" variant="secondary" onClick={copyPayLink} leadingIcon={<Copy aria-hidden="true" />}>
                     {payLinkCopied ? 'Copied' : 'Copy'}
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Field>
               <div className="flex gap-2">
-                <a
-                  href={payLinkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 rounded-md border border-border bg-surface-raised px-3 py-2 text-center text-xs font-medium text-text-primary hover:bg-surface-sunken transition-colors"
-                >
-                  Open in new tab
-                </a>
-                <button
-                  type="button"
-                  onClick={resetPayLink}
-                  className="flex-1 rounded-md border border-border px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-                >
+                <Button asChild variant="secondary" className="flex-1">
+                  <a href={payLinkUrl} target="_blank" rel="noopener noreferrer">Open link</a>
+                </Button>
+                <Button type="button" variant="secondary" className="flex-1" onClick={resetPayLink}>
                   New link
-                </button>
+                </Button>
               </div>
-              <p className="text-[11px] text-text-tertiary">
-                Payment will record automatically once the guest pays.
-                Refresh this page after confirming receipt.
+              <p className="text-[13px] text-text-tertiary">
+                The payment records itself once the guest pays. Refresh this page to see it.
               </p>
             </div>
           )}
@@ -654,132 +565,147 @@ export function RecordPaymentForm({ bookingId, balance, paystackEnabled = false 
 
       {/* ── Bank transfer (NUBAN) tab ── */}
       {tab === 'nuban' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {nubanStage === 'form' && (
-            <form onSubmit={nubanForm.handleSubmit(submitNuban)} className="space-y-3" noValidate>
-              <p className="text-[11px] text-text-tertiary">
-                Generates a unique Paystack NUBAN. Guest transfers from any Ghana bank app to that account number.
-                Payment auto-records on settlement.
+            <form onSubmit={nubanForm.handleSubmit(submitNuban)} className="space-y-4" noValidate>
+              <p className="text-[13px] text-text-secondary">
+                Creates a one-time account number. The guest transfers from any Ghana bank app and the payment records
+                itself when it settles.
               </p>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Amount (GH₵)</label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-                  <input type="number" min={0.01} step={0.01} {...nubanForm.register('amount')} className="input-base pl-10 font-mono text-sm" />
-                </div>
-                {nubanForm.formState.errors.amount && <p className="text-[11px] text-danger">{nubanForm.formState.errors.amount.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-text-secondary">Occupant email (optional)</label>
-                <input type="email" placeholder="For Paystack receipt" {...nubanForm.register('email')} className="input-base text-sm" />
-              </div>
-              {nubanError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{nubanError}</div>}
-              <button
-                type="submit"
-                disabled={nubanLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-              >
-                {nubanLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {nubanLoading ? 'Generating NUBAN…' : 'Get bank account'}
-              </button>
+              <Field label="Amount" error={nubanForm.formState.errors.amount?.message}>
+                <InputGroup prefix="GH₵">
+                  <Input type="number" inputMode="decimal" min={0.01} step={0.01} className="num" {...nubanForm.register('amount')} />
+                </InputGroup>
+              </Field>
+              <Field label="Guest’s email" optional help="Paystack sends the receipt here.">
+                <Input type="email" {...nubanForm.register('email')} />
+              </Field>
+              {nubanError && <Alert tone="danger">{nubanError}</Alert>}
+              <Button type="submit" block loading={nubanLoading}>
+                Get account number
+              </Button>
             </form>
           )}
 
           {nubanStage === 'awaiting' && nubanDetails && (
-            <div className="space-y-3">
-              <div className="rounded-lg border border-info/20 bg-info-subtle px-3 py-2 text-xs text-info">
-                Transfer the exact amount below within {nubanCountdown}. We&apos;ll auto-confirm on receipt.
-              </div>
+            <div className="space-y-4">
+              <Alert tone="info">
+                Transfer the exact amount below within {nubanCountdown}. It confirms itself when it arrives.
+              </Alert>
 
-              <div className="space-y-2 rounded-lg border border-border bg-surface-raised p-4">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Bank</p>
-                  <p className="text-sm font-medium text-text-primary">{nubanDetails.bank_name ?? 'See instructions'}</p>
+              <dl className="divide-y divide-border-muted rounded-lg border border-border">
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <dt className="text-sm text-text-tertiary">Bank</dt>
+                  <dd className="text-sm font-medium text-text-primary">{nubanDetails.bank_name ?? 'See instructions'}</dd>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Account name</p>
-                  <p className="text-sm font-medium text-text-primary">{nubanDetails.account_name ?? '—'}</p>
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <dt className="text-sm text-text-tertiary">Account name</dt>
+                  <dd className="text-sm font-medium text-text-primary">{nubanDetails.account_name ?? '—'}</dd>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Account number</p>
-                  <div className="flex items-center gap-2">
-                    <p className="text-base font-mono font-bold text-text-primary tracking-wider">
-                      {nubanDetails.account_number ?? '—'}
-                    </p>
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <dt className="text-sm text-text-tertiary">Account number</dt>
+                  <dd className="flex items-center gap-2">
+                    <span className="num text-base font-semibold tracking-wider text-text-primary">{nubanDetails.account_number ?? '—'}</span>
                     {nubanDetails.account_number && (
-                      <button
-                        type="button"
-                        onClick={() => copyNuban('acc')}
-                        className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium"
-                      >
-                        <Copy className="h-3 w-3" />
+                      <Button type="button" variant="ghost" size="xs" onClick={() => copyNuban('acc')} leadingIcon={<Copy aria-hidden="true" />}>
                         {nubanCopied === 'acc' ? 'Copied' : 'Copy'}
-                      </button>
+                      </Button>
                     )}
-                  </div>
+                  </dd>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Amount</p>
-                  <div className="flex items-center gap-2">
-                    <p className="text-base font-mono font-bold text-text-primary">
-                      {formatGHS(nubanDetails.amount)}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => copyNuban('amt')}
-                      className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium"
-                    >
-                      <Copy className="h-3 w-3" />
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <dt className="text-sm text-text-tertiary">Amount</dt>
+                  <dd className="flex items-center gap-2">
+                    <span className="num text-base font-semibold text-text-primary">{formatMoney(nubanDetails.amount)}</span>
+                    <Button type="button" variant="ghost" size="xs" onClick={() => copyNuban('amt')} leadingIcon={<Copy aria-hidden="true" />}>
                       {nubanCopied === 'amt' ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
+                    </Button>
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <div className="flex items-center justify-center gap-2 text-xs text-text-secondary">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Waiting for transfer · expires in {nubanCountdown}
-              </div>
+              <p className="flex items-center justify-center gap-2 text-[13px] text-text-secondary" role="status">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                Waiting for the transfer · expires in {nubanCountdown}
+              </p>
 
-              <button
-                type="button"
-                onClick={resetNuban}
-                className="w-full rounded-md border border-border px-4 py-2 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors"
-              >
+              <Button type="button" variant="secondary" block onClick={resetNuban}>
                 Cancel
-              </button>
+              </Button>
             </div>
           )}
 
           {nubanStage === 'success' && (
-            <div className="flex flex-col items-center gap-3 py-6 text-center">
-              <CheckCircle2 className="h-10 w-10 text-success" />
-              <p className="font-semibold text-success">Bank transfer confirmed!</p>
-              <p className="text-xs text-text-secondary">The booking has been updated automatically.</p>
-              <button
-                onClick={resetNuban}
-                className="mt-2 rounded-md border border-border px-4 py-2 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-              >
+            <div className="flex flex-col items-center gap-2 py-6 text-center" role="status">
+              <CheckCircle2 className="size-9 text-success" aria-hidden="true" />
+              <p className="font-semibold text-text-primary">Bank transfer confirmed</p>
+              <p className="text-[13px] text-text-secondary">The booking has been updated.</p>
+              <Button variant="secondary" className="mt-2" onClick={resetNuban}>
                 Take another payment
-              </button>
+              </Button>
             </div>
           )}
 
           {nubanStage === 'expired' && (
-            <div className="space-y-3">
-              <div className="rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-fg">
-                NUBAN expired before transfer was received. Generate a new one or check with the guest.
-              </div>
-              <button
-                onClick={resetNuban}
-                className="w-full rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-              >
-                Generate new NUBAN
-              </button>
+            <div className="space-y-4">
+              <Alert tone="warning">
+                The account number expired before the transfer arrived. Create a new one or check with the guest.
+              </Alert>
+              <Button block onClick={resetNuban}>
+                Get a new account number
+              </Button>
             </div>
           )}
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * "Record payment" button that opens the payment form in a dialog
+ * (a bottom sheet on phones).
+ */
+export function RecordPaymentDialog({
+  bookingId,
+  balance,
+  paystackEnabled = false,
+  variant = 'primary',
+  size = 'md',
+  label = 'Record payment',
+  block,
+  className,
+}: Omit<Props, 'onRecorded'> & {
+  variant?: ButtonProps['variant']
+  size?: ButtonProps['size']
+  label?: React.ReactNode
+  block?: boolean
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button
+        variant={variant}
+        size={size}
+        block={block}
+        className={className}
+        leadingIcon={<Plus aria-hidden="true" />}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </Button>
+      <DialogContent
+        title="Record payment"
+        description={<>Balance due <span className="num font-medium text-text-primary">{formatMoney(balance)}</span></>}
+      >
+        <RecordPaymentForm
+          bookingId={bookingId}
+          balance={balance}
+          paystackEnabled={paystackEnabled}
+          onRecorded={() => setOpen(false)}
+        />
+      </DialogContent>
+    </Dialog>
   )
 }

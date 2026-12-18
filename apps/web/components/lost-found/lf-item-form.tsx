@@ -1,8 +1,18 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, Save } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { Combobox } from '@/components/ui/combobox'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Alert } from '@/components/ui/feedback'
+import { FormFooter, FormGrid, FormSection } from '@/components/ui/form-layout'
+import { toast } from '@/components/ui/toaster'
+import { toISODate } from '@/lib/format'
 
 interface Occupant { id: string; first_name: string; last_name: string }
 interface Room     { id: string; room_number: string; block: string | null }
@@ -26,18 +36,12 @@ interface Props {
 
 const CATEGORIES = ['electronics','clothing','documents','keys','money','jewellery','bag','other']
 const STATUSES   = ['unclaimed','claimed','disposed','donated']
-
-const inputCls = 'w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors'
-const labelCls = 'block text-sm font-medium text-text-primary mb-1'
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><label className={labelCls}>{label}</label>{children}</div>
-}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export function LfItemForm({ occupants, rooms, initial }: Props) {
   const router  = useRouter()
   const isEdit  = !!initial?.id
-  const today   = new Date().toISOString().slice(0, 10)
+  const today   = toISODate(new Date())
 
   const [description,   setDescription]   = useState(initial?.description    ?? '')
   const [category,      setCategory]      = useState(initial?.category        ?? 'other')
@@ -52,9 +56,10 @@ export function LfItemForm({ occupants, rooms, initial }: Props) {
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState('')
 
-  async function save() {
-    if (!description.trim()) { setError('Description is required.'); return }
-    if (!foundDate)           { setError('Found date is required.'); return }
+  async function save(e?: React.FormEvent) {
+    e?.preventDefault()
+    if (!description.trim()) { setError('Describe the item.'); return }
+    if (!foundDate)           { setError('Choose the date it was found.'); return }
     setSaving(true); setError('')
     try {
       const payload: Record<string, unknown> = {
@@ -78,8 +83,9 @@ export function LfItemForm({ occupants, rooms, initial }: Props) {
       const method = isEdit ? 'PATCH' : 'POST'
       const res    = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       const data   = await res.json()
-      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to save')
+      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Couldn’t save the item.')
 
+      toast.success(isEdit ? 'Changes saved' : 'Item logged')
       router.push('/lost-found')
       router.refresh()
     } catch (e: any) {
@@ -90,80 +96,83 @@ export function LfItemForm({ occupants, rooms, initial }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      {error && <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>}
+    <form onSubmit={save} className="flex flex-col gap-6" noValidate>
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Item Details</h3>
-        <Field label="Description *">
-          <textarea rows={3} className={inputCls} value={description} onChange={e => setDescription(e.target.value)}
-            placeholder="Black iPhone 14 with cracked screen, in a blue case…" maxLength={500} />
+      <FormSection title="The item">
+        <Field label="Description" required help="What it is and anything that identifies it.">
+          <Textarea rows={3} value={description} onChange={e => setDescription(e.target.value)}
+            placeholder="e.g. Black phone with a cracked screen, in a blue case" maxLength={500} />
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <FormGrid>
           <Field label="Category">
-            <select className={inputCls} value={category} onChange={e => setCategory(e.target.value)}>
-              {CATEGORIES.map(c => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
-            </select>
+            <NativeSelect value={category} onChange={e => setCategory(e.target.value)}>
+              {!CATEGORIES.includes(category) && <option value={category}>{cap(category)}</option>}
+              {CATEGORIES.map(c => <option key={c} value={c}>{cap(c)}</option>)}
+            </NativeSelect>
           </Field>
-          <Field label="Date found *">
-            <input type="date" className={inputCls} value={foundDate} onChange={e => setFoundDate(e.target.value)} />
+          <Field label="Date found" required>
+            <DatePicker value={foundDate} onValueChange={setFoundDate} />
           </Field>
-        </div>
-        <Field label="Location found">
-          <input className={inputCls} value={foundLocation} onChange={e => setFoundLocation(e.target.value)}
-            placeholder="e.g. Common room, Corridor 2B" maxLength={200} />
+        </FormGrid>
+        <Field label="Where it was found" optional>
+          <Input value={foundLocation} onChange={e => setFoundLocation(e.target.value)}
+            placeholder="e.g. Common room, corridor 2B" maxLength={200} />
         </Field>
-      </section>
+      </FormSection>
 
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Link to Occupant (optional)</h3>
-        <Field label="Occupant">
-          <select className={inputCls} value={occupantId} onChange={e => setOccupantId(e.target.value)}>
-            <option value="">— Unknown —</option>
-            {occupants.map(o => <option key={o.id} value={o.id}>{o.first_name} {o.last_name}</option>)}
-          </select>
-        </Field>
-        <Field label="Room">
-          <select className={inputCls} value={roomId} onChange={e => setRoomId(e.target.value)}>
-            <option value="">— Not linked to a room —</option>
-            {rooms.map(r => <option key={r.id} value={r.id}>Room {r.room_number}{r.block ? ` (${r.block})` : ''}</option>)}
-          </select>
-        </Field>
-      </section>
+      <FormSection title="Owner" description="If you know or suspect whose it is.">
+        <FormGrid>
+          <Field label="Resident" optional>
+            <Combobox
+              value={occupantId}
+              onValueChange={setOccupantId}
+              placeholder="Not known"
+              searchPlaceholder="Search residents"
+              emptyText="No resident with that name"
+              options={[{ value: '', label: 'Not known' }, ...occupants.map(o => ({ value: o.id, label: `${o.first_name} ${o.last_name}` }))]}
+            />
+          </Field>
+          <Field label="Room" optional>
+            <NativeSelect value={roomId} onChange={e => setRoomId(e.target.value)}>
+              <option value="">No room</option>
+              {rooms.map(r => <option key={r.id} value={r.id}>Room {r.room_number}{r.block ? ` · Block ${r.block}` : ''}</option>)}
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+      </FormSection>
 
       {isEdit && (
-        <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-text-primary">Resolution</h3>
-          <Field label="Status">
-            <select className={inputCls} value={status} onChange={e => setStatus(e.target.value)}>
-              {STATUSES.map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-            </select>
-          </Field>
-          {status === 'claimed' && (
-            <Field label="Claimed by (if not linked above)">
-              <input className={inputCls} value={claimedBy} onChange={e => setClaimedBy(e.target.value)}
-                placeholder="Full name of person who claimed" maxLength={150} />
+        <FormSection title="Outcome">
+          <FormGrid>
+            <Field label="Status">
+              <NativeSelect value={status} onChange={e => setStatus(e.target.value)}>
+                {STATUSES.map(s => <option key={s} value={s}>{cap(s)}</option>)}
+              </NativeSelect>
             </Field>
-          )}
-        </section>
+            {status === 'claimed' && (
+              <Field label="Collected by" optional help="If it isn’t the resident above.">
+                <Input value={claimedBy} onChange={e => setClaimedBy(e.target.value)}
+                  placeholder="Full name" maxLength={150} />
+              </Field>
+            )}
+          </FormGrid>
+        </FormSection>
       )}
 
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Notes</h3>
-        <textarea rows={2} className={inputCls} value={notes} onChange={e => setNotes(e.target.value)}
-          placeholder="Storage location, condition details…" maxLength={500} />
-      </section>
+      <FormSection title="Notes">
+        <Field label="Notes" hideLabel optional>
+          <Textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)}
+            placeholder="Where it’s stored, its condition…" maxLength={500} />
+        </Field>
+      </FormSection>
 
-      <button
-        onClick={save}
-        disabled={saving}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-      >
-        {saving
-          ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
-          : <><Save className="h-4 w-4" /> {isEdit ? 'Save changes' : 'Log item'}</>
-        }
-      </button>
-    </div>
+      <FormFooter>
+        <Button variant="secondary" asChild>
+          <Link href="/lost-found">Cancel</Link>
+        </Button>
+        <Button type="submit" loading={saving}>{isEdit ? 'Save changes' : 'Log item'}</Button>
+      </FormFooter>
+    </form>
   )
 }

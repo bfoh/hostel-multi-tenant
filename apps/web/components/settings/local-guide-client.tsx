@@ -1,8 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Loader2, Trash2, UtensilsCrossed, Landmark, Car, ShoppingBag, Siren, MapPin } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Plus, Trash2, MoreHorizontal, UtensilsCrossed, Landmark, Car, ShoppingBag, Siren, MapPin, ExternalLink } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { FormGrid } from '@/components/ui/form-layout'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { EmptyState, Alert } from '@/components/ui/feedback'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 interface GuideEntry {
   id: string
@@ -13,16 +22,17 @@ interface GuideEntry {
   link: string | null
 }
 
-const CAT_CONFIG: Record<string, { label: string; icon: React.ElementType }> = {
-  restaurant: { label: 'Restaurant',  icon: UtensilsCrossed },
-  attraction: { label: 'Attraction',  icon: Landmark },
-  transport:  { label: 'Transport',   icon: Car },
-  shopping:   { label: 'Shopping',    icon: ShoppingBag },
-  emergency:  { label: 'Emergency',   icon: Siren },
-  other:      { label: 'Other',       icon: MapPin },
+const CAT_CONFIG: Record<string, { label: string; plural: string; icon: React.ElementType }> = {
+  restaurant: { label: 'Restaurant',  plural: 'Places to eat', icon: UtensilsCrossed },
+  attraction: { label: 'Attraction',  plural: 'Things to see', icon: Landmark },
+  transport:  { label: 'Transport',   plural: 'Getting around', icon: Car },
+  shopping:   { label: 'Shopping',    plural: 'Shopping', icon: ShoppingBag },
+  emergency:  { label: 'Emergency',   plural: 'Emergency', icon: Siren },
+  other:      { label: 'Other',       plural: 'Other places', icon: MapPin },
 }
 
 export function LocalGuideClient({ initialEntries }: { initialEntries: GuideEntry[] }) {
+  const confirm = useConfirm()
   const [entries, setEntries] = useState(initialEntries)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -48,6 +58,7 @@ export function LocalGuideClient({ initialEntries }: { initialEntries: GuideEntr
       if (!res.ok) throw new Error(data.error ?? 'Failed')
       setEntries((prev) => [...prev, data])
       setShowForm(false)
+      toast.success('Place added', name)
       setCategory('restaurant'); setName(''); setNote(''); setDistance(''); setLink('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
@@ -56,149 +67,117 @@ export function LocalGuideClient({ initialEntries }: { initialEntries: GuideEntr
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm('Remove this entry?')) return
-    setDeletingId(id)
-    await fetch(`/api/settings/local-guide/${id}`, { method: 'DELETE' })
-    setEntries((prev) => prev.filter((e) => e.id !== id))
+  async function remove(entry: GuideEntry) {
+    if (!(await confirm({ title: `Remove ${entry.name}?`, description: 'Guests will no longer see it in their local guide.', confirmLabel: 'Remove', tone: 'danger' }))) return
+    setDeletingId(entry.id)
+    await fetch(`/api/settings/local-guide/${entry.id}`, { method: 'DELETE' })
+    setEntries((prev) => prev.filter((e) => e.id !== entry.id))
     setDeletingId(null)
   }
 
+  const groups = Object.keys(CAT_CONFIG)
+    .map((key) => ({ key, items: entries.filter((e) => (CAT_CONFIG[e.category] ? e.category : 'other') === key) }))
+    .filter((g) => g.items.length > 0)
+
+  const addButton = <Button leadingIcon={<Plus />} onClick={() => { setError(null); setShowForm(true) }}>Add place</Button>
+
   return (
-    <div className="max-w-3xl space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-text-secondary">
-          Shown as a &quot;Local Guide&quot; tab in your guests&apos; self-service portal during their stay.
-        </p>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg transition-colors hover:bg-brand-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Add place
-        </button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        title="Local guide"
+        description="Restaurants, sights and useful numbers. Guests see them in the Local guide tab of their portal during their stay."
+        actions={addButton}
+      />
 
-      {showForm && (
-        <Card>
-          <CardHeader><CardTitle>Add a place</CardTitle></CardHeader>
-          <CardContent className="pt-0">
-            <form onSubmit={submit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Category</label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  >
-                    {Object.entries(CAT_CONFIG).map(([v, c]) => (
-                      <option key={v} value={v}>{c.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Name</label>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    maxLength={150}
-                    placeholder="e.g. Papaye Restaurant"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Distance / directions (optional)</label>
-                  <input
-                    value={distance}
-                    onChange={(e) => setDistance(e.target.value)}
-                    maxLength={60}
-                    placeholder="e.g. 5 min walk"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Link (optional)</label>
-                  <input
-                    type="url"
-                    value={link}
-                    onChange={(e) => setLink(e.target.value)}
-                    placeholder="https://…"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Note (optional)</label>
-                <textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  rows={2}
-                  maxLength={500}
-                  placeholder="Anything guests should know…"
-                  className="w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                />
-              </div>
-              {error && <p className="text-xs text-danger">{error}</p>}
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg transition-colors hover:bg-brand-hover disabled:opacity-60"
-                >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Add
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-raised"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {entries.length === 0 && !showForm ? (
-        <p className="py-12 text-center text-sm text-text-tertiary">No places added yet</p>
-      ) : (
-        <div className="space-y-2">
-          {entries.map((entry) => {
-            const cfg = CAT_CONFIG[entry.category] ?? CAT_CONFIG.other
-            const Icon = cfg.icon
-            return (
-              <div key={entry.id} className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface p-3">
-                <div className="flex items-start gap-3 min-w-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-subtle text-brand">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-text-primary">{entry.name}</p>
-                      <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-text-secondary">{cfg.label}</span>
-                    </div>
-                    {entry.distance && <p className="mt-0.5 text-xs text-text-tertiary">{entry.distance}</p>}
-                    {entry.note && <p className="mt-0.5 text-sm text-text-secondary">{entry.note}</p>}
-                  </div>
-                </div>
-                <button
-                  onClick={() => remove(entry.id)}
-                  disabled={deletingId === entry.id}
-                  className="shrink-0 rounded-md p-1.5 text-text-disabled transition-colors hover:text-danger"
-                >
-                  {deletingId === entry.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                </button>
-              </div>
-            )
-          })}
+      {entries.length === 0 ? (
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<MapPin />}
+            title="No places yet"
+            description="Add the places you'd recommend to a friend: where to eat, how to get around, and who to call in an emergency."
+            action={addButton}
+          />
         </div>
+      ) : (
+        groups.map((g) => {
+          const cfg = CAT_CONFIG[g.key]
+          const Icon = cfg.icon
+          return (
+            <section key={g.key} aria-label={cfg.plural} className="flex flex-col gap-2">
+              <h2 className="flex items-center gap-2 px-1 text-[13px] font-semibold text-text-secondary">
+                <Icon className="size-4 text-text-tertiary" aria-hidden="true" />
+                {cfg.plural}
+                <span className="font-normal text-text-tertiary">· {g.items.length}</span>
+              </h2>
+              <ul className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface">
+                {g.items.map((entry) => (
+                  <li key={entry.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-text-primary">{entry.name}</p>
+                      {(entry.distance || entry.link) && (
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-text-secondary">
+                          {entry.distance && <span>{entry.distance}</span>}
+                          {entry.distance && entry.link && <span aria-hidden="true">·</span>}
+                          {entry.link && (
+                            <a href={entry.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-text underline-offset-4 hover:underline">
+                              Website <ExternalLink className="size-3" aria-hidden="true" />
+                            </a>
+                          )}
+                        </p>
+                      )}
+                      {entry.note && <p className="mt-1 text-sm text-text-secondary">{entry.note}</p>}
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton label={`Actions for ${entry.name}`} icon={<MoreHorizontal />} size="sm" variant="ghost" loading={deletingId === entry.id} className="-mr-1" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem icon={<Trash2 />} tone="danger" onSelect={() => remove(entry)}>
+                          Remove from guide…
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })
       )}
+
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent title="Add a place" description="Guests see this in their portal while they stay.">
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <FormGrid>
+              <Field label="Category">
+                <NativeSelect value={category} onChange={(e) => setCategory(e.target.value)}>
+                  {Object.entries(CAT_CONFIG).map(([v, c]) => (
+                    <option key={v} value={v}>{c.label}</option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field label="Name" required>
+                <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={150} placeholder="Papaye Restaurant" />
+              </Field>
+              <Field label="Distance or directions" optional>
+                <Input value={distance} onChange={(e) => setDistance(e.target.value)} maxLength={60} placeholder="5 min walk" />
+              </Field>
+              <Field label="Website or map link" optional>
+                <Input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
+              </Field>
+            </FormGrid>
+            <Field label="Note" optional>
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} placeholder="Anything guests should know" />
+            </Field>
+            {error && <Alert tone="danger">{error}</Alert>}
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+              <Button type="submit" loading={saving}>Add place</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

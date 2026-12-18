@@ -1,18 +1,26 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, CheckCircle2, AlertCircle } from 'lucide-react'
+import { FileCheck2 } from 'lucide-react'
 
 import { getTaxFilings, type TaxFilingKind } from '@/lib/data/tax-filings'
-import { formatGHS } from '@/lib/utils'
+import { formatDate } from '@/lib/format'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card } from '@/components/ui/card'
+import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { Money } from '@/components/ui/money'
+import { StatusBadge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Tax Filings Register' }
+export const metadata: Metadata = { title: 'Filing register' }
 
 const KIND_LABEL: Record<TaxFilingKind, string> = {
-  vat_levies: 'VAT + Levies',
+  vat_levies: 'VAT and levies',
   paye:       'PAYE',
   ssnit:      'SSNIT',
-  corporate:  'Corporate Tax',
+  corporate:  'Corporate tax',
 }
 
 export default async function TaxFilingsRegisterPage() {
@@ -29,83 +37,85 @@ export default async function TaxFilingsRegisterPage() {
     f.status,
   ])
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <Link href="/accounting/tax" className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" />
-          Back to Tax
-        </Link>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold text-text-primary">Tax Filings Register</h1>
-            <p className="mt-1 text-sm text-text-secondary">
-              Audit history of every filing recorded — GRA receipt numbers, proof of filing, amounts as filed
-            </p>
-          </div>
-          <ExportCsvButton
-            filename="tax-filings"
-            headers={['Kind', 'Year', 'Month', 'Due date', 'Filed on', 'Amount due (GHS)', 'GRA reference', 'Status']}
-            rows={csvRows}
-          />
-        </div>
-      </div>
+  const periodLabel = (f: (typeof filings)[number]) =>
+    f.period_month ? formatDate(new Date(Date.UTC(f.period_year, f.period_month - 1, 1)), 'month') : `Year ${f.period_year}`
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-        {filings.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-text-tertiary">
-            No filings recorded yet. Use the "Mark filed" action on a tax return to populate this register.
-          </p>
-        ) : (
-          <table className="w-full min-w-[800px]">
-            <thead className="bg-surface-raised">
-              <tr className="border-b border-border">
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-32">Kind</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-32">Period</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-28">Due</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-28">Filed</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Amount</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-32">GRA ref</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-24">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40">
-              {filings.map((f) => {
-                const periodLabel = f.period_month
-                  ? new Date(f.period_year, f.period_month - 1, 1).toLocaleDateString('en-GH', { month: 'short', year: 'numeric' })
-                  : `FY ${f.period_year}`
-                return (
-                  <tr key={f.id} className="hover:bg-surface-raised/50 transition-colors">
-                    <td className="px-4 py-2.5 text-sm text-text-primary">{KIND_LABEL[f.kind] ?? f.kind}</td>
-                    <td className="px-4 py-2.5 text-sm text-text-secondary">{periodLabel}</td>
-                    <td className="px-4 py-2.5 text-xs text-text-secondary">
-                      {new Date(f.due_date).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: '2-digit' })}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-text-secondary">
-                      {f.filed_at ? new Date(f.filed_at).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: '2-digit' }) : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm tabular-nums currency-amount text-text-primary">
-                      {f.amount_due !== null ? formatGHS(f.amount_due) : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">{f.reference ?? '—'}</td>
-                    <td className="px-4 py-2.5">
-                      {f.status === 'filed' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">
-                          <CheckCircle2 className="h-2.5 w-2.5" />Filed
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning">
-                          <AlertCircle className="h-2.5 w-2.5" />{f.status}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        breadcrumbs={[{ label: 'Tax', href: '/accounting/tax' }, { label: 'Filing register' }]}
+        title="Filing register"
+        description="Every return you have recorded, with its GRA reference and the amount filed"
+        actions={
+          filings.length > 0 ? (
+            <ExportCsvButton
+              filename="tax-filings"
+              headers={['Kind', 'Year', 'Month', 'Due date', 'Filed on', 'Amount due (GHS)', 'GRA reference', 'Status']}
+              rows={csvRows}
+            />
+          ) : undefined
+        }
+      />
+
+      {filings.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<FileCheck2 />}
+            title="No filings recorded yet"
+            description="When you mark a return as filed on the Tax page, it is kept here with its reference."
+            action={
+              <Button asChild variant="secondary">
+                <Link href="/accounting/tax">Go to Tax</Link>
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <Card className="hidden overflow-hidden md:block">
+            <Table caption="Tax filings">
+              <THead>
+                <TR>
+                  <TH>Return</TH>
+                  <TH>Period</TH>
+                  <TH>Due</TH>
+                  <TH>Filed</TH>
+                  <TH align="right">Amount</TH>
+                  <TH>Reference</TH>
+                  <TH>Status</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {filings.map((f) => (
+                  <TR key={f.id}>
+                    <TD className="font-medium">{KIND_LABEL[f.kind] ?? f.kind}</TD>
+                    <TD muted className="whitespace-nowrap">{periodLabel(f)}</TD>
+                    <TD className="num whitespace-nowrap" muted>{formatDate(f.due_date)}</TD>
+                    <TD className="num whitespace-nowrap" muted>{f.filed_at ? formatDate(f.filed_at) : '—'}</TD>
+                    <TD align="right">{f.amount_due !== null ? <Money value={f.amount_due} /> : '—'}</TD>
+                    <TD><span className="ref-number text-[13px] text-text-secondary">{f.reference ?? '—'}</span></TD>
+                    <TD><StatusBadge status={f.status} /></TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </Card>
+
+          <div className="md:hidden">
+            <ListGroup>
+              {filings.map((f) => (
+                <ListRow
+                  key={f.id}
+                  title={`${KIND_LABEL[f.kind] ?? f.kind} · ${periodLabel(f)}`}
+                  subtitle={f.filed_at ? `Filed ${formatDate(f.filed_at)}${f.reference ? ` · ${f.reference}` : ''}` : `Due ${formatDate(f.due_date)}`}
+                  trailing={f.amount_due !== null ? <Money value={f.amount_due} /> : '—'}
+                  meta={<StatusBadge status={f.status} />}
+                />
+              ))}
+            </ListGroup>
+          </div>
+        </>
+      )}
     </div>
   )
 }

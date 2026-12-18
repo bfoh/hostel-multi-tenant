@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy Policy" lastUpdated="15 December 2026">
+    <LegalLayout eyebrow="Legal" title="Privacy Policy" lastUpdated="2026-12-15">
       <Section heading="1. Who we are">
         <p>
           Beddilo (&ldquo;we&rdquo;, &ldquo;us&rdquo;) is an accommodation platform operated by

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import Link from 'next/link'
 import { RoomImportClient } from '@/components/rooms/room-import-client'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'Import Rooms' }
+export const metadata: Metadata = { title: 'Import rooms' }
 
 export default async function RoomImportPage() {
   const supabase = await createTenantAdminClientFromHeaders()
@@ -14,18 +14,12 @@ export default async function RoomImportPage() {
     .order('name')
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Import Rooms</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Upload a CSV file to create or update rooms in bulk
-          </p>
-        </div>
-        <Link href="/rooms" className="text-sm text-text-secondary hover:text-text-primary transition-colors">
-          ← Rooms
-        </Link>
-      </div>
+    <div className="mx-auto w-full max-w-reading">
+      <PageHeader
+        breadcrumbs={[{ label: 'Rooms', href: '/rooms' }, { label: 'Import' }]}
+        title="Import rooms"
+        description="Add or update many rooms at once from a spreadsheet."
+      />
       <RoomImportClient categories={categories ?? []} />
     </div>
   )

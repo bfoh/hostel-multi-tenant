@@ -21,6 +21,8 @@ const status = (name: string) => ({
 })
 
 const config: Config = {
+  // hover: only applies on devices that can hover, so a tapped row never stays highlighted on phones
+  future: { hoverOnlyWhenSupported: true },
   darkMode: ['class'],
   content: [
     './app/**/*.{ts,tsx}',

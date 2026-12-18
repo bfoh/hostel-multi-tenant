@@ -2,25 +2,22 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Clock, AlertTriangle, ChevronDown, ChevronRight, Search } from 'lucide-react'
-import { DraftReviewPanel } from './draft-review-panel'
+import { Check, ChevronDown, Inbox, RotateCcw, SearchX } from 'lucide-react'
+import { DraftReviewPanel, approveDraft, type DraftRow } from './draft-review-panel'
+import { Button } from '@/components/ui/button'
+import { Money } from '@/components/ui/money'
+import { StatusBadge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { EmptyState, Alert } from '@/components/ui/feedback'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, formatMoney } from '@/lib/format'
 
-interface PendingRow {
-  id:                  string
-  amount:              number
-  draft_number:        string | null
-  draft_bank_name:     string | null
-  draft_deposit_date:  string | null
-  draft_note:          string | null
-  draft_file_path:     string | null
-  created_at:          string
-  booking: {
-    id:           string
-    booking_ref:  string
-    final_amount: number
-    paid_amount:  number
-    occupant:     { id: string; first_name: string; last_name: string; phone: string | null } | null
-    room:         { room_number: string | null; block: string | null } | null
+interface PendingRow extends DraftRow {
+  booking: DraftRow['booking'] & {
+    room: { room_number: string | null; block: string | null } | null
   }
 }
 
@@ -45,18 +42,12 @@ interface Props {
   initialRecentlyProcessed: ProcessedRow[]
 }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-function timeAgo(iso: string) {
-  const sec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
-  if (sec < 60)        return `${sec}s ago`
-  if (sec < 3600)      return `${Math.floor(sec / 60)}m ago`
-  if (sec < 86400)     return `${Math.floor(sec / 3600)}h ago`
-  return `${Math.floor(sec / 86400)}d ago`
-}
 function isStale(iso: string) {
   return Date.now() - new Date(iso).getTime() > 24 * 60 * 60 * 1000
+}
+
+function residentName(o: { first_name: string; last_name: string } | null | undefined) {
+  return [o?.first_name, o?.last_name].filter(Boolean).join(' ') || 'Resident'
 }
 
 export function DraftQueue({ tenantId, initialPending, initialRecentlyProcessed }: Props) {
@@ -64,7 +55,11 @@ export function DraftQueue({ tenantId, initialPending, initialRecentlyProcessed 
   const [processed, setProcessed] = useState<ProcessedRow[]>(initialRecentlyProcessed)
   const [showProcessed, setShowProcessed] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [rejectFirst, setRejectFirst] = useState(false)
+  const [approvingId, setApprovingId] = useState<string | null>(null)
+  const confirm = useConfirm()
   const [reconnecting, setReconnecting] = useState(false)
+  const [live, setLive] = useState(false)
   const [search, setSearch] = useState('')
   const supabaseRef = useRef(createClient())
 
@@ -120,12 +115,21 @@ export function DraftQueue({ tenantId, initialPending, initialRecentlyProcessed 
         () => { refreshAll() },
       )
       .subscribe((status) => {
+        setLive(status === 'SUBSCRIBED')
         if (status === 'SUBSCRIBED')                setReconnecting(false)
         else if (status === 'CHANNEL_ERROR' ||
                  status === 'TIMED_OUT')            setReconnecting(true)
       })
     return () => { sb.removeChannel(channel) }
   }, [tenantId, refreshAll])
+
+  // The socket can blip on a normal load. Only call it out after ~5 s down.
+  const [showReconnectBanner, setShowReconnectBanner] = useState(false)
+  useEffect(() => {
+    if (!reconnecting) { setShowReconnectBanner(false); return }
+    const t = window.setTimeout(() => setShowReconnectBanner(true), 5000)
+    return () => window.clearTimeout(t)
+  }, [reconnecting])
 
   const selected = pending.find(p => p.id === selectedId) ?? null
   const searchTerms = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -156,137 +160,195 @@ export function DraftQueue({ tenantId, initialPending, initialRecentlyProcessed 
     row.rejected_reason,
   ]))
 
+  function open(id: string, reject = false) {
+    setRejectFirst(reject)
+    setSelectedId(id)
+  }
+
+  async function quickApprove(row: PendingRow) {
+    const ok = await confirm({
+      title: `Approve ${formatMoney(row.amount)} from ${residentName(row.booking.occupant)}?`,
+      description: 'Only approve once you have seen this deposit on your bank statement. The payment is recorded on the booking and the resident is notified.',
+      confirmLabel: 'Approve draft',
+    })
+    if (!ok) return
+    setApprovingId(row.id)
+    try {
+      await approveDraft(row.id)
+      toast.success('Draft approved', `${formatMoney(row.amount)} added to ${row.booking.booking_ref}.`)
+      refreshAll()
+    } catch (e: any) {
+      toast.error('Couldn’t approve the draft', e?.message)
+    } finally {
+      setApprovingId(null)
+    }
+  }
+
+  const searching = searchTerms.length > 0
+
   return (
-    <div className="relative">
-      {reconnecting && (
-        <div className="mb-3 rounded-lg bg-amber-50 px-4 py-2 text-xs text-amber-800">
-          Reconnecting to live updates…
-        </div>
+    <div>
+      {showReconnectBanner && (
+        <Alert tone="info" className="mb-4">Reconnecting to live updates… New drafts will appear once it’s back.</Alert>
       )}
 
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-slate-600">
-          <span className="font-semibold text-slate-900">{visiblePending.length}</span>
-          {searchTerms.length > 0 ? ` of ${pending.length}` : ''} pending · sorted oldest first
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-text-secondary">
+          <span className="font-semibold text-text-primary">{visiblePending.length}</span>
+          {searching ? ` of ${pending.length}` : ''} waiting · oldest first
+          <span className="ml-3 inline-flex items-center gap-1.5 align-middle text-[13px] text-text-tertiary">
+            <span aria-hidden="true" className={live ? 'size-1.5 rounded-full bg-success-solid' : 'size-1.5 rounded-full bg-neutral-solid'} />
+            {live ? 'Live' : 'Connecting'}
+          </span>
         </p>
-        <label className="relative w-full sm:max-w-sm">
-          <span className="sr-only">Search bank drafts</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
+        <div className="w-full sm:max-w-xs">
+          <SearchInput
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search resident, booking, draft or bank"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
+            onClear={() => setSearch('')}
+            placeholder="Search drafts"
+            aria-label="Search bank drafts"
           />
-        </label>
-      </div>
-
-      {visiblePending.length === 0 ? (
-        <EmptyState searching={searchTerms.length > 0} />
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="grid grid-cols-[40px_1.6fr_1fr_1fr_1fr_1fr_1.2fr] gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            <div></div>
-            <div>Resident</div>
-            <div>Amount</div>
-            <div>Draft #</div>
-            <div>Bank</div>
-            <div>Deposit date</div>
-            <div>Submitted</div>
-          </div>
-
-          {visiblePending.map(row => {
-            const stale = isStale(row.created_at)
-            const occ = row.booking.occupant
-            const room = row.booking.room
-            return (
-              <button
-                key={row.id}
-                onClick={() => setSelectedId(row.id)}
-                className={`grid w-full grid-cols-[40px_1.6fr_1fr_1fr_1fr_1fr_1.2fr] gap-3 border-b border-slate-100 px-4 py-3 text-left text-sm hover:bg-slate-50 ${selectedId === row.id ? 'bg-blue-50' : ''}`}
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700">
-                  {(occ?.first_name?.[0] ?? '?')}{(occ?.last_name?.[0] ?? '')}
-                </div>
-                <div>
-                  <div className="font-semibold text-slate-900">{occ?.first_name} {occ?.last_name}</div>
-                  <div className="text-[10px] text-slate-400">
-                    {room?.room_number ? `Room ${room.room_number}${room.block ? ' · ' + room.block : ''} · ` : ''}{row.booking.booking_ref}
-                  </div>
-                </div>
-                <div className="font-mono font-bold text-slate-900">{ghs(row.amount)}</div>
-                <div className="font-mono text-slate-700">{row.draft_number ?? '—'}</div>
-                <div className="text-slate-700">{row.draft_bank_name ?? '—'}</div>
-                <div className="text-slate-700">{row.draft_deposit_date ?? '—'}</div>
-                <div className={`flex items-center gap-1 text-xs ${stale ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
-                  <Clock className="h-3.5 w-3.5" />
-                  {timeAgo(row.created_at)}
-                  {stale && <AlertTriangle className="h-3.5 w-3.5" />}
-                </div>
-              </button>
-            )
-          })}
         </div>
-      )}
-
-      <div className="mt-6">
-        <button
-          onClick={() => setShowProcessed(s => !s)}
-          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 hover:bg-slate-50"
-        >
-          {showProcessed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-          Recently processed (last 24h) · {visibleProcessed.length}
-        </button>
-
-        {showProcessed && (
-          <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            {visibleProcessed.length === 0 && (
-              <p className="px-4 py-6 text-center text-sm text-slate-400">
-                {searchTerms.length > 0 ? 'No processed drafts match your search.' : 'No drafts processed yet.'}
-              </p>
-            )}
-            {visibleProcessed.map(p => (
-              <div key={p.id} className="flex items-center gap-3 border-b border-slate-100 px-4 py-3 text-sm">
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${p.status === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-                  {p.status === 'success' ? 'Approved' : 'Rejected'}
-                </span>
-                <span className="font-medium text-slate-800">{p.booking.occupant?.first_name} {p.booking.occupant?.last_name}</span>
-                <span className="font-mono text-slate-700">{ghs(p.amount)}</span>
-                <span className="text-[10px] text-slate-400">{p.booking.booking_ref}</span>
-                {p.status === 'failed' && p.rejected_reason && (
-                  <span className="truncate text-[11px] text-red-600" title={p.rejected_reason}>{p.rejected_reason}</span>
-                )}
-                {p.status === 'success' && p.approved_at && (
-                  <UndoLink id={p.id} approvedAt={p.approved_at} onUndo={refreshAll} />
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
-      {selected && (
-        <DraftReviewPanel
-          row={selected}
-          onClose={() => setSelectedId(null)}
-          onProcessed={() => { setSelectedId(null); refreshAll() }}
-        />
-      )}
-    </div>
-  )
-}
+      <TableCard>
+        {visiblePending.length === 0 ? (
+          searching ? (
+            <EmptyState
+              icon={<SearchX />}
+              title="No drafts match your search"
+              description="Try a resident name, booking reference, draft number or bank."
+              action={<Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<Inbox />}
+              title="No drafts to check"
+              description="When a resident uploads a bank draft it appears here straight away."
+            />
+          )
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table caption="Bank drafts waiting for review">
+                <THead>
+                  <TR>
+                    <TH>Resident</TH>
+                    <TH align="right">Amount</TH>
+                    <TH className="hidden lg:table-cell">Draft</TH>
+                    <TH>Deposited</TH>
+                    <TH>Submitted</TH>
+                    <TH><span className="sr-only">Actions</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {visiblePending.map(row => {
+                    const occ = row.booking.occupant
+                    const room = row.booking.room
+                    return (
+                      <TR key={row.id} selected={selectedId === row.id}>
+                        <TD>
+                          <button type="button" onClick={() => open(row.id)} className="flex items-center gap-3 text-left">
+                            <Avatar name={residentName(occ)} size="md" />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-text-primary hover:underline underline-offset-4">{residentName(occ)}</span>
+                              <span className="block text-xs text-text-tertiary">
+                                {room?.room_number ? `Room ${room.room_number} · ` : ''}<span className="ref-number">{row.booking.booking_ref}</span>
+                              </span>
+                            </span>
+                          </button>
+                        </TD>
+                        <TD align="right" className="font-medium"><Money value={row.amount} /></TD>
+                        <TD muted className="hidden lg:table-cell">
+                          <span className="block">{row.draft_bank_name ?? '—'}</span>
+                          {row.draft_number && <span className="ref-number block text-xs text-text-tertiary">{row.draft_number}</span>}
+                        </TD>
+                        <TD muted className="whitespace-nowrap">{row.draft_deposit_date ? formatDate(row.draft_deposit_date) : '—'}</TD>
+                        <TD muted>
+                          <span className="block whitespace-nowrap">{formatDate(row.created_at)}</span>
+                          {isStale(row.created_at) && <StatusBadge status="waiting" label="Over a day" size="sm" className="mt-0.5" />}
+                        </TD>
+                        <TD actions>
+                          <div className="flex items-center justify-end gap-2">
+                            <Button size="sm" variant="ghost" onClick={() => open(row.id)}>Review</Button>
+                            <Button size="sm" variant="secondary" onClick={() => open(row.id, true)}>Reject</Button>
+                            <Button size="sm" leadingIcon={<Check />} loading={approvingId === row.id} onClick={() => quickApprove(row)}>Approve</Button>
+                          </div>
+                        </TD>
+                      </TR>
+                    )
+                  })}
+                </TBody>
+              </Table>
+            </div>
 
-function EmptyState({ searching = false }: { searching?: boolean }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
-      <Clock className="mx-auto h-8 w-8 text-slate-300" />
-      <p className="mt-2 text-sm font-medium text-slate-500">
-        {searching ? 'No pending drafts match your search' : 'No pending drafts'}
-      </p>
-      <p className="mt-1 text-xs text-slate-400">
-        {searching ? 'Try a resident name, booking reference, draft number, or bank.' : 'New uploads will appear here automatically.'}
-      </p>
+            <ul role="list" className="divide-y divide-border-muted md:hidden">
+              {visiblePending.map(row => {
+                const occ = row.booking.occupant
+                return (
+                  <li key={row.id} className="px-4 py-3">
+                    <button type="button" onClick={() => open(row.id)} className="flex w-full items-start justify-between gap-3 text-left">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] font-medium text-text-primary">{residentName(occ)}</span>
+                        <span className="block truncate text-[13px] text-text-tertiary">
+                          {row.draft_bank_name ?? 'Bank draft'} · deposited {row.draft_deposit_date ? formatDate(row.draft_deposit_date) : '—'}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <Money value={row.amount} className="text-sm font-medium" />
+                        {isStale(row.created_at) && <StatusBadge status="waiting" label="Over a day" size="sm" />}
+                      </span>
+                    </button>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <Button variant="secondary" onClick={() => open(row.id, true)}>Reject</Button>
+                      <Button leadingIcon={<Check />} loading={approvingId === row.id} onClick={() => quickApprove(row)}>Approve</Button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+      </TableCard>
+
+      <details className="group mt-6 rounded-lg border border-border bg-surface" open={showProcessed} onToggle={(e) => setShowProcessed((e.target as HTMLDetailsElement).open)}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-text-primary [&::-webkit-details-marker]:hidden">
+          <span>Processed in the last 24 hours <span className="num font-normal text-text-tertiary">· {visibleProcessed.length}</span></span>
+          <ChevronDown className="size-4 text-text-tertiary transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="border-t border-border-muted">
+          {visibleProcessed.length === 0 ? (
+            <p className="px-4 py-6 text-center text-sm text-text-secondary">
+              {searching ? 'No processed drafts match your search.' : 'Nothing processed in the last 24 hours.'}
+            </p>
+          ) : (
+            <ul role="list" className="divide-y divide-border-muted">
+              {visibleProcessed.map(p => (
+                <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                  <StatusBadge status={p.status === 'success' ? 'approved' : 'rejected'} />
+                  <span className="font-medium text-text-primary">{residentName(p.booking.occupant)}</span>
+                  <Money value={p.amount} />
+                  <span className="ref-number text-xs text-text-tertiary">{p.booking.booking_ref}</span>
+                  {p.status === 'failed' && p.rejected_reason && (
+                    <span className="w-full truncate text-[13px] text-text-secondary sm:w-auto" title={p.rejected_reason}>“{p.rejected_reason}”</span>
+                  )}
+                  {p.status === 'success' && p.approved_at && (
+                    <UndoLink id={p.id} approvedAt={p.approved_at} onUndo={refreshAll} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </details>
+
+      <DraftReviewPanel
+        row={selected}
+        startInReject={rejectFirst}
+        onClose={() => setSelectedId(null)}
+        onProcessed={() => { setSelectedId(null); refreshAll() }}
+      />
     </div>
   )
 }
@@ -337,15 +399,10 @@ function UndoLink({ id, approvedAt, onUndo }: { id: string; approvedAt: string; 
 
   return (
     <div className="ml-auto flex items-center gap-2">
-      {error && <span className="text-[10px] text-red-600">{error}</span>}
-      <button
-        onClick={undo}
-        disabled={busy}
-        className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-        title={`Undo within ${label}`}
-      >
+      {error && <span className="text-xs text-danger">{error}</span>}
+      <Button size="xs" variant="secondary" onClick={undo} loading={busy} leadingIcon={<RotateCcw />} title={`Undo within ${label}`}>
         Undo · {label}
-      </button>
+      </Button>
     </div>
   )
 }

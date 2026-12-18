@@ -2,7 +2,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Clock, Eye, X, Loader2 } from 'lucide-react'
+import { Clock, Eye, Loader2 } from 'lucide-react'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { Money } from '@/components/ui/money'
+import { formatDateTime } from '@/lib/format'
 
 interface Props {
   pending: {
@@ -13,22 +16,11 @@ interface Props {
   }
 }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-function timeAgo(iso: string) {
-  const sec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
-  if (sec < 60)        return `${sec}s ago`
-  if (sec < 3600)      return `${Math.floor(sec / 60)}m ago`
-  if (sec < 86400)     return `${Math.floor(sec / 3600)}h ago`
-  return `${Math.floor(sec / 86400)}d ago`
-}
-
 export function PendingDraftCard({ pending }: Props) {
   const router = useRouter()
   const [viewLoading,   setViewLoading]   = useState(false)
   const [cancelling,    setCancelling]    = useState(false)
-  const [confirmCancel, setConfirmCancel] = useState(false)
+  const confirm = useConfirm()
   const [error,         setError]         = useState<string | null>(null)
 
   async function viewDraft() {
@@ -43,6 +35,14 @@ export function PendingDraftCard({ pending }: Props) {
   }
 
   async function cancel() {
+    const ok = await confirm({
+      title: 'Withdraw this deposit slip?',
+      description: 'The property won’t check it. You can upload a new slip afterwards.',
+      confirmLabel: 'Withdraw slip',
+      cancelLabel: 'Keep it',
+      tone: 'danger',
+    })
+    if (!ok) return
     setCancelling(true); setError(null)
     try {
       const res = await fetch(`/api/occupant/bank-draft/${pending.id}`, { method: 'DELETE' })
@@ -58,48 +58,40 @@ export function PendingDraftCard({ pending }: Props) {
   }
 
   return (
-    <div className="m-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-      <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100">
-          <Clock className="h-4 w-4 text-amber-700" />
-        </div>
-        <div className="flex-1">
-          <p className="text-sm font-bold text-amber-900">Awaiting verification</p>
-          <p className="text-[11px] text-amber-700">
-            {pending.draft_number ? `Draft #${pending.draft_number} · ` : ''}{ghs(pending.amount)} · {timeAgo(pending.created_at)}
+    <div className="px-4 py-4">
+      <div className="flex items-start gap-3">
+        <Clock className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold text-text-primary">Waiting to be checked</p>
+          <p className="mt-0.5 text-[13px] text-text-secondary">
+            <Money value={pending.amount} />
+            {pending.draft_number ? ` · Slip ${pending.draft_number}` : ''} · sent {formatDateTime(pending.created_at)}
           </p>
+          <p className="mt-1 text-[13px] text-text-tertiary">The property will confirm it once the money reaches their account.</p>
         </div>
       </div>
 
-      {error && <p className="mt-3 text-xs text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <button
+          type="button"
           onClick={viewDraft}
           disabled={viewLoading}
-          className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-4 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:opacity-50"
         >
-          {viewLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
-          View draft
+          {viewLoading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+          View slip
         </button>
-
-        {!confirmCancel ? (
-          <button
-            onClick={() => setConfirmCancel(true)}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700"
-          >
-            <X className="h-3.5 w-3.5" /> Cancel submission
-          </button>
-        ) : (
-          <button
-            onClick={cancel}
-            disabled={cancelling}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-          >
-            {cancelling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            Tap again to confirm
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={cancel}
+          disabled={cancelling}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium text-danger transition-colors hover:bg-danger-subtle disabled:opacity-50"
+        >
+          {cancelling && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          Withdraw slip
+        </button>
       </div>
     </div>
   )

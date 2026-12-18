@@ -47,7 +47,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
           aria-controls={rest.id}
           className={
             buttonClassName ??
-            `absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-md transition-colors ${defaultBtn}`
+            `absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md transition-colors ${defaultBtn}`
           }
         >
           <Icon className="h-4 w-4" aria-hidden="true" />

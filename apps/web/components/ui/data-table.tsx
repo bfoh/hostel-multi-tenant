@@ -4,7 +4,7 @@ import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Checkbox } from './checkbox'
+import { Checkbox, CheckboxField } from './checkbox'
 import { Button } from './button'
 import { EmptyState, ErrorState, SkeletonRows } from './feedback'
 import { ListGroup, ListRow } from './list-row'
@@ -326,10 +326,36 @@ export function DataTable<T>({
           {/* Phone list */}
           {mobile && (
             <div className="md:hidden">
+              {selectable && (
+                <div className="border-b border-border-muted px-4">
+                  <CheckboxField
+                    label={allOn ? 'Deselect all' : 'Select all'}
+                    checked={allOn ? true : someOn ? 'indeterminate' : false}
+                    onCheckedChange={() => setSelected(allOn ? new Set() : new Set(ids))}
+                  />
+                </div>
+              )}
               <ListGroup inset={false} className="[&>ul]:border-0">
                 {sorted.map((row) => (
                   <ListRow
                     key={getRowId(row)}
+                    select={
+                      selectable ? (
+                        <Checkbox
+                          aria-label="Select row"
+                          checked={selected.has(getRowId(row))}
+                          onCheckedChange={(v) => {
+                            const id = getRowId(row)
+                            setSelected((s) => {
+                              const n = new Set(s)
+                              if (v) n.add(id)
+                              else n.delete(id)
+                              return n
+                            })
+                          }}
+                        />
+                      ) : undefined
+                    }
                     href={rowHref?.(row)}
                     leading={mobile.leading?.(row)}
                     title={mobile.title(row)}

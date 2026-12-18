@@ -1,11 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, TrendingUp, Clock, Calendar, CheckCircle2, AlertCircle } from 'lucide-react'
+import { BarChart3 } from 'lucide-react'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { initials } from '@/lib/utils'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { AutoSubmitSelect } from '@/components/staff/auto-submit-select'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/feedback'
+import { StaffNav } from '@/components/staff/staff-nav'
+import { humanize, roleLine, recentMonths } from '@/components/staff/format'
 
-export const metadata: Metadata = { title: 'Staff Performance' }
+export const metadata: Metadata = { title: 'Staff performance' }
 
 function workingDaysInMonth(year: number, month: number): number {
   // Count Mon–Fri days (Sat/Sun excluded)
@@ -135,138 +143,133 @@ export default async function StaffPerformancePage({
   const teamAvgPunctuality = perfs.length > 0 ? Math.round(perfs.reduce((s, p) => s + p.punctualityRate, 0) / perfs.length) : 0
   const totalHours         = perfs.reduce((s, p) => s + p.hoursWorked, 0)
 
-  function perfColor(rate: number) {
-    if (rate >= 80) return 'text-success'
-    if (rate >= 60) return 'text-warning'
-    return 'text-danger'
-  }
-
-  function perfBg(rate: number) {
-    if (rate >= 80) return 'bg-success'
-    if (rate >= 60) return 'bg-warning'
-    return 'bg-danger'
-  }
+  const monthLabel = new Date(Date.UTC(year, month, 15)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Accra' })
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2">
-          <Link href="/staff" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-            <ChevronLeft className="h-4 w-4" /> Staff
-          </Link>
-          <span className="text-text-disabled">/</span>
-          <h1 className="text-xl font-bold text-text-primary">Performance</h1>
-        </div>
-        <form method="get">
-          <input
-            type="month"
-            name="month"
-            defaultValue={currentMonth}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+    <div>
+      <PageHeader
+        title="Performance"
+        description={`Attendance and punctuality for ${monthLabel}.`}
+        actions={
+          <form method="get" className="flex items-center gap-2">
+            <label htmlFor="perf-month" className="sr-only">Month</label>
+            <AutoSubmitSelect id="perf-month" name="month" defaultValue={currentMonth} className="w-48">
+              {recentMonths(currentMonth).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </AutoSubmitSelect>
+            <noscript><Button type="submit" variant="secondary">Show</Button></noscript>
+          </form>
+        }
+        toolbar={<StaffNav />}
+      />
+
+      <StatStrip columns={4} className="mb-6">
+        <Stat label="Team attendance" value={`${teamAvgAttendance}%`} hint={`of ${workingDays} working days`} />
+        <Stat label="On time" value={`${teamAvgPunctuality}%`} hint="Arrived by 9:00" />
+        <Stat label="Hours logged" value={`${totalHours.toFixed(0)} h`} />
+        <Stat label="Working days" value={workingDays} hint="Monday to Friday" />
+      </StatStrip>
+
+      <TableCard
+        footer={perfs.length > 0 ? (
+          <p className="text-[13px] text-text-tertiary">
+            Attendance is days present out of {workingDays} working days. On time counts arrivals by 9:00.
+          </p>
+        ) : undefined}
+      >
+        {perfs.length === 0 ? (
+          <EmptyState
+            icon={<BarChart3 />}
+            title="Nothing to show yet"
+            description="Add staff and record their attendance to see how the team is doing."
+            action={<Button asChild variant="secondary"><Link href="/staff/attendance">Go to attendance</Link></Button>}
           />
-          <button type="submit" className="ml-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary/90 transition-colors">
-            Go
-          </button>
-        </form>
-      </div>
-
-      {/* Team summary */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: 'Team attendance', value: `${teamAvgAttendance}%`, icon: CheckCircle2, color: perfColor(teamAvgAttendance) },
-          { label: 'Team punctuality', value: `${teamAvgPunctuality}%`, icon: Clock, color: perfColor(teamAvgPunctuality) },
-          { label: 'Total hours logged', value: `${totalHours.toFixed(0)}h`, icon: TrendingUp, color: 'text-primary' },
-          { label: 'Working days in month', value: workingDays, icon: Calendar, color: 'text-text-secondary' },
-        ].map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="rounded-xl border border-border bg-surface p-4">
-            <div className="flex items-center gap-2 text-text-tertiary">
-              <Icon className={`h-4 w-4 ${color}`} />
-              <p className="text-xs font-medium text-text-secondary">{label}</p>
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table caption={`Staff performance, ${monthLabel}`}>
+                <THead>
+                  <TR>
+                    <TH>Staff member</TH>
+                    <TH align="right">Days present</TH>
+                    <TH align="right">Hours</TH>
+                    <TH align="right" className="hidden lg:table-cell">Leave days</TH>
+                    <TH className="w-44">Attendance</TH>
+                    <TH className="w-44">On time</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {perfs.map(p => (
+                    <TR key={p.id} href={`/staff/${p.id}`}>
+                      <TD>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={p.name} size="md" />
+                          <div className="min-w-0">
+                            <RowLink href={`/staff/${p.id}`}>{p.name}</RowLink>
+                            <p className="text-xs text-text-tertiary">{roleLine(humanize(p.role), p.department)}</p>
+                          </div>
+                        </div>
+                      </TD>
+                      <TD align="right">{p.daysPresent}<span className="text-text-tertiary"> / {workingDays}</span></TD>
+                      <TD align="right">
+                        {p.hoursWorked.toFixed(1)} h
+                        {p.daysPresent > 0 && <span className="block text-xs text-text-tertiary">{p.avgHours.toFixed(1)} h a day</span>}
+                      </TD>
+                      <TD align="right" className="hidden lg:table-cell">{p.leaveDays}</TD>
+                      <TD><RateBar value={p.attendanceRate} label={`${p.name}, attendance`} /></TD>
+                      <TD><RateBar value={p.punctualityRate} label={`${p.name}, on time`} /></TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
             </div>
-            <p className={`mt-1 text-xl font-bold ${color}`}>{value}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Performance table */}
-      {perfs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-surface p-12 text-center">
-          <AlertCircle className="mx-auto h-8 w-8 text-text-disabled mb-2" />
-          <p className="text-sm font-medium text-text-primary">No staff records found</p>
-          <p className="text-xs text-text-secondary mt-1">Add staff and clock-in attendance to see performance here.</p>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-border bg-surface-raised">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary">Staff member</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-text-secondary">Days present</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-text-secondary">Hours worked</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-text-secondary">Leave days</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary w-40">Attendance</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary w-40">Punctuality</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {perfs.map(p => (
-                  <tr key={p.id} className="hover:bg-surface-raised/50 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-semibold text-primary shrink-0">
-                          {initials(p.name)}
-                        </div>
-                        <div>
-                          <Link href={`/staff/${p.id}`} className="font-medium text-text-primary hover:text-primary transition-colors">
-                            {p.name}
-                          </Link>
-                          <p className="text-xs text-text-tertiary capitalize">{p.role}{p.department ? ` · ${p.department}` : ''}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-text-primary">
-                      {p.daysPresent}<span className="text-text-tertiary">/{workingDays}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-text-primary">
-                      {p.hoursWorked.toFixed(1)}h
-                      {p.daysPresent > 0 && (
-                        <span className="text-xs text-text-tertiary ml-1">({p.avgHours.toFixed(1)}/d)</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      <span className={p.leaveDays > 0 ? 'text-info' : 'text-text-tertiary'}>{p.leaveDays}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1.5 rounded-full bg-border overflow-hidden">
-                          <div className={`h-full rounded-full ${perfBg(p.attendanceRate)}`} style={{ width: `${p.attendanceRate}%` }} />
-                        </div>
-                        <span className={`text-xs font-semibold tabular-nums w-8 text-right ${perfColor(p.attendanceRate)}`}>{p.attendanceRate}%</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1.5 rounded-full bg-border overflow-hidden">
-                          <div className={`h-full rounded-full ${perfBg(p.punctualityRate)}`} style={{ width: `${p.punctualityRate}%` }} />
-                        </div>
-                        <span className={`text-xs font-semibold tabular-nums w-8 text-right ${perfColor(p.punctualityRate)}`}>{p.punctualityRate}%</span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="border-t border-border px-4 py-2.5">
-            <p className="text-xs text-text-tertiary">
-              Attendance rate = days present ÷ {workingDays} working days.
-              Punctuality = on-time arrivals (before 9:00 AM) ÷ days present.
-            </p>
-          </div>
-        </div>
-      )}
+            <ul role="list" className="divide-y divide-border-muted md:hidden">
+              {perfs.map(p => (
+                <li key={p.id}>
+                  <Link href={`/staff/${p.id}`} className="block px-4 py-3">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="truncate text-[15px] font-medium text-text-primary">{p.name}</span>
+                      <span className="num shrink-0 text-[13px] text-text-tertiary">{p.daysPresent}/{workingDays} days · {p.hoursWorked.toFixed(0)} h</span>
+                    </span>
+                    <span className="mt-2 grid grid-cols-2 gap-3">
+                      <span>
+                        <span className="block text-[13px] text-text-secondary">Attendance</span>
+                        <RateBar value={p.attendanceRate} label={`${p.name}, attendance`} />
+                      </span>
+                      <span>
+                        <span className="block text-[13px] text-text-secondary">On time</span>
+                        <RateBar value={p.punctualityRate} label={`${p.name}, on time`} />
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </TableCard>
     </div>
+  )
+}
+
+/**
+ * One neutral bar plus the percentage. No red or green: a 0% or 100% here
+ * is often just a short month or missing clock-ins, not a verdict.
+ */
+function RateBar({ value, label }: { value: number; label: string }) {
+  const pct = Math.max(0, Math.min(100, Math.round(value)))
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-sunken"
+      >
+        <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="num w-10 shrink-0 text-right text-[13px] font-medium text-text-primary" aria-hidden="true">{pct}%</span>
+    </span>
   )
 }

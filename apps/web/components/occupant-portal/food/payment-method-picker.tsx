@@ -2,11 +2,18 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Banknote, Loader2, Smartphone } from 'lucide-react'
 import { haptics } from '@/lib/native/haptics'
+import { formatMoney } from '@/lib/format'
+import { RadioGroup, RadioCard } from '@/components/ui/radio'
+import { Field } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { StickyActionBar } from '@/components/ui/mobile-nav'
 
-export function PaymentMethodPicker({ color, total, onlineEnabled }: {
-  color:         string
+export function PaymentMethodPicker({ total, onlineEnabled }: {
+  /** Kept for callers; the colour now comes from <PropertyTheme>. */
+  color?:        string
   total:         number   // pesewas
   onlineEnabled: boolean  // tenant has paystack subaccount
 }) {
@@ -40,39 +47,61 @@ export function PaymentMethodPicker({ color, total, onlineEnabled }: {
   }
 
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-slate-700">Payment method</h2>
-      <div className="space-y-2">
+    <div data-cart-actions="" className="space-y-6 pb-24 lg:pb-0">
+      {/* Keep the note field 16 px clear of the Place order bar + tab bar (WCAG 2.4.11). */}
+      <style>{`@media (max-width:1023.98px){html:has([data-cart-actions]){scroll-padding-bottom:calc(var(--tabbar-h,3.5rem) + env(safe-area-inset-bottom) + 73px + 16px)}}`}</style>
+      <RadioGroup
+        name="payment_method"
+        legend="How will you pay?"
+        value={method}
+        onValueChange={(v) => setMethod(v as 'online' | 'cash_on_pickup')}
+        layout="cards"
+        columns={onlineEnabled ? 2 : 1}
+      >
         {onlineEnabled && (
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
-            <input type="radio" checked={method === 'online'} onChange={() => setMethod('online')} className="mt-0.5" />
-            <div>
-              <p className="text-sm font-medium text-slate-900">Pay online</p>
-              <p className="mt-0.5 text-xs text-slate-500">MoMo, card, or bank — via Paystack. Order goes to kitchen after payment confirms.</p>
-            </div>
-          </label>
+          <RadioCard
+            value="online"
+            icon={<Smartphone aria-hidden="true" />}
+            label="Pay now"
+            description="Mobile money, card or bank, through Paystack. The kitchen starts once it’s paid."
+          />
         )}
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
-          <input type="radio" checked={method === 'cash_on_pickup'} onChange={() => setMethod('cash_on_pickup')} className="mt-0.5" />
-          <div>
-            <p className="text-sm font-medium text-slate-900">Pay on pickup</p>
-            <p className="mt-0.5 text-xs text-slate-500">Cash. Kitchen starts preparing immediately.</p>
-          </div>
-        </label>
-      </div>
+        <RadioCard
+          value="cash_on_pickup"
+          icon={<Banknote aria-hidden="true" />}
+          label="Pay when you collect"
+          description="Cash at pickup. The kitchen starts straight away."
+        />
+      </RadioGroup>
 
-      <textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={280} rows={2}
-        placeholder="Note for kitchen (optional)"
-        className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+      <Field label="Note for the kitchen" optional labelAction={<span className="num text-xs text-text-tertiary">{notes.length}/280</span>}>
+        <Textarea
+          value={notes}
+          onChange={e => setNotes(e.target.value)}
+          maxLength={280}
+          rows={2}
+          autoGrow
+          className="resize-none focus:border-[rgb(var(--prop-text))] focus:ring-0 focus:shadow-[0_0_0_2px_rgb(var(--prop-text))]"
+          placeholder="For example, no pepper, or extra sauce"
+        />
+      </Field>
 
-      {err && <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">{err}</p>}
+      {err && <Alert tone="danger" role="alert" title="Your order didn’t go through">{err}</Alert>}
 
-      <button onClick={place} disabled={busy || total === 0}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-50"
-        style={{ backgroundColor: color }}>
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        {method === 'online' ? 'Pay & place order' : 'Place order'}
-      </button>
+      <StickyActionBar aboveTabBar>
+        <button
+          type="button"
+          onClick={place}
+          disabled={busy || total === 0}
+          aria-busy={busy || undefined}
+          className="prop-btn prop-ring w-full lg:w-auto lg:min-w-56"
+        >
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {method === 'online' ? 'Pay and place order' : 'Place order'}
+          <span aria-hidden="true">·</span>
+          <span className="num">{formatMoney(total)}</span>
+        </button>
+      </StickyActionBar>
     </div>
   )
 }

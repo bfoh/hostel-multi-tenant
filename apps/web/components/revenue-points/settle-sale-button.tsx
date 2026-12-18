@@ -2,39 +2,40 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, CheckCircle2 } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 export function SettleSaleButton({ saleId, amountLabel }: { saleId: string; amountLabel: string }) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   async function settle() {
-    if (!confirm(`Confirm cash received for ${amountLabel}? This posts the sale to the ledger.`)) return
-    setBusy(true); setError(null)
+    const ok = await confirm({
+      title: `Cash received for ${amountLabel}?`,
+      description: 'This records the sale as paid and posts it to the books.',
+      confirmLabel: 'Mark paid',
+    })
+    if (!ok) return
+    setBusy(true)
     try {
       const res = await fetch(`/api/revenue-points/sales/${saleId}/settle`, { method: 'POST' })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setBusy(false); return }
+      if (!res.ok) { toast.error('Couldn’t mark it paid', data.error ?? `Failed (${res.status})`); setBusy(false); return }
+      toast.success('Marked as paid', amountLabel)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      toast.error('Couldn’t mark it paid', e instanceof Error ? e.message : undefined)
       setBusy(false)
     }
   }
 
   return (
-    <div className="flex flex-col items-end gap-0.5">
-      <button
-        type="button"
-        onClick={settle}
-        disabled={busy}
-        className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors"
-      >
-        {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
-        Mark paid
-      </button>
-      {error && <span className="text-[10px] text-danger">{error}</span>}
-    </div>
+    <Button size="sm" variant="secondary" className="max-md:h-11" leadingIcon={<CheckCircle2 />} loading={busy} onClick={settle}>
+      Mark paid
+    </Button>
   )
 }

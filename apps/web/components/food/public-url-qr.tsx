@@ -1,7 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Copy, Download, Check } from 'lucide-react'
+import { Check, Copy, Download } from 'lucide-react'
+
+import { Button, IconButton } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 /**
  * QR data URL is generated server-side (in the page) and passed in as a prop.
@@ -24,34 +27,34 @@ export function PublicUrlQR({ url, qrDataUrl, hostelName }: {
   }
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4">
-      <h3 className="text-sm font-semibold text-text-primary">Public ordering URL</h3>
-      <p className="mt-0.5 text-xs text-text-secondary">
-        Print the QR code at tables and counters; share the URL on your website or social bio.
-      </p>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+    <Card>
+      <CardHeader>
+        <CardTitle as="h2">Ordering link</CardTitle>
+        <CardDescription>Print the code for tables and the counter, or share the link.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col items-center gap-4">
         <div className="rounded-lg border border-border bg-white p-2">
           {qrDataUrl
-            ? <img src={qrDataUrl} alt={`Order at ${hostelName}`} className="h-40 w-40" />
-            : <div className="flex h-40 w-40 items-center justify-center text-[10px] text-text-tertiary">QR unavailable</div>}
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={qrDataUrl} alt={`QR code to order at ${hostelName}`} className="size-40" />
+            : <div className="flex size-40 items-center justify-center px-4 text-center text-[13px] text-text-tertiary">QR code unavailable</div>}
         </div>
-        <div className="flex-1 space-y-2">
-          <div className="flex items-center gap-2">
-            <code className="flex-1 truncate rounded bg-surface-sunken px-2 py-1.5 font-mono text-xs">{url}</code>
-            <button type="button" onClick={copy}
-              className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-surface-raised">
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-          {qrDataUrl && (
-            <a href={qrDataUrl} download={`order-qr-${hostelName.replace(/\s+/g, '-').toLowerCase()}.png`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover">
-              <Download className="h-3.5 w-3.5" /> Download QR (PNG)
-            </a>
-          )}
+        <div className="flex w-full items-center gap-1 rounded-md border border-border bg-surface-sunken py-1 pl-3 pr-1">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-text-secondary" title={url}>{url.replace(/^https?:\/\//, '')}</span>
+          <IconButton
+            label={copied ? 'Link copied' : 'Copy link'}
+            icon={copied ? <Check /> : <Copy />}
+            size="sm"
+            className="max-md:size-11"
+            onClick={copy}
+          />
         </div>
-      </div>
-    </section>
+        {qrDataUrl && (
+          <Button variant="secondary" block leadingIcon={<Download />} asChild>
+            <a href={qrDataUrl} download={`order-qr-${hostelName.replace(/\s+/g, '-').toLowerCase()}.png`}>Download QR code</a>
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   )
 }

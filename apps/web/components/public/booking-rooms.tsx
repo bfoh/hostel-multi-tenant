@@ -1,4 +1,4 @@
-import { Phone, MessageCircle, Mail } from 'lucide-react'
+import { Phone, MessageCircle, Mail, CalendarX2 } from 'lucide-react'
 import { BookingFlow } from '@/components/public/booking-flow'
 import { TrackView } from '@/components/analytics/track-view'
 import { whatsappHref, type BookableCategory } from '@/lib/booking/public-rooms'
@@ -21,6 +21,8 @@ export interface BookingRoomsTenant {
  * booking — a clear way to reach the property instead. Used by the
  * property's own booking page and by the marketplace booking page, so a
  * guest gets the same rooms, prices and steps wherever they book.
+ *
+ * Actions use the --prop* colours, so wrap it in <PropertyTheme>.
  */
 export function BookingRooms({
   tenant,
@@ -37,46 +39,49 @@ export function BookingRooms({
   embedded?: boolean
 }) {
   return (
-    <section aria-labelledby="rooms-heading">
-      <h2 id="rooms-heading" className={headingClassName}>Choose a room</h2>
-      <p className="mb-7 mt-2 max-w-2xl text-[16px] leading-relaxed text-bd-slate">
-        Prices are in Ghana cedis and show how each room is billed. You pay {tenant.name} directly.
-      </p>
-
+    <section aria-labelledby="rooms-heading" className="scroll-mt-24">
       {categories.length === 0 ? (
-        <div className="bd-panel px-6 py-14 text-center">
-          <p className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">
-            No rooms are open for online booking right now
-          </p>
-          <p className="mt-1.5 text-[15px] text-bd-slate">Contact the property to ask about availability.</p>
-          {(tenant.contactPhone || tenant.contactEmail) && (
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              {tenant.contactPhone && (
-                <a href={`tel:${tenant.contactPhone}`} className="bd-btn-primary bd-focus">
-                  <Phone className="h-4 w-4" aria-hidden="true" />
-                  Call {tenant.contactPhone}
-                </a>
-              )}
-              {tenant.contactPhone && (
-                <a
-                  href={whatsappHref(tenant.contactPhone)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bd-btn-secondary bd-focus"
-                >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  WhatsApp
-                </a>
-              )}
-              {tenant.contactEmail && (
-                <a href={`mailto:${tenant.contactEmail}`} className="bd-btn-secondary bd-focus">
-                  <Mail className="h-4 w-4" aria-hidden="true" />
-                  Email
-                </a>
-              )}
-            </div>
-          )}
-        </div>
+        <>
+          <h2 id="rooms-heading" className={headingClassName}>Choose a room</h2>
+          <div className="mt-6 rounded-[24px] bg-bd-lilac px-6 py-12 text-center sm:py-14">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-bd-slate ring-1 ring-bd-ink/[0.08]">
+              <CalendarX2 className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <p className="mt-4 font-display text-[19px] font-bold tracking-[-0.02em] text-bd-ink">
+              No rooms are open for online booking right now
+            </p>
+            <p className="mx-auto mt-1.5 max-w-md text-[15px] leading-relaxed text-bd-slate">
+              Contact the property to ask about availability.
+            </p>
+            {(tenant.contactPhone || tenant.contactEmail) && (
+              <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
+                {tenant.contactPhone && (
+                  <a href={`tel:${tenant.contactPhone}`} className="prop-btn prop-ring">
+                    <Phone className="h-4 w-4" aria-hidden="true" />
+                    Call {tenant.contactPhone}
+                  </a>
+                )}
+                {tenant.contactPhone && (
+                  <a
+                    href={whatsappHref(tenant.contactPhone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bd-btn-secondary prop-ring"
+                  >
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    WhatsApp
+                  </a>
+                )}
+                {tenant.contactEmail && (
+                  <a href={`mailto:${tenant.contactEmail}`} className="bd-btn-secondary prop-ring">
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                    Email
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        </>
       ) : (
         <>
           <TrackView event="book_view" slug={tenant.slug} />
@@ -84,6 +89,7 @@ export function BookingRooms({
             categories={categories}
             initialCategoryId={initialCategoryId}
             embedded={embedded}
+            headingClassName={headingClassName}
             tenant={{
               id: tenant.id,
               name: tenant.name,

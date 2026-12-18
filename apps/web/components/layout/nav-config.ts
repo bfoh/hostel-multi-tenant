@@ -2,7 +2,7 @@ import type { ElementType } from 'react'
 import {
   Activity, BarChart3, BedDouble, BookOpen, Bot, Building2, CalendarCheck, ClipboardCheck, ClipboardList,
   DollarSign, FileText, HardHat, Lightbulb, LayoutDashboard, ListOrdered, Megaphone, MessageCircle,
-  MessageSquare, Monitor, Package, Search, Settings, Shield, ShoppingBag, Sparkles, Store, TrendingDown,
+  MessageSquare, Monitor, Newspaper, Package, Search, Settings, Shield, ShoppingBag, Sparkles, Store, Tag, TrendingDown,
   UserCog, Users, UsersRound, Utensils, Banknote,
 } from 'lucide-react'
 
@@ -14,7 +14,8 @@ import {
  *   'admin'  — owner / manager / admin (was ADMIN_ITEMS + Settings)
  *   'drafts' — owner / accountant (was the Finance → Bank drafts link)
  */
-export type NavAudience = 'all' | 'admin' | 'drafts'
+/** owner: only the owner sees it (the page itself redirects everyone else) */
+export type NavAudience = 'all' | 'admin' | 'drafts' | 'owner'
 export type NavBadgeKind = 'unread' | 'drafts' | 'enquiries'
 
 export interface NavItemDef {
@@ -56,7 +57,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     items: [
       { label: 'Occupants', href: '/occupants', icon: Users, audience: 'all' },
       { label: 'Messages', href: '/messages', icon: MessageCircle, audience: 'all', badge: 'unread' },
-      { label: 'Communications', href: '/communications', icon: MessageSquare, audience: 'all' },
+      { label: 'Announcements', href: '/communications', icon: Megaphone, audience: 'all' },
       { label: 'Waiting list', href: '/waiting-list', icon: ListOrdered, audience: 'admin', badge: 'enquiries' },
     ],
   },
@@ -89,7 +90,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       { label: 'Food menu', href: '/food/menu', icon: Utensils, audience: 'all' },
       { label: 'Food orders', href: '/food/orders', icon: ShoppingBag, audience: 'all' },
       { label: 'Revenue points', href: '/revenue-points', icon: Store, audience: 'all' },
-      { label: 'Marketing', href: '/marketing', icon: Megaphone, audience: 'all' },
+      { label: 'Marketing', href: '/marketing', icon: Tag, audience: 'all' },
     ],
   },
   {
@@ -97,6 +98,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     label: 'Insights',
     items: [
       { label: 'Reports', href: '/reports', icon: BarChart3, audience: 'admin' },
+      { label: 'Owner digest', href: '/owner-digest', icon: Newspaper, audience: 'owner' },
       { label: 'Intelligence', href: '/intelligence', icon: Lightbulb, audience: 'admin' },
       { label: 'AI assistant', href: '/ai', icon: Bot, audience: 'admin' },
       { label: 'Portfolio', href: '/portfolio', icon: Building2, audience: 'admin' },
@@ -123,6 +125,7 @@ export function isAdminRole(role: string) {
 export function canSee(audience: NavAudience, role: string) {
   if (audience === 'all') return true
   if (audience === 'admin') return isAdminRole(role)
+  if (audience === 'owner') return role === 'owner'
   return role === 'owner' || role === 'accountant'
 }
 
@@ -137,7 +140,15 @@ export function activeNavHref(pathname: string, role: string): string | null {
   for (const i of all) {
     if ((pathname === i.href || pathname.startsWith(i.href + '/')) && (!best || i.href.length > best.length)) best = i.href
   }
+  if (!best) {
+    const parent = matchExtra(pathname)?.parent
+    if (parent && all.some((i) => i.href === parent)) best = parent
+  }
   return best
+}
+
+function matchExtra(pathname: string) {
+  return EXTRA_PAGES.find((p) => pathname === p.href || pathname.startsWith(p.href + '/'))
 }
 
 export function findNavItem(href: string | null): { item: NavItemDef; group?: NavGroupDef } | null {
@@ -148,15 +159,17 @@ export function findNavItem(href: string | null): { item: NavItemDef; group?: Na
 }
 
 /** Pages reachable from elsewhere (not in the menu) that still need a header label. */
-const EXTRA_PAGES: { href: string; label: string; group?: string }[] = [
-  { href: '/owner-digest', label: 'Owner digest', group: 'Insights' },
+/** Pages not in the menu. `parent` is the menu item that shows as current on them. */
+const EXTRA_PAGES: { href: string; label: string; group?: string; parent?: string }[] = [
   { href: '/account', label: 'My account' },
 ]
 
-/** Header label for a path: the active menu item, else a known extra page. */
-export function pageLabelFor(pathname: string, role: string): { label: string; group?: string } | null {
+/** Header label for a path: a known extra page, else the active menu item.
+ *  `href` is set on sub-pages, so the top bar can link back to the section. */
+export function pageLabelFor(pathname: string, role: string): { label: string; group?: string; href?: string } | null {
+  const extra = matchExtra(pathname)
+  if (extra) return { label: extra.label, group: extra.group, href: pathname === extra.href ? undefined : extra.href }
   const hit = findNavItem(activeNavHref(pathname, role))
-  if (hit) return { label: hit.item.label, group: hit.group?.label }
-  const extra = EXTRA_PAGES.find((p) => pathname === p.href || pathname.startsWith(p.href + '/'))
-  return extra ? { label: extra.label, group: extra.group } : null
+  if (hit) return { label: hit.item.label, group: hit.group?.label, href: pathname === hit.item.href ? undefined : hit.item.href }
+  return null
 }

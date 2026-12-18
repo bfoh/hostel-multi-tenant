@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { SwitchField } from '@/components/ui/switch'
+import { FormSection } from '@/components/ui/form-layout'
 
 interface Props {
   tenant: {
@@ -22,17 +24,17 @@ const TOGGLES: Toggle[] = [
   {
     key: 'sms_enabled',
     label: 'SMS notifications',
-    description: 'Send SMS to occupants on booking confirmation, payment received, and overdue reminders.',
+    description: 'Text occupants when a booking is confirmed, a payment arrives or rent is overdue.',
   },
   {
     key: 'email_enabled',
     label: 'Email notifications',
-    description: 'Send emails for invoices, receipts, and booking confirmations.',
+    description: 'Email invoices, receipts and booking confirmations.',
   },
   {
     key: 'momo_enabled',
-    label: 'Mobile Money payments',
-    description: 'Enable MTN MoMo, Vodafone Cash, and AirtelTigo as payment channels via Paystack.',
+    label: 'Mobile money payments',
+    description: 'Accept MTN MoMo, Vodafone Cash and AirtelTigo through Paystack.',
   },
   {
     key: 'inter_occupant_dm_enabled',
@@ -75,38 +77,25 @@ export function NotificationsForm({ tenant }: Props) {
   }
 
   return (
-    <div className="space-y-3">
-      {TOGGLES.map((t) => (
-        <label
-          key={t.key}
-          className="flex cursor-pointer items-start gap-4 rounded-xl border border-border bg-surface p-4 hover:bg-surface-raised transition-colors"
-        >
-          <div className="flex-1">
-            <p className="text-sm font-medium text-text-primary">{t.label}</p>
-            <p className="mt-0.5 text-xs text-text-secondary">{t.description}</p>
+    <div className="rounded-lg border border-border bg-surface">
+      <div className="px-4 sm:px-6">
+        <FormSection layout="split" title="Channels" description="Changes save as soon as you switch them." className="py-6 first:pt-6">
+          <div className="flex flex-col divide-y divide-border-muted">
+            {TOGGLES.map((t) => (
+              <SwitchField
+                key={t.key}
+                className="py-3.5 first:pt-0 last:pb-0"
+                label={t.label}
+                description={t.description}
+                checked={values[t.key]}
+                disabled={saving === t.key}
+                onCheckedChange={() => toggle(t.key)}
+              />
+            ))}
           </div>
-
-          {/* Toggle switch */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={values[t.key]}
-            disabled={saving === t.key}
-            onClick={() => toggle(t.key)}
-            className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200 focus:outline-none disabled:opacity-50 ${
-              values[t.key] ? 'bg-brand' : 'bg-border'
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${
-                values[t.key] ? 'translate-x-4' : 'translate-x-0'
-              }`}
-            />
-          </button>
-        </label>
-      ))}
-
-      {error && <p className="text-xs text-danger">{error}</p>}
+          {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
+        </FormSection>
+      </div>
     </div>
   )
 }

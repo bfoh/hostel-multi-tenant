@@ -2,26 +2,34 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { UserPlus, X } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
+
+const EMPTY = {
+  visitor_name:  '',
+  visitor_phone: '',
+  visitor_id:    '',
+  purpose:       'visit_occupant',
+  host_name:     '',
+  room_number:   '',
+  vehicle_plate: '',
+  notes:         '',
+}
 
 export function VisitorCheckIn() {
   const router = useRouter()
   const [open, setOpen]     = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState<string | null>(null)
+  const [form, setForm]     = useState(EMPTY)
 
-  const [form, setForm] = useState({
-    visitor_name:  '',
-    visitor_phone: '',
-    visitor_id:    '',
-    purpose:       'visit_occupant',
-    host_name:     '',
-    room_number:   '',
-    vehicle_plate: '',
-    notes:         '',
-  })
-
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: keyof typeof EMPTY, v: string) => setForm(f => ({ ...f, [k]: v }))
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -34,93 +42,65 @@ export function VisitorCheckIn() {
         body: JSON.stringify({ ...form, visitor_phone: form.visitor_phone || null, visitor_id: form.visitor_id || null }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(JSON.stringify(data.error))
+      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Check the details and try again.')
       setOpen(false)
-      setForm({ visitor_name: '', visitor_phone: '', visitor_id: '', purpose: 'visit_occupant', host_name: '', room_number: '', vehicle_plate: '', notes: '' })
+      toast.success('Visitor checked in', form.visitor_name)
+      setForm(EMPTY)
+      setSaving(false)
       router.refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed')
+      setError(err instanceof Error ? err.message : 'Couldn’t check the visitor in. Try again.')
       setSaving(false)
     }
   }
 
   return (
-    <>
-      <button
-        onClick={() => { setOpen(true); setError(null) }}
-        className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-      >
-        <UserPlus className="h-4 w-4" /> Check in visitor
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="font-semibold text-text-primary">Visitor check-in</h2>
-              <button onClick={() => setOpen(false)} className="text-text-disabled hover:text-text-primary transition-colors">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={submit} className="space-y-4">
-              <Field label="Visitor name *">
-                <input value={form.visitor_name} onChange={e => set('visitor_name', e.target.value)} required className={inputCls} placeholder="Kofi Asante" />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Phone">
-                  <input value={form.visitor_phone} onChange={e => set('visitor_phone', e.target.value)} className={inputCls} placeholder="024..." />
-                </Field>
-                <Field label="ID number">
-                  <input value={form.visitor_id} onChange={e => set('visitor_id', e.target.value)} className={inputCls} placeholder="Ghana Card" />
-                </Field>
-              </div>
-              <Field label="Purpose *">
-                <select value={form.purpose} onChange={e => set('purpose', e.target.value)} className={inputCls}>
-                  <option value="visit_occupant">Visit occupant</option>
-                  <option value="delivery">Delivery</option>
-                  <option value="maintenance">Maintenance</option>
-                  <option value="official">Official</option>
-                  <option value="other">Other</option>
-                </select>
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Host name">
-                  <input value={form.host_name} onChange={e => set('host_name', e.target.value)} className={inputCls} placeholder="Student name" />
-                </Field>
-                <Field label="Room">
-                  <input value={form.room_number} onChange={e => set('room_number', e.target.value)} className={inputCls} placeholder="e.g. 12A" />
-                </Field>
-              </div>
-              <Field label="Vehicle plate">
-                <input value={form.vehicle_plate} onChange={e => set('vehicle_plate', e.target.value)} className={inputCls} placeholder="GR-1234-22" />
-              </Field>
-
-              {error && <p className="text-sm text-danger">{error}</p>}
-
-              <div className="flex gap-2 justify-end">
-                <button type="button" onClick={() => setOpen(false)} className={cancelCls}>Cancel</button>
-                <button type="submit" disabled={saving} className={submitCls}>
-                  {saving ? 'Checking in…' : 'Check in'}
-                </button>
-              </div>
-            </form>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setError(null) }}>
+      <Button leadingIcon={<UserPlus />} onClick={() => setOpen(true)}>
+        Check in visitor
+      </Button>
+      <DialogContent title="Check in a visitor" description="Log who is coming in and who they are visiting.">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <Field label="Visitor name" required>
+            <Input value={form.visitor_name} onChange={e => set('visitor_name', e.target.value)} required placeholder="Full name" autoFocus />
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Phone" optional>
+              <Input type="tel" inputMode="tel" value={form.visitor_phone} onChange={e => set('visitor_phone', e.target.value)} placeholder="024 000 0000" />
+            </Field>
+            <Field label="ID number" optional>
+              <Input value={form.visitor_id} onChange={e => set('visitor_id', e.target.value)} placeholder="Ghana Card" />
+            </Field>
           </div>
-        </div>
-      )}
-    </>
+          <Field label="Purpose" required>
+            <NativeSelect value={form.purpose} onChange={e => set('purpose', e.target.value)}>
+              <option value="visit_occupant">Visiting a resident</option>
+              <option value="delivery">Delivery</option>
+              <option value="maintenance">Maintenance</option>
+              <option value="official">Official</option>
+              <option value="other">Other</option>
+            </NativeSelect>
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Visiting" optional>
+              <Input value={form.host_name} onChange={e => set('host_name', e.target.value)} placeholder="Resident’s name" />
+            </Field>
+            <Field label="Room" optional>
+              <Input value={form.room_number} onChange={e => set('room_number', e.target.value)} placeholder="e.g. 12A" />
+            </Field>
+          </div>
+          <Field label="Vehicle plate" optional>
+            <Input value={form.vehicle_plate} onChange={e => set('vehicle_plate', e.target.value.toUpperCase())} placeholder="GR-1234-22" />
+          </Field>
+
+          {error && <Alert tone="danger">{error}</Alert>}
+
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={saving}>Check in</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <label className="block text-xs font-medium text-text-secondary">{label}</label>
-      {children}
-    </div>
-  )
-}
-
-const inputCls  = 'w-full rounded-md border border-border bg-surface-raised px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors'
-const cancelCls = 'rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors'
-const submitCls = 'rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors'

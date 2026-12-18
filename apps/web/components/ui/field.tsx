@@ -62,7 +62,7 @@ export const Label = React.forwardRef<
 Label.displayName = 'Label'
 
 export function HelpText({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('text-[13px] leading-[18px] text-text-tertiary', className)} {...props} />
+  return <p className={cn('text-[13px] leading-[18px] text-text-secondary', className)} {...props} />
 }
 
 export function FieldError({ className, children, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
@@ -124,12 +124,17 @@ export function Field({
     <FieldContext.Provider value={ctx}>
       <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
         {label && (
-          <div className={cn('flex items-baseline justify-between gap-3', hideLabel && 'sr-only')}>
+          <div className={cn('flex justify-between gap-3', labelAction ? 'items-center' : 'items-baseline', hideLabel && 'sr-only')}>
             <Label htmlFor={id}>
               {label}
               {optional && <span className="font-normal text-text-tertiary"> (optional)</span>}
             </Label>
-            {labelAction}
+            {/* "Forgot?"-style links are a real 44 px box (the label row grows to fit, so the hit area never overlaps the field) */}
+            {labelAction && (
+              <span className="flex [&_a]:-mr-2 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:px-2 [&_button]:-mr-2 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:px-2">
+                {labelAction}
+              </span>
+            )}
           </div>
         )}
         {children}

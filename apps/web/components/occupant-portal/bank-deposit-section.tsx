@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, ChevronDown, ChevronUp, Check } from 'lucide-react'
+import { Building2, ChevronDown, Check, Copy } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { DraftUploadForm } from './draft-upload-form'
 import { PendingDraftCard } from './pending-draft-card'
 
@@ -26,49 +27,53 @@ interface Props {
   balance:      number          // pesewas
   bankDetails:  BankDetails
   pending:      PendingDraft | null
-  color:        string
+  /** Kept for callers; the colour now comes from <PropertyTheme>. */
+  color?:       string
 }
 
-export function BankDepositSection({ bookingId, balance, bankDetails, pending, color }: Props) {
-  const [open, setOpen] = useState(false)
+export function BankDepositSection({ bookingId, balance, bankDetails, pending }: Props) {
+  const [open, setOpen] = useState(!!pending)
 
   if (balance <= 0 && !pending) return null
   if (!bankDetails.bank_name || !bankDetails.bank_account_name || !bankDetails.bank_account_number) return null
 
-  const subLabel = pending ? '1 draft awaiting verification' : 'Upload your bank draft after depositing'
+  const subLabel = pending ? 'One deposit slip is waiting to be checked' : 'Deposit at the bank, then upload the slip'
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-xl border border-border bg-surface">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50"
+        aria-expanded={open}
+        aria-controls="bank-deposit-panel"
+        className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-raised"
       >
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}18` }}>
-          <Building2 className="h-4 w-4" style={{ color }} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-slate-800">Pay by bank deposit</p>
-          <p className="text-[11px] text-slate-500">{subLabel}</p>
-        </div>
-        {open ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+        <Building2 className="size-5 shrink-0 text-text-secondary" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium text-text-primary">Pay by bank deposit</span>
+          <span className="mt-0.5 block text-[13px] text-text-tertiary">{subLabel}</span>
+        </span>
+        <ChevronDown
+          className={cn('size-4 shrink-0 text-text-tertiary transition-transform duration-200 ease-out motion-reduce:transition-none', open && 'rotate-180')}
+          aria-hidden="true"
+        />
       </button>
 
       {open && (
-        <div className="border-t border-slate-100">
+        <div id="bank-deposit-panel" className="border-t border-border-muted">
           {pending ? (
             <PendingDraftCard pending={pending} />
           ) : (
             <>
               <BankDetailsBlock details={bankDetails} />
-              <div className="border-t border-slate-100 px-5 py-2 text-center text-[11px] text-slate-400">
-                — After you&apos;ve deposited, upload your draft —
+              <div className="border-t border-border-muted px-4 pb-1 pt-4">
+                <h3 className="font-sans text-[15px] font-semibold text-text-primary">Upload your deposit slip</h3>
+                <p className="mt-0.5 text-[13px] text-text-secondary">Once you’ve paid at the bank, send us a photo or PDF of the slip.</p>
               </div>
               <DraftUploadForm
                 bookingId={bookingId}
                 defaultAmount={balance}
                 defaultBank={bankDetails.bank_name ?? ''}
-                color={color}
               />
             </>
           )}
@@ -80,15 +85,17 @@ export function BankDepositSection({ bookingId, balance, bankDetails, pending, c
 
 function BankDetailsBlock({ details }: { details: BankDetails }) {
   return (
-    <div className="bg-slate-50 px-5 py-4">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Deposit to this account</p>
-      <Row label="Bank"        value={details.bank_name!} />
-      {details.bank_branch && <Row label="Branch" value={details.bank_branch} />}
-      <Row label="Account name" value={details.bank_account_name!} />
-      <Row label="Account no." value={details.bank_account_number!} mono copyable />
-      {details.bank_swift_code && <Row label="SWIFT" value={details.bank_swift_code} mono />}
+    <div className="bg-surface-raised px-4 py-4">
+      <h3 className="font-sans text-[13px] font-semibold text-text-secondary">Deposit to this account</h3>
+      <dl className="mt-2 divide-y divide-border-muted">
+        <Row label="Bank" value={details.bank_name!} />
+        {details.bank_branch && <Row label="Branch" value={details.bank_branch} />}
+        <Row label="Account name" value={details.bank_account_name!} />
+        <Row label="Account number" value={details.bank_account_number!} copyable />
+        {details.bank_swift_code && <Row label="SWIFT code" value={details.bank_swift_code} />}
+      </dl>
       {details.bank_instructions && (
-        <p className="mt-3 rounded-lg bg-white px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+        <p className="mt-3 rounded-md border border-border-muted bg-surface px-3 py-2.5 text-[13px] leading-5 text-text-secondary">
           {details.bank_instructions}
         </p>
       )}
@@ -96,7 +103,7 @@ function BankDetailsBlock({ details }: { details: BankDetails }) {
   )
 }
 
-function Row({ label, value, mono, copyable }: { label: string; value: string; mono?: boolean; copyable?: boolean }) {
+function Row({ label, value, copyable }: { label: string; value: string; copyable?: boolean }) {
   const [copied, setCopied] = useState(false)
   function copy() {
     navigator.clipboard.writeText(value).then(() => {
@@ -105,16 +112,22 @@ function Row({ label, value, mono, copyable }: { label: string; value: string; m
     })
   }
   return (
-    <div className="flex items-center justify-between border-b border-dashed border-slate-200 py-2 last:border-b-0">
-      <span className="text-[11px] text-slate-500">{label}</span>
-      <span className={`flex items-center gap-2 text-[12px] font-semibold text-slate-800 ${mono ? 'font-mono' : ''}`}>
-        {value}
+    <div className="flex min-h-11 items-center justify-between gap-3 py-1.5">
+      <dt className="text-[13px] text-text-tertiary">{label}</dt>
+      <dd className="flex min-w-0 items-center gap-1 text-right text-sm font-medium text-text-primary">
+        <span className={cn('break-all', copyable && 'num tracking-wide')}>{value}</span>
         {copyable && (
-          <button type="button" onClick={copy} className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-700 hover:bg-slate-300">
-            {copied ? <Check className="h-3 w-3" /> : 'Copy'}
+          <button
+            type="button"
+            onClick={copy}
+            aria-label={copied ? 'Copied' : `Copy ${label.toLowerCase()}`}
+            className="-mr-2 flex size-10 shrink-0 items-center justify-center rounded-md text-prop-text transition-colors hover:bg-surface-sunken"
+          >
+            {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
           </button>
         )}
-      </span>
+        {copyable && <span className="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>}
+      </dd>
     </div>
   )
 }

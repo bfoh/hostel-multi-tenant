@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { RowLink, TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { ListGroup, ListRow } from '@/components/ui/list-row'
 import { formatDate } from '@/lib/format'
+import { filterChipClass } from '@/components/ui/filter-chip'
 
 export const metadata: Metadata = { title: 'Properties — Platform admin' }
 
@@ -36,13 +37,8 @@ async function getTenants(search: string, status: string, type: string) {
   return data ?? []
 }
 
-const chip = (active: boolean) =>
-  [
-    'inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors md:h-8',
-    active
-      ? 'border-brand bg-brand text-brand-fg'
-      : 'border-border-strong bg-surface text-text-secondary hover:border-border-input hover:text-text-primary',
-  ].join(' ')
+// Shared, server-safe chip style (44 px on phones)
+const chip = (active: boolean) => filterChipClass(active)
 
 export default async function AdminTenantsPage({
   searchParams,
@@ -51,6 +47,8 @@ export default async function AdminTenantsPage({
 }) {
   const { q = '', status = 'all', type = 'all' } = await searchParams
   const tenants = await getTenants(q, status, type)
+  // A column where every row is empty only adds noise.
+  const anyBillingEmail = tenants.some((t) => t.billing_email)
 
   const STATUS_FILTERS = [
     { value: 'all',           label: 'All' },
@@ -75,7 +73,7 @@ export default async function AdminTenantsPage({
   const filtered = Boolean(q) || status !== 'all' || type !== 'all'
 
   return (
-    <div className="mx-auto max-w-page">
+    <div className="w-full">
       <PageHeader
         title="Properties"
         description={
@@ -92,7 +90,7 @@ export default async function AdminTenantsPage({
           {status !== 'all' && <input type="hidden" name="status" value={status} />}
           {type !== 'all' && <input type="hidden" name="type" value={type} />}
         </form>
-        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
+        <div className="no-scrollbar scroll-fade-x -mx-4 flex items-center gap-2 overflow-x-auto px-4 pr-8 lg:mx-0 lg:flex-wrap lg:px-0 lg:pr-0">
           <nav aria-label="Filter by status" className="flex items-center gap-2">
             {STATUS_FILTERS.map((f) => {
               const on = status === f.value || (f.value === 'all' && !status)
@@ -142,7 +140,7 @@ export default async function AdminTenantsPage({
                   <TH>Vertical</TH>
                   <TH>Plan</TH>
                   <TH>Status</TH>
-                  <TH className="hidden lg:table-cell">Billing email</TH>
+                  {anyBillingEmail && <TH className="hidden lg:table-cell">Billing email</TH>}
                   <TH>Joined</TH>
                 </TR>
               </THead>
@@ -154,15 +152,23 @@ export default async function AdminTenantsPage({
                       <span className="ref-number block text-text-tertiary">{t.slug}</span>
                     </TD>
                     <TD muted>{businessTypeLabel(t.business_type)}</TD>
-                    <TD muted>{planLabel(t.plan)}</TD>
+                    <TD muted>{planLabel(t.plan, t.business_type)}</TD>
                     <TD>
                       <TenantStatusBadge status={t.status} />
                     </TD>
-                    <TD muted className="hidden max-w-[14rem] truncate lg:table-cell">{t.billing_email ?? '—'}</TD>
+                    {anyBillingEmail && (
+                      <TD muted className="hidden max-w-[14rem] truncate lg:table-cell" label="Billing email">
+                        {t.billing_email ?? '—'}
+                      </TD>
+                    )}
                     <TD muted className="whitespace-nowrap">
                       {formatDate(t.created_at)}
-                      {t.trial_ends_at && (
+                      {/* Only trials have a meaningful end date; paying properties keep an old one */}
+                      {t.trial_ends_at && t.status === 'trial' && (
                         <span className="block text-xs text-text-tertiary">Trial ends {formatDate(t.trial_ends_at)}</span>
+                      )}
+                      {t.trial_ends_at && t.status === 'trial_expired' && (
+                        <span className="block text-xs text-text-tertiary">Trial ended {formatDate(t.trial_ends_at)}</span>
                       )}
                     </TD>
                   </TR>
@@ -177,7 +183,7 @@ export default async function AdminTenantsPage({
                   key={t.id}
                   href={`/admin/tenants/${t.id}`}
                   title={t.name}
-                  subtitle={`${businessTypeLabel(t.business_type)} · ${planLabel(t.plan)} · ${formatDate(t.created_at)}`}
+                  subtitle={`${planLabel(t.plan, t.business_type)} · Joined ${formatDate(t.created_at)}`}
                   meta={<TenantStatusBadge status={t.status} />}
                 />
               ))}

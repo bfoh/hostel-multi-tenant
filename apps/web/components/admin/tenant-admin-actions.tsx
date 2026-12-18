@@ -283,7 +283,8 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
               id={deleteId}
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              placeholder={tenantSlug}
+              placeholder={`e.g. ${tenantSlug}`}
+              aria-describedby={`${deleteId}-why`}
               autoComplete="off"
               spellCheck={false}
               className="sm:max-w-xs"
@@ -298,6 +299,11 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
               Delete permanently
             </Button>
           </div>
+          <p id={`${deleteId}-why`} className="text-[13px] leading-[18px] text-text-secondary" aria-live="polite">
+            {confirmText === tenantSlug
+              ? 'Ready. Pressing the button deletes everything straight away.'
+              : 'The button turns on when the web address above is typed exactly.'}
+          </p>
         </div>
       </section>
     </div>

@@ -57,26 +57,22 @@ export function PricingPlans({
       {/* Billing-period toggle. Plain pressed buttons: it changes the
           prices below rather than switching panels, so it isn't a tablist. */}
       <div
-        className="mt-8 grid max-w-sm grid-cols-2 gap-1 rounded-[22px] bg-bd-lilac p-1 sm:mt-10 sm:inline-flex sm:max-w-none sm:rounded-full"
+        className="mt-8 grid max-w-md grid-cols-2 gap-1 rounded-[24px] bg-bd-lilac p-1 sm:mt-10 sm:inline-flex sm:max-w-none sm:rounded-full"
         role="group"
         aria-label="Billing period"
       >
         {PERIODS.map((p) => {
-          const active = p.id === period.id
           return (
             <button
               key={p.id}
               type="button"
-              aria-pressed={active}
+              aria-pressed={p.id === period.id}
               onClick={() => setPeriodId(p.id)}
-              className={[
-                'bd-focus min-h-[44px] whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors',
-                active ? 'bg-bd-violet text-white' : 'text-bd-ink hover:bg-bd-violet-100',
-              ].join(' ')}
+              className="bd-segment bd-focus h-11 gap-1.5"
             >
               {p.label}
               {p.discount > 0 && (
-                <span className={`ml-1.5 text-[13px] font-semibold ${active ? 'text-white/80' : 'text-bd-violet'}`}>
+                <span className="text-[13px] font-semibold text-bd-violet">
                   −{Math.round(p.discount * 100)}%
                 </span>
               )}
@@ -101,15 +97,11 @@ export function PricingPlans({
                 plan.highlight ? 'ring-2 ring-bd-violet' : 'ring-1 ring-bd-ink/[0.08]',
               ].join(' ')}
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex min-h-[28px] items-center justify-between gap-3">
                 <h3 className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">{plan.name}</h3>
-                {plan.highlight && (
-                  <span className="rounded-full bg-bd-peach px-2.5 py-1 text-[13px] font-semibold text-bd-ink">
-                    Recommended
-                  </span>
-                )}
+                {plan.highlight && <span className="bd-badge bd-badge-md bg-bd-peach">Recommended</span>}
               </div>
-              <p className="mt-1 text-[14px] text-bd-slate">{plan.desc}</p>
+              <p className="mt-1 min-h-[42px] text-[14px] leading-snug text-bd-slate">{plan.desc}</p>
               <p className="mt-6 flex items-baseline gap-1">
                 <span className="text-[15px] font-medium text-bd-slate">GH₵</span>
                 <span className="font-display text-[44px] font-bold leading-none tracking-[-0.04em] tabular-nums text-bd-ink">

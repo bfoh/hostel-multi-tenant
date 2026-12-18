@@ -2,7 +2,14 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Send, Loader2, Megaphone, Users } from 'lucide-react'
+import Link from 'next/link'
+import { Send, Megaphone, Users, Building2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { RadioGroup, RadioCard } from '@/components/ui/radio'
+import { Alert } from '@/components/ui/alert'
+import { FormPage, FormSection, FormFooter } from '@/components/ui/form-layout'
 
 interface Props {
   blocks:         string[]
@@ -48,115 +55,111 @@ export function BroadcastComposer({ blocks, totalOccupants }: Props) {
 
   if (done) {
     return (
-      <div className="rounded-2xl border border-success/30 bg-success-subtle p-5 space-y-3">
-        <div className="flex items-center gap-2 text-success">
-          <Megaphone className="h-4 w-4" />
-          <p className="text-sm font-semibold">Announcement sent</p>
-        </div>
-        <p className="text-xs text-text-secondary">
-          Occupants in scope will see it in their Announcements channel.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={`/messages/${done.conversation_id}`}
-            className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-raised transition-colors"
-          >
-            View thread
-          </a>
-          <button
-            onClick={() => { setDone(null); setBody(''); setTitle('') }}
-            className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-          >
-            Send another
-          </button>
-        </div>
-      </div>
+      <FormPage>
+        <Alert
+          tone="success"
+          title="Announcement sent"
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="secondary" size="sm">
+                <Link href={`/messages/${done.conversation_id}`}>View thread</Link>
+              </Button>
+              <Button size="sm" onClick={() => { setDone(null); setBody(''); setTitle('') }}>
+                Send another
+              </Button>
+            </div>
+          }
+        >
+          Residents in this audience will see it in their Announcements channel.
+        </Alert>
+      </FormPage>
     )
   }
 
+  const blockScope = scope !== 'all'
+
   return (
-    <div className="space-y-4">
-      {/* Scope */}
-      <section className="rounded-2xl border border-border bg-surface p-4 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Audience</p>
-        <div className="flex flex-wrap gap-2">
-          <Chip
-            active={scope === 'all'}
-            onClick={() => setScope('all')}
+    <FormPage>
+      <div className="flex flex-col gap-6">
+        <FormSection title="Audience" description="Who receives this announcement.">
+          <RadioGroup
+            name="broadcast-scope"
+            legend="Send to"
+            hideLegend
+            layout="cards"
+            columns={2}
+            value={scope}
+            onValueChange={setScope}
           >
-            <Users className="h-3 w-3" />
-            All occupants ({totalOccupants})
-          </Chip>
-          {blocks.map((b) => (
-            <Chip key={b} active={scope === b} onClick={() => setScope(b)}>
-              Block {b}
-            </Chip>
-          ))}
-        </div>
-        {scope !== 'all' && (
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Channel title (optional, defaults to 'Block X announcements')"
-            maxLength={120}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-          />
-        )}
-      </section>
+            <RadioCard
+              value="all"
+              icon={<Users />}
+              label="All residents"
+              description="Everyone with a portal account"
+              meta={totalOccupants.toLocaleString('en-GB')}
+            />
+            {blocks.map((b) => (
+              <RadioCard
+                key={b}
+                value={b}
+                icon={<Building2 />}
+                label={`Block ${b}`}
+                description="Residents in this block only"
+              />
+            ))}
+          </RadioGroup>
+          {blockScope && (
+            <Field
+              label="Channel name"
+              optional
+              help={`Leave blank to use “Block ${scope} announcements”.`}
+            >
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={`Block ${scope} announcements`}
+                maxLength={120}
+              />
+            </Field>
+          )}
+        </FormSection>
 
-      {/* Body */}
-      <section className="rounded-2xl border border-border bg-surface p-4 space-y-2">
-        <p className="text-sm font-semibold text-text-primary">Message</p>
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={6}
-          maxLength={4000}
-          placeholder={"e.g. Water service will be interrupted Tuesday 9 am – 1 pm. Please prepare in advance."}
-          className="w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-        <p className="text-[11px] text-text-tertiary text-right">{body.length} / 4000</p>
-      </section>
+        <FormSection title="Message">
+          <Field
+            label="Announcement"
+            hideLabel
+            required
+            help={<span className="flex justify-between gap-3"><span>Plain text. Residents get a notification.</span><span className="num">{body.length.toLocaleString('en-GB')} / 4,000</span></span>}
+          >
+            <Textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={6}
+              autoGrow
+              maxLength={4000}
+              placeholder="e.g. Water will be off on Tuesday from 9 am to 1 pm. Please fill a bucket the night before."
+            />
+          </Field>
+        </FormSection>
 
-      {error && (
-        <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{error}</div>
-      )}
-
-      <div className="flex items-center justify-end gap-2">
-        <a
-          href="/messages"
-          className="rounded-md border border-border px-3 py-2 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors"
-        >
-          Cancel
-        </a>
-        <button
-          onClick={send}
-          disabled={busy || !body.trim()}
-          className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Send announcement
-        </button>
+        {error && <Alert tone="danger" title="Couldn't send the announcement">{error}</Alert>}
       </div>
-    </div>
-  )
-}
 
-function Chip({ children, active, onClick }: {
-  children: React.ReactNode
-  active:   boolean
-  onClick:  () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-        active
-          ? 'border-transparent bg-brand text-brand-fg'
-          : 'border-border bg-surface text-text-secondary hover:bg-surface-raised'
-      }`}
-    >
-      {children}
-    </button>
+      <FormFooter
+        start={
+          <span className="inline-flex items-center gap-1.5">
+            <Megaphone className="size-4 text-text-tertiary" aria-hidden="true" />
+            {blockScope ? `To residents in Block ${scope}` : totalOccupants === 1 ? 'To 1 resident' : `To all ${totalOccupants.toLocaleString('en-GB')} residents`}
+          </span>
+        }
+      >
+        <Button asChild variant="secondary">
+          <Link href="/messages">Cancel</Link>
+        </Button>
+        <Button onClick={send} loading={busy} disabled={!body.trim()} leadingIcon={<Send />}>
+          Send announcement
+        </Button>
+      </FormFooter>
+    </FormPage>
   )
 }

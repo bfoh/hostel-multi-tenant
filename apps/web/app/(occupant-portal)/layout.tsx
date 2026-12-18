@@ -1,9 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
+import { PropertyTheme } from '@/components/ui/property-theme'
 import { BottomNav } from '@/components/occupant-portal/bottom-nav'
 import { ChangePasswordBanner } from '@/components/occupant-portal/change-password-banner'
 
+/**
+ * Resident portal shell. The property's own colour leads (PropertyTheme,
+ * contrast-guarded, Beddilo violet fallback). Phone: a quiet property bar
+ * on top and five tabs at the bottom. Desktop (≥1024): the tabs become a
+ * left rail and the content sits in a 720 px reading column.
+ */
 export default async function OccupantPortalLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -21,60 +28,51 @@ export default async function OccupantPortalLayout({ children }: { children: Rea
 
   const tenant      = Array.isArray(occupant?.tenants) ? occupant.tenants[0] : occupant?.tenants
   const tenantName  = tenant?.name         ?? 'Resident Portal'
-  const tenantColor = (tenant as any)?.primary_color ?? '#2563EB'
+  const tenantColor = (tenant as any)?.primary_color ?? null
   const tenantLogo  = (tenant as any)?.logo_url      ?? null
   const foodEnabled = !!(tenant as any)?.food_orders_enabled
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9]">
-      {/* ── Top header ─────────────────────────────────────────── */}
-      <header
-        className="sticky top-0 z-30 shadow-[0_1px_0_rgba(0,0,0,0.04),0_8px_24px_-16px_rgba(0,0,0,0.35)]"
-        style={{
-          background: `linear-gradient(165deg, ${tenantColor} 0%, ${tenantColor}e6 100%)`,
-          paddingTop: 'env(safe-area-inset-top)',
-        }}
-      >
-        <div className="mx-auto flex h-16 max-w-2xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+    <PropertyTheme color={tenantColor}>
+      <div data-app-shell data-portal-shell className="min-h-dvh bg-background text-text-primary">
+        {/* ── Property bar ─────────────────────────────────────── */}
+        {/* Keep focused fields clear of the sticky header and the tab bar
+            (WCAG 2.4.11). Pages with their own fixed bars (report form,
+            food) set a larger bottom value after this one. */}
+        <style>{`html{scroll-padding-top:calc(3.5rem + env(safe-area-inset-top) + 8px)}@media (max-width:1023.98px){html{scroll-padding-bottom:calc(var(--tabbar-h,3.5rem) + env(safe-area-inset-bottom) + 16px)}}[data-portal-shell] :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),textarea,select):focus{border-color:rgb(var(--prop-text));box-shadow:none;outline:2px solid rgb(var(--prop-text));outline-offset:1px}[data-portal-shell] :is(input,textarea,select)[aria-invalid=true]:focus{border-color:hsl(var(--color-danger));outline-color:hsl(var(--color-danger))}`}</style>
+        <header className="sticky top-0 z-30 border-b border-border bg-surface pt-[env(safe-area-inset-top)] lg:pl-[88px]">
+          <div className="mx-auto flex h-14 max-w-[720px] items-center gap-3 px-4 sm:px-6">
             {tenantLogo ? (
-              <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white/95 shadow-sm ring-1 ring-white/30">
+              <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={tenantLogo} alt={tenantName} className="h-8 w-8 object-contain" />
+                <img src={tenantLogo} alt="" className="size-7 object-contain" />
               </span>
             ) : (
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-base font-bold text-white ring-1 ring-white/25">
+              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-prop text-[15px] font-semibold text-prop-ink">
                 {tenantName.charAt(0)}
               </span>
             )}
-            <div className="leading-tight">
-              <p className="font-display text-[15px] font-bold text-white">{tenantName}</p>
-              <p className="text-[11px] font-medium text-white/65">Resident Portal</p>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-[15px] font-semibold text-text-primary">{tenantName}</p>
+              <p className="text-xs text-text-tertiary">Resident portal</p>
             </div>
           </div>
-          <form action="/api/auth/signout" method="POST">
-            <button
-              type="submit"
-              className="rounded-xl border border-white/20 bg-white/12 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/22 active:scale-95"
-            >
-              Sign out
-            </button>
-          </form>
-        </div>
-      </header>
+        </header>
 
-      {/* ── Page content ─────────────────────────────────────── */}
-      <main className="mx-auto max-w-2xl px-4 pb-28 pt-5 sm:px-6">
-        {user.created_at && (
-          <ChangePasswordBanner createdAt={user.created_at} />
-        )}
-        <div className={user.created_at ? 'mt-4' : ''}>
-          {children}
+        {/* ── Page content ─────────────────────────────────────── */}
+        <div className="lg:pl-[88px]">
+          <main
+            id="main"
+            className="mx-auto max-w-[720px] px-4 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+1.5rem)] pt-4 sm:px-6 lg:pb-12 lg:pt-8"
+          >
+            {user.created_at && <ChangePasswordBanner createdAt={user.created_at} />}
+            {children}
+          </main>
         </div>
-      </main>
 
-      {/* ── Bottom navigation ─────────────────────────────────── */}
-      <BottomNav color={tenantColor} foodEnabled={foodEnabled} />
-    </div>
+        {/* ── Tabs (bottom bar on phone, left rail on desktop) ─── */}
+        <BottomNav foodEnabled={foodEnabled} tenantColor={tenantColor} />
+      </div>
+    </PropertyTheme>
   )
 }

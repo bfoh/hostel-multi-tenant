@@ -3,20 +3,19 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { CalendarPlus, UserPlus } from 'lucide-react'
+import { CalendarPlus, SprayCan, UserPlus } from 'lucide-react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { canSeeRevenue } from '@/lib/auth/revenue-access'
-import { OccupancyCard } from '@/components/dashboard/occupancy-card'
-import { RevenueCard } from '@/components/dashboard/revenue-card'
-import { BookingsCard } from '@/components/dashboard/bookings-card'
-import { AlertsCard } from '@/components/dashboard/alerts-card'
-import { OccupancyChart } from '@/components/dashboard/occupancy-chart'
-import { RecentBookings } from '@/components/dashboard/recent-bookings'
-import { StatCardSkeleton } from '@/components/dashboard/stat-card-skeleton'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { DashboardStats, DashboardStatsSkeleton } from '@/components/dashboard/dashboard-stats'
+import { OccupancyChart, OccupancyChartSkeleton } from '@/components/dashboard/occupancy-chart'
+import { RecentBookings, RecentBookingsSkeleton } from '@/components/dashboard/recent-bookings'
+import { TodayDesk, TodayDeskSkeleton } from '@/components/dashboard/today-desk'
 import { SetupChecklist } from '@/components/dashboard/setup-checklist'
-import { AuxRevenueCard } from '@/components/dashboard/aux-revenue-card'
 import { MinimalDashboardView } from '@/components/dashboard/minimal-dashboard-view'
+import { MyTasksToday, MyTasksTodaySkeleton } from '@/components/dashboard/my-tasks-today'
 
 export const metadata: Metadata = {
   title: 'Dashboard',
@@ -74,83 +73,68 @@ export default async function DashboardPage() {
   }
 
   const today = todayInGhana()
-  const showRevenue = canSeeRevenue((await headers()).get('x-tenant-role'))
+  const role = (await headers()).get('x-tenant-role')
+  const showRevenue = canSeeRevenue(role)
+
+  // Presentation by role: a housekeeper's home is their cleaning list, with
+  // no booking money and no front-desk buttons. Same reads as /housekeeping.
+  if (role === 'housekeeper') {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title={`${today.greeting}`}
+          description={`${tenantName} · ${today.date}`}
+          actions={
+            <Button asChild variant="secondary" leadingIcon={<SprayCan />}>
+              <Link href="/housekeeping">All rooms</Link>
+            </Button>
+          }
+        />
+        <Suspense fallback={<MyTasksTodaySkeleton />}>
+          <MyTasksToday />
+        </Suspense>
+      </div>
+    )
+  }
 
   return (
-    <div className="space-y-6">
-      {/* ── Page header ──────────────────────────────────────────── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-text-secondary">
-            {today.greeting} · {today.date}
-          </p>
-          <h1 className="mt-1 truncate font-display text-[28px] font-bold leading-tight tracking-[-0.03em] text-text-primary sm:text-[32px]">
-            {tenantName}
-          </h1>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Link
-            href="/bookings/new"
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-brand-fg transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
-          >
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            New booking
-          </Link>
-          <Link
-            href="/occupants/new"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
-          >
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            Add occupant
-          </Link>
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={tenantName}
+        description={`${today.greeting} · ${today.date}`}
+        actions={
+          <>
+            <Button asChild variant="secondary" leadingIcon={<UserPlus />}>
+              <Link href="/occupants/new">Add occupant</Link>
+            </Button>
+            <Button asChild leadingIcon={<CalendarPlus />}>
+              <Link href="/bookings/new">New booking</Link>
+            </Button>
+          </>
+        }
+      />
 
-      {/* ── Onboarding checklist (hidden once all steps complete) ── */}
+      {/* Key numbers; takings only for owners and managers */}
+      <Suspense fallback={<DashboardStatsSkeleton />}>
+        <DashboardStats showRevenue={showRevenue} />
+      </Suspense>
+
+      {/* Setup steps or the listing-photos callout (hidden once done) */}
       <Suspense fallback={null}>
         <SetupChecklist />
       </Suspense>
 
-      {/* ── KPI stat cards ───────────────────────────────────────── */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
-        <Suspense fallback={<StatCardSkeleton />}>
-          <OccupancyCard />
-        </Suspense>
-        {showRevenue && (
-          <>
-            <Suspense fallback={<StatCardSkeleton />}>
-              <RevenueCard />
-            </Suspense>
-            <Suspense fallback={<StatCardSkeleton />}>
-              <AuxRevenueCard />
-            </Suspense>
-          </>
-        )}
-        <Suspense fallback={<StatCardSkeleton />}>
-          <BookingsCard />
-        </Suspense>
-        <Suspense fallback={<StatCardSkeleton />}>
-          <AlertsCard />
-        </Suspense>
-      </div>
-
-      {/* ── Charts + recent activity ─────────────────────────────── */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Suspense
-            fallback={
-              <div className="skeleton h-64 w-full rounded-xl" />
-            }
-          >
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
+          <Suspense fallback={<TodayDeskSkeleton />}>
+            <TodayDesk />
+          </Suspense>
+          <Suspense fallback={<OccupancyChartSkeleton />}>
             <OccupancyChart />
           </Suspense>
         </div>
-        <div>
-          <Suspense
-            fallback={
-              <div className="skeleton h-64 w-full rounded-xl" />
-            }
-          >
+        <div className="min-w-0 lg:col-span-2">
+          <Suspense fallback={<RecentBookingsSkeleton />}>
             <RecentBookings />
           </Suspense>
         </div>

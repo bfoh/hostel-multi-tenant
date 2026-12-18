@@ -1,20 +1,21 @@
 import type { ReactNode } from 'react'
 
 /**
- * The homepage's slanted violet-to-peach band, for the top of any
- * Beddilo-branded page. White heading and lead sit on the band; anything
- * passed as children (a search panel, a card, buttons) follows and may
- * overlap the band's slanted edge.
+ * The homepage's slanted violet band (`.bd-band`, decision 15), for the top
+ * of any Beddilo-branded page. White heading and lead sit on the band.
  *
- * Peach only reaches the band's lower-right corner (behind the panel on
- * phones), so white text always sits on violet (4.9:1 or better).
+ * The band's height follows its content, so it never covers what comes
+ * after it. Anything passed as children (the search panel, a card) is
+ * pulled up so it overlaps the band's slanted lower edge, as on the
+ * homepage; the band reserves room for that overlap.
  *
- * size="compact" is for inner pages (search results, legal, sign-up
- * steps) where the content should start high on a phone.
+ * size="compact" is for inner pages (search results, sign-up steps) where
+ * the content should start high on a phone.
  */
 export function PageHero({
   title,
   lead,
+  eyebrow,
   id,
   size = 'full',
   children,
@@ -22,6 +23,8 @@ export function PageHero({
 }: {
   title: ReactNode
   lead?: ReactNode
+  /** Small line above the title (a breadcrumb or the kind of page). */
+  eyebrow?: ReactNode
   /** id of the heading, for aria-labelledby on the section */
   id?: string
   size?: 'full' | 'compact'
@@ -29,30 +32,49 @@ export function PageHero({
   className?: string
 }) {
   const compact = size === 'compact'
+  const overlap = !!children
+  // Slant height, and how far the children ride up over the band.
+  const band = compact
+    ? '[--bd-band-slant:28px] sm:[--bd-band-slant:48px]'
+    : '[--bd-band-slant:36px] sm:[--bd-band-slant:72px]'
+  const reserve = overlap
+    ? compact
+      ? 'pb-[calc(var(--bd-band-slant)+40px)] sm:pb-[calc(var(--bd-band-slant)+56px)]'
+      : 'pb-[calc(var(--bd-band-slant)+48px)] sm:pb-[calc(var(--bd-band-slant)+72px)]'
+    : ''
+  const pull = compact ? '-mt-[calc(var(--bd-band-slant)+40px)] sm:-mt-[calc(var(--bd-band-slant)+56px)]' : '-mt-[calc(var(--bd-band-slant)+48px)] sm:-mt-[calc(var(--bd-band-slant)+72px)]'
+
   return (
-    <section aria-labelledby={id} className={`relative isolate ${className}`}>
-      <div
-        aria-hidden="true"
-        className={`absolute inset-x-0 top-0 -z-10 bg-[linear-gradient(165deg,#4F2FC6_0%,#6240E3_45%,#7553EA_78%,#FDC58A_100%)] sm:bg-[linear-gradient(115deg,#4F2FC6_0%,#6240E3_40%,#7553EA_72%,#FDC58A_100%)] [clip-path:polygon(0_0,100%_0,100%_72%,0_100%)] ${
-          compact ? 'h-[190px] sm:h-[280px]' : 'h-[250px] sm:h-[420px]'
-        }`}
-      />
-      <div className={`mx-auto max-w-6xl px-4 sm:px-6 ${compact ? 'pt-5 sm:pt-10' : 'pt-6 sm:pt-16'}`}>
-        <h1
-          id={id}
-          className={`max-w-3xl px-1 font-display font-bold leading-[1] tracking-[-0.04em] text-white sm:px-0 ${
-            compact ? 'text-[28px] sm:text-[44px]' : 'text-[32px] sm:text-[64px]'
+    <section aria-labelledby={id} className={`relative ${band} ${className}`}>
+      <div className={`bd-band ${reserve}`}>
+        <div
+          className={`mx-auto max-w-6xl px-4 sm:px-6 ${compact ? 'pt-6 sm:pt-10' : 'pt-8 sm:pt-16'} ${
+            overlap ? (compact ? 'pb-6 sm:pb-8' : 'pb-7 sm:pb-12') : compact ? 'pb-4 sm:pb-6' : 'pb-6 sm:pb-10'
           }`}
         >
-          {title}
-        </h1>
-        {lead && (
-          <p className={`mt-2 max-w-xl px-1 leading-snug text-white/85 sm:px-0 ${compact ? 'text-[15px] sm:mt-3 sm:text-[17px]' : 'text-[15px] sm:mt-4 sm:text-[19px]'}`}>
-            {lead}
-          </p>
-        )}
-        {children && <div className={compact ? 'mt-4 sm:mt-7' : 'mt-5 sm:mt-10'}>{children}</div>}
+          {eyebrow && <div className="mb-2 text-[14px] font-medium text-white sm:mb-3">{eyebrow}</div>}
+          <h1
+            id={id}
+            className={`max-w-3xl font-display font-bold tracking-[-0.035em] text-white [text-wrap:balance] ${
+              compact ? 'text-[28px] leading-[1.08] sm:text-[44px]' : 'text-[34px] leading-[1.04] sm:text-[60px]'
+            }`}
+          >
+            {title}
+          </h1>
+          {lead && (
+            <div
+              className={`mt-2 max-w-2xl leading-snug text-white [text-wrap:pretty] ${
+                compact ? 'text-[16px] sm:mt-3 sm:text-[17px]' : 'text-[16px] sm:mt-4 sm:text-[19px]'
+              }`}
+            >
+              {lead}
+            </div>
+          )}
+        </div>
       </div>
+      {overlap && (
+        <div className={`relative z-10 mx-auto max-w-6xl px-4 sm:px-6 ${pull}`}>{children}</div>
+      )}
     </section>
   )
 }

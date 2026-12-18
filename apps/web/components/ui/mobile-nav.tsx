@@ -33,6 +33,8 @@ export interface TabItem {
   badge?: number
   /** For buttons that open something (More sheet) */
   expanded?: boolean
+  /** Shows as current when no other tab matches the page (More, on pages opened from its menu) */
+  fallback?: boolean
 }
 
 function isActive(pathname: string, item: TabItem) {
@@ -54,11 +56,12 @@ export function BottomTabBar({
   'aria-label'?: string
 }) {
   const pathname = usePathname() ?? ''
+  const anyActive = items.some((i) => isActive(pathname, i))
   return (
     <nav
       aria-label={ariaLabel}
       className={cn(
-        'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/[0.97] pb-[env(safe-area-inset-bottom)] backdrop-blur-md supports-[backdrop-filter]:bg-surface/[0.92]',
+        'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]',
         rail
           ? 'lg:inset-y-0 lg:left-0 lg:right-auto lg:w-[88px] lg:border-r lg:border-t-0 lg:bg-surface lg:pb-0 lg:pt-4'
           : 'lg:hidden',
@@ -67,7 +70,7 @@ export function BottomTabBar({
     >
       <ul className={cn('mx-auto flex h-14 max-w-lg items-stretch', rail && 'lg:h-auto lg:flex-col lg:gap-1')}>
         {items.map((item) => {
-          const active = isActive(pathname, item)
+          const active = isActive(pathname, item) || (Boolean(item.fallback) && !anyActive)
           const inner = (
             <>
               <span
@@ -81,7 +84,7 @@ export function BottomTabBar({
               <span className="relative [&_svg]:size-6">
                 {item.icon}
                 {item.badge ? (
-                  <span className="num absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-semibold leading-none text-white ring-2 ring-surface">
+                  <span className="num absolute -top-1.5 left-[18px] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-xs font-semibold leading-none text-white ring-2 ring-surface">
                     {item.badge > 9 ? '9+' : item.badge}
                     <span className="sr-only"> new</span>
                   </span>
@@ -91,7 +94,8 @@ export function BottomTabBar({
             </>
           )
           const cls = cn(
-            'relative flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-0.5 transition-colors duration-fast',
+            // Inset focus ring: the bar's bottom edge would clip an outside one
+            'relative flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-0.5 transition-colors duration-fast focus-visible:outline-offset-[-2px]',
             rail && 'lg:h-16',
             active ? 'text-brand-text' : 'text-text-tertiary hover:text-text-primary',
           )
@@ -102,7 +106,7 @@ export function BottomTabBar({
                   {inner}
                 </Link>
               ) : (
-                <button type="button" onClick={item.onClick} aria-expanded={item.expanded} aria-haspopup="dialog" className={cls}>
+                <button type="button" onClick={item.onClick} aria-expanded={item.expanded} aria-haspopup="dialog" aria-current={active ? 'page' : undefined} className={cls}>
                   {inner}
                 </button>
               )}
@@ -182,6 +186,7 @@ export function StickyActionBar({
 }) {
   return (
     <div
+      data-sticky-footer=""
       className={cn(
         'fixed inset-x-0 z-30 flex items-center gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-surface/85 [&>*]:flex-1',
         aboveTabBar ? 'bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))]' : 'bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]',

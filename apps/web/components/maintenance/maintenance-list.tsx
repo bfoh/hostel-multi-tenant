@@ -3,10 +3,16 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import { CheckCircle2, Play } from 'lucide-react'
 
-import { formatDate } from '@/lib/utils'
 import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, toISODate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 export interface MaintenanceRow {
   id:             string
@@ -21,127 +27,210 @@ export interface MaintenanceRow {
   contractorName: string | null
 }
 
-const PRIORITY_STYLES: Record<string, string> = {
-  low:    'bg-surface-sunken text-text-secondary border-border',
-  medium: 'bg-brand-subtle text-brand border-brand/20',
-  high:   'bg-warning-subtle text-warning-fg border-warning/20',
-  urgent: 'bg-danger-subtle text-danger border-danger/20',
-}
-const STATUS_STYLES: Record<string, string> = {
-  open:        'bg-warning-subtle text-warning-fg border-warning/20',
-  in_progress: 'bg-brand-subtle text-brand border-brand/20',
-  on_hold:     'bg-surface-sunken text-text-secondary border-border',
-  completed:   'bg-success-subtle text-success border-success/20',
-  cancelled:   'bg-surface-sunken text-text-secondary border-border',
+/** "Today", "1 day", "12 days"; past two months, the date. */
+export function ageLabel(createdAt: string, now: Date = new Date()): string {
+  const from = toISODate(createdAt)
+  if (!from) return '—'
+  const days = Math.round((Date.parse(`${toISODate(now)}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return '1 day'
+  if (days < 60) return `${days} days`
+  return formatDate(createdAt)
 }
 
-export function MaintenanceList({ requests }: { requests: MaintenanceRow[] }) {
-  const bulk = useBulkSelect(requests.map((r) => r.id))
+const CATEGORY_LABELS: Record<string, string> = { hvac: 'Air conditioning', pest_control: 'Pest control' }
 
-  return (
-    <div className="space-y-2">
-      <div className="flex justify-end">
-        <BulkActionBar bulk={bulk} resource="maintenance_requests" itemNoun="request" />
-      </div>
-
-      {requests.map((req) => {
-        const card = (
-          <div
-            className={`block rounded-xl border bg-surface p-4 transition-colors ${
-              bulk.selectMode
-                ? bulk.isSelected(req.id)
-                  ? 'border-brand ring-2 ring-brand/30'
-                  : 'border-border hover:border-brand/40'
-                : 'border-border hover:bg-surface-raised'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3 flex-1 min-w-0">
-                {bulk.selectMode && (
-                  <input
-                    type="checkbox"
-                    checked={bulk.isSelected(req.id)}
-                    onChange={() => bulk.toggle(req.id)}
-                    className="mt-1 h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                  />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="ref-number text-xs text-text-tertiary">{req.ref_number}</span>
-                    {req.priority === 'urgent' && <AlertTriangle className="h-3.5 w-3.5 text-danger" />}
-                  </div>
-                  <p className="mt-0.5 text-sm font-semibold text-text-primary">{req.title}</p>
-                  {req.description && (
-                    <p className="mt-0.5 text-xs text-text-secondary line-clamp-1">{req.description}</p>
-                  )}
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-text-tertiary">
-                    <span className="capitalize">{req.category.replace('_', ' ')}</span>
-                    {req.roomLabel && <span>{req.roomLabel}</span>}
-                    {req.contractorName && <span>Contractor: {req.contractorName}</span>}
-                    <span>{formatDate(req.created_at)}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex flex-col items-end gap-2 shrink-0">
-                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${PRIORITY_STYLES[req.priority] ?? 'bg-surface-sunken text-text-secondary border-border'}`}>
-                  {req.priority}
-                </span>
-                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${STATUS_STYLES[req.status] ?? 'bg-surface-sunken text-text-secondary border-border'}`}>
-                  {req.status.replace('_', ' ')}
-                </span>
-                {!bulk.selectMode && <StatusAction requestId={req.id} currentStatus={req.status} />}
-              </div>
-            </div>
-          </div>
-        )
-
-        return bulk.selectMode ? (
-          <button key={req.id} type="button" onClick={() => bulk.toggle(req.id)} className="block w-full text-left">
-            {card}
-          </button>
-        ) : (
-          <Link key={req.id} href={`/maintenance/${req.id}`}>
-            {card}
-          </Link>
-        )
-      })}
-    </div>
-  )
+export function categoryLabel(category: string | null | undefined): string {
+  if (!category) return 'General'
+  if (CATEGORY_LABELS[category]) return CATEGORY_LABELS[category]
+  const t = category.replace(/[_-]+/g, ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-function StatusAction({ requestId, currentStatus }: { requestId: string; currentStatus: string }) {
+/** Same next step as before: open → in progress → completed. */
+export function nextStepFor(status: string): { status: string; label: string; done: string } | null {
+  if (status === 'open') return { status: 'in_progress', label: 'Start', done: 'started' }
+  if (status === 'in_progress') return { status: 'completed', label: 'Complete', done: 'completed' }
+  return null
+}
+
+export function useAdvance(req: MaintenanceRow) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-
-  if (currentStatus === 'completed' || currentStatus === 'cancelled') return null
-  const nextStatus = currentStatus === 'open' ? 'in_progress' : currentStatus === 'in_progress' ? 'completed' : null
-  if (!nextStatus) return null
-
-  async function advance(e: React.MouseEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+  const next = nextStepFor(req.status)
+  async function advance(e?: React.MouseEvent) {
+    e?.preventDefault()
+    e?.stopPropagation()
+    if (!next) return
     setBusy(true)
     try {
-      await fetch(`/api/maintenance/${requestId}`, {
+      const res = await fetch(`/api/maintenance/${req.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({ status: next.status }),
       })
+      if (!res.ok) throw new Error('update failed')
+      toast.success(`${req.ref_number} ${next.done}`)
       router.refresh()
+    } catch {
+      toast.error('Couldn’t update the work order', 'Check your connection and try again.')
     } finally {
       setBusy(false)
     }
   }
+  return { next, busy, advance }
+}
+
+function NextStepButton({ req, className }: { req: MaintenanceRow; className?: string }) {
+  const { next, busy, advance } = useAdvance(req)
+  if (!next) return null
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn('text-text-primary', className)}
+      leadingIcon={next.status === 'completed' ? <CheckCircle2 /> : <Play />}
+      loading={busy}
+      onClick={advance}
+      aria-label={`${next.label} ${req.ref_number}`}
+    >
+      {next.label}
+    </Button>
+  )
+}
+
+export function MaintenanceList({
+  requests,
+  search,
+  filters,
+}: {
+  requests: MaintenanceRow[]
+  /** Search field; shares its row with Select on every width */
+  search?: React.ReactNode
+  /** Filter chips; their own row on phone, inline on desktop */
+  filters?: React.ReactNode
+}) {
+  const bulk = useBulkSelect(requests.map((r) => r.id))
 
   return (
-    <button
-      type="button"
-      onClick={advance}
-      disabled={busy}
-      className="inline-flex items-center gap-1 text-[11px] text-brand hover:text-brand-hover transition-colors font-medium disabled:opacity-50"
+    <TableCard
+      toolbar={
+        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:gap-3">
+          {search && <div className="min-w-[10rem] flex-1 lg:max-w-xs lg:flex-none lg:basis-80">{search}</div>}
+          <div className="ml-auto flex shrink-0 justify-end lg:order-last">
+            <BulkActionBar bulk={bulk} resource="maintenance_requests" itemNoun="request" />
+          </div>
+          {filters && <div className="w-full min-w-0 lg:w-auto lg:flex-1">{filters}</div>}
+        </div>
+      }
     >
-      {busy && <Loader2 className="h-3 w-3 animate-spin" />}
-      {nextStatus === 'in_progress' ? 'Start →' : 'Complete →'}
-    </button>
+      {/* Desktop and tablet: table */}
+      <div className="hidden md:block">
+        <Table caption="Work orders">
+          <THead>
+            <tr>
+              {bulk.selectMode && (
+                <TH className="w-10">
+                  <Checkbox checked={bulk.allSelected} onCheckedChange={bulk.toggleAll} aria-label="Select all work orders" />
+                </TH>
+              )}
+              <TH className="w-28">Priority</TH>
+              <TH className="w-24">Ref</TH>
+              <TH>Issue</TH>
+              <TH className="w-40">Room</TH>
+              <TH className="w-24">Age</TH>
+              <TH className="w-32">Status</TH>
+              <TH className="w-28"><span className="sr-only">Next step</span></TH>
+            </tr>
+          </THead>
+          <TBody>
+            {requests.map((req) => (
+              <TR
+                key={req.id}
+                href={bulk.selectMode ? undefined : `/maintenance/${req.id}`}
+                selected={bulk.selectMode && bulk.isSelected(req.id)}
+                onClick={bulk.selectMode ? () => bulk.toggle(req.id) : undefined}
+                className={cn(bulk.selectMode && 'cursor-pointer')}
+              >
+                {bulk.selectMode && (
+                  <TD>
+                    <Checkbox
+                      checked={bulk.isSelected(req.id)}
+                      onCheckedChange={() => bulk.toggle(req.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Select ${req.ref_number}`}
+                    />
+                  </TD>
+                )}
+                <TD><PriorityIndicator level={req.priority} /></TD>
+                <TD>
+                  {bulk.selectMode ? (
+                    <span className="font-mono text-[13px] text-text-secondary">{req.ref_number}</span>
+                  ) : (
+                    <RowLink href={`/maintenance/${req.id}`} className="font-mono text-[13px] font-normal text-text-secondary">{req.ref_number}</RowLink>
+                  )}
+                </TD>
+                <TD className="max-w-0">
+                  <p className="truncate font-medium text-text-primary">{req.title}</p>
+                  <p className="truncate text-[13px] text-text-tertiary">
+                    {categoryLabel(req.category)}
+                    {req.contractorName ? ` · ${req.contractorName}` : ''}
+                  </p>
+                </TD>
+                <TD muted className="whitespace-nowrap">{req.roomLabel ?? 'Common area'}</TD>
+                <TD muted className="num whitespace-nowrap" title={formatDate(req.created_at)}>{ageLabel(req.created_at)}</TD>
+                <TD><StatusBadge status={req.status} /></TD>
+                <TD actions>{!bulk.selectMode && <NextStepButton req={req} />}</TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      </div>
+
+      {/* Phone: rows */}
+      <ul role="list" className="divide-y divide-border-muted md:hidden">
+        {requests.map((req) => {
+          const body = (
+            <>
+              {bulk.selectMode && (
+                <Checkbox
+                  checked={bulk.isSelected(req.id)}
+                  onCheckedChange={() => bulk.toggle(req.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label={`Select ${req.ref_number}`}
+                  className="mt-0.5"
+                />
+              )}
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="truncate text-[15px] font-medium leading-5 text-text-primary">{req.title}</span>
+                  <StatusBadge status={req.status} className="shrink-0" />
+                </span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-text-tertiary">
+                  <PriorityIndicator level={req.priority} />
+                  <span className="font-mono">{req.ref_number}</span>
+                  <span>{req.roomLabel ?? 'Common area'}</span>
+                  <span>{ageLabel(req.created_at)}</span>
+                </span>
+              </span>
+            </>
+          )
+          const cls = 'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-raised active:bg-surface-sunken'
+          return (
+            <li key={req.id}>
+              {bulk.selectMode ? (
+                <button type="button" onClick={() => bulk.toggle(req.id)} className={cn(cls, bulk.isSelected(req.id) && 'bg-brand-subtle/60')}>
+                  {body}
+                </button>
+              ) : (
+                <Link href={`/maintenance/${req.id}`} className={cls}>
+                  {body}
+                </Link>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </TableCard>
   )
 }

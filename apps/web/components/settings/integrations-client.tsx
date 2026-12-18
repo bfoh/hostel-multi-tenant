@@ -2,8 +2,21 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Check, Copy, ExternalLink, KeyRound, Loader2, Plus } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ExternalLink, KeyRound, Plus, Activity } from 'lucide-react'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { FormGrid } from '@/components/ui/form-layout'
+import { RadioGroup, RadioCard } from '@/components/ui/radio'
+import { EmptyState, Alert } from '@/components/ui/feedback'
+import { ListRow } from '@/components/ui/list-row'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, formatDateRange, formatDateTime } from '@/lib/format'
+import { SettingsGuide, GuideSteps } from '@/components/settings/settings-guide'
+import { CopyField } from '@/components/settings/copy-field'
 
 interface Settings { inventory_source: 'beddilo' | 'external'; system_name: string | null; ack_timeout_minutes: number }
 interface ApiKey { id: string; name: string; key_prefix: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
@@ -15,12 +28,9 @@ interface Waiting {
   room_categories: { name: string } | Array<{ name: string }> | null
 }
 
-const INPUT = 'w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand'
-const PRIMARY = 'inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60'
-const SECONDARY = 'inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-60'
 
 const one = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v)
-const when = (iso: string) => new Date(iso).toLocaleString('en-GH', { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => formatDateTime(iso)
 
 async function send(url: string, method: string, body?: unknown) {
   const res = await fetch(url, {
@@ -45,8 +55,8 @@ export function IntegrationsClient({
   webhookCount: number
 }) {
   return (
-    <div className="space-y-6">
-      <HowItWorks webhookCount={webhookCount} />
+    <div className="flex flex-col gap-6">
+      <HowItWorks webhookCount={webhookCount} open={initialKeys.length === 0} />
       <KeysCard initialKeys={initialKeys} />
       <SourceCard initialSettings={initialSettings} openNights={openNights} />
       <CodesCard roomTypes={roomTypes} />
@@ -56,40 +66,40 @@ export function IntegrationsClient({
   )
 }
 
-function HowItWorks({ webhookCount }: { webhookCount: number }) {
+function HowItWorks({ webhookCount, open }: { webhookCount: number; open: boolean }) {
   return (
-    <Card>
-      <CardHeader><CardTitle>How it works</CardTitle></CardHeader>
-      <CardContent className="space-y-3 pt-0 text-sm text-text-secondary">
-        <ol className="list-decimal space-y-1.5 pl-5">
-          <li>Create an API key below and give it to whoever runs your system (or its support team).</li>
-          <li>Your system sends Beddilo your prices, offers and rooms free, using the key.</li>
-          <li>
-            Beddilo sends each new booking to your system as it happens, through a{' '}
-            <Link href="/settings/webhooks" className="font-medium text-brand hover:underline">webhook</Link>
-            {webhookCount > 0 ? ` (${webhookCount} active)` : ' (none set up yet)'}. Your system confirms it has the booking.
-          </li>
-        </ol>
-        <Link href="/developers/connect" target="_blank" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
-          Developer guide <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+    <SettingsGuide title="How connecting your system works" defaultOpen={open}>
+      <div className="flex flex-col gap-4">
+        <GuideSteps
+          steps={[
+            'Create an API key below and give it to whoever runs your system (or its support team).',
+            'Your system sends Beddilo your prices, offers and rooms free, using the key.',
+            <>
+              Beddilo sends each new booking to your system as it happens, through a{' '}
+              <Link href="/settings/webhooks" className="font-medium text-brand-text underline-offset-4 hover:underline">webhook</Link>
+              {webhookCount > 0 ? ` (${webhookCount} active)` : ' (none set up yet)'}. Your system confirms it has the booking.
+            </>,
+          ]}
+        />
+        <Link href="/developers/connect" target="_blank" className="inline-flex items-center gap-1 self-start text-sm font-medium text-brand-text underline-offset-4 hover:underline">
+          Developer guide <ExternalLink className="size-3.5" aria-hidden="true" />
         </Link>
-      </CardContent>
-    </Card>
+      </div>
+    </SettingsGuide>
   )
 }
 
 function KeysCard({ initialKeys }: { initialKeys: ApiKey[] }) {
+  const confirm = useConfirm()
   const [keys, setKeys] = useState(initialKeys)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [revoking, setRevoking] = useState<string | null>(null)
 
   async function create(e: React.FormEvent) {
     e.preventDefault()
-    setBusy(true); setError(null); setCopied(false)
+    setBusy(true); setError(null)
     try {
       const data = await send('/api/settings/connect/keys', 'POST', { name })
       setKeys((k) => [data.key, ...k])
@@ -102,81 +112,70 @@ function KeysCard({ initialKeys }: { initialKeys: ApiKey[] }) {
     }
   }
 
-  async function revoke(id: string) {
+  async function revoke(k: ApiKey) {
+    if (!(await confirm({
+      title: `Revoke “${k.name}”?`,
+      description: 'The system using this key loses access straight away. This can’t be undone.',
+      confirmLabel: 'Revoke key',
+      tone: 'danger',
+    }))) return
     setError(null)
     try {
-      const data = await send(`/api/settings/connect/keys/${id}`, 'DELETE')
-      setKeys((k) => k.map((x) => (x.id === id ? { ...x, revoked_at: data.key.revoked_at } : x)))
+      const data = await send(`/api/settings/connect/keys/${k.id}`, 'DELETE')
+      setKeys((list) => list.map((x) => (x.id === k.id ? { ...x, revoked_at: data.key.revoked_at } : x)))
+      toast.success('Key revoked', k.name)
     } catch (err) {
       setError((err as Error).message)
-    } finally {
-      setRevoking(null)
     }
-  }
-
-  async function copy() {
-    if (!secret) return
-    await navigator.clipboard.writeText(secret).catch(() => {})
-    setCopied(true)
   }
 
   return (
     <Card>
-      <CardHeader><CardTitle>API keys</CardTitle></CardHeader>
-      <CardContent className="space-y-4 pt-0">
-        <p className="text-sm text-text-secondary">
+      <CardHeader>
+        <CardTitle as="h2">API keys</CardTitle>
+        <CardDescription>
           A key lets a system change your prices and rooms on Beddilo and read your bookings and guests&apos; contact details. Give it only to a system you trust, and revoke it if it might have leaked.
-        </p>
-
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
         {secret && (
-          <div className="space-y-2 rounded-xl border border-warning/30 bg-warning-subtle px-4 py-3">
-            <p className="text-sm font-medium text-text-primary">Copy this key now. It won&apos;t be shown again.</p>
-            <div className="flex gap-2">
-              <code className="min-w-0 flex-1 break-all rounded-lg bg-surface px-3 py-2 font-mono text-xs text-text-primary">{secret}</code>
-              <button type="button" onClick={copy} className={SECONDARY}>
-                {copied ? <Check className="h-4 w-4 text-success" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
+          <Alert tone="warning" title="Copy this key now. It won’t be shown again.">
+            <div className="mt-2 flex flex-col gap-2">
+              <CopyField value={secret} label="Copy key" />
+              <div>
+                <Button size="sm" variant="secondary" onClick={() => setSecret(null)}>I&apos;ve saved it</Button>
+              </div>
             </div>
-            <button type="button" onClick={() => setSecret(null)} className="text-xs font-medium text-text-secondary hover:underline">
-              I&apos;ve saved it
-            </button>
-          </div>
+          </Alert>
         )}
 
-        <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
-          <label htmlFor="key-name" className="sr-only">Key name</label>
-          <input
-            id="key-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required
-            placeholder="Name it after the system, e.g. Front desk PMS" className={INPUT}
-          />
-          <button type="submit" disabled={busy || !name.trim()} className={`${PRIMARY} shrink-0 justify-center`}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+        <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <Field label="Key name" help="Name it after the system, so you know which key is which." className="flex-1">
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder="Front desk system" />
+          </Field>
+          <Button type="submit" leadingIcon={<Plus />} loading={busy} disabled={!name.trim()} className="sm:mb-[26px]">
             Create key
-          </button>
+          </Button>
         </form>
-        {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+        {error && <Alert tone="danger" role="alert">{error}</Alert>}
 
         {keys.length > 0 && (
-          <ul className="divide-y divide-border rounded-xl border border-border">
+          <ul className="divide-y divide-border-muted rounded-md border border-border">
             {keys.map((k) => (
-              <li key={k.id} className={`flex items-center gap-3 px-4 py-3 ${k.revoked_at ? 'opacity-60' : ''}`}>
-                <KeyRound className="h-4 w-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+              <li key={k.id} className="flex items-center gap-3 px-4 py-3">
+                <KeyRound className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-text-primary">{k.name}</p>
-                  <p className="text-xs text-text-tertiary">
+                  <p className={`truncate text-sm font-medium ${k.revoked_at ? 'text-text-tertiary line-through' : 'text-text-primary'}`}>{k.name}</p>
+                  <p className="text-[13px] text-text-secondary">
                     <span className="font-mono">{k.key_prefix}…</span> ·{' '}
                     {k.revoked_at ? `Revoked ${when(k.revoked_at)}` : k.last_used_at ? `Last used ${when(k.last_used_at)}` : 'Not used yet'}
                   </p>
                 </div>
-                {!k.revoked_at && (revoking === k.id ? (
-                  <div className="flex shrink-0 gap-2">
-                    <button type="button" onClick={() => revoke(k.id)} className="rounded-lg bg-danger px-3 py-1.5 text-xs font-medium text-white">Revoke now</button>
-                    <button type="button" onClick={() => setRevoking(null)} className="rounded-lg px-2 py-1.5 text-xs text-text-secondary">Keep</button>
-                  </div>
+                {k.revoked_at ? (
+                  <Badge tone="neutral">Revoked</Badge>
                 ) : (
-                  <button type="button" onClick={() => setRevoking(k.id)} className="shrink-0 text-xs font-medium text-text-secondary hover:text-danger">Revoke</button>
-                ))}
+                  <Button size="sm" variant="danger-ghost" onClick={() => revoke(k)}>Revoke</Button>
+                )}
               </li>
             ))}
           </ul>
@@ -211,66 +210,58 @@ function SourceCard({ initialSettings, openNights }: { initialSettings: Settings
     }
   }
 
-  const option = (value: Settings['inventory_source'], title: string, body: string) => (
-    <label className={`flex cursor-pointer gap-3 rounded-xl border px-4 py-3 ${settings.inventory_source === value ? 'border-brand bg-brand-subtle' : 'border-border'}`}>
-      <input
-        type="radio" name="inventory_source" value={value} checked={settings.inventory_source === value}
-        onChange={() => setSettings((s) => ({ ...s, inventory_source: value }))} className="mt-1 accent-brand"
-      />
-      <span>
-        <span className="block text-sm font-medium text-text-primary">{title}</span>
-        <span className="block text-xs text-text-secondary">{body}</span>
-      </span>
-    </label>
-  )
+  const label = system === 'your system' ? 'Your system' : system
 
   return (
     <Card>
-      <CardHeader><CardTitle>Who decides which rooms are free</CardTitle></CardHeader>
-      <CardContent className="space-y-4 pt-0">
-        <div className="space-y-2">
-          {option('beddilo', 'Beddilo', 'Your rooms and bookings in Beddilo decide what guests can book. Your system can still set prices and offers.')}
-          {option('external', 'My own system', `${system === 'your system' ? 'Your system' : system} sends the rooms free and prices for each night. Guests can only book nights it has opened, and it assigns the room.`)}
-        </div>
+      <CardHeader>
+        <CardTitle as="h2">Who decides which rooms are free</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <RadioGroup
+          name="inventory_source"
+          legend="Who decides which rooms are free"
+          hideLegend
+          layout="cards"
+          columns={2}
+          value={settings.inventory_source}
+          onValueChange={(v) => setSettings((s) => ({ ...s, inventory_source: v as Settings['inventory_source'] }))}
+        >
+          <RadioCard value="beddilo" label="Beddilo" description="Your rooms and bookings in Beddilo decide what guests can book. Your system can still set prices and offers." />
+          <RadioCard value="external" label="My own system" description={`${label} sends the rooms free and prices for each night. Guests can only book nights it has opened, and it assigns the room.`} />
+        </RadioGroup>
 
         {settings.inventory_source === 'external' && openNights === 0 && (
-          <p className="flex gap-2 rounded-xl border border-warning/30 bg-warning-subtle px-4 py-3 text-sm text-text-primary">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            {system === 'your system' ? 'Your system' : system} hasn&apos;t opened any nights yet. Until it does, guests will see every room as fully booked.
-          </p>
+          <Alert tone="warning">
+            {label} hasn&apos;t opened any nights yet. Until it does, guests will see every room as fully booked.
+          </Alert>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="system-name" className="mb-1 block text-xs text-text-tertiary">Your system&apos;s name (optional)</label>
-            <input
-              id="system-name" value={settings.system_name ?? ''} maxLength={80} placeholder="e.g. Cloudbeds, eZee, our own app"
-              onChange={(e) => setSettings((s) => ({ ...s, system_name: e.target.value }))} className={INPUT}
+        <FormGrid>
+          <Field label="Your system’s name" optional>
+            <Input
+              value={settings.system_name ?? ''} maxLength={80} placeholder="Cloudbeds, eZee, our own app"
+              onChange={(e) => setSettings((s) => ({ ...s, system_name: e.target.value }))}
             />
-          </div>
-          <div>
-            <label htmlFor="ack-timeout" className="mb-1 block text-xs text-text-tertiary">Tell me if a booking hasn&apos;t reached it after</label>
-            <select
-              id="ack-timeout" value={settings.ack_timeout_minutes}
-              onChange={(e) => setSettings((s) => ({ ...s, ack_timeout_minutes: Number(e.target.value) }))} className={INPUT}
+          </Field>
+          <Field label="Warn me if a booking hasn’t reached it after">
+            <NativeSelect
+              value={settings.ack_timeout_minutes}
+              onChange={(e) => setSettings((s) => ({ ...s, ack_timeout_minutes: Number(e.target.value) }))}
             >
               {[5, 10, 15, 30, 60, 120].map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`}</option>)}
-            </select>
-          </div>
-        </div>
-        <p className="text-xs text-text-tertiary">
-          Applies when your system has been connected: you get an SMS and email for a booking it hasn&apos;t confirmed in time, so a room is never sold twice.
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+        <p className="text-[13px] text-text-secondary">
+          Once your system is connected, you get an SMS and email for any booking it hasn&apos;t confirmed in time, so a room is never sold twice.
         </p>
-
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={save} disabled={busy || !dirty} className={PRIMARY}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            Save
-          </button>
-          {done && !dirty && <span className="text-xs text-text-secondary" role="status">Saved</span>}
-          {error && <span className="text-xs text-danger" role="alert">{error}</span>}
-        </div>
+        {error && <Alert tone="danger" role="alert">{error}</Alert>}
       </CardContent>
+      <div className="flex items-center justify-end gap-3 border-t border-border-muted px-4 py-3 sm:px-5">
+        {done && !dirty && <span className="text-[13px] text-text-secondary" role="status">Saved</span>}
+        <Button onClick={save} loading={busy} disabled={!dirty}>Save</Button>
+      </div>
     </Card>
   )
 }
@@ -298,37 +289,36 @@ function CodesCard({ roomTypes }: { roomTypes: RoomType[] }) {
   if (roomTypes.length === 0) return null
   return (
     <Card>
-      <CardHeader><CardTitle>Room type codes</CardTitle></CardHeader>
-      <CardContent className="space-y-4 pt-0">
-        <p className="text-sm text-text-secondary">
+      <CardHeader>
+        <CardTitle as="h2">Room type codes</CardTitle>
+        <CardDescription>
           The code your system uses for each room type, so it can refer to them in its own words. Optional: it can also use the Beddilo id shown here.
-        </p>
-        <div className="divide-y divide-border rounded-xl border border-border">
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="divide-y divide-border-muted rounded-md border border-border">
           {roomTypes.map((r) => (
-            <div key={r.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_200px] sm:items-center">
+            <div key={r.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_200px] sm:items-center">
               <div className="min-w-0">
                 <label htmlFor={`code-${r.id}`} className="block text-sm font-medium text-text-primary">
-                  {r.name}{!r.is_active && <span className="ml-1 text-xs font-normal text-text-tertiary">(hidden)</span>}
+                  {r.name}{!r.is_active && <span className="ml-1 text-[13px] font-normal text-text-secondary">(hidden)</span>}
                 </label>
-                <p className="truncate font-mono text-[11px] text-text-tertiary">{r.id}</p>
+                <p className="truncate font-mono text-xs text-text-secondary">{r.id}</p>
               </div>
-              <input
-                id={`code-${r.id}`} value={codes[r.id] ?? ''} maxLength={64} placeholder="e.g. DBL-STD"
+              <Input
+                id={`code-${r.id}`} value={codes[r.id] ?? ''} maxLength={64} placeholder="DBL-STD"
                 onChange={(e) => { setCodes((c) => ({ ...c, [r.id]: e.target.value })); setDone(false) }}
-                className={`${INPUT} font-mono`}
+                className="font-mono text-[13px]"
               />
             </div>
           ))}
         </div>
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={save} disabled={busy} className={PRIMARY}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            Save codes
-          </button>
-          {done && <span className="text-xs text-text-secondary" role="status">Saved</span>}
-          {error && <span className="text-xs text-danger" role="alert">{error}</span>}
-        </div>
+        {error && <Alert tone="danger" role="alert">{error}</Alert>}
       </CardContent>
+      <div className="flex items-center justify-end gap-3 border-t border-border-muted px-4 py-3 sm:px-5">
+        {done && <span className="text-[13px] text-text-secondary" role="status">Saved</span>}
+        <Button onClick={save} loading={busy}>Save codes</Button>
+      </div>
     </Card>
   )
 }
@@ -336,26 +326,24 @@ function CodesCard({ roomTypes }: { roomTypes: RoomType[] }) {
 function WaitingCard({ waiting }: { waiting: Waiting[] }) {
   return (
     <Card>
-      <CardHeader><CardTitle>Waiting for your system</CardTitle></CardHeader>
-      <CardContent className="space-y-3 pt-0">
-        <p className="text-sm text-text-secondary">Bookings your system hasn&apos;t confirmed it has yet. Check they&apos;re in it.</p>
-        <ul className="divide-y divide-border rounded-xl border border-border">
-          {waiting.map((b) => {
-            const guest = one(b.occupants)
-            return (
-              <li key={b.id}>
-                <Link href={`/bookings/${b.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-surface-raised">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-text-primary">{guest ? `${guest.first_name} ${guest.last_name}` : 'Guest'} · {one(b.room_categories)?.name ?? 'Room'}</span>
-                    <span className="block text-xs text-text-tertiary">{b.booking_ref} · {b.check_in_date} to {b.check_out_date}</span>
-                  </span>
-                  <span className="shrink-0 text-xs text-text-tertiary">Booked {when(b.created_at)}</span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </CardContent>
+      <CardHeader>
+        <CardTitle as="h2">Waiting for your system</CardTitle>
+        <CardDescription>Bookings your system hasn&apos;t confirmed it has yet. Check they&apos;re in it.</CardDescription>
+      </CardHeader>
+      <ul className="mt-3 divide-y divide-border-muted border-t border-border-muted">
+        {waiting.map((b) => {
+          const guest = one(b.occupants)
+          return (
+            <ListRow
+              key={b.id}
+              href={`/bookings/${b.id}`}
+              title={`${guest ? `${guest.first_name} ${guest.last_name}` : 'Guest'} · ${one(b.room_categories)?.name ?? 'Room'}`}
+              subtitle={`${b.booking_ref} · ${formatDateRange(b.check_in_date, b.check_out_date)}`}
+              meta={<span className="text-[13px] text-text-secondary">Booked {formatDate(b.created_at)}</span>}
+            />
+          )
+        })}
+      </ul>
     </Card>
   )
 }
@@ -363,25 +351,31 @@ function WaitingCard({ waiting }: { waiting: Waiting[] }) {
 function LogCard({ requests }: { requests: LogLine[] }) {
   return (
     <Card>
-      <CardHeader><CardTitle>Recent activity</CardTitle></CardHeader>
-      <CardContent className="pt-0">
-        {requests.length === 0 ? (
-          <p className="text-sm text-text-tertiary">No changes from your system yet. Its updates and any errors will show here.</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {requests.map((r) => (
-              <li key={r.id} className="flex items-start gap-2 text-xs">
-                <span className={`mt-px shrink-0 rounded px-1.5 py-0.5 font-mono ${r.status < 400 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>{r.status}</span>
-                <span className="min-w-0 flex-1 text-text-secondary">
-                  <span className="font-mono text-text-tertiary">{r.method} {r.path}</span>
-                  {r.summary && <span className="block text-text-primary">{r.summary}</span>}
-                </span>
-                <span className="shrink-0 text-text-disabled">{when(r.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
+      <CardHeader>
+        <CardTitle as="h2">Recent activity</CardTitle>
+        <CardDescription>The last 50 changes your system made, newest first.</CardDescription>
+      </CardHeader>
+      {requests.length === 0 ? (
+        <EmptyState
+          size="sm"
+          icon={<Activity />}
+          title="No activity yet"
+          description="Your system’s updates and any errors will show here."
+        />
+      ) : (
+        <ul className="mt-3 divide-y divide-border-muted border-t border-border-muted">
+          {requests.map((r) => (
+            <li key={r.id} className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-start sm:gap-3 sm:px-5">
+              <Badge tone={r.status < 400 ? 'success' : 'danger'} className="shrink-0 self-start font-mono">{r.status}</Badge>
+              <span className="min-w-0 flex-1 text-[13px]">
+                <span className="block truncate font-mono text-text-secondary">{r.method} {r.path}</span>
+                {r.summary && <span className="block text-text-primary">{r.summary}</span>}
+              </span>
+              <span className="shrink-0 text-[13px] text-text-secondary">{when(r.created_at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   )
 }

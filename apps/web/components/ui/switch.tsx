@@ -53,9 +53,9 @@ export function SwitchField({
   const auto = React.useId().replace(/:/g, '')
   const sid = id ?? `sw${auto}`
   return (
-    <div className={cn('flex items-start justify-between gap-4 [&:has(:disabled)>div:first-child]:opacity-60', className)}>
+    <div className={cn('relative flex items-start justify-between gap-4 max-md:min-h-11 [&:has(:disabled)>div:first-child]:opacity-60', className)}>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={sid} className="cursor-pointer text-sm font-medium leading-5 text-text-primary">
+        <label htmlFor={sid} className="cursor-pointer text-sm font-medium leading-5 text-text-primary after:absolute after:inset-0 after:content-['']">
           {label}
         </label>
         {description && (

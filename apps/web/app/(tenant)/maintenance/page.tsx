@@ -1,11 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Plus, HardHat, CalendarClock, Zap, List, LayoutGrid, Search } from 'lucide-react'
+import { Plus, HardHat, CalendarClock, Gauge, List, Columns3 } from 'lucide-react'
 
 import { getMaintenanceRequestsPage, getMaintenanceStats } from '@/lib/data/maintenance'
 import { MaintenanceList, type MaintenanceRow } from '@/components/maintenance/maintenance-list'
 import { MaintenanceKanban } from '@/components/maintenance/maintenance-kanban'
+import { MaintenanceMoreMenu } from '@/components/maintenance/maintenance-more-menu'
 import { ListPagination } from '@/components/ui/list-pagination'
+import { PageHeader } from '@/components/ui/page-header'
+import { LinkTabs } from '@/components/ui/tabs'
+import { LinkSegmentedControl } from '@/components/ui/segmented-control'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { filterChipClass } from '@/components/ui/filter-chip'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 
 export const metadata: Metadata = { title: 'Maintenance' }
 
@@ -18,7 +26,7 @@ const STATUSES = [
 ]
 
 const PRIORITIES = [
-  { value: 'all',    label: 'All priorities' },
+  { value: 'all',    label: 'Any priority' },
   { value: 'urgent', label: 'Urgent' },
   { value: 'high',   label: 'High' },
   { value: 'medium', label: 'Medium' },
@@ -35,11 +43,16 @@ export default async function MaintenancePage({
   const activePriority = priority ?? 'all'
   const activeView     = view === 'kanban' ? 'kanban' : 'list'
 
-  function viewHref(v: 'list' | 'kanban') {
+  /** Link that keeps the other filters (and the search) and changes one. */
+  function href(patch: { status?: string; priority?: string; view?: 'list' | 'kanban' }) {
+    const s = patch.status ?? activeStatus
+    const p = patch.priority ?? activePriority
+    const v = patch.view ?? activeView
     const params = new URLSearchParams()
-    if (activeStatus !== 'all')   params.set('status', activeStatus)
-    if (activePriority !== 'all') params.set('priority', activePriority)
+    if (s !== 'all') params.set('status', s)
+    if (p !== 'all') params.set('priority', p)
     if (v !== 'list') params.set('view', v)
+    if (q) params.set('q', q)
     const qs = params.toString()
     return qs ? `/maintenance?${qs}` : '/maintenance'
   }
@@ -54,135 +67,123 @@ export default async function MaintenancePage({
     getMaintenanceStats(),
   ])
   const { rows: requests, total, page, pageSize } = result
+  const counts: Record<string, number | undefined> = {
+    open: stats.open,
+    in_progress: stats.in_progress,
+    completed: stats.completed,
+  }
+  const filtered = activeStatus !== 'all' || activePriority !== 'all' || !!q
+  const rows = requests.map(toMaintenanceRow)
+
+  const search = (
+    <form method="get" role="search" className="w-full">
+      {activeStatus !== 'all' && <input type="hidden" name="status" value={activeStatus} />}
+      {activePriority !== 'all' && <input type="hidden" name="priority" value={activePriority} />}
+      {activeView !== 'list' && <input type="hidden" name="view" value={activeView} />}
+      <SearchInput name="q" defaultValue={q} placeholder="Search" aria-label="Search by ref, issue or reporter" />
+    </form>
+  )
+
+  // Chips wrap instead of scrolling, so none is cut off at the card edge.
+  const priorityChips = (
+    <nav aria-label="Filter by priority" className="flex flex-wrap items-center gap-2">
+      {PRIORITIES.map((p) => (
+        <Link
+          key={p.value}
+          href={href({ priority: p.value })}
+          aria-current={activePriority === p.value ? 'page' : undefined}
+          className={filterChipClass(activePriority === p.value)}
+        >
+          {p.label}
+          {p.value === 'urgent' && stats.urgent > 0 && (
+            <span className={activePriority === 'urgent' ? 'num text-xs text-brand-fg/80' : 'num text-xs text-danger'}>{stats.urgent}</span>
+          )}
+        </Link>
+      ))}
+    </nav>
+  )
+
+  const viewSwitch = (
+    <LinkSegmentedControl
+      aria-label="View"
+      items={[
+        { href: href({ view: 'list' }), label: <><List aria-hidden="true" />List</>, active: activeView === 'list' },
+        { href: href({ view: 'kanban' }), label: <><Columns3 aria-hidden="true" />Board</>, active: activeView === 'kanban' },
+      ]}
+    />
+  )
 
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Maintenance</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            {total} work order{total !== 1 ? 's' : ''}
-            {activeStatus !== 'all' ? ` · ${activeStatus.replace('_', ' ')}` : ''}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/maintenance/schedules"
-            className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors"
-          >
-            <CalendarClock className="h-4 w-4" />
-            PM Schedules
-          </Link>
-          <Link
-            href="/maintenance/meters"
-            className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors"
-          >
-            <Zap className="h-4 w-4" />
-            Meter Readings
-          </Link>
-          <Link
-            href="/maintenance/new"
-            className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            New request
-          </Link>
-        </div>
-      </div>
-
-      <form method="get" className="flex max-w-lg gap-2">
-        {activeStatus !== 'all' && <input type="hidden" name="status" value={activeStatus} />}
-        {activePriority !== 'all' && <input type="hidden" name="priority" value={activePriority} />}
-        {activeView !== 'list' && <input type="hidden" name="view" value={activeView} />}
-        <div className="relative flex-1">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search reference, title, description, notes, or reporter…"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-md border py-2 pl-9 pr-3 text-sm focus:outline-none"
-          />
-        </div>
-        <button className="bg-brand text-brand-fg hover:bg-brand-hover rounded-md px-3 py-2 text-sm font-semibold">
-          Search
-        </button>
-      </form>
-
-      {/* ── KPI strip ────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
-        <KpiCard label="Open" value={stats.open} color="warning" />
-        <KpiCard label="In progress" value={stats.in_progress} color="brand" />
-        <KpiCard label="Completed" value={stats.completed} color="success" />
-        <KpiCard label="Urgent" value={stats.urgent} color="danger" />
-      </div>
-
-      {/* ── Filters ──────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-3 flex-wrap">
-          <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1">
-            {STATUSES.map(s => (
-              <Link
-                key={s.value}
-                href={s.value === 'all' ? viewHref(activeView) : `/maintenance?status=${s.value}${activePriority !== 'all' ? `&priority=${activePriority}` : ''}${activeView === 'kanban' ? '&view=kanban' : ''}`}
-                className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activeStatus === s.value ? 'bg-brand text-brand-fg shadow-sm' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'}`}
-              >
-                {s.label}
-              </Link>
-            ))}
+    <div>
+      <PageHeader
+        title="Maintenance"
+        description={`${total} work order${total === 1 ? '' : 's'}${filtered ? ' match these filters' : ''}`}
+        actions={
+          <>
+            <Button asChild variant="secondary" leadingIcon={<CalendarClock />}>
+              <Link href="/maintenance/schedules">Schedules</Link>
+            </Button>
+            <Button asChild variant="secondary" leadingIcon={<Gauge />}>
+              <Link href="/maintenance/meters">Meter readings</Link>
+            </Button>
+            <Button asChild leadingIcon={<Plus />}>
+              <Link href="/maintenance/new">New request</Link>
+            </Button>
+          </>
+        }
+        mobileActions={
+          <div className="flex w-full items-center gap-2">
+            <Button asChild leadingIcon={<Plus />} className="flex-1">
+              <Link href="/maintenance/new">New request</Link>
+            </Button>
+            <MaintenanceMoreMenu />
           </div>
-          <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1">
-            {PRIORITIES.map(p => (
-              <Link
-                key={p.value}
-                href={p.value === 'all' ? `/maintenance${activeStatus !== 'all' ? `?status=${activeStatus}` : ''}${activeView === 'kanban' ? `${activeStatus !== 'all' ? '&' : '?'}view=kanban` : ''}` : `/maintenance?${activeStatus !== 'all' ? `status=${activeStatus}&` : ''}priority=${p.value}${activeView === 'kanban' ? '&view=kanban' : ''}`}
-                className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activePriority === p.value ? 'bg-brand text-brand-fg shadow-sm' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'}`}
-              >
-                {p.label}
-              </Link>
-            ))}
+        }
+        toolbar={
+          <div className="flex items-end justify-between gap-4">
+            <LinkTabs
+              aria-label="Filter by status"
+              className="min-w-0 flex-1"
+              active={href({ status: activeStatus })}
+              items={STATUSES.map((s) => ({ href: href({ status: s.value }), label: s.label, count: counts[s.value] }))}
+            />
+            <div className="hidden shrink-0 pb-1.5 md:block">{viewSwitch}</div>
           </div>
-        </div>
+        }
+      />
 
-        <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
-          <Link
-            href={viewHref('list')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activeView === 'list' ? 'bg-brand text-brand-fg shadow-sm' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'}`}
-          >
-            <List className="h-3.5 w-3.5" /> List
-          </Link>
-          <Link
-            href={viewHref('kanban')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activeView === 'kanban' ? 'bg-brand text-brand-fg shadow-sm' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'}`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" /> Kanban
-          </Link>
-        </div>
-      </div>
-
-      {/* ── List ─────────────────────────────────────────────────── */}
       {requests.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <HardHat className="h-10 w-10 text-text-disabled" />
-          <div>
-            <p className="font-medium text-text-primary">No work orders found</p>
-            <p className="mt-0.5 text-sm text-text-secondary">Log maintenance issues to track repairs and contractors.</p>
-          </div>
-          <Link href="/maintenance/new" className="mt-2 flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors">
-            <Plus className="h-4 w-4" /> New request
-          </Link>
+        <div className="rounded-lg border border-border bg-surface">
+          {filtered ? (
+            <EmptyState
+              icon={<HardHat />}
+              title="No work orders match"
+              description={q ? `Nothing matches “${q}” with these filters.` : 'Try another status or priority.'}
+              action={<Button asChild variant="secondary"><Link href={activeView === 'kanban' ? '/maintenance?view=kanban' : '/maintenance'}>Clear filters</Link></Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<HardHat />}
+              title="No work orders yet"
+              description="Log repairs here to track who is fixing what, and what it costs."
+              action={<Button asChild leadingIcon={<Plus />}><Link href="/maintenance/new">New request</Link></Button>}
+            />
+          )}
         </div>
       ) : activeView === 'kanban' ? (
-        <>
-          <MaintenanceKanban requests={requests.map(toMaintenanceRow)} />
+        <div className="space-y-4">
+          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 sm:px-4 lg:flex-row lg:items-center lg:gap-3">
+            <div className="lg:w-80 lg:shrink-0">{search}</div>
+            {priorityChips}
+          </div>
+          <MaintenanceKanban requests={rows} />
           <ListPagination pathname="/maintenance" page={page} pageSize={pageSize} total={total} params={{ status: activeStatus === 'all' ? undefined : activeStatus, priority: activePriority === 'all' ? undefined : activePriority, view: 'kanban', q }} />
-        </>
+        </div>
       ) : (
-        <>
-          <MaintenanceList requests={requests.map(toMaintenanceRow)} />
+        <div className="space-y-4">
+          <MaintenanceList requests={rows} search={search} filters={priorityChips} />
           <ListPagination pathname="/maintenance" page={page} pageSize={pageSize} total={total} params={{ status: activeStatus === 'all' ? undefined : activeStatus, priority: activePriority === 'all' ? undefined : activePriority, q }} />
-        </>
+        </div>
       )}
     </div>
   )
@@ -200,22 +201,7 @@ function toMaintenanceRow(req: any): MaintenanceRow {
     category:       req.category,
     status:         req.status,
     created_at:     req.created_at,
-    roomLabel:      room ? `Room ${room.room_number}${room.block ? `, Block ${room.block}` : ''}` : null,
+    roomLabel:      room ? `Room ${room.room_number}${room.block && !String(room.room_number).startsWith(room.block) ? `, Block ${room.block}` : ''}` : null,
     contractorName: contractor?.name ?? null,
   }
-}
-
-function KpiCard({ label, value, color }: { label: string; value: number; color: 'warning' | 'brand' | 'success' | 'danger' }) {
-  const colors = {
-    warning: 'text-warning-fg',
-    brand:   'text-brand',
-    success: 'text-success',
-    danger:  'text-danger',
-  }
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${colors[color]}`}>{value}</p>
-    </div>
-  )
 }

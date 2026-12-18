@@ -1,7 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Check, Bot, Globe, Zap, MessageSquare, ToggleLeft, ToggleRight } from 'lucide-react'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { SwitchField } from '@/components/ui/switch'
+import { RadioGroup, RadioCard, Radio } from '@/components/ui/radio'
+import { FormSection, FormFooter } from '@/components/ui/form-layout'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
 
 interface AiConfig {
   ai_enabled:      boolean
@@ -38,23 +47,20 @@ const PERSONALITIES = [
 ]
 
 const LANGUAGES = [
-  { value: 'en', label: 'English', flag: '🇬🇭' },
-  { value: 'tw', label: 'Twi',     flag: '🇬🇭' },
+  { value: 'en', label: 'English' },
+  { value: 'tw', label: 'Twi' },
 ]
 
 const TOOLS: { key: keyof AiConfig['tools_enabled']; label: string; desc: string }[] = [
-  { key: 'check_availability', label: 'Check availability', desc: 'Agent can look up which rooms are free' },
-  { key: 'get_pricing',        label: 'Get pricing',        desc: 'Agent can quote room rates to guests' },
-  { key: 'search_faqs',        label: 'Search FAQs',        desc: 'Agent reads your FAQ content to answer questions' },
-  { key: 'escalate_to_human',  label: 'Escalate to staff',  desc: 'Agent can hand off complex issues to your team' },
+  { key: 'check_availability', label: 'Check availability', desc: 'Looks up which rooms are free for the guest’s dates.' },
+  { key: 'get_pricing',        label: 'Quote prices',       desc: 'Tells guests what a room costs.' },
+  { key: 'search_faqs',        label: 'Answer from your FAQs', desc: 'Reads your FAQ content to answer questions.' },
+  { key: 'escalate_to_human',  label: 'Hand over to staff', desc: 'Passes tricky questions on to your team.' },
 ]
-
-const inputCls = 'w-full rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors'
 
 export function AiConfigForm({ initial, hostelName }: { initial: Partial<AiConfig>; hostelName: string }) {
   const [config, setConfig] = useState<AiConfig>({ ...DEFAULT_CONFIG, ...initial, tools_enabled: { ...DEFAULT_CONFIG.tools_enabled, ...(initial.tools_enabled ?? {}) } })
   const [saving, setSaving] = useState(false)
-  const [saved,  setSaved]  = useState(false)
   const [error,  setError]  = useState('')
 
   function set<K extends keyof AiConfig>(key: K, value: AiConfig[K]) {
@@ -67,7 +73,6 @@ export function AiConfigForm({ initial, hostelName }: { initial: Partial<AiConfi
 
   async function save() {
     setSaving(true)
-    setSaved(false)
     setError('')
     try {
       const res = await fetch('/api/settings/ai', {
@@ -77,8 +82,7 @@ export function AiConfigForm({ initial, hostelName }: { initial: Partial<AiConfi
       })
       const data = await res.json()
       if (!res.ok) throw new Error(JSON.stringify(data.error))
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2500)
+      toast.success('AI assistant saved')
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -90,166 +94,95 @@ export function AiConfigForm({ initial, hostelName }: { initial: Partial<AiConfi
     || `Hello! I'm ${config.agent_name}, the AI booking assistant for ${hostelName}. How can I help you today?`
 
   return (
-    <div className="space-y-6">
-      {error && (
-        <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>
-      )}
+    <div className="flex flex-col">
+      {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
 
-      {/* Enable / disable toggle */}
-      <div className="flex items-center justify-between rounded-xl border border-border bg-surface p-4">
-        <div className="flex items-center gap-3">
-          <Bot className="h-5 w-5 text-brand" />
-          <div>
-            <p className="text-sm font-medium text-text-primary">AI chat agent</p>
-            <p className="text-xs text-text-secondary">Enable or disable the AI assistant for your booking page</p>
-          </div>
-        </div>
-        <button
-          onClick={() => set('ai_enabled', !config.ai_enabled)}
-          className="shrink-0"
-          aria-label="Toggle AI"
-        >
-          {config.ai_enabled
-            ? <ToggleRight className="h-8 w-8 text-brand" />
-            : <ToggleLeft  className="h-8 w-8 text-text-tertiary" />
-          }
-        </button>
-      </div>
+      <Card>
+        <CardContent>
+          <FormSection layout="split" title="Status" description="Turn the assistant on or off on your booking page.">
+            <SwitchField
+              label="AI assistant"
+              description={config.ai_enabled ? 'On: guests can chat with it on your booking page.' : 'Off: guests don’t see the chat.'}
+              checked={config.ai_enabled}
+              onCheckedChange={(v) => set('ai_enabled', v)}
+            />
+          </FormSection>
 
-      {/* Agent identity */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-          <Bot className="h-4 w-4 text-brand" /> Agent Identity
-        </h3>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Agent name</label>
-          <input
-            className={inputCls}
-            value={config.agent_name}
-            onChange={(e) => set('agent_name', e.target.value)}
-            placeholder="Ama"
-            maxLength={40}
-          />
-          <p className="text-xs text-text-secondary">The name guests will see when chatting</p>
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Custom greeting</label>
-          <textarea
-            rows={2}
-            className={inputCls}
-            value={config.custom_greeting ?? ''}
-            onChange={(e) => set('custom_greeting', e.target.value || null)}
-            placeholder={`Hello! I'm ${config.agent_name || 'Ama'}, your booking assistant at ${hostelName}…`}
-            maxLength={300}
-          />
-          <p className="text-xs text-text-secondary">Leave blank to use the default greeting</p>
-        </div>
-
-        {/* Live preview */}
-        <div className="rounded-xl border border-border bg-surface-raised p-4">
-          <p className="text-xs font-medium text-text-secondary mb-2">Preview</p>
-          <div className="flex items-start gap-2.5">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-white text-xs font-bold">
-              {(config.agent_name?.[0] ?? 'A').toUpperCase()}
+          <FormSection layout="split" title="Name and greeting" description="What guests see when the chat opens.">
+            <Field label="Assistant name" help="The name guests see when chatting.">
+              <Input
+                value={config.agent_name}
+                onChange={(e) => set('agent_name', e.target.value)}
+                placeholder="Ama"
+                maxLength={40}
+              />
+            </Field>
+            <Field label="Greeting" optional help="Leave empty to use the standard greeting shown below.">
+              <Textarea
+                rows={3}
+                value={config.custom_greeting ?? ''}
+                onChange={(e) => set('custom_greeting', e.target.value || null)}
+                maxLength={300}
+              />
+            </Field>
+            <div className="rounded-md border border-border bg-surface-raised p-4">
+              <p className="mb-3 text-[13px] font-medium text-text-secondary">Preview</p>
+              <div className="flex items-start gap-2.5">
+                <Avatar name={config.agent_name || "A"} size="md" />
+                <div className="max-w-sm rounded-lg rounded-tl-sm border border-border bg-surface px-3 py-2 text-sm text-text-primary">
+                  {preview}
+                </div>
+              </div>
             </div>
-            <div className="rounded-xl rounded-tl-none bg-brand/10 px-3 py-2 text-sm text-text-primary max-w-xs">
-              {preview}
-            </div>
-          </div>
-        </div>
-      </section>
+          </FormSection>
 
-      {/* Personality + Language */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-brand" /> Personality &amp; Language
-        </h3>
-
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-text-primary">Personality</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {PERSONALITIES.map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                onClick={() => set('personality', p.value as AiConfig['personality'])}
-                className={`rounded-xl border-2 px-4 py-3 text-left transition-all ${
-                  config.personality === p.value
-                    ? 'border-brand bg-brand/5'
-                    : 'border-border hover:border-border-strong'
-                }`}
-              >
-                <p className="text-sm font-medium text-text-primary">{p.label}</p>
-                <p className="text-xs text-text-secondary mt-0.5">{p.desc}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-text-primary flex items-center gap-1.5">
-            <Globe className="h-3.5 w-3.5" /> Language
-          </p>
-          <div className="flex gap-2">
-            {LANGUAGES.map((l) => (
-              <button
-                key={l.value}
-                type="button"
-                onClick={() => set('language', l.value as AiConfig['language'])}
-                className={`flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-medium transition-all ${
-                  config.language === l.value
-                    ? 'border-brand bg-brand/5 text-brand'
-                    : 'border-border text-text-secondary hover:border-border-strong'
-                }`}
-              >
-                <span>{l.flag}</span> {l.label}
-              </button>
-            ))}
-          </div>
-          {config.language === 'tw' && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              Twi responses depend on the underlying model's Twi capability. Quality may vary.
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* Tool capabilities */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-          <Zap className="h-4 w-4 text-brand" /> Capabilities
-        </h3>
-        <p className="text-xs text-text-secondary">Choose which tools the agent is allowed to use.</p>
-        {TOOLS.map((tool) => (
-          <div key={tool.key} className="flex items-center justify-between py-2 border-b border-border/50 last:border-0">
-            <div>
-              <p className="text-sm font-medium text-text-primary">{tool.label}</p>
-              <p className="text-xs text-text-secondary">{tool.desc}</p>
-            </div>
-            <button
-              onClick={() => setTool(tool.key, !config.tools_enabled[tool.key])}
-              className="shrink-0 ml-4"
+          <FormSection layout="split" title="Tone and language" description="How the assistant talks to guests.">
+            <RadioGroup
+              name="personality"
+              legend="Personality"
+              layout="cards"
+              columns={3}
+              value={config.personality}
+              onValueChange={(v) => set('personality', v as AiConfig['personality'])}
             >
-              {config.tools_enabled[tool.key]
-                ? <ToggleRight className="h-7 w-7 text-brand" />
-                : <ToggleLeft  className="h-7 w-7 text-text-tertiary" />
-              }
-            </button>
-          </div>
-        ))}
-      </section>
+              {PERSONALITIES.map((p) => (
+                <RadioCard key={p.value} value={p.value} label={p.label} description={p.desc} />
+              ))}
+            </RadioGroup>
+            <RadioGroup
+              name="language"
+              legend="Language"
+              layout="inline"
+              value={config.language}
+              onValueChange={(v) => set('language', v as AiConfig['language'])}
+              help={config.language === 'tw' ? 'Twi replies are less polished than English and may vary in quality.' : undefined}
+            >
+              {LANGUAGES.map((l) => (
+                <Radio key={l.value} value={l.value} label={l.label} />
+              ))}
+            </RadioGroup>
+          </FormSection>
 
-      {/* Save */}
-      <button
-        onClick={save}
-        disabled={saving}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-      >
-        {saving  ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> :
-         saved   ? <><Check   className="h-4 w-4" /> Saved!</> :
-         'Save AI settings'}
-      </button>
+          <FormSection layout="split" title="What it can do" description="Choose what the assistant is allowed to do for guests.">
+            <div className="flex flex-col divide-y divide-border-muted">
+              {TOOLS.map((tool) => (
+                <SwitchField
+                  key={tool.key}
+                  className="py-3 first:pt-0 last:pb-0"
+                  label={tool.label}
+                  description={tool.desc}
+                  checked={config.tools_enabled[tool.key]}
+                  onCheckedChange={(v) => setTool(tool.key, v)}
+                />
+              ))}
+            </div>
+          </FormSection>
+        </CardContent>
+      </Card>
+
+      <FormFooter>
+        <Button onClick={save} loading={saving}>Save changes</Button>
+      </FormFooter>
     </div>
   )
 }

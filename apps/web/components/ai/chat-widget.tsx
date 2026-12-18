@@ -124,7 +124,7 @@ export function ChatWidget() {
   const onlyIntro = messages.length === 1
 
   return (
-    <ChatFrame title="AI booking assistant" subtitle="What guests see when they chat on your page">
+    <ChatFrame title="Guest chat preview" subtitle="What guests see when they chat on your page">
       <MessageList watch={messages}>
         {messages.map((msg, i) => (
           <MessageBubble

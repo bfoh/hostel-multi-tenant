@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
 import { getOccupantSession } from '@/lib/auth/occupant-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { OrderTracker } from '@/components/occupant-portal/food/order-tracker'
+import { PortalPageHeader } from '@/components/occupant-portal/page-header'
+import { formatDate } from '@/lib/format'
+import { Alert } from '@/components/ui/feedback'
 
 export const metadata: Metadata = { title: 'Order · Food' }
 
@@ -23,11 +24,22 @@ export default async function OrderTrackerPage({ params }: { params: Promise<{ i
     .maybeSingle()
   if (!order) notFound()
 
+  // Just placed (within two minutes, still waiting for the kitchen): confirm it.
+  const justPlaced = order.status === 'placed' && order.placed_at
+    && Date.now() - new Date(order.placed_at).getTime() < 2 * 60 * 1000
+
   return (
-    <div className="space-y-3">
-      <Link href="/occupant-portal/food" className="inline-flex items-center gap-1 text-xs text-slate-500">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to menu
-      </Link>
+    <div>
+      <PortalPageHeader
+        back={{ href: '/occupant-portal/food', label: 'Food' }}
+        title={`Order ${order.order_ref}`}
+        description={`Placed ${formatDate(order.placed_at)}`}
+      />
+      {justPlaced && (
+        <Alert tone="success" title="Order sent to the kitchen" className="mb-4">
+          We’ll show each step here. Collect it when it’s marked Ready.
+        </Alert>
+      )}
       <OrderTracker initial={order} color={session.tenantColor} />
     </div>
   )

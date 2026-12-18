@@ -39,7 +39,7 @@
     --primitive-neutral-400: 45  6.5% 63.5%;/* #A8A59C  2.5:1 */
     --primitive-neutral-500: 41  6.5% 51.8%;/* #8C877C  3.6:1 */
     --primitive-neutral-550: 40  5.3% 44.3%;/* #77736B  4.7:1 */
-    --primitive-neutral-600: 44  5.2% 41.4%;/* #6F6C64  5.2:1 */
+    --primitive-neutral-600: 41  5.6% 38.2%;/* #67645C  5.9:1 (darkened in round 2 so 13 px help text stays crisp) */
     --primitive-neutral-700: 42  6.1% 32.2%;/* #57544D  7.6:1 */
     --primitive-neutral-900: 45  7.7% 10.2%;/* #1C1B18 17.2:1 */
     --primitive-neutral-950: 60  5.3% 3.7%; /* #0A0A09 sidebar */
@@ -196,7 +196,7 @@
     /* Charts (owner app): teal ramp + amber + neutral. No violet. */
     --chart-1: 190 48% 17.5%;  /* #173B42 */
     --chart-2: 188 48% 35.3%;  /* #2F7A85 */
-    --chart-3: 187 34% 62.5%;  /* #7FB8C0 */
+    --chart-3: 187 32.9% 46.1%; /* #4F939C, 3.5:1 on white, 3.2:1 on canvas (non-text 3:1) */
     --chart-4: 31 90% 40%;     /* #C26A0A */
     --chart-5: 41 6.5% 51.8%;  /* #8C877C */
     --chart-grid: 45 14% 88.6%;
@@ -383,11 +383,13 @@
   }
   .mp-no-scrollbar::-webkit-scrollbar, .no-scrollbar::-webkit-scrollbar { display: none; }
 
-  /* Right-edge fade for sideways-scrolling strips on phones (hints there's more) */
+  /* Edge fades for sideways-scrolling strips on phones (hints there's more).
+     Both edges: the left fade sits inside the strip's 16 px padding, so the
+     first chip is untouched until the strip is scrolled. */
   @media (max-width: 767px) {
     .scroll-fade-x {
-      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+      mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
     }
   }
 
@@ -412,9 +414,21 @@
   .mb-tabbar { margin-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
 }
 
+/* Focus not obscured (WCAG 2.2 2.4.11): anything scrolled into view (Tab,
+   focus(), scrollIntoView) stops clear of the fixed tab bar and of any sticky
+   form footer or action bar. --header-h only matters for the document
+   scroller; inside the shell the top bar sits outside #app-scroll. */
+#app-scroll { scroll-padding-top: 1rem; scroll-padding-bottom: 1rem; }
+html:has([data-sticky-footer]) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+#app-scroll:has([data-sticky-footer]) { scroll-padding-bottom: 6.5rem; }
+@media (max-width: 1023px) {
+  #app-scroll { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 0.5rem); }
+  #app-scroll:has([data-sticky-footer]) { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 7rem); }
+}
+
 /* Phone: toasts and sticky form footers clear the app's bottom tab bar */
 @media (max-width: 1023px) {
-  body:has([data-app-shell]) {
+  body:has([data-app-shell], [data-tabbar-shell]) {
     --toast-offset: calc(var(--tabbar-h) + 1rem);
     --tabbar-offset: var(--tabbar-h);
   }
@@ -428,9 +442,9 @@
            transition-[border-color,box-shadow] duration-fast
            placeholder:text-text-placeholder
            hover:border-text-tertiary
-           focus:outline-none focus-visible:outline-none focus:border-brand-text focus:ring-[3px] focus:ring-brand-text/20
+           focus:border-brand-text focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[hsl(var(--color-brand-text))]
            disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-text-disabled
-           aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger/15;
+           aria-[invalid=true]:border-danger aria-[invalid=true]:focus:outline-[hsl(var(--color-danger))];
   }
   textarea.input-base { @apply h-auto py-2; }
 
@@ -449,7 +463,7 @@
   /* ── Property guest pages (decision 16). Wrap with <PropertyTheme>. ── */
   .prop-btn {
     @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold
-           transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+           transition-colors disabled:cursor-not-allowed disabled:opacity-60;
     background-color: rgb(var(--prop));
     color: rgb(var(--prop-ink));
   }
@@ -471,7 +485,8 @@
 @layer components {
   .bd-btn {
     @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6
-           text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+           text-[15px] font-semibold transition-colors disabled:cursor-not-allowed
+           disabled:bg-bd-lilac-200 disabled:text-bd-slate disabled:ring-0 disabled:shadow-none;
   }
   .bd-btn-sm { @apply min-h-[44px] px-4 text-[14px]; }
   .bd-btn-xs { @apply min-h-[40px] px-4 text-[14px]; }
@@ -500,9 +515,9 @@
 
   /* Text field: 16 px so phones don't zoom */
   .bd-input {
-    @apply w-full rounded-2xl border-0 bg-white px-4 py-3 text-[16px] text-bd-ink ring-1 ring-inset ring-bd-ink/25
-           placeholder:text-bd-slate transition-shadow hover:ring-bd-ink/40 focus:outline-none focus:ring-2 focus:ring-bd-violet
-           aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-bd-danger;
+    @apply w-full rounded-2xl border-0 bg-white px-4 py-3 text-[16px] text-bd-ink ring-1 ring-inset ring-bd-ink/55
+           placeholder:text-bd-slate/90 transition-shadow hover:ring-bd-ink/75 focus:ring-bd-violet focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-bd-violet
+           aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-bd-danger aria-[invalid=true]:focus:outline-bd-danger;
   }
   /* Native select matching bd-input, 48 px, with a chevron */
   .bd-select {
@@ -562,7 +577,7 @@
   }
 
   /* Quantity stepper: <div class="bd-qty"><button>−</button><output>2</output><button>+</button></div> */
-  .bd-qty { @apply inline-flex items-center rounded-full ring-1 ring-inset ring-bd-ink/15; }
+  .bd-qty { @apply inline-flex items-center rounded-full ring-1 ring-inset ring-bd-ink/30; }
   .bd-qty > button {
     @apply bd-focus flex h-11 w-11 items-center justify-center rounded-full text-[18px] font-semibold text-bd-ink
            transition-colors hover:bg-bd-lilac disabled:opacity-40;
@@ -944,4 +959,16 @@
  */
 .in-app .hide-in-app {
   display: none !important;
+}
+
+/* One focus ring on every text field (inputs, textareas, selects), whatever
+   classes a page gives it: the same 2 px brand-text outline, 2 px out, as
+   buttons. Overrides local focus:outline-none + 1 px shadow styles.
+   Public-site fields (.bd-input / .bd-select) keep their violet version. */
+:is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'], [type='color']), textarea, select):not(.bd-input, .bd-select):focus-visible {
+  outline: 2px solid hsl(var(--color-brand-text)) !important;
+  outline-offset: 2px !important;
+}
+:is(input, textarea, select)[aria-invalid='true']:not(.bd-input, .bd-select):focus-visible {
+  outline-color: hsl(var(--color-danger)) !important;
 }

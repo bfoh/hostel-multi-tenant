@@ -1,12 +1,15 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import QRCode from 'qrcode'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { MenuEditor } from '@/components/food/menu-editor'
 import { PublicUrlQR } from '@/components/food/public-url-qr'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
 
-export const metadata: Metadata = { title: 'Menu · Food' }
+export const metadata: Metadata = { title: 'Food menu' }
 
 async function buildQrDataUrl(url: string): Promise<string | null> {
   try {
@@ -60,17 +63,23 @@ export default async function FoodMenuPage() {
     : null
 
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="text-xl font-bold text-text-primary">Food menu</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">Manage categories, items, photos, daily availability.</p>
-      </header>
-
-      {tenant?.food_orders_enabled && orderUrl && (
-        <PublicUrlQR url={orderUrl} qrDataUrl={qrDataUrl} hostelName={tenant.name ?? 'Hostel'} />
-      )}
-
-      <MenuEditor initialCategories={cats ?? []} initialItems={items ?? []} />
+    <div>
+      <PageHeader
+        title="Food menu"
+        description="Dishes, prices and what’s available today. Changes save as you go."
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href="/food/orders">Open kitchen</Link>
+          </Button>
+        }
+      />
+      <MenuEditor
+        initialCategories={cats ?? []}
+        initialItems={items ?? []}
+        aside={tenant?.food_orders_enabled && orderUrl
+          ? <PublicUrlQR url={orderUrl} qrDataUrl={qrDataUrl} hostelName={tenant.name ?? 'Hostel'} />
+          : undefined}
+      />
     </div>
   )
 }

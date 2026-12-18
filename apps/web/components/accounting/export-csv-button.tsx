@@ -1,6 +1,7 @@
 'use client'
 
 import { Download } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   filename: string
@@ -32,13 +33,8 @@ export function ExportCsvButton({ filename, headers, rows, label = 'Export CSV' 
   }
 
   return (
-    <button
-      type="button"
-      onClick={handle}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-    >
-      <Download className="h-3.5 w-3.5" />
+    <Button type="button" variant="secondary" size="sm" onClick={handle} leadingIcon={<Download />}>
       {label}
-    </button>
+    </Button>
   )
 }

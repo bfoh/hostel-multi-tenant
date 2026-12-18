@@ -59,7 +59,9 @@ export function BeddiloWordmark({
 
 /**
  * The app icon: a white b on a violet tile (`tone="brand"`, the default), or
- * a violet b on a white tile (`tone="light"`). Use `variant="small"` wherever
+ * a violet b on a white tile (`tone="light"`). Inside the owner and admin
+ * apps use the neutral `tone="ink"` (light surfaces) or `tone="paper"`
+ * (black sidebar). Use `variant="small"` wherever
  * it is shown at 32 px or less.
  */
 export function BeddiloMark({
@@ -69,12 +71,16 @@ export function BeddiloMark({
   title = 'Beddilo',
 }: {
   className?: string
-  tone?: 'brand' | 'light'
+  tone?: 'brand' | 'light' | 'ink' | 'paper'
   variant?: 'full' | 'small'
   title?: string
 }) {
-  const tile = tone === 'brand' ? VIOLET : '#FFFFFF'
-  const glyph = tone === 'brand' ? '#FFFFFF' : VIOLET
+  // brand/light are violet (public pages). ink/paper are neutral, for the
+  // owner and admin apps, which never use violet: ink = white b on a near-black
+  // tile (on light surfaces), paper = near-black b on a white tile (on the black sidebar).
+  const INK = '#1C1B18'
+  const tile = { brand: VIOLET, light: '#FFFFFF', ink: INK, paper: '#FFFFFF' }[tone]
+  const glyph = { brand: '#FFFFFF', light: VIOLET, ink: '#FFFFFF', paper: INK }[tone]
   return (
     <svg viewBox="-19.5 -25.5 772 772" className={className} {...a11y(title)} xmlns="http://www.w3.org/2000/svg">
       <rect x="-19.5" y="-25.5" width="772" height="772" rx="174" fill={tile} />

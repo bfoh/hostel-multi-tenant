@@ -1,12 +1,21 @@
 'use client'
 
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Search, CheckCircle, XCircle, Loader2, RotateCcw, Maximize2, Minimize2, UserCircle2 } from 'lucide-react'
-import { formatGHS } from '@/lib/utils'
+import Link from 'next/link'
+import { Check, CheckCircle2, Maximize2, Minimize2, RotateCcw, SearchX, TriangleAlert, X } from 'lucide-react'
+
+import { Button, IconButton } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { Alert } from '@/components/ui/alert'
+import { Money } from '@/components/ui/money'
+import { StatusBadge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/feedback'
+import { formatDate, formatTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 type Phase = 'idle' | 'loading' | 'found' | 'confirming' | 'success' | 'error'
 
-interface BookingResult {
+export interface BookingResult {
   id: string
   booking_ref: string
   status: string
@@ -19,13 +28,29 @@ interface BookingResult {
 }
 
 const ALLOWED_CHECK_IN_STATUSES = ['confirmed', 'pending_payment']
+const RESET_SECONDS = 8
 
-export function KioskClient() {
+/**
+ * Self check-in kiosk. Same lookup and check-in calls as before; the
+ * initial* props only exist so design previews can show each state.
+ */
+export function KioskClient({
+  propertyName,
+  initialPhase = 'idle',
+  initialBooking = null,
+  initialError = '',
+}: {
+  propertyName?: string
+  initialPhase?: Phase
+  initialBooking?: BookingResult | null
+  initialError?: string
+}) {
   const [ref, setRef]       = useState('')
-  const [phase, setPhase]   = useState<Phase>('idle')
-  const [booking, setBooking] = useState<BookingResult | null>(null)
-  const [errorMsg, setErrorMsg] = useState('')
+  const [phase, setPhase]   = useState<Phase>(initialPhase)
+  const [booking, setBooking] = useState<BookingResult | null>(initialBooking)
+  const [errorMsg, setErrorMsg] = useState(initialError)
   const [fullscreen, setFullscreen] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState(RESET_SECONDS)
   const inputRef = useRef<HTMLInputElement>(null)
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -34,19 +59,31 @@ export function KioskClient() {
     if (phase === 'idle') inputRef.current?.focus()
   }, [phase])
 
-  // Auto-reset after success/error
-  useEffect(() => {
-    if (phase === 'success' || phase === 'error') {
-      resetTimer.current = setTimeout(reset, 8000)
-    }
-    return () => { if (resetTimer.current) clearTimeout(resetTimer.current) }
-  }, [phase])
-
   const reset = useCallback(() => {
     setPhase('idle')
     setRef('')
     setBooking(null)
     setErrorMsg('')
+  }, [])
+
+  // Auto-reset after success/error, with a visible countdown
+  useEffect(() => {
+    if (phase === 'success' || phase === 'error') {
+      setSecondsLeft(RESET_SECONDS)
+      resetTimer.current = setTimeout(reset, RESET_SECONDS * 1000)
+      const tick = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000)
+      return () => {
+        if (resetTimer.current) clearTimeout(resetTimer.current)
+        clearInterval(tick)
+      }
+    }
+  }, [phase, reset])
+
+  // Leaving fullscreen with Esc should update the button
+  useEffect(() => {
+    const onChange = () => setFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
 
   async function lookup() {
@@ -95,187 +132,251 @@ export function KioskClient() {
   const occ  = booking?.occupants
   const room = booking?.rooms
   const cat  = room?.room_categories
+  const guestName = occ ? `${occ.first_name} ${occ.last_name}` : 'Guest'
+  const roomLine = room
+    ? [
+        `Room ${room.room_number}`,
+        room.block && !room.room_number.startsWith(room.block) ? `Block ${room.block}` : null,
+        room.floor != null ? `Floor ${room.floor}` : null,
+      ].filter(Boolean).join(' · ')
+    : null
+  const balance = booking ? booking.final_amount - booking.paid_amount : 0
+  const step = phase === 'success' ? 4 : phase === 'found' || phase === 'confirming' || (phase === 'error' && booking) ? 2 : 1
+  const notFound = /not found/i.test(errorMsg)
 
   return (
-    <div className="min-h-screen bg-surface-sunken flex flex-col">
+    // Always a full-window layer above the staff shell (its sidebar, header
+    // and tab bar), so guests see only the kiosk. Full screen also hides the
+    // browser's own bars.
+    <div className="fixed inset-0 z-[55] flex flex-col overflow-y-auto bg-surface pb-[env(safe-area-inset-bottom)]">
       {/* ── Top bar ──────────────────────────────────────────────── */}
-      <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 sm:px-6">
+      <header className="flex items-center justify-between gap-4 border-b border-border-muted px-5 py-4 sm:px-8">
         <div className="min-w-0">
-          <h1 className="text-base font-bold text-text-primary sm:text-lg">Reception Kiosk</h1>
-          <p className="truncate text-xs text-text-tertiary">{new Date().toLocaleDateString('en-GH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+          <p className="truncate font-display text-lg font-semibold leading-6 text-text-primary">{propertyName || 'Reception'}</p>
+          <p className="text-[13px] text-text-tertiary">Self check-in</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Clock />
           {phase !== 'idle' && (
-            <button onClick={reset} className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised transition-colors">
-              <RotateCcw className="h-4 w-4" /> Reset
-            </button>
+            <Button variant="secondary" leadingIcon={<RotateCcw />} onClick={reset}>
+              Start over
+            </Button>
           )}
-          <button onClick={toggleFullscreen} className="rounded-lg border border-border p-2 text-text-secondary hover:bg-surface-raised transition-colors">
-            {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
+          <IconButton
+            label={fullscreen ? 'Exit full screen' : 'Full screen'}
+            icon={fullscreen ? <Minimize2 /> : <Maximize2 />}
+            variant="secondary"
+            className="max-sm:hidden"
+            onClick={toggleFullscreen}
+          />
+          {!fullscreen && (
+            <Button asChild variant="ghost" className="max-sm:w-11 max-sm:px-0">
+              <Link href="/dashboard" title="Leave kiosk">
+                <X aria-hidden="true" />
+                <span className="sr-only sm:not-sr-only">Leave kiosk</span>
+              </Link>
+            </Button>
+          )}
         </div>
       </header>
 
       {/* ── Main ─────────────────────────────────────────────────── */}
-      <main className="flex flex-1 items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-md space-y-6">
+      <main className="flex flex-1 flex-col items-center justify-center px-5 py-10 sm:px-8">
+        <div className="w-full max-w-xl">
+          <Steps current={step} />
 
-          {/* ── IDLE — search form ─────────────────────────────── */}
-          {phase === 'idle' && (
-            <div className="rounded-2xl border border-border bg-surface p-6 space-y-6 shadow-sm sm:p-8">
-              <div className="text-center space-y-2">
-                <UserCircle2 className="mx-auto h-16 w-16 text-text-disabled" />
-                <h2 className="text-xl font-bold text-text-primary">Welcome</h2>
-                <p className="text-sm text-text-secondary">Enter your booking reference to check in</p>
-              </div>
-              <form onSubmit={(e) => { e.preventDefault(); lookup() }} className="space-y-3">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-text-disabled" />
+          {/* ── IDLE / LOADING — find the booking ─────────────── */}
+          {(phase === 'idle' || phase === 'loading') && (
+            <div>
+              <h1 className="font-display text-4xl font-semibold tracking-[-0.025em] text-text-primary sm:text-5xl">Check in</h1>
+              <p className="mt-3 text-lg text-text-secondary">Type the booking reference from your confirmation message.</p>
+              <form onSubmit={(e) => { e.preventDefault(); lookup() }} className="mt-8 flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="kiosk-ref" className="text-sm font-medium text-text-primary">Booking reference</label>
                   <input
+                    id="kiosk-ref"
                     ref={inputRef}
                     value={ref}
                     onChange={(e) => setRef(e.target.value.toUpperCase())}
-                    placeholder="e.g. BK-2024-001"
-                    className="w-full rounded-xl border border-border bg-surface-raised pl-10 pr-4 py-3 text-center text-lg font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-brand uppercase placeholder:normal-case placeholder:tracking-normal placeholder:text-sm placeholder:font-sans"
+                    placeholder="Booking ref"
+                    aria-describedby="kiosk-ref-hint"
+                    disabled={phase === 'loading'}
+                    className="h-16 w-full rounded-lg border border-border-input bg-surface px-5 text-2xl font-medium uppercase tracking-[0.06em] text-text-primary transition-colors placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-text-placeholder hover:border-border-strong focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15 disabled:opacity-60"
                     autoComplete="off"
                     autoCorrect="off"
+                    autoCapitalize="characters"
                     spellCheck={false}
                   />
+                  <p id="kiosk-ref-hint" className="text-sm text-text-tertiary">Your booking reference, e.g. AC-1040</p>
                 </div>
-                <button
-                  type="submit"
-                  disabled={!ref.trim()}
-                  className="w-full rounded-xl bg-brand py-3 text-base font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-                >
-                  Find Booking
-                </button>
+                <Button type="submit" size="xl" block loading={phase === 'loading'} disabled={!ref.trim()}>
+                  Find my booking
+                </Button>
               </form>
             </div>
           )}
 
-          {/* ── LOADING ─────────────────────────────────────────── */}
-          {phase === 'loading' && (
-            <div className="rounded-2xl border border-border bg-surface p-12 text-center shadow-sm space-y-4">
-              <Loader2 className="mx-auto h-12 w-12 animate-spin text-brand" />
-              <p className="text-lg font-medium text-text-primary">Looking up booking…</p>
-            </div>
-          )}
-
-          {/* ── FOUND — booking card ─────────────────────────────── */}
-          {phase === 'found' && booking && (
-            <div className="rounded-2xl border border-border bg-surface shadow-sm overflow-hidden space-y-0">
-              {/* Header */}
-              <div className="bg-brand px-6 py-5 text-brand-fg text-center">
-                {occ?.photo_url ? (
-                  <img src={occ.photo_url} alt="" className="mx-auto h-20 w-20 rounded-full object-cover border-4 border-white/30 mb-3" />
-                ) : (
-                  <div className="mx-auto h-20 w-20 rounded-full bg-white/20 flex items-center justify-center text-3xl font-bold mb-3">
-                    {occ ? occ.first_name[0] + occ.last_name[0] : '?'}
-                  </div>
-                )}
-                <h2 className="text-2xl font-bold">
-                  {occ ? `${occ.first_name} ${occ.last_name}` : 'Unknown'}
-                </h2>
-                <p className="text-sm text-white/70 font-mono mt-0.5">{booking.booking_ref}</p>
+          {/* ── FOUND / CONFIRMING — check the details ─────────── */}
+          {(phase === 'found' || phase === 'confirming') && booking && (
+            <div>
+              <div className="flex items-center gap-4">
+                <Avatar name={guestName} src={occ?.photo_url} size="xl" />
+                <div className="min-w-0">
+                  <p className="text-lg text-text-secondary">Welcome,</p>
+                  <h1 className="truncate font-display text-3xl font-semibold tracking-[-0.02em] text-text-primary sm:text-4xl">{guestName}</h1>
+                </div>
               </div>
+              <p className="mt-4 text-text-secondary">Check these details, then confirm.</p>
 
-              {/* Details */}
-              <div className="px-6 py-5 space-y-3">
-                <Row label="Room">
-                  {room ? `Room ${room.room_number}${room.block ? ` · Block ${room.block}` : ''}${room.floor != null ? ` · Floor ${room.floor}` : ''}` : '—'}
-                  {cat ? ` · ${cat.name}` : ''}
-                </Row>
-                <Row label="Check-in date">{booking.check_in_date}</Row>
-                <Row label="Check-out date">{booking.check_out_date}</Row>
-                <Row label="Balance due">
-                  <span className={booking.final_amount - booking.paid_amount > 0 ? 'text-danger font-semibold' : 'text-success font-semibold'}>
-                    {formatGHS(booking.final_amount - booking.paid_amount)}
-                  </span>
-                </Row>
-                <Row label="Status">
-                  <span className="capitalize">{booking.status.replace('_', ' ')}</span>
-                </Row>
-              </div>
+              <dl className="mt-6 divide-y divide-border-muted rounded-lg border border-border">
+                <KioskRow label="Room">
+                  {roomLine ?? 'Assigned at reception'}
+                  {cat && <span className="block text-sm font-normal text-text-tertiary">{cat.name}</span>}
+                </KioskRow>
+                <KioskRow label="Staying">
+                  {formatDate(booking.check_in_date, 'weekday')} to {formatDate(booking.check_out_date, 'weekday')}
+                </KioskRow>
+                <KioskRow label="Balance">
+                  {balance > 0 ? (
+                    <span className="text-danger"><Money value={balance} /><span className="block text-sm font-normal text-text-tertiary">Pay at reception</span></span>
+                  ) : (
+                    <span className="text-success">Fully paid</span>
+                  )}
+                </KioskRow>
+                <KioskRow label="Reference">
+                  <span className="font-mono text-base">{booking.booking_ref}</span>
+                </KioskRow>
+              </dl>
 
-              {/* Actions */}
-              <div className="border-t border-border px-6 py-4 space-y-3">
+              <div className="mt-6 flex flex-col gap-3">
                 {ALLOWED_CHECK_IN_STATUSES.includes(booking.status) ? (
-                  <button
-                    onClick={checkIn}
-                    className="w-full rounded-xl bg-success py-3 text-base font-semibold text-white hover:bg-success/90 transition-colors"
-                  >
-                    Confirm Check-In
-                  </button>
+                  <Button size="xl" block loading={phase === 'confirming'} leadingIcon={<CheckCircle2 />} onClick={checkIn}>
+                    Confirm check-in
+                  </Button>
                 ) : (
-                  <div className="rounded-lg bg-warning-subtle border border-warning/20 px-4 py-3 text-center text-sm text-warning-fg">
-                    This booking cannot be checked in (status: {booking.status.replace('_', ' ')})
-                  </div>
+                  <Alert tone="warning" title="This booking can’t be checked in here">
+                    Its status is <StatusBadge status={booking.status} className="mx-0.5 align-middle" />. Please ask at reception.
+                  </Alert>
                 )}
-                <button
-                  onClick={reset}
-                  className="w-full rounded-xl border border-border py-2.5 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-                >
-                  Cancel
-                </button>
+                <Button size="lg" variant="ghost" block onClick={reset} disabled={phase === 'confirming'}>
+                  This isn’t me
+                </Button>
               </div>
-            </div>
-          )}
-
-          {/* ── CONFIRMING ───────────────────────────────────────── */}
-          {phase === 'confirming' && (
-            <div className="rounded-2xl border border-border bg-surface p-12 text-center shadow-sm space-y-4">
-              <Loader2 className="mx-auto h-12 w-12 animate-spin text-success" />
-              <p className="text-lg font-medium text-text-primary">Checking in…</p>
             </div>
           )}
 
           {/* ── SUCCESS ─────────────────────────────────────────── */}
           {phase === 'success' && booking && (
-            <div className="rounded-2xl border border-success/30 bg-success-subtle p-8 text-center shadow-sm space-y-4">
-              <CheckCircle className="mx-auto h-20 w-20 text-success" />
-              <div>
-                <h2 className="text-2xl font-bold text-success">Welcome!</h2>
-                <p className="text-lg font-semibold text-text-primary mt-1">
-                  {occ ? `${occ.first_name} ${occ.last_name}` : ''}
+            <div className="text-center">
+              <span className="mx-auto flex size-20 items-center justify-center rounded-full bg-success-subtle text-success">
+                <CheckCircle2 className="size-10" aria-hidden="true" />
+              </span>
+              <h1 className="mt-6 font-display text-4xl font-semibold tracking-[-0.025em] text-text-primary">You’re checked in</h1>
+              <p className="mt-2 text-lg text-text-secondary">Enjoy your stay, {occ?.first_name ?? 'guest'}.</p>
+              {roomLine && (
+                <p className="mx-auto mt-6 w-fit rounded-lg border border-border bg-surface-raised px-6 py-4 text-2xl font-semibold text-text-primary">
+                  {roomLine}
                 </p>
-                {room && (
-                  <p className="text-sm text-text-secondary mt-1">
-                    Room {room.room_number}{room.block ? ` · Block ${room.block}` : ''}
-                  </p>
-                )}
-              </div>
-              <p className="text-xs text-text-tertiary">This screen will reset in 8 seconds</p>
-              <button onClick={reset} className="rounded-xl border border-border px-6 py-2 text-sm text-text-secondary hover:bg-surface transition-colors">
-                Done
-              </button>
+              )}
+              {balance > 0 && (
+                <p className="mt-4 text-text-secondary">Please pay the balance of <Money value={balance} className="font-medium text-text-primary" /> at reception.</p>
+              )}
+              <ResetCountdown seconds={secondsLeft} onDone={reset} doneLabel="Done" />
             </div>
           )}
 
           {/* ── ERROR ───────────────────────────────────────────── */}
           {phase === 'error' && (
-            <div className="rounded-2xl border border-danger/30 bg-danger-subtle p-8 text-center shadow-sm space-y-4">
-              <XCircle className="mx-auto h-20 w-20 text-danger" />
-              <div>
-                <h2 className="text-xl font-bold text-danger">Error</h2>
-                <p className="text-sm text-text-secondary mt-1">{errorMsg}</p>
-              </div>
-              <p className="text-xs text-text-tertiary">This screen will reset in 8 seconds</p>
-              <button onClick={reset} className="rounded-xl border border-border px-6 py-2 text-sm text-text-secondary hover:bg-surface transition-colors">
-                Try again
-              </button>
+            <div className="text-center">
+              <span className="mx-auto flex size-20 items-center justify-center rounded-full bg-danger-subtle text-danger">
+                {notFound ? <SearchX className="size-10" aria-hidden="true" /> : <TriangleAlert className="size-10" aria-hidden="true" />}
+              </span>
+              <h1 className="mt-6 font-display text-3xl font-semibold tracking-[-0.02em] text-text-primary sm:text-4xl">
+                {notFound ? 'We couldn’t find that booking' : 'Check-in didn’t go through'}
+              </h1>
+              <p className="mx-auto mt-3 max-w-md text-lg text-text-secondary">
+                {notFound
+                  ? 'Check the reference in your confirmation message and try again.'
+                  : `${errorMsg}. Please try again or ask at reception.`}
+              </p>
+              <ResetCountdown seconds={secondsLeft} onDone={reset} doneLabel="Try again" />
             </div>
           )}
+
+          <p className="mt-10 text-center text-sm text-text-tertiary">Need help? Ask at reception.</p>
         </div>
       </main>
     </div>
   )
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Clock() {
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => {
+    setNow(new Date())
+    const t = setInterval(() => setNow(new Date()), 15_000)
+    return () => clearInterval(t)
+  }, [])
   return (
-    <div className="flex items-center justify-between gap-2 text-sm">
-      <span className="text-text-tertiary">{label}</span>
-      <span className="font-medium text-text-primary text-right">{children}</span>
+    <div className="hidden text-right sm:block" aria-live="off">
+      <p className="num text-lg font-semibold leading-6 text-text-primary">{now ? formatTime(now) : '\u00a0'}</p>
+      <p className="text-[13px] text-text-tertiary">{now ? formatDate(now, 'weekday') : '\u00a0'}</p>
+    </div>
+  )
+}
+
+function Steps({ current }: { current: number }) {
+  const steps = ['Find booking', 'Check details', 'Done']
+  return (
+    <ol className="mb-8 grid grid-cols-3 gap-2 sm:gap-3" aria-label="Check-in steps">
+      {steps.map((s, i) => {
+        const n = i + 1
+        const state = n < current ? 'done' : n === current ? 'current' : 'todo'
+        return (
+          <li key={s} className="flex min-w-0 flex-col gap-2" aria-current={state === 'current' ? 'step' : undefined}>
+            <span className={cn('h-1 rounded-full', state === 'todo' ? 'bg-border' : 'bg-brand')} aria-hidden="true" />
+            <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <span
+                className={cn(
+                  'num flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold sm:size-6 sm:text-xs',
+                  state === 'current' && 'bg-brand text-brand-fg',
+                  state === 'done' && 'bg-brand-subtle text-brand-text',
+                  state === 'todo' && 'bg-surface-sunken text-text-tertiary',
+                )}
+              >
+                {state === 'done' ? <Check className="size-3 sm:size-3.5" strokeWidth={3} aria-hidden="true" /> : n}
+              </span>
+              <span className={cn('min-w-0 text-[13px] leading-4 sm:text-sm', state === 'current' ? 'font-medium text-text-primary' : 'text-text-tertiary')}>
+                {s}
+                {state === 'done' && <span className="sr-only"> (done)</span>}
+              </span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function KioskRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-6 px-5 py-4">
+      <dt className="text-base text-text-tertiary">{label}</dt>
+      <dd className="text-right text-lg font-medium text-text-primary">{children}</dd>
+    </div>
+  )
+}
+
+function ResetCountdown({ seconds, onDone, doneLabel }: { seconds: number; onDone: () => void; doneLabel: string }) {
+  return (
+    <div className="mx-auto mt-10 flex max-w-sm flex-col gap-4">
+      <Button size="xl" block onClick={onDone}>{doneLabel}</Button>
+      <div className="flex flex-col gap-2">
+        <Progress value={seconds} max={RESET_SECONDS} size="sm" label={<span className="sr-only">Time until the screen resets</span>} />
+        <p className="text-sm text-text-tertiary" aria-live="polite">
+          Starting over in <span className="num">{seconds}</span> second{seconds === 1 ? '' : 's'}
+        </p>
+      </div>
     </div>
   )
 }

@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Alert, EmptyState } from '@/components/ui/feedback'
 import { Card } from '@/components/ui/card'
+import { PageHeader } from '@/components/ui/page-header'
 import { toast } from '@/components/ui/toaster'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -45,7 +46,13 @@ function freqLabel(s: Schedule) {
   return s.frequency
 }
 
-export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: Schedule[] }) {
+export function ReportSchedulesClient({
+  initialSchedules,
+  breadcrumbs,
+}: {
+  initialSchedules: Schedule[]
+  breadcrumbs?: { label: string; href?: string }[]
+}) {
   const [schedules, setSchedules] = useState(initialSchedules)
   const [saving, setSaving]       = useState<string | null>(null)
   const [error, setError]         = useState<string | null>(null)
@@ -135,7 +142,15 @@ export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: 
 
   return (
     <div className="flex flex-col gap-4">
-      {schedules.length > 0 && <div className="flex justify-end">{newButton}</div>}
+      <PageHeader
+        className="mb-2"
+        breadcrumbs={breadcrumbs}
+        title="Scheduled reports"
+        description="Have a report emailed to your team as a CSV file every day, week or month."
+        actions={newButton}
+      />
+      {/* Header spans the page so its action sits at the right edge; the list keeps form width. */}
+      <div className="flex max-w-form flex-col gap-4">
 
       <Dialog open={showNew} onOpenChange={setShowNew}>
         <DialogContent title="New report schedule" description="A CSV of this report is emailed to everyone on the list.">
@@ -217,7 +232,7 @@ export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: 
           <EmptyState
             icon={<CalendarClock />}
             title="No scheduled reports yet"
-            description="Have a bookings, payments or expenses CSV emailed to you every day, week or month."
+            description="Have bookings, payments or expenses emailed to you as a CSV file every day, week or month."
             action={newButton}
           />
         </Card>
@@ -264,9 +279,7 @@ export function ReportSchedulesClient({ initialSchedules }: { initialSchedules: 
         </Card>
       )}
 
-      <Alert tone="info" title="Sending needs a daily job on the server">
-        Reports go out as CSV files by email once the daily sending job is switched on. Until then, schedules you save here are kept but not sent.
-      </Alert>
+      </div>
     </div>
   )
 }

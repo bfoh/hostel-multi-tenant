@@ -1,20 +1,33 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { CalendarClock, AlertTriangle, Receipt, FileText, BookOpen } from 'lucide-react'
+import { BookOpen, CalendarClock, Receipt } from 'lucide-react'
 
 import { getTaxReturn, getFilingCalendar, type FilingObligation } from '@/lib/data/tax'
 import { getTaxFilings, type TaxFilingKind } from '@/lib/data/tax-filings'
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatDateRange } from '@/lib/format'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import { BudgetMonthPicker } from '@/components/accounting/budget-client'
 import { MarkFiledButton } from '@/components/accounting/mark-filed-button'
+import {
+  Statement, StatementSection, StatementLine, StatementSubtotal, StatementTotal,
+} from '@/components/accounting/statement'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { Money } from '@/components/ui/money'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Tax · Calendar & Returns' }
+export const metadata: Metadata = { title: 'Tax' }
 
-const STATUS_TONE: Record<FilingObligation['status'], { dot: string; text: string; bg: string }> = {
-  upcoming:  { dot: 'bg-text-tertiary', text: 'text-text-secondary', bg: 'bg-surface' },
-  'due-soon':{ dot: 'bg-amber-500',     text: 'text-amber-700 dark:text-amber-300', bg: 'bg-amber-50 dark:bg-amber-950/30' },
-  overdue:   { dot: 'bg-red-500',       text: 'text-red-700 dark:text-red-300',     bg: 'bg-red-50 dark:bg-red-950/30' },
+function dueBadge(o: FilingObligation) {
+  const n = Math.abs(o.daysUntilDue)
+  const days = `${n} ${n === 1 ? 'day' : 'days'}`
+  if (o.status === 'overdue') return <Badge tone="danger" dot>{days} overdue</Badge>
+  if (o.daysUntilDue === 0) return <Badge tone="warning" dot>Due today</Badge>
+  if (o.status === 'due-soon') return <Badge tone="warning" dot>Due in {days}</Badge>
+  return <Badge dot>Due in {days}</Badge>
 }
 
 export default async function TaxPage({
@@ -44,9 +57,9 @@ export default async function TaxPage({
 
   if (!ret) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-12 text-center">
-        <p className="text-sm text-text-secondary">No tenant context.</p>
-      </div>
+      <Card>
+        <EmptyState icon={<Receipt />} title="Tax isn’t available" description="Sign in to a property to see its tax returns." />
+      </Card>
     )
   }
 
@@ -62,180 +75,172 @@ export default async function TaxPage({
     ['Grand total payable',     (ret.grandTotal     / 100).toFixed(2)],
   ]
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Tax Calendar &amp; Returns</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Ghana statutory filings · VAT / NHIL / GETFund / PAYE / SSNIT · figures derived from journal activity
-          </p>
-        </div>
-        <Link
-          href="/accounting/tax/filings"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-        >
-          <BookOpen className="h-3.5 w-3.5" />
-          Filing register
-        </Link>
-      </div>
+  const isFiled = (o: FilingObligation) => filedSet.has(`${filingKindFor(o.kind)}-${o.year}-${o.month}`)
+  // One primary on the page: the most urgent filing not yet recorded.
+  const firstOpen = calendar.find((o) => !isFiled(o))?.id
+  const overdueCount = calendar.filter((o) => o.status === 'overdue' && !isFiled(o)).length
 
-      {/* Calendar */}
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="border-b border-border bg-surface-raised px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-brand" />
-            <h2 className="text-sm font-semibold text-text-primary">Upcoming filings</h2>
-          </div>
-          <span className="text-xs text-text-tertiary">{calendar.length} obligation{calendar.length === 1 ? '' : 's'}</span>
-        </div>
+  const fileButton = (o: FilingObligation) => (
+    <MarkFiledButton
+      kind={filingKindFor(o.kind)}
+      period_year={o.year}
+      period_month={o.month}
+      due_date={o.dueDate}
+      amount_due={o.amountDue}
+      alreadyFiled={isFiled(o)}
+      label={o.kind}
+      variant={o.id === firstOpen ? 'primary' : 'secondary'}
+    />
+  )
+
+  return (
+    <div className="flex flex-col gap-8">
+      <PageHeader className="mb-0"
+        title="Tax"
+        description="VAT, NHIL, GETFund, PAYE and SSNIT, worked out from your journal"
+        actions={
+          <Button asChild variant="secondary" leadingIcon={<BookOpen />}>
+            <Link href="/accounting/tax/filings">Filing register</Link>
+          </Button>
+        }
+      />
+
+      <section aria-labelledby="filings-heading" className="flex flex-col gap-3">
+        <SectionHeader
+          title={<span id="filings-heading">Upcoming filings</span>}
+          description={
+            calendar.length === 0
+              ? undefined
+              : overdueCount > 0
+              ? `${overdueCount} overdue · ${calendar.length} in total`
+              : `${calendar.length} coming up`
+          }
+          className="mb-0"
+        />
 
         {calendar.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-text-tertiary text-center">No upcoming filings.</p>
+          <Card><EmptyState size="sm" icon={<CalendarClock />} title="No filings coming up" description="New returns appear here as each period ends." /></Card>
         ) : (
-          <ul className="divide-y divide-border/40">
-            {calendar.map((o) => {
-              const tone = STATUS_TONE[o.status]
-              return (
-                <li key={o.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${tone.dot}`} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-text-primary">{o.kind}</p>
-                      <p className="mt-0.5 text-xs text-text-secondary">
-                        For {o.period} · due{' '}
-                        <strong className="text-text-primary">
-                          {new Date(o.dueDate).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' })}
-                        </strong>
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-right">
-                    <div>
-                      <p className="text-xs text-text-tertiary">Amount due</p>
-                      <p className="text-sm font-semibold currency-amount text-text-primary">{formatGHS(o.amountDue)}</p>
-                    </div>
-                    <div className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone.bg} ${tone.text}`}>
-                      {o.status === 'overdue'
-                        ? `${Math.abs(o.daysUntilDue)}d overdue`
-                        : o.status === 'due-soon'
-                        ? `Due in ${o.daysUntilDue}d`
-                        : `${o.daysUntilDue}d`}
-                    </div>
-                    <MarkFiledButton
-                      kind={filingKindFor(o.kind)}
-                      period_year={o.year}
-                      period_month={o.month}
-                      due_date={o.dueDate}
-                      amount_due={o.amountDue}
-                      alreadyFiled={filedSet.has(`${filingKindFor(o.kind)}-${o.year}-${o.month}`)}
-                      label={o.kind}
-                    />
-                    <Link
-                      href={`/accounting/tax?year=${o.year}&month=${o.month}`}
-                      className="text-xs text-brand hover:opacity-80 transition-opacity"
-                    >
-                      Open return →
-                    </Link>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
+          <>
+            <Card className="hidden overflow-hidden md:block">
+              <Table caption="Upcoming tax filings">
+                <THead>
+                  <TR>
+                    <TH>Return</TH>
+                    <TH>Period</TH>
+                    <TH>Due</TH>
+                    <TH align="right">Amount</TH>
+                    <TH>Status</TH>
+                    <TH><span className="sr-only">Actions</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {calendar.map((o) => (
+                    <TR key={o.id}>
+                      <TD className="font-medium">{o.kind}</TD>
+                      <TD muted className="whitespace-nowrap">{o.period}</TD>
+                      <TD className="num whitespace-nowrap">{formatDate(o.dueDate)}</TD>
+                      <TD align="right"><Money value={o.amountDue} /></TD>
+                      <TD>{isFiled(o) ? <Badge tone="success" dot>Filed</Badge> : dueBadge(o)}</TD>
+                      <TD actions>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/accounting/tax?year=${o.year}&month=${o.month}`}>View return</Link>
+                          </Button>
+                          {!isFiled(o) && fileButton(o)}
+                        </div>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </Card>
 
-      {/* Return summary */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <FileText className="h-4 w-4 text-brand" />
-          <div>
-            <h2 className="text-base font-semibold text-text-primary">Return for {ret.monthLabel}</h2>
-            <p className="mt-0.5 text-xs text-text-tertiary">{ret.periodStart} → {ret.periodEnd}</p>
+            <div className="flex flex-col gap-3 md:hidden">
+              {calendar.map((o) => (
+                <Card key={o.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-medium text-text-primary">{o.kind}</p>
+                      <p className="mt-0.5 text-[13px] text-text-tertiary">{o.period} · due {formatDate(o.dueDate)}</p>
+                    </div>
+                    <Money value={o.amountDue} className="shrink-0 text-sm font-medium text-text-primary" />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    {isFiled(o) ? <Badge tone="success" dot>Filed</Badge> : dueBadge(o)}
+                    {/* View return always sits at the far right so rows scan the same */}
+                    <div className="flex items-center gap-1">
+                      {!isFiled(o) && fileButton(o)}
+                      <Button asChild variant="ghost" size="sm">
+                        <Link href={`/accounting/tax?year=${o.year}&month=${o.month}`}>View return</Link>
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="return-heading" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h2 id="return-heading" className="text-base font-semibold text-text-primary">Return for {ret.monthLabel}</h2>
+            <p className="mt-0.5 text-[13px] text-text-tertiary">{formatDateRange(ret.periodStart, ret.periodEnd)}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <BudgetMonthPicker year={year} month={month} />
+            <ExportCsvButton
+              filename={`tax-return-${year}-${String(month).padStart(2, '0')}`}
+              headers={['Line', 'Amount (GHS)']}
+              rows={vatCsv}
+            />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <BudgetMonthPicker year={year} month={month} />
-          <ExportCsvButton
-            filename={`tax-return-${year}-${String(month).padStart(2, '0')}`}
-            headers={['Line', 'Amount (GHS)']}
-            rows={vatCsv}
-          />
-        </div>
-      </div>
 
-      {/* VAT block */}
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="border-b border-border bg-surface-raised px-4 py-2.5 flex items-center gap-2">
-          <Receipt className="h-3.5 w-3.5 text-brand" />
-          <h3 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">VAT, NHIL &amp; GETFund</h3>
-        </div>
-        <div className="divide-y divide-border/40">
-          <ReturnRow label="VAT charged (output)"          value={ret.vat.charged} />
-          <ReturnRow label="VAT reclaimed (input)"         value={ret.vat.reclaimed} muted hint="Wire up an Input VAT account (e.g. 1400) to populate this line." />
-          <ReturnRow label="Net VAT due"                   value={ret.vat.netDue}   bold tone="primary" />
-          <ReturnRow label="NHIL (2.5%)"                    value={ret.nhil} />
-          <ReturnRow label="GETFund (2.5%)"                 value={ret.getfund} />
-          <ReturnRow label="VAT + Levies subtotal"          value={ret.vat.netDue + ret.totalLevies} bold tone="brand" />
-        </div>
-      </div>
+        <Card className="overflow-hidden">
+          <Statement caption={`Tax return for ${ret.monthLabel}`} columns={['Amount']}>
+            <StatementSection title="VAT, NHIL and GETFund" span={2} />
+            <StatementLine name="VAT charged on sales" values={[ret.vat.charged]} />
+            <StatementLine
+              name={<>VAT reclaimed on purchases<span className="mt-0.5 block text-[13px] text-text-tertiary">Shows once your chart of accounts has an input VAT account.</span></>}
+              values={[ret.vat.reclaimed]}
+              muted
+            />
+            <StatementLine name="Net VAT due" values={[ret.vat.netDue]} />
+            <StatementLine name="NHIL (2.5%)" values={[ret.nhil]} />
+            <StatementLine name="GETFund (2.5%)" values={[ret.getfund]} />
+            <StatementSubtotal label="VAT and levies" values={[ret.vat.netDue + ret.totalLevies]} />
 
-      {/* Payroll block */}
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="border-b border-border bg-surface-raised px-4 py-2.5 flex items-center gap-2">
-          <Receipt className="h-3.5 w-3.5 text-brand" />
-          <h3 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">PAYE &amp; SSNIT</h3>
-        </div>
-        <div className="divide-y divide-border/40">
-          <ReturnRow label="PAYE income tax"                 value={ret.paye} />
-          <ReturnRow label="SSNIT — employer (13%)"          value={ret.ssnitEmployer} />
-          <ReturnRow label="SSNIT — employee (5.5%)"         value={ret.ssnitEmployee} />
-          <ReturnRow label="Payroll taxes subtotal"          value={ret.totalPayroll} bold tone="brand" />
-        </div>
-      </div>
+            <StatementSection title="PAYE and SSNIT" span={2} />
+            <StatementLine name="PAYE income tax" values={[ret.paye]} />
+            <StatementLine name="SSNIT, employer (13%)" values={[ret.ssnitEmployer]} />
+            <StatementLine name="SSNIT, employee (5.5%)" values={[ret.ssnitEmployee]} />
+            <StatementSubtotal label="Payroll taxes" values={[ret.totalPayroll]} />
 
-      <div className="rounded-xl border-2 border-brand/30 bg-brand/5 px-5 py-4 flex items-center justify-between">
-        <div>
-          <p className="text-sm font-semibold text-text-primary">Total payable to GRA &amp; SSNIT</p>
-          <p className="mt-0.5 text-xs text-text-tertiary">All statutory liabilities accrued in {ret.monthLabel}</p>
-        </div>
-        <p className="text-2xl font-bold currency-amount text-brand">{formatGHS(ret.grandTotal)}</p>
-      </div>
+            <StatementTotal
+              label="Total to pay GRA and SSNIT"
+              hint={`Everything owed for ${ret.monthLabel}`}
+              values={[ret.grandTotal]}
+            />
+          </Statement>
+        </Card>
 
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 flex items-start gap-2">
-        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-medium">Pre-filing checklist</p>
-          <ul className="mt-1 list-disc pl-5 space-y-0.5">
-            <li>Reconcile bank statements through {ret.periodEnd} before submitting.</li>
-            <li>Confirm payroll for {ret.monthLabel} has been posted (auto-journals trigger on `paid` status).</li>
-            <li>Cross-check VAT charged against revenue recognised in P&amp;L for the same period.</li>
-            <li>File and pay via the GRA Taxpayers Portal (taxpayersportal.com).</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ReturnRow({
-  label, value, hint, bold, muted, tone,
-}: {
-  label: string
-  value: number
-  hint?: string
-  bold?: boolean
-  muted?: boolean
-  tone?: 'brand' | 'primary'
-}) {
-  const valueColor = tone === 'brand' ? 'text-brand' : tone === 'primary' ? 'text-text-primary' : muted ? 'text-text-tertiary' : 'text-text-primary'
-  return (
-    <div className={`flex items-start justify-between gap-3 px-4 py-2.5 text-sm ${bold ? 'bg-surface-raised' : ''}`}>
-      <div className="min-w-0">
-        <p className={`${bold ? 'font-semibold' : ''} text-text-primary`}>{label}</p>
-        {hint && <p className="mt-0.5 text-[11px] text-text-tertiary">{hint}</p>}
-      </div>
-      <p className={`${bold ? 'font-bold' : ''} currency-amount tabular-nums ${valueColor}`}>{formatGHS(value)}</p>
+        <Card>
+          <CardHeader>
+            <CardTitle as="h3">Before you file</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-text-secondary marker:text-text-tertiary">
+              <li>Reconcile your bank statements up to {formatDate(ret.periodEnd)}.</li>
+              <li>Check that payroll for {ret.monthLabel} is marked paid, so its journal entries are posted.</li>
+              <li>Compare VAT charged with the revenue on the profit and loss for the same month.</li>
+              <li>File and pay on the GRA Taxpayers Portal (taxpayersportal.com).</li>
+            </ul>
+          </CardContent>
+        </Card>
+      </section>
     </div>
   )
 }

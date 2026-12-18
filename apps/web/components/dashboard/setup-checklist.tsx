@@ -3,6 +3,11 @@ import { headers } from 'next/headers'
 import { getSetupChecklist, getListingPhotoStatus } from '@/lib/data/dashboard'
 import { getServerBusinessType } from '@/lib/auth/tenant'
 import { ListingPhotosPrompt } from '@/components/dashboard/listing-photos-prompt'
+import { Check } from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import { cn } from '@/lib/utils'
 
 export async function SetupChecklist() {
   // Owners and managers can upload listing photos (Settings → Public
@@ -76,72 +81,42 @@ export async function SetupChecklist() {
   // Hide once everything is done
   if (completedCount === steps.length) return null
 
-  const pct = Math.round((completedCount / steps.length) * 100)
-
   return (
-    <div className="rounded-2xl border border-brand/15 bg-brand-subtle p-5 space-y-4 sm:p-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-text-primary">
-            Set up your {nounSingular}
-          </h2>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Complete these steps to start managing bookings.
-          </p>
-        </div>
-        <span className="shrink-0 text-sm font-medium text-brand">
-          {completedCount}/{steps.length} done
-        </span>
+    <Card>
+      <CardHeader actions={<span className="num text-[13px] font-medium text-text-secondary">{completedCount} of {steps.length} done</span>}>
+        <CardTitle as="h2">Set up your {nounSingular}</CardTitle>
+        <CardDescription>A few steps and you can take your first booking.</CardDescription>
+      </CardHeader>
+      <div className="px-4 pt-3 sm:px-5">
+        <Progress value={completedCount} max={steps.length} size="sm" />
       </div>
-
-      {/* Progress bar */}
-      <div className="h-1.5 w-full rounded-full bg-brand/15">
-        <div
-          className="h-1.5 rounded-full bg-brand transition-all duration-500"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-
-      {/* Steps */}
-      <ol className="space-y-3">
+      <ol className="mt-2 divide-y divide-border-muted">
         {steps.map((step, idx) => (
-          <li key={step.key} className="flex items-start gap-3">
-            {/* Circle indicator */}
-            <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors
-              border-brand bg-brand text-brand-fg"
-              style={step.done ? {} : { background: 'transparent', borderColor: 'hsl(var(--color-border))' }}
+          <li key={step.key} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+            <span
+              className={cn(
+                'num flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                step.done ? 'bg-brand text-brand-fg' : 'border border-border-strong text-text-secondary',
+              )}
+              aria-hidden="true"
             >
-              {step.done ? (
-                <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none">
-                  <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <span className="text-[10px] font-bold text-text-tertiary">{idx + 1}</span>
-              )}
+              {step.done ? <Check className="size-3.5" strokeWidth={3} /> : idx + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className={cn('text-sm font-medium', step.done ? 'text-text-tertiary line-through' : 'text-text-primary')}>
+                {step.label}
+                <span className="sr-only">{step.done ? ' (done)' : ' (to do)'}</span>
+              </p>
+              {!step.done && <p className="mt-0.5 text-[13px] leading-[18px] text-text-secondary">{step.description}</p>}
             </div>
-
-            <div className="flex flex-1 items-start justify-between gap-3 min-w-0">
-              <div className="min-w-0">
-                <p className={`text-sm font-medium ${step.done ? 'text-text-tertiary line-through' : 'text-text-primary'}`}>
-                  {step.label}
-                </p>
-                {!step.done && (
-                  <p className="text-xs text-text-secondary mt-0.5">{step.description}</p>
-                )}
-              </div>
-              {!step.done && (
-                <Link
-                  href={step.href}
-                  className="shrink-0 rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-                >
-                  {step.cta}
-                </Link>
-              )}
-            </div>
+            {!step.done && (
+              <Button asChild size="sm" variant={steps.findIndex((s) => !s.done) === idx ? 'primary' : 'secondary'} className="max-md:h-11 shrink-0">
+                <Link href={step.href}>{step.cta}</Link>
+              </Button>
+            )}
           </li>
         ))}
       </ol>
-    </div>
+    </Card>
   )
 }

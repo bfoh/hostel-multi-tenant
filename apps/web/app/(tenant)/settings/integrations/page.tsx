@@ -4,6 +4,8 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { IntegrationsClient } from '@/components/settings/integrations-client'
 import { DEFAULT_CONNECT_SETTINGS } from '@/lib/connect/settings'
 import { todayISO } from '@/lib/pricing/rate-overrides'
+import { PageHeader } from '@/components/ui/page-header'
+import { Alert } from '@/components/ui/feedback'
 
 export const metadata: Metadata = { title: 'Integrations' }
 
@@ -16,9 +18,9 @@ export default async function IntegrationsPage() {
   const role = (await headers()).get('x-tenant-role')
   if (role !== 'owner' && role !== 'manager') {
     return (
-      <div className="max-w-3xl">
-        <h1 className="text-2xl font-bold text-text-primary">Integrations</h1>
-        <p className="mt-2 text-sm text-text-secondary">Only owners and managers can connect other systems.</p>
+      <div>
+        <PageHeader title="Integrations" description="Connect the booking or management system you already use." />
+        <Alert tone="neutral">Only owners and managers can connect other systems.</Alert>
       </div>
     )
   }
@@ -45,13 +47,11 @@ export default async function IntegrationsPage() {
   const ready = !settings.error && !keys.error
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Integrations</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Connect the booking or management system you already use. It can set your prices, offers and rooms free on Beddilo, and every Beddilo booking goes straight into it.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Integrations"
+        description="Connect the booking or management system you already use. It can set your prices, offers and rooms free on Beddilo, and every Beddilo booking goes straight into it."
+      />
       {ready ? (
         <IntegrationsClient
           initialSettings={settings.data ?? DEFAULT_CONNECT_SETTINGS}
@@ -63,9 +63,7 @@ export default async function IntegrationsPage() {
           webhookCount={endpoints.count ?? 0}
         />
       ) : (
-        <p className="rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm text-text-secondary">
-          Integrations are being set up. Try again shortly.
-        </p>
+        <Alert tone="warning">Integrations are being set up. Try again shortly.</Alert>
       )}
     </div>
   )

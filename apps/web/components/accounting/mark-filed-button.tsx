@@ -2,7 +2,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogClose } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, formatMoney } from '@/lib/format'
 
 interface Props {
   kind:         'vat_levies' | 'paye' | 'ssnit' | 'corporate'
@@ -12,8 +20,14 @@ interface Props {
   amount_due:   number   // pesewas
   alreadyFiled: boolean
   label:        string
+  /** Button look; the page decides which one row gets the primary */
+  variant?:     'primary' | 'secondary'
 }
 
+/**
+ * Records that a return was filed with GRA/SSNIT. Same request as before
+ * (/api/accounting/tax/file), now in a dialog instead of an inline form.
+ */
 export function MarkFiledButton(props: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -24,9 +38,9 @@ export function MarkFiledButton(props: Props) {
 
   if (props.alreadyFiled) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
-        <CheckCircle2 className="h-3 w-3" />
-        {props.label} filed
+      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-success">
+        <CheckCircle2 className="size-4" aria-hidden="true" />
+        Filed
       </span>
     )
   }
@@ -49,71 +63,43 @@ export function MarkFiledButton(props: Props) {
         }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setBusy(false); return }
+      if (!res.ok) { setError(data.error ?? `Couldn’t record the filing (${res.status})`); setBusy(false); return }
       setOpen(false)
+      toast.success(`${props.label} marked as filed`)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      setError(e instanceof Error ? e.message : 'Couldn’t record the filing')
     } finally {
       setBusy(false)
     }
   }
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-      >
-        <CheckCircle2 className="h-3 w-3" />
-        Mark {props.label} filed
-      </button>
-    )
-  }
-
   return (
-    <form onSubmit={submit} className="rounded-lg border border-border bg-surface-raised p-3 space-y-2 max-w-sm">
-      <p className="text-[11px] text-text-tertiary">
-        Recording <strong className="text-text-primary">{props.label}</strong> filing for the selected period
-      </p>
-      <div>
-        <label className="block text-[10px] text-text-tertiary mb-1">GRA receipt / reference</label>
-        <input
-          type="text"
-          value={reference}
-          onChange={(e) => setReference(e.target.value)}
-          placeholder="e.g. GRA-VAT-2026-04-12345"
-          className="w-full rounded-lg border border-border bg-surface px-2 py-1 text-xs focus:border-brand focus:outline-none"
-        />
-      </div>
-      <div>
-        <label className="block text-[10px] text-text-tertiary mb-1">Notes</label>
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={2}
-          className="w-full rounded-lg border border-border bg-surface px-2 py-1 text-xs focus:border-brand focus:outline-none"
-        />
-      </div>
-      {error && <p className="text-[10px] text-danger">{error}</p>}
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-        >
-          {busy && <Loader2 className="h-3 w-3 animate-spin" />}
-          Record filing
-        </button>
-        <button
-          type="button"
-          onClick={() => { setOpen(false); setError(null) }}
-          className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setError(null) }}>
+      <Button type="button" size="sm" variant={props.variant ?? 'secondary'} onClick={() => setOpen(true)}>
+        Mark filed
+      </Button>
+      <DialogContent
+        title={`Mark ${props.label} as filed`}
+        description={<>Due {formatDate(props.due_date)} · {formatMoney(props.amount_due)}</>}
+        size="sm"
+      >
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <Field label="GRA receipt or reference" optional help="As shown on the GRA or SSNIT receipt">
+            <Input value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />
+          </Field>
+          <Field label="Notes" optional>
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+          </Field>
+          {error && <Alert tone="danger">{error}</Alert>}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="secondary">Cancel</Button>
+            </DialogClose>
+            <Button type="submit" loading={busy}>Record filing</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

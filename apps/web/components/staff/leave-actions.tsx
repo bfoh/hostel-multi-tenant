@@ -2,7 +2,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { NativeSelect, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { FormGrid } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
 
 interface StaffOption {
   id: string
@@ -49,89 +57,56 @@ export function LeaveActions({ staff }: { staff: StaffOption[] }) {
       if (!res.ok) throw new Error(JSON.stringify(data.error))
       setOpen(false)
       setForm({ staff_id: '', leave_type: 'annual', start_date: '', end_date: '', reason: '' })
+      toast.success('Leave request added')
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
+    } finally {
       setSaving(false)
     }
   }
 
   return (
     <>
-      <button
-        onClick={() => { setOpen(true); setError(null) }}
-        className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-      >
-        <Plus className="h-4 w-4" /> Request leave
-      </button>
+      <Button leadingIcon={<Plus />} onClick={() => { setOpen(true); setError(null) }}>
+        Add leave
+      </Button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="font-semibold text-text-primary">New leave request</h2>
-              <button onClick={() => setOpen(false)} className="text-text-disabled hover:text-text-primary transition-colors">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={submit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Staff member *</label>
-                <select value={form.staff_id} onChange={e => set('staff_id', e.target.value)}
-                  required className={inputCls}>
-                  <option value="">Select staff…</option>
-                  {staff.map(s => (
-                    <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Leave type *</label>
-                <select value={form.leave_type} onChange={e => set('leave_type', e.target.value)}
-                  required className={inputCls}>
-                  {LEAVE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Start date *</label>
-                  <input type="date" value={form.start_date} onChange={e => set('start_date', e.target.value)}
-                    required className={inputCls} />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">End date *</label>
-                  <input type="date" value={form.end_date} onChange={e => set('end_date', e.target.value)}
-                    required className={inputCls} />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Reason</label>
-                <textarea value={form.reason} onChange={e => set('reason', e.target.value)}
-                  className={inputCls} rows={3} placeholder="Optional reason…" />
-              </div>
-
-              {error && <p className="text-sm text-danger">{error}</p>}
-
-              <div className="flex gap-2 justify-end">
-                <button type="button" onClick={() => setOpen(false)}
-                  className="rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors">
-                  Cancel
-                </button>
-                <button type="submit" disabled={saving}
-                  className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors">
-                  {saving ? 'Submitting…' : 'Submit request'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title="Add a leave request" description="It starts as pending until you approve it.">
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <Field label="Staff member" required>
+              <NativeSelect value={form.staff_id} onChange={e => set('staff_id', e.target.value)} required>
+                <option value="">Choose a person</option>
+                {staff.map(s => (
+                  <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Type of leave" required>
+              <NativeSelect value={form.leave_type} onChange={e => set('leave_type', e.target.value)} required>
+                {LEAVE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </NativeSelect>
+            </Field>
+            <FormGrid>
+              <Field label="First day" required>
+                <DatePicker name="start_date" value={form.start_date} onValueChange={v => set('start_date', v)} required />
+              </Field>
+              <Field label="Last day" required>
+                <DatePicker name="end_date" value={form.end_date} onValueChange={v => set('end_date', v)} min={form.start_date || undefined} required />
+              </Field>
+            </FormGrid>
+            <Field label="Reason">
+              <Textarea value={form.reason} onChange={e => set('reason', e.target.value)} rows={3} />
+            </Field>
+            {error && <Alert tone="danger">{error}</Alert>}
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" loading={saving}>Add request</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
-
-const inputCls = 'w-full rounded-md border border-border bg-surface-raised px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors'

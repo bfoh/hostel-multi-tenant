@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Clock, Loader2 } from 'lucide-react'
+import { Clock } from 'lucide-react'
+import { Alert } from '@/components/ui/feedback'
+import { Button } from '@/components/ui/button'
 
 export interface PendingChange {
   settlement_bank: string
@@ -48,31 +50,19 @@ export function PendingChangeNotice({ pending, moves, until, cancelUrl, canEdit 
   }
 
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
-      <Clock className="h-5 w-5 shrink-0 text-warning" />
-      <div className="space-y-3 text-sm">
-        <div>
-          <p className="font-medium text-text-primary">
-            {moves} to {pending.settlement_bank} •••• {pending.account_last4} on {formatStart(pending.apply_after)}
-          </p>
-          <p className="text-text-secondary">
-            {until}
-            {canEdit && ' If you didn’t ask for this, cancel it and change your password.'}
-          </p>
-        </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={cancel}
-            disabled={cancelling}
-            className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised disabled:opacity-50"
-          >
-            {cancelling && <Loader2 className="h-4 w-4 animate-spin" />}
-            Cancel this change
-          </button>
-        )}
-        {error && <p className="text-danger">{error}</p>}
-      </div>
-    </div>
+    <Alert
+      tone="warning"
+      icon={<Clock />}
+      title={<>{moves} to {pending.settlement_bank} •••• {pending.account_last4} on {formatStart(pending.apply_after)}</>}
+      action={canEdit ? (
+        <Button type="button" variant="secondary" size="sm" loading={cancelling} onClick={cancel}>
+          Cancel this change
+        </Button>
+      ) : undefined}
+    >
+      {until}
+      {canEdit && ' If you didn’t ask for this, cancel it and change your password.'}
+      {error && <span role="alert" className="mt-1 block text-danger">{error}</span>}
+    </Alert>
   )
 }

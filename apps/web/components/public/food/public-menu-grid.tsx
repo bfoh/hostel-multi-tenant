@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ShoppingCart } from 'lucide-react'
+import { ArrowRight, ShoppingBag, UtensilsCrossed } from 'lucide-react'
+import { formatMoney } from '@/lib/format'
 import { PublicMenuItemCard } from './public-menu-item-card'
 
 interface Category { id: string; name: string; sort_order: number }
@@ -18,17 +19,12 @@ interface Item {
 }
 interface CartLine { menu_item_id: string; quantity: number }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
 const CART_KEY = (slug: string) => `food-cart:${slug}`
 
-export function PublicMenuGrid({ slug, categories, items, color }: {
+export function PublicMenuGrid({ slug, categories, items }: {
   slug:       string
   categories: Category[]
   items:      Item[]
-  color:      string
 }) {
   const [cart, setCart] = useState<CartLine[]>([])
 
@@ -80,46 +76,53 @@ export function PublicMenuGrid({ slug, categories, items, color }: {
 
   if (items.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
-        <p className="text-sm font-medium text-slate-500">No items on today's menu</p>
-        <p className="mt-1 text-xs text-slate-400">Check back later.</p>
+      <div className="rounded-[20px] bg-white px-6 py-12 text-center ring-1 ring-bd-ink/[0.08]">
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-prop-soft text-prop-text" aria-hidden="true">
+          <UtensilsCrossed className="h-6 w-6" />
+        </span>
+        <h2 className="mt-4 font-display text-[20px] font-bold text-bd-ink">Nothing on the menu yet today</h2>
+        <p className="mt-1 text-[15px] text-bd-slate">The kitchen hasn&apos;t published today&apos;s menu. Check back later.</p>
       </div>
     )
   }
 
+  const sections = [
+    ...categories
+      .map((c) => ({ id: c.id, name: c.name, items: itemsByCat.get(c.id) ?? [] }))
+      .filter((c) => c.items.length > 0),
+    ...((itemsByCat.get('other') ?? []).length > 0
+      ? [{ id: 'other', name: 'Other', items: itemsByCat.get('other') ?? [] }]
+      : []),
+  ]
+
   return (
     <>
-      <div className="space-y-6 pb-24">
-        {categories.map(cat => {
-          const catItems = itemsByCat.get(cat.id) ?? []
-          if (catItems.length === 0) return null
-          return (
-            <section key={cat.id}>
-              <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">{cat.name}</h2>
-              <div className="space-y-2">
-                {catItems.map(it => (
-                  <PublicMenuItemCard
-                    key={it.id}
-                    id={it.id}
-                    name={it.name}
-                    description={it.description}
-                    price_pesewas={it.price_pesewas}
-                    photo_url={it.photo_url}
-                    is_sold_out={it.is_sold_out}
-                    qty={qtyOf(it.id)}
-                    onChange={updateQty}
-                    color={color}
-                  />
-                ))}
-              </div>
-            </section>
-          )
-        })}
-        {(itemsByCat.get('other') ?? []).length > 0 && (
-          <section>
-            <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-700">Other</h2>
-            <div className="space-y-2">
-              {(itemsByCat.get('other') ?? []).map(it => (
+      {sections.length > 1 && (
+        <nav aria-label="Menu sections" className="sticky top-0 z-20 -mx-4 mb-5 bg-bd-lilac-50/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+          <ul className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {sections.map((sec) => (
+              <li key={sec.id} className="shrink-0">
+                <a
+                  href={`#menu-${sec.id}`}
+                  className="prop-ring inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-white px-4 text-[14px] font-semibold text-bd-ink ring-1 ring-inset ring-bd-ink/15 transition-colors hover:bg-prop-soft"
+                >
+                  {sec.name}
+                  <span className="bd-num text-[13px] font-medium text-bd-slate">{sec.items.length}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      <div className={`space-y-8 ${cartCount > 0 ? 'pb-28' : ''}`}>
+        {sections.map((sec) => (
+          <section key={sec.id} id={`menu-${sec.id}`} aria-labelledby={`menu-${sec.id}-h`} className="scroll-mt-20">
+            <h2 id={`menu-${sec.id}-h`} className="mb-3 font-display text-[20px] font-bold tracking-[-0.015em] text-bd-ink">
+              {sec.name}
+            </h2>
+            <ul className="space-y-3">
+              {sec.items.map((it) => (
                 <PublicMenuItemCard
                   key={it.id}
                   id={it.id}
@@ -130,24 +133,28 @@ export function PublicMenuGrid({ slug, categories, items, color }: {
                   is_sold_out={it.is_sold_out}
                   qty={qtyOf(it.id)}
                   onChange={updateQty}
-                  color={color}
                 />
               ))}
-            </div>
+            </ul>
           </section>
-        )}
+        ))}
       </div>
 
       {cartCount > 0 && (
-        <div className="fixed bottom-4 left-1/2 z-30 w-[calc(100%-2rem)] max-w-md -translate-x-1/2">
-          <Link href={`/order/${slug}/cart`}
-            className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-bold text-white shadow-lg"
-            style={{ backgroundColor: color }}>
-            <span className="flex items-center gap-2">
-              <ShoppingCart className="h-4 w-4" /> {cartCount} item{cartCount > 1 ? 's' : ''} · {ghs(cartTotal)}
-            </span>
-            <span>Checkout →</span>
-          </Link>
+        <div className="bd-mobile-bar" data-sticky-footer>
+          <div className="mx-auto flex w-full max-w-3xl items-center gap-4 sm:px-2">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 text-[14px] text-bd-slate">
+                <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                <span aria-live="polite">{cartCount} {cartCount === 1 ? 'item' : 'items'}</span>
+              </p>
+              <p className="bd-num text-[18px] font-semibold text-bd-ink">{formatMoney(cartTotal)}</p>
+            </div>
+            <Link href={`/order/${slug}/cart`} className="prop-btn prop-ring">
+              View order
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       )}
     </>

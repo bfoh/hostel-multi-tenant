@@ -120,11 +120,14 @@ export function brandShades(color: string | null | undefined, fallback = DEFAULT
   const hoverSafe = darkFg ? hover : shiftUntil(hover, 1, (c) => contrast(INK, c) >= 4.5)
   const activeSafe = darkFg ? active : shiftUntil(active, 1, (c) => contrast(INK, c) >= 4.5)
 
-  const text = shiftUntil(rgbToHsl(rgb), -2, (c) => contrast(c, WHITE) >= 4.5)
-  const onDark = shiftUntil(rgbToHsl(rgb), 2, (c) => contrast(c, SIDEBAR) >= 4.5)
   const satTint = Math.min(fill[1], 45)
   const subtle: HSL = [fill[0], satTint, 95]
   const subtleHover: HSL = [fill[0], satTint, 90]
+  // The text shade is used on white and on the soft tint (selected rows,
+  // "soft" notes), so it must reach 4.5:1 on both.
+  const subtleRgb = hslToRgb(subtle)
+  const text = shiftUntil(rgbToHsl(rgb), -2, (c) => contrast(c, WHITE) >= 4.5 && contrast(c, subtleRgb) >= 4.5)
+  const onDark = shiftUntil(rgbToHsl(rgb), 2, (c) => contrast(c, SIDEBAR) >= 4.5)
 
   return { fill, hover: hoverSafe, active: activeSafe, subtle, subtleHover, fg, text, onDark }
 }

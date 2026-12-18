@@ -1,12 +1,18 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowLeft, Inbox } from 'lucide-react'
+import { Inbox, IdCard } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+import { Money } from '@/components/ui/money'
+import { EmptyState } from '@/components/ui/feedback'
+import { formatDateRange, formatDateTime, formatRelative } from '@/lib/format'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { SelfCheckinConfirmPanel } from '@/components/bookings/self-checkin-confirm-panel'
-import { formatGHS } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'Self Check-ins' }
+export const metadata: Metadata = { title: 'Self check-ins' }
 export const dynamic = 'force-dynamic'
 
 type PendingRow = {
@@ -36,6 +42,8 @@ type PendingRow = {
   front_url: string | null
   back_url: string | null
 }
+
+const FIRST_PAGE = 20
 
 export default async function SelfCheckinsPage() {
   const tenantId = await getServerTenantId()
@@ -108,115 +116,139 @@ export default async function SelfCheckinsPage() {
     }
   })
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href="/bookings"
-          className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Bookings
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold text-text-primary">Self Check-ins</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          {bookings.length} pending confirmation{bookings.length !== 1 ? 's' : ''}. Verify each Ghana Card before confirming.
-        </p>
-      </div>
+  const count = bookings.length
 
-      {bookings.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <Inbox className="h-10 w-10 text-text-disabled" />
-          <p className="font-medium text-text-primary">No pending self check-ins</p>
-          <p className="text-sm text-text-secondary">New submissions will appear here.</p>
+  return (
+    <div>
+      <PageHeader
+        title="Self check-ins"
+        breadcrumbs={[{ label: 'Bookings', href: '/bookings' }, { label: 'Self check-ins' }]}
+        meta={count > 0 ? <Badge variant="warning">{count} waiting</Badge> : undefined}
+        description="Guests who checked themselves in online. Check each Ghana Card against the guest, then confirm or reject."
+      />
+
+      {count === 0 ? (
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<Inbox />}
+            title="No self check-ins waiting"
+            description="When a guest checks in online, their details and Ghana Card show here for you to confirm."
+            action={
+              <Button asChild variant="secondary">
+                <Link href="/bookings">Back to bookings</Link>
+              </Button>
+            }
+          />
         </div>
       ) : (
-        <div className="space-y-4">
-          {bookings.map((b) => (
-            <article
-              key={b.id}
-              className="rounded-xl border border-border bg-surface p-5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="ref-number text-xs text-text-tertiary">{b.booking_ref}</p>
-                  <h3 className="mt-0.5 text-base font-bold text-text-primary">
-                    {b.occupant ? `${b.occupant.first_name} ${b.occupant.last_name}` : 'Unknown'}
-                  </h3>
-                  <p className="text-xs text-text-secondary">
-                    {b.occupant?.phone}
-                    {b.occupant?.institution ? ` · ${b.occupant.institution}` : ''}
-                    {b.occupant?.student_id ? ` · ${b.occupant.student_id}` : ''}
-                  </p>
-                </div>
-                <span
-                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${
-                    b.payment_status === 'paid'
-                      ? 'bg-success-subtle text-success border-success/20'
-                      : 'bg-warning-subtle text-warning-fg border-warning/20'
-                  }`}
-                >
-                  {b.payment_status === 'paid' ? 'Paid' : 'Unpaid'}
-                </span>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                <div>
-                  <p className="text-text-tertiary">Room</p>
-                  <p className="font-medium text-text-primary">
-                    {b.room?.room_number ?? '—'}
-                    {b.room?.category ? ` · ${b.room.category.name}` : ''}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-text-tertiary">Check-in</p>
-                  <p className="font-medium text-text-primary">{b.check_in_date}</p>
-                </div>
-                <div>
-                  <p className="text-text-tertiary">Check-out</p>
-                  <p className="font-medium text-text-primary">{b.check_out_date}</p>
-                </div>
-                <div>
-                  <p className="text-text-tertiary">Total</p>
-                  <p className="font-medium text-text-primary">{formatGHS(b.total_amount)}</p>
-                </div>
-              </div>
-
-              {(b.front_url || b.back_url) && (
-                <div className="mt-4">
-                  <p className="mb-2 text-xs font-medium text-text-secondary">Ghana Card</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    {b.front_url && (
-                      <a href={b.front_url} target="_blank" rel="noreferrer" className="block">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={b.front_url}
-                          alt="Ghana Card front"
-                          className="h-32 w-full rounded-lg border border-border object-cover"
-                        />
-                        <p className="mt-1 text-center text-[11px] text-text-tertiary">Front</p>
-                      </a>
-                    )}
-                    {b.back_url && (
-                      <a href={b.back_url} target="_blank" rel="noreferrer" className="block">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={b.back_url}
-                          alt="Ghana Card back"
-                          className="h-32 w-full rounded-lg border border-border object-cover"
-                        />
-                        <p className="mt-1 text-center text-[11px] text-text-tertiary">Back</p>
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <SelfCheckinConfirmPanel bookingId={b.id} bookingRef={b.booking_ref} />
-            </article>
-          ))}
+        <div className="flex flex-col gap-4">
+        <ul role="list" className="flex flex-col gap-4">
+          {bookings.slice(0, FIRST_PAGE).map((b) => renderCard(b))}
+        </ul>
+        {bookings.length > FIRST_PAGE && (
+          <details className="[&[open]>summary]:hidden">
+            <summary className="flex h-11 cursor-pointer list-none items-center justify-center rounded-md border border-border-strong bg-surface text-sm font-medium text-text-primary transition-colors duration-fast hover:bg-surface-raised [&::-webkit-details-marker]:hidden">
+              Show {bookings.length - FIRST_PAGE} more
+            </summary>
+            <ul role="list" className="flex flex-col gap-4">
+              {bookings.slice(FIRST_PAGE).map((b) => renderCard(b))}
+            </ul>
+          </details>
+        )}
         </div>
       )}
     </div>
   )
+
+  function renderCard(b: PendingRow) {
+            const name = b.occupant ? `${b.occupant.first_name} ${b.occupant.last_name}` : 'Unknown guest'
+            const contact = [b.occupant?.phone, b.occupant?.institution, b.occupant?.student_id].filter(Boolean).join(' · ')
+            return (
+              <li key={b.id}>
+                <article aria-label={`${name}, ${b.booking_ref}`} className="overflow-hidden rounded-lg border border-border bg-surface">
+                  <div className="flex flex-col gap-5 p-4 sm:p-5 lg:flex-row">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start gap-3">
+                        <Avatar name={name} size="lg" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <h2 className="truncate text-base font-semibold text-text-primary">{name}</h2>
+                            <StatusBadge status={b.payment_status} domain="payment" />
+                          </div>
+                          <p className="mt-0.5 truncate text-[13px] text-text-tertiary">
+                            <Link href={`/bookings/${b.id}`} className="font-mono hover:text-text-primary hover:underline underline-offset-4">
+                              {b.booking_ref}
+                            </Link>
+                            {contact ? ` · ${contact}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 text-sm min-[400px]:grid-cols-2 sm:grid-cols-4">
+                        <div>
+                          <dt className="text-[13px] text-text-tertiary">Room</dt>
+                          <dd className="mt-0.5 font-medium text-text-primary">
+                            {b.room?.room_number ?? '—'}
+                            {b.room?.category && <span className="block truncate text-[13px] font-normal text-text-secondary">{b.room.category.name}</span>}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[13px] text-text-tertiary">Stay</dt>
+                          <dd className="num mt-0.5 font-medium text-text-primary">{formatDateRange(b.check_in_date, b.check_out_date)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[13px] text-text-tertiary">Total</dt>
+                          <dd className="mt-0.5 font-medium text-text-primary"><Money value={b.total_amount} /></dd>
+                        </div>
+                        <div>
+                          <dt className="text-[13px] text-text-tertiary">Submitted</dt>
+                          <dd className="mt-0.5 font-medium text-text-primary" title={formatDateTime(b.self_checkin_submitted_at)}>
+                            {formatRelative(b.self_checkin_submitted_at)}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <div className="shrink-0 lg:w-[296px]">
+                      <p className="mb-2 text-[13px] font-medium text-text-secondary">Ghana Card</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([['Front', b.front_url], ['Back', b.back_url]] as const).map(([side, url]) =>
+                          url ? (
+                            <a
+                              key={side}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="group block rounded-md focus-visible:outline-offset-2"
+                              aria-label={`Open Ghana Card ${side.toLowerCase()} in a new tab`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={url}
+                                alt={`Ghana Card ${side.toLowerCase()}`}
+                                loading="lazy"
+                                className="aspect-[8/5] w-full rounded-md border border-border object-cover transition-opacity duration-fast group-hover:opacity-90"
+                              />
+                              <span className="mt-1 block text-center text-xs text-text-tertiary">{side}</span>
+                            </a>
+                          ) : (
+                            <div key={side}>
+                              <div className="flex aspect-[8/5] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border-strong bg-surface-raised text-text-tertiary">
+                                <IdCard className="size-5" aria-hidden="true" />
+                                <span className="text-xs">Not uploaded</span>
+                              </div>
+                              <span className="mt-1 block text-center text-xs text-text-tertiary">{side}</span>
+                            </div>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="border-t border-border-muted bg-surface-raised px-4 py-3 sm:px-5">
+                    <SelfCheckinConfirmPanel bookingId={b.id} bookingRef={b.booking_ref} />
+                  </div>
+                </article>
+              </li>
+            )
+  }
 }

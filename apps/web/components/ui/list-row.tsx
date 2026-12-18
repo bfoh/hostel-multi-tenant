@@ -44,7 +44,7 @@ export function ListGroup({
               {title}
             </h2>
           )}
-          {action && <div className="text-[13px]">{action}</div>}
+          {action && <div className="[&_a]:relative [&_a]:after:absolute [&_a]:after:-inset-x-2 [&_a]:after:-inset-y-3.5 [&_a]:after:content-[''] [&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-2 [&_button]:after:-inset-y-3.5 [&_button]:after:content-[''] text-[13px]">{action}</div>}
         </div>
       )}
       <ul
@@ -72,10 +72,12 @@ export interface ListRowProps {
   onClick?: () => void
   /** Red title for destructive rows ("Sign out", "Delete") */
   tone?: 'default' | 'danger'
+  /** Row-select checkbox, kept outside the row's link in its own 44 px cell */
+  select?: React.ReactNode
   className?: string
 }
 
-export function ListRow({ title, subtitle, leading, trailing, meta, control, href, onClick, tone, className }: ListRowProps) {
+export function ListRow({ title, subtitle, leading, trailing, meta, control, href, onClick, tone, select, className }: ListRowProps) {
   const body = (
     <>
       {leading && <span className="flex shrink-0 items-center text-text-secondary [&>svg]:size-5">{leading}</span>}
@@ -100,9 +102,10 @@ export function ListRow({ title, subtitle, leading, trailing, meta, control, hre
   )
   const interactive = 'transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken focus-visible:outline-offset-[-2px]'
   return (
-    <li>
+    <li className={select ? 'flex items-stretch' : undefined}>
+      {select && <span className="flex w-11 shrink-0 items-center justify-end">{select}</span>}
       {href ? (
-        <Link href={href} className={cn(base, interactive)}>
+        <Link href={href} className={cn(base, interactive, select && 'min-w-0 flex-1 pl-3')}>
           {body}
         </Link>
       ) : onClick ? (

@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Loader2 } from 'lucide-react'
+import { Check } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
 
 export function CloseoutActions({ closeoutId }: { closeoutId: string }) {
   const router = useRouter()
@@ -25,13 +27,8 @@ export function CloseoutActions({ closeoutId }: { closeoutId: string }) {
   }
 
   return (
-    <button
-      onClick={approve}
-      disabled={busy}
-      className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-1 text-xs font-medium text-success hover:bg-success/20 disabled:opacity-50"
-    >
-      {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+    <Button size="sm" variant="secondary" className="max-md:h-11" leadingIcon={<Check />} loading={busy} onClick={approve}>
       Approve
-    </button>
+    </Button>
   )
 }

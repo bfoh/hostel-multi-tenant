@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Loader2 } from 'lucide-react'
+import { SwitchField } from '@/components/ui/switch'
+import { FormSection } from '@/components/ui/form-layout'
 
 /**
  * Browser push notification toggle.
@@ -82,50 +83,28 @@ export function PushToggle() {
   const disabled = !supported || loading
 
   return (
-    <label
-      className={`flex items-start gap-4 rounded-xl border border-border bg-surface p-4 transition-colors ${
-        disabled ? 'cursor-not-allowed opacity-90' : 'cursor-pointer hover:bg-surface-raised'
-      }`}
-    >
-      <div className="flex-1">
-        <p className="text-sm font-medium text-text-primary">
-          {checked ? 'Push notifications enabled' : 'Enable push notifications'}
-        </p>
-        <p className="mt-0.5 text-xs text-text-secondary">
-          Receive browser alerts for critical anomalies, new bookings, and payment events — even when this tab is closed.
-        </p>
-        {!supported && !loading && (
-          <p className="mt-1 text-[11px] text-text-tertiary">
-            Not supported in this browser, or push isn&apos;t configured for this property.
-          </p>
-        )}
-        {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-      </div>
-
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={toggle}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200 focus:outline-none disabled:opacity-50 ${
-          checked ? 'bg-brand' : 'bg-border'
-        }`}
-      >
-        {loading ? (
-          <Loader2 className="absolute inset-0 m-auto h-3 w-3 animate-spin text-text-secondary" />
-        ) : (
-          <span
-            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${
-              checked ? 'translate-x-4' : 'translate-x-0'
-            }`}
+    <div className="rounded-lg border border-border bg-surface">
+      <div className="px-4 sm:px-6">
+        <FormSection layout="split" title="This device" description="Push alerts go to the browser you’re using now." className="py-6 first:pt-6">
+          <SwitchField
+            label="Push notifications"
+            description="Browser alerts for urgent problems, new bookings and payments, even when this tab is closed."
+            checked={checked}
+            disabled={disabled}
+            onCheckedChange={() => toggle()}
+            aria-busy={loading || undefined}
           />
-        )}
-      </button>
-    </label>
+          {!supported && !loading && (
+            <p className="text-[13px] text-text-secondary">
+              Not available in this browser, or push isn&apos;t set up for this property.
+            </p>
+          )}
+          {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
+        </FormSection>
+      </div>
+    </div>
   )
 }
-
 // Converts base64url VAPID public key to Uint8Array for PushManager.subscribe
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)

@@ -2,16 +2,33 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2, Loader2 } from 'lucide-react'
+import { Banknote, Plus, Trash2 } from 'lucide-react'
 
 import { COMMON_FOREIGN_CURRENCIES } from '@/lib/currencies'
 import type { FxRate } from '@/lib/data/fx'
+import { formatDate } from '@/lib/format'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogClose } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Input, InputGroup } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Card } from '@/components/ui/card'
+import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { RowMenu } from '@/components/accounting/row-menu'
 
-export function FxRatesClient({ initialRates }: { initialRates: FxRate[] }) {
+const sentence = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '—')
+
+/** "Add rate" button and dialog. Same request as before (POST /api/accounting/fx-rates). */
+export function FxAddRateButton() {
   const router = useRouter()
   const today = new Date().toISOString().slice(0, 10)
 
-  const [showForm, setShowForm]     = useState(false)
+  const [open, setOpen]             = useState(false)
   const [code, setCode]             = useState<string>('USD')
   const [customCode, setCustomCode] = useState('')
   const [rate, setRate]             = useState('')
@@ -20,7 +37,6 @@ export function FxRatesClient({ initialRates }: { initialRates: FxRate[] }) {
   const [notes, setNotes]           = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError]           = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const finalCode = code === 'custom' ? customCode.trim().toUpperCase() : code
 
@@ -29,7 +45,7 @@ export function FxRatesClient({ initialRates }: { initialRates: FxRate[] }) {
     setError(null)
     const num = parseFloat(rate)
     if (!Number.isFinite(num) || num <= 0) {
-      setError('Rate must be > 0')
+      setError('Enter a rate above 0')
       return
     }
     setSubmitting(true)
@@ -46,182 +62,171 @@ export function FxRatesClient({ initialRates }: { initialRates: FxRate[] }) {
         }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setSubmitting(false); return }
-      setShowForm(false)
+      if (!res.ok) { setError(data.error ?? `Couldn’t save the rate (${res.status})`); setSubmitting(false); return }
+      setOpen(false)
       setRate(''); setCustomCode(''); setSource(''); setNotes('')
+      toast.success(`${finalCode} rate saved`)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      setError(e instanceof Error ? e.message : 'Couldn’t save the rate')
     } finally {
       setSubmitting(false)
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm('Delete this FX rate?')) return
-    setDeletingId(id)
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setError(null) }}>
+      <Button type="button" leadingIcon={<Plus />} onClick={() => setOpen(true)}>Add rate</Button>
+      <DialogContent title="Add exchange rate" description="How many cedis one unit of the currency was worth on the day.">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Currency" required>
+              <Select
+                value={code}
+                onValueChange={setCode}
+                options={[...COMMON_FOREIGN_CURRENCIES.map((c) => ({ value: c, label: c })), { value: 'custom', label: 'Other…' }]}
+              />
+            </Field>
+            {code === 'custom' && (
+              <Field label="Currency code" required help="Three letters, like CAD">
+                <Input value={customCode} onChange={(e) => setCustomCode(e.target.value)} maxLength={4} className="uppercase" autoComplete="off" />
+              </Field>
+            )}
+            <Field label={`Value of 1 ${finalCode || 'unit'}`} required>
+              <InputGroup prefix="GH₵">
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min="0.0001"
+                  inputMode="decimal"
+                  value={rate}
+                  onChange={(e) => setRate(e.target.value)}
+                  required
+                  className="num text-right"
+                />
+              </InputGroup>
+            </Field>
+            <Field label="Date" required>
+              <DatePicker value={asOf} max={today} onValueChange={(v) => v && setAsOf(v)} />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Source" optional help="For example Bank of Ghana or your bank">
+              <Input value={source} onChange={(e) => setSource(e.target.value)} />
+            </Field>
+            <Field label="Notes" optional>
+              <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
+          </div>
+          {error && <Alert tone="danger">{error}</Alert>}
+          <DialogFooter>
+            <DialogClose asChild><Button type="button" variant="secondary">Cancel</Button></DialogClose>
+            <Button type="submit" loading={submitting}>Save rate</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function FxRatesClient({ initialRates }: { initialRates: FxRate[] }) {
+  const router = useRouter()
+  const confirm = useConfirm()
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  async function remove(r: FxRate) {
+    if (!(await confirm({
+      title: `Delete the ${r.currency_code} rate for ${formatDate(r.as_of_date)}?`,
+      description: 'Revaluations already posted keep the rate they used.',
+      confirmLabel: 'Delete rate',
+      tone: 'danger',
+    }))) return
+    setDeletingId(r.id)
     try {
-      const res = await fetch(`/api/accounting/fx-rates?id=${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/accounting/fx-rates?id=${r.id}`, { method: 'DELETE' })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        setError(data.error ?? `Failed (${res.status})`)
+        toast.error('Couldn’t delete the rate', data.error ?? `Error ${res.status}`)
         return
       }
+      toast.success('Rate deleted')
       router.refresh()
     } finally {
       setDeletingId(null)
     }
   }
 
+  if (initialRates.length === 0) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<Banknote />}
+          title="No exchange rates yet"
+          description="Add a rate for each foreign currency you bill or pay in, so amounts can be shown in cedis."
+          action={<FxAddRateButton />}
+        />
+      </Card>
+    )
+  }
+
+  const rate = (r: FxRate) => `GH₵${r.rate_to_base.toFixed(4)}`
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-text-primary">All captured rates</h2>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 transition-opacity"
-        >
-          <Plus className="h-4 w-4" />
-          New rate
-        </button>
-      </div>
+    <section aria-labelledby="fx-history" className="flex flex-col gap-3">
+      <h2 id="fx-history" className="px-1 text-base font-semibold text-text-primary">All rates</h2>
 
-      {showForm && (
-        <form onSubmit={submit} className="rounded-xl border border-border bg-surface p-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div>
-              <label className="block text-[11px] font-medium text-text-secondary mb-1">Currency</label>
-              <select
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-              >
-                {COMMON_FOREIGN_CURRENCIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-                <option value="custom">Other…</option>
-              </select>
-            </div>
-            {code === 'custom' && (
-              <div>
-                <label className="block text-[11px] font-medium text-text-secondary mb-1">ISO code</label>
-                <input
-                  type="text"
-                  value={customCode}
-                  onChange={(e) => setCustomCode(e.target.value)}
-                  placeholder="e.g. CAD"
-                  maxLength={4}
-                  className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm uppercase focus:border-brand focus:outline-none"
+      <Card className="hidden overflow-hidden md:block">
+        <Table caption="Exchange rates">
+          <THead>
+            <TR>
+              <TH>Currency</TH>
+              <TH align="right">Value of 1 unit</TH>
+              <TH>Date</TH>
+              <TH>Source</TH>
+              <TH>Notes</TH>
+              <TH><span className="sr-only">Actions</span></TH>
+            </TR>
+          </THead>
+          <TBody>
+            {initialRates.map((r) => (
+              <TR key={r.id}>
+                <TD className="font-medium">{r.currency_code}</TD>
+                <TD align="right">{rate(r)}</TD>
+                <TD className="num whitespace-nowrap" muted>{formatDate(r.as_of_date)}</TD>
+                <TD muted>{sentence(r.source)}</TD>
+                <TD muted className="max-w-xs truncate">{r.notes ?? ''}</TD>
+                <TD actions>
+                  <RowMenu
+                    label={`Actions for ${r.currency_code} rate of ${formatDate(r.as_of_date)}`}
+                    busy={deletingId === r.id}
+                    items={[{ label: 'Delete rate…', icon: <Trash2 />, tone: 'danger', onSelect: () => remove(r) }]}
+                  />
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      </Card>
+
+      <div className="md:hidden">
+        <ListGroup>
+          {initialRates.map((r) => (
+            <ListRow
+              key={r.id}
+              title={r.currency_code}
+              subtitle={`${formatDate(r.as_of_date)} · ${sentence(r.source)}`}
+              trailing={rate(r)}
+              control={
+                <RowMenu
+                  label={`Actions for ${r.currency_code} rate of ${formatDate(r.as_of_date)}`}
+                  busy={deletingId === r.id}
+                  items={[{ label: 'Delete rate…', icon: <Trash2 />, tone: 'danger', onSelect: () => remove(r) }]}
                 />
-              </div>
-            )}
-            <div>
-              <label className="block text-[11px] font-medium text-text-secondary mb-1">Rate to GHS</label>
-              <input
-                type="number"
-                step="0.0001"
-                min="0.0001"
-                value={rate}
-                onChange={(e) => setRate(e.target.value)}
-                placeholder="e.g. 12.4500"
-                required
-                className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-text-secondary mb-1">Date</label>
-              <input
-                type="date"
-                value={asOf}
-                max={today}
-                onChange={(e) => setAsOf(e.target.value)}
-                required
-                className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              placeholder="Source (BoG, GCB, manual…)"
-              className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
+              }
             />
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Notes (optional)"
-              className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-            />
-          </div>
-          {error && (
-            <p className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-1.5 text-xs text-danger">{error}</p>
-          )}
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-            >
-              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Save rate
-            </button>
-            <button
-              type="button"
-              onClick={() => { setShowForm(false); setError(null) }}
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-        {initialRates.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-text-tertiary">No FX rates captured yet.</p>
-        ) : (
-          <table className="w-full min-w-[700px]">
-            <thead className="bg-surface-raised">
-              <tr className="border-b border-border">
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-24">Currency</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Rate (GHS)</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-32">As of</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary">Source</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary">Notes</th>
-                <th className="px-4 py-2.5 w-12"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40">
-              {initialRates.map((r) => (
-                <tr key={r.id} className="hover:bg-surface-raised/50 transition-colors">
-                  <td className="px-4 py-2.5 text-sm font-semibold text-text-primary">{r.currency_code}</td>
-                  <td className="px-4 py-2.5 text-right text-sm tabular-nums text-text-primary">{r.rate_to_base.toFixed(4)}</td>
-                  <td className="px-4 py-2.5 text-xs text-text-secondary">
-                    {new Date(r.as_of_date).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' })}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-text-secondary">{r.source ?? '—'}</td>
-                  <td className="px-4 py-2.5 text-xs text-text-tertiary truncate max-w-xs">{r.notes ?? ''}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => remove(r.id)}
-                      disabled={deletingId === r.id}
-                      aria-label="Delete rate"
-                      className="rounded p-1 text-text-tertiary hover:bg-danger/10 hover:text-danger disabled:opacity-50 transition-colors"
-                    >
-                      {deletingId === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+          ))}
+        </ListGroup>
       </div>
-    </div>
+    </section>
   )
 }

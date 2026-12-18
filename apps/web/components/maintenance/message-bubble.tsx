@@ -1,5 +1,8 @@
 'use client'
 
+import { formatTime } from '@/lib/format'
+import { getStatus } from '@/lib/status'
+import { cn } from '@/lib/utils'
 import { AttachmentGallery } from './attachment-gallery'
 
 interface Message {
@@ -10,8 +13,13 @@ interface Message {
   created_at: string
 }
 
-function timeOf(iso: string) {
-  return new Intl.DateTimeFormat('en-GH', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
+const AUTHOR: Record<string, string> = { occupant: 'Resident', staff: 'Staff' }
+
+/** "Status changed: open → in_progress" reads "Status changed from Open to In progress". */
+function systemText(body: string | null): string {
+  const m = body?.match(/^Status changed: (\w+) → (\w+)(.*)$/)
+  if (!m) return body ?? ''
+  return `Status changed from ${getStatus(m[1]).label} to ${getStatus(m[2]).label}${m[3] ?? ''}`
 }
 
 export function MessageBubble({
@@ -23,25 +31,30 @@ export function MessageBubble({
 }) {
   if (msg.author_kind === 'system') {
     return (
-      <div className="flex justify-center py-1">
-        <span className="rounded-full bg-slate-100 px-3 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
-          {msg.body} · {timeOf(msg.created_at)}
-        </span>
+      <div className="flex items-center gap-3 py-1 text-[13px] text-text-tertiary">
+        <span className="h-px flex-1 bg-border-muted" aria-hidden="true" />
+        <span className="text-center">{systemText(msg.body)} · {formatTime(msg.created_at)}</span>
+        <span className="h-px flex-1 bg-border-muted" aria-hidden="true" />
       </div>
     )
   }
 
   const isMine = msg.author_kind === viewerKind
-  const align  = isMine ? 'items-end' : 'items-start'
-  const bg     = isMine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-900 border border-slate-200'
 
   return (
-    <div className={`flex flex-col ${align}`}>
-      <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${bg}`}>
+    <div className={cn('flex flex-col', isMine ? 'items-end' : 'items-start')}>
+      <div
+        className={cn(
+          'max-w-[85%] rounded-lg px-3.5 py-2.5 text-sm leading-5',
+          isMine ? 'rounded-br-sm bg-brand text-brand-fg' : 'rounded-bl-sm border border-border bg-surface text-text-primary',
+        )}
+      >
         {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
         <AttachmentGallery messageId={msg.id} attachments={msg.attachments} scope={scope} />
       </div>
-      <span className="mt-0.5 text-[10px] text-slate-400">{timeOf(msg.created_at)}</span>
+      <span className="mt-1 text-xs text-text-tertiary">
+        {AUTHOR[msg.author_kind] ?? ''} · {formatTime(msg.created_at)}
+      </span>
     </div>
   )
 }

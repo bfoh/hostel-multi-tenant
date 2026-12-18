@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalLayout title="Terms of Service" lastUpdated="15 December 2026">
+    <LegalLayout eyebrow="Legal" title="Terms of Service" lastUpdated="2026-12-15">
       <Section heading="1. Agreement">
         <p>
           These Terms govern your use of the Beddilo platform (formerly GH Hostels) operated by

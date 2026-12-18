@@ -1,403 +1,371 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import {
-  Wallet,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Receipt,
-  Landmark,
-  TrendingUp,
-  TrendingDown,
-  AlertCircle,
-  Activity,
-  ArrowRight,
-  CheckCircle2,
-} from 'lucide-react'
+import { ArrowRight, CheckCircle2, FileText, Plus, Receipt, Scale, Wallet, TrendingDown, AlertTriangle } from 'lucide-react'
 
 import { getFinancialHealth } from '@/lib/data/accounting'
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatNumber, formatPercent } from '@/lib/format'
 import { TrendChart } from '@/components/accounting/trend-chart'
+import { ProfitSummary } from '@/components/accounting/profit-summary'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 
-export const metadata: Metadata = { title: 'Accounting · Financial Health' }
+export const metadata: Metadata = { title: 'Accounting' }
 
 export default async function AccountingDashboardPage() {
   const h = await getFinancialHealth()
 
   if (!h) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-12 text-center">
-        <p className="text-sm text-text-secondary">No tenant context — sign in to view accounting data.</p>
-      </div>
+      <Card>
+        <EmptyState
+          icon={<Scale />}
+          title="Accounting isn’t available"
+          description="Sign in to a property to see its books."
+        />
+      </Card>
     )
   }
 
+  const taxDue = h.vatPayable + h.payeAndSsnitPayable
+
+  // Things the owner should act on, built only from figures already loaded.
+  const attention: { href: string; title: string; detail: React.ReactNode; icon: React.ReactNode }[] = []
+  if (h.arOutstanding > 0) {
+    attention.push({
+      href: '/accounting/ar',
+      title: 'Chase guest balances',
+      detail: <>Guests owe <Money value={h.arOutstanding} /></>,
+      icon: <Wallet />,
+    })
+  }
+  if (h.apOutstanding > 0) {
+    attention.push({
+      href: '/accounting/ap',
+      title: 'Pay supplier bills',
+      detail: <><Money value={h.apOutstanding} /> unpaid</>,
+      icon: <FileText />,
+    })
+  }
+  if (taxDue > 0) {
+    attention.push({
+      href: '/accounting/tax',
+      title: 'Set aside tax',
+      detail: <><Money value={taxDue} /> VAT, PAYE and SSNIT owed</>,
+      icon: <Receipt />,
+    })
+  }
+  if (h.mtd.netProfit < 0) {
+    attention.push({
+      href: '/accounting/pnl',
+      title: 'This month is running at a loss',
+      detail: <>Net <Money value={h.mtd.netProfit} /></>,
+      icon: <TrendingDown />,
+    })
+  }
+  if (h.cashRunwayMonths !== null && h.cashRunwayMonths < 3) {
+    attention.push({
+      href: '/accounting/cash-flow',
+      title: 'Cash is running low',
+      detail: <>Covers about {formatNumber(h.cashRunwayMonths, 1)} months of average spending (last 3 months)</>,
+      icon: <AlertTriangle />,
+    })
+  }
+
+  const ratios: { label: string; value: string | null; hint: string; watch: boolean }[] = [
+    {
+      label: 'Net margin',
+      value: h.ratios.netMargin === null ? null : formatPercent(h.ratios.netMargin * 100, 1),
+      hint: 'Share of revenue kept as profit this year',
+      watch: h.ratios.netMargin !== null && h.ratios.netMargin < 0,
+    },
+    {
+      label: 'Current ratio',
+      value: h.ratios.currentRatio === null ? null : `${formatNumber(h.ratios.currentRatio, 2)}×`,
+      hint: 'How many times short-term assets cover short-term bills',
+      watch: h.ratios.currentRatio !== null && h.ratios.currentRatio < 1.0,
+    },
+    {
+      label: 'Quick ratio',
+      value: h.ratios.quickRatio === null ? null : `${formatNumber(h.ratios.quickRatio, 2)}×`,
+      hint: 'The same, without stock',
+      watch: h.ratios.quickRatio !== null && h.ratios.quickRatio < 0.7,
+    },
+    {
+      label: 'Debt to equity',
+      value: h.ratios.debtToEquity === null ? null : formatNumber(h.ratios.debtToEquity, 2),
+      hint: 'What you owe for every cedi you own outright',
+      watch: h.ratios.debtToEquity !== null && h.ratios.debtToEquity > 2.0,
+    },
+  ]
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Financial Health</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Position snapshot as at{' '}
-          <strong className="text-text-primary">
-            {new Date(h.asOf).toLocaleDateString('en-GH', { day: 'numeric', month: 'long', year: 'numeric' })}
-          </strong>{' '}
-          · Ghana VAT / NHIL / GETFund / PAYE compliant
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        title="Accounting"
+        description={<>Your books as at {formatDate(h.asOf)}</>}
+        actions={
+          <>
+            <Button asChild variant="secondary" leadingIcon={<Plus />}>
+              <Link href="/accounting/journal/new">Journal entry</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/accounting/pnl">Profit and loss</Link>
+            </Button>
+          </>
+        }
+        mobileActions={
+          <>
+            <Button asChild variant="secondary" size="sm" leadingIcon={<Plus />}>
+              <Link href="/accounting/journal/new">Journal entry</Link>
+            </Button>
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/accounting/pnl">Profit and loss</Link>
+            </Button>
+          </>
+        }
+      />
 
       {h.integrity.totalIssues === 0 ? (
-        <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/40">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
-          <div>
-            <p className="text-sm font-medium text-emerald-800 dark:text-emerald-200">Financial integrity checks passed</p>
-            <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
-              Payment, charge, deposit, booking balance, and journal-ledger checks are reconciled.
-            </p>
-          </div>
-        </div>
+        <p className="-mt-2 flex items-center gap-2 text-[13px] text-text-secondary">
+          <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+          Books reconciled: payments, charges, deposits and the journal agree.
+        </p>
       ) : (
-        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-800 dark:bg-red-950/40">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-300" />
-          <div>
-            <p className="text-sm font-medium text-red-800 dark:text-red-200">
-              {h.integrity.totalIssues} financial integrity {h.integrity.totalIssues === 1 ? 'issue requires' : 'issues require'} review
-            </p>
-            <p className="mt-0.5 text-xs text-red-700 dark:text-red-400">
-              Do not publish or close the affected period until the underlying payment, balance, deposit, or journal discrepancy is resolved.
-            </p>
-          </div>
-        </div>
+        <Alert
+          tone="danger"
+          title={`${h.integrity.totalIssues} ${h.integrity.totalIssues === 1 ? 'problem' : 'problems'} in the books need review`}
+        >
+          Don’t close or share this period until the payment, balance, deposit or journal differences are fixed.
+        </Alert>
       )}
 
-      {/* Position KPIs — current state of cash + receivables/payables */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KpiTile
-          label="Cash position"
-          value={formatGHS(h.cashPosition)}
-          icon={Wallet}
-          tone="brand"
-          sublabel={
-            h.cashRunwayMonths !== null
-              ? `${h.cashRunwayMonths.toFixed(1)} mo runway`
-              : 'No burn data yet'
+      <StatStrip columns={4}>
+        <Stat
+          label="Cash on hand"
+          value={<Money value={h.cashPosition} tone="auto" />}
+          hint={h.cashRunwayMonths !== null ? `About ${formatNumber(h.cashRunwayMonths, 1)} months of average monthly spending (last 3 months)` : 'No spending in the last 3 months'}
+          href="/accounting/cash-flow"
+        />
+        <Stat
+          label="Owed to you"
+          value={<Money value={h.arOutstanding} />}
+          hint="Open booking and folio balances"
+          href="/accounting/ar"
+        />
+        <Stat
+          label="You owe suppliers"
+          value={<Money value={h.apOutstanding} />}
+          hint="Unpaid bills"
+          href="/accounting/ap"
+        />
+        <Stat
+          label="Tax to pay"
+          value={<Money value={taxDue} />}
+          hint={<>VAT <Money value={h.vatPayable} /> · PAYE and SSNIT <Money value={h.payeAndSsnitPayable} /></>}
+          href="/accounting/tax"
+        />
+      </StatStrip>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] [&>*]:min-w-0">
+        <Card className="min-w-0">
+          <CardContent>
+            <ProfitSummary mtd={h.mtd} ytd={h.ytd} />
+          </CardContent>
+        </Card>
+
+        <Card className="flex min-w-0 flex-col">
+          <CardHeader>
+            <CardTitle as="h2">Needs attention</CardTitle>
+            <CardDescription>Open items across your books</CardDescription>
+          </CardHeader>
+          {attention.length === 0 ? (
+            <EmptyState size="sm" icon={<CheckCircle2 />} title="You’re all caught up" description="Nothing is waiting on you right now." />
+          ) : (
+            <ul role="list" className="mt-3 flex-1 divide-y divide-border-muted border-t border-border-muted">
+              {attention.map((a) => (
+                <li key={a.href}>
+                  <Link
+                    href={a.href}
+                    className="flex min-h-14 items-start gap-3 px-4 py-3 transition-colors duration-fast hover:bg-surface-raised sm:px-5"
+                  >
+                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-text-secondary [&_svg]:size-4" aria-hidden="true">
+                      {a.icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-text-primary [overflow-wrap:anywhere]">{a.title}</span>
+                      <span className="mt-0.5 block text-[13px] text-text-tertiary [overflow-wrap:anywhere]">{a.detail}</span>
+                    </span>
+                    <ArrowRight className="mt-2 size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <CardFooter className="flex-wrap">
+            <Button asChild variant="ghost" size="sm" leadingIcon={<Plus />}>
+              <Link href="/accounting/expenses">Record expense</Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm" leadingIcon={<Plus />}>
+              <Link href="/accounting/ap/new">New bill</Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader
+          actions={
+            <Button asChild variant="ghost" size="sm" trailingIcon={<ArrowRight />}>
+              <Link href="/accounting/pnl">Profit and loss</Link>
+            </Button>
           }
-        />
-        <KpiTile
-          label="Accounts receivable"
-          value={formatGHS(h.arOutstanding)}
-          icon={ArrowDownToLine}
-          tone={h.arOutstanding > 0 ? 'warning' : 'neutral'}
-          sublabel="Open booking and folio balances"
-        />
-        <KpiTile
-          label="Accounts payable"
-          value={formatGHS(h.apOutstanding)}
-          icon={ArrowUpFromLine}
-          tone={h.apOutstanding > 0 ? 'danger' : 'neutral'}
-          sublabel="We owe suppliers"
-        />
-        <KpiTile
-          label="Tax payable"
-          value={formatGHS(h.vatPayable + h.payeAndSsnitPayable)}
-          icon={Receipt}
-          tone={(h.vatPayable + h.payeAndSsnitPayable) > 0 ? 'warning' : 'neutral'}
-          sublabel={`VAT ${formatGHS(h.vatPayable)} · PAYE/SSNIT ${formatGHS(h.payeAndSsnitPayable)}`}
-        />
-      </div>
-
-      {/* Performance KPIs — MTD/YTD */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PerfPanel title="Month to date" data={h.mtd} />
-        <PerfPanel title="Year to date"  data={h.ytd} />
-      </div>
-
-      {/* Trend chart */}
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="border-b border-border bg-surface-raised px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-brand" />
-            <h2 className="text-sm font-semibold text-text-primary">6-Month Trend</h2>
-          </div>
-          <Link
-            href="/accounting/pnl"
-            className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-brand transition-colors"
-          >
-            Full P&amp;L <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
-        <div className="p-4 text-text-secondary">
+        >
+          <CardTitle as="h2">Last six months</CardTitle>
+          <CardDescription>Revenue and expenses by month, with net profit</CardDescription>
+        </CardHeader>
+        <CardContent>
           <TrendChart data={h.monthlyTrend} />
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
-      {/* Ratios + Top accounts */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="border-b border-border bg-surface-raised px-4 py-3">
-            <h2 className="text-sm font-semibold text-text-primary">Key ratios</h2>
-            <p className="mt-0.5 text-[11px] text-text-tertiary">YTD performance · current snapshot</p>
-          </div>
-          <div className="divide-y divide-border/40">
-            <RatioRow
-              label="Net margin"
-              value={h.ratios.netMargin === null ? null : `${(h.ratios.netMargin * 100).toFixed(1)}%`}
-              hint="Net profit ÷ revenue (YTD)"
-              healthy={h.ratios.netMargin !== null && h.ratios.netMargin >= 0.1}
-            />
-            <RatioRow
-              label="Current ratio"
-              value={h.ratios.currentRatio === null ? null : h.ratios.currentRatio.toFixed(2)}
-              hint="Current assets ÷ current liabilities"
-              healthy={h.ratios.currentRatio !== null && h.ratios.currentRatio >= 1.5}
-              warning={h.ratios.currentRatio !== null && h.ratios.currentRatio < 1.0}
-            />
-            <RatioRow
-              label="Quick ratio"
-              value={h.ratios.quickRatio === null ? null : h.ratios.quickRatio.toFixed(2)}
-              hint="(Current assets − inventory) ÷ current liab."
-              healthy={h.ratios.quickRatio !== null && h.ratios.quickRatio >= 1.0}
-              warning={h.ratios.quickRatio !== null && h.ratios.quickRatio < 0.7}
-            />
-            <RatioRow
-              label="Debt to equity"
-              value={h.ratios.debtToEquity === null ? null : h.ratios.debtToEquity.toFixed(2)}
-              hint="Total liabilities ÷ total equity"
-              healthy={h.ratios.debtToEquity !== null && h.ratios.debtToEquity <= 1.0}
-              warning={h.ratios.debtToEquity !== null && h.ratios.debtToEquity > 2.0}
-            />
-          </div>
-        </div>
-
-        <TopAccountsPanel
-          title="Top revenue (MTD)"
-          tone="success"
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 [&>*]:min-w-0">
+        <TopAccounts
+          title="Top revenue this month"
           rows={h.topRevenueMtd}
-          icon={TrendingUp}
           href="/accounting/pnl"
+          linkLabel="Profit and loss"
+          empty="No revenue posted this month yet."
         />
-        <TopAccountsPanel
-          title="Top expenses (MTD)"
-          tone="danger"
+        <TopAccounts
+          title="Top expenses this month"
           rows={h.topExpensesMtd}
-          icon={TrendingDown}
           href="/accounting/expenses"
+          linkLabel="Expenses"
+          empty="No expenses posted this month yet."
         />
       </div>
 
-      {/* Position summary */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <PositionCard label="Total assets"      value={formatGHS(h.totalAssets)}      tone="success" />
-        <PositionCard label="Total liabilities" value={formatGHS(h.totalLiabilities)} tone="danger"  />
-        <PositionCard label="Total equity"      value={formatGHS(h.totalEquity)}      tone="brand"   />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 [&>*]:min-w-0">
+        <Card>
+          <CardHeader
+            actions={
+              <Button asChild variant="ghost" size="sm" trailingIcon={<ArrowRight />}>
+                <Link href="/accounting/balance-sheet">Balance sheet</Link>
+              </Button>
+            }
+          >
+            <CardTitle as="h2">Financial position</CardTitle>
+            <CardDescription>What you own, owe and keep</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border-muted text-sm">
+              <PositionRow label="Total assets" value={h.totalAssets} />
+              <PositionRow label="Total liabilities" value={h.totalLiabilities} />
+              <PositionRow label="Equity" value={h.totalEquity} strong />
+            </dl>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Health ratios</CardTitle>
+            <CardDescription>Year to date and today’s position</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border-muted">
+              {ratios.map((r) => (
+                <div key={r.label} className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <dt className="text-sm text-text-primary">{r.label}</dt>
+                    <p className="mt-0.5 text-[13px] text-text-tertiary">{r.hint}</p>
+                  </div>
+                  <dd className="flex shrink-0 items-center gap-2">
+                    {r.watch && <Badge tone="warning">Watch</Badge>}
+                    <span className="num text-sm font-semibold text-text-primary">{r.value ?? '—'}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Compliance reminder */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm dark:border-amber-800 dark:bg-amber-950/40">
-        <p className="font-medium text-amber-800 dark:text-amber-300">Ghana statutory rates applied</p>
-        <p className="mt-1 text-amber-700 dark:text-amber-400">
-          VAT 15% · NHIL 2.5% · GETFund 2.5% · SSNIT Employee 5.5% · SSNIT Employer 13% · GRA PAYE 2024 bands
-        </p>
-      </div>
-    </div>
-  )
-}
-
-/* ── Components ─────────────────────────────────────────────────────────── */
-
-function KpiTile({
-  label, value, icon: Icon, tone, sublabel,
-}: {
-  label: string
-  value: string
-  icon: React.ElementType
-  tone: 'brand' | 'success' | 'danger' | 'warning' | 'neutral'
-  sublabel?: string
-}) {
-  const toneColor = {
-    brand:   'text-brand',
-    success: 'text-success',
-    danger:  'text-danger',
-    warning: 'text-warning',
-    neutral: 'text-text-secondary',
-  }[tone]
-
-  const toneBg = {
-    brand:   'bg-brand/10',
-    success: 'bg-success/10',
-    danger:  'bg-danger/10',
-    warning: 'bg-warning/10',
-    neutral: 'bg-surface-raised',
-  }[tone]
-
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-xs text-text-secondary">{label}</p>
-        <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${toneBg}`}>
-          <Icon className={`h-3.5 w-3.5 ${toneColor}`} />
-        </div>
-      </div>
-      <p className={`mt-2 text-xl font-bold currency-amount ${toneColor}`}>{value}</p>
-      {sublabel && <p className="mt-1 text-[11px] text-text-tertiary truncate">{sublabel}</p>}
-    </div>
-  )
-}
-
-function PerfPanel({
-  title,
-  data,
-}: {
-  title: string
-  data: { revenue: number; expenses: number; netProfit: number; bookingRevenue: number; otherRevenue: number }
-}) {
-  const margin = data.revenue > 0 ? (data.netProfit / data.revenue) * 100 : null
-  const profitTone = data.netProfit >= 0 ? 'text-success' : 'text-danger'
-
-  return (
-    <div className="rounded-xl border border-border bg-surface p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-widest text-text-tertiary">{title}</p>
-        {margin !== null && (
-          <span className={`text-xs font-medium ${margin >= 0 ? 'text-success' : 'text-danger'}`}>
-            {margin.toFixed(1)}% margin
-          </span>
-        )}
-      </div>
-      <div className="mt-3 grid grid-cols-3 gap-3">
-        <div>
-          <p className="text-[11px] text-text-tertiary">Revenue</p>
-          <p className="mt-0.5 text-base font-bold currency-amount text-success">{formatGHS(data.revenue)}</p>
-        </div>
-        <div>
-          <p className="text-[11px] text-text-tertiary">Expenses</p>
-          <p className="mt-0.5 text-base font-bold currency-amount text-danger">{formatGHS(data.expenses)}</p>
-        </div>
-        <div>
-          <p className="text-[11px] text-text-tertiary">Net profit</p>
-          <p className={`mt-0.5 text-base font-bold currency-amount ${profitTone}`}>{formatGHS(data.netProfit)}</p>
-        </div>
-      </div>
-      <p className="mt-3 border-t border-border/60 pt-2 text-[11px] text-text-tertiary">
-        Ledger revenue: {formatGHS(data.bookingRevenue)} booking and folio revenue
-        {data.otherRevenue !== 0 && ` · ${formatGHS(data.otherRevenue)} other income`}
+      <p className="text-xs text-text-tertiary">
+        Ghana rates used: VAT 15% · NHIL 2.5% · GETFund 2.5% · SSNIT 5.5% employee, 13% employer · GRA PAYE 2024 bands.
       </p>
     </div>
   )
 }
 
-function RatioRow({
-  label, value, hint, healthy, warning,
-}: {
-  label: string
-  value: string | null
-  hint: string
-  healthy?: boolean
-  warning?: boolean
-}) {
-  const valueTone = value === null
-    ? 'text-text-tertiary'
-    : warning
-    ? 'text-danger'
-    : healthy
-    ? 'text-success'
-    : 'text-text-primary'
-
+function PositionRow({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-text-primary">{label}</p>
-        <p className="mt-0.5 text-[11px] text-text-tertiary">{hint}</p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className={`text-base font-semibold tabular-nums ${valueTone}`}>{value ?? '—'}</p>
-        {warning && (
-          <span className="inline-flex items-center gap-0.5 text-[10px] text-danger">
-            <AlertCircle className="h-2.5 w-2.5" />
-            Watch
-          </span>
-        )}
-      </div>
+    <div className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <dt className={strong ? 'font-medium text-text-primary' : 'text-text-secondary'}>{label}</dt>
+      <dd className={strong ? 'font-semibold text-text-primary' : 'text-text-primary'}>
+        <Money value={value} tone="auto" />
+      </dd>
     </div>
   )
 }
 
-function TopAccountsPanel({
-  title, tone, rows, icon: Icon, href,
+function TopAccounts({
+  title,
+  rows,
+  href,
+  linkLabel,
+  empty,
 }: {
   title: string
-  tone: 'success' | 'danger'
   rows: { account_id: string; code: string; name: string; amount: number }[]
-  icon: React.ElementType
   href: string
+  linkLabel: string
+  empty: string
 }) {
-  const max = rows.length > 0 ? rows[0].amount : 0
-  const color = tone === 'success' ? 'text-success' : 'text-danger'
-  const bar   = tone === 'success' ? 'bg-success/40' : 'bg-danger/40'
-
+  const max = rows.length > 0 ? Math.max(...rows.map((r) => r.amount)) : 0
   return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
-      <div className="border-b border-border bg-surface-raised px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Icon className={`h-4 w-4 ${color}`} />
-          <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
-        </div>
-        <Link
-          href={href}
-          className="text-xs text-text-secondary hover:text-brand transition-colors"
-        >
-          View →
-        </Link>
-      </div>
+    <Card className="overflow-hidden">
+      <CardHeader
+        actions={
+          <Button asChild variant="ghost" size="sm" trailingIcon={<ArrowRight />}>
+            <Link href={href}>{linkLabel}</Link>
+          </Button>
+        }
+      >
+        <CardTitle as="h2">{title}</CardTitle>
+      </CardHeader>
       {rows.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-text-tertiary">No activity this month.</p>
+        <EmptyState size="sm" title={empty} />
       ) : (
-        <div className="divide-y divide-border/40">
+        <ul role="list" className="mt-3 divide-y divide-border-muted border-t border-border-muted">
           {rows.map((r) => {
             const share = max > 0 ? (r.amount / max) * 100 : 0
             return (
-              <Link
-                key={r.account_id}
-                href={`/accounting/journal?account=${r.account_id}`}
-                className="block px-4 py-2.5 hover:bg-surface-raised/50 transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] text-text-tertiary">{r.code}</span>
-                      <span className="text-sm text-text-primary truncate">{r.name}</span>
-                    </div>
-                  </div>
-                  <span className={`text-sm font-semibold currency-amount ${color}`}>{formatGHS(r.amount)}</span>
-                </div>
-                <div className="mt-1.5 h-1 w-full rounded-full bg-surface-raised overflow-hidden">
-                  <div className={`h-full ${bar}`} style={{ width: `${share}%` }} />
-                </div>
-              </Link>
+              <li key={r.account_id}>
+                <Link
+                  href={`/accounting/journal?account=${r.account_id}`}
+                  className="block px-4 py-2.5 transition-colors duration-fast hover:bg-surface-raised sm:px-5"
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-sm text-text-primary">
+                      <span className="num mr-2 text-xs text-text-tertiary">{r.code}</span>
+                      {r.name}
+                    </span>
+                    <Money value={r.amount} className="shrink-0 text-sm font-medium text-text-primary" />
+                  </span>
+                  <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-brand/60" style={{ width: `${share}%` }} />
+                  </span>
+                </Link>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
-    </div>
-  )
-}
-
-function PositionCard({
-  label, value, tone,
-}: {
-  label: string
-  value: string
-  tone: 'success' | 'danger' | 'brand'
-}) {
-  const color = { success: 'text-success', danger: 'text-danger', brand: 'text-brand' }[tone]
-  return (
-    <Link
-      href="/accounting/balance-sheet"
-      className="block rounded-xl border border-border bg-surface p-4 hover:bg-surface-raised transition-colors"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-xs text-text-secondary">{label}</p>
-        <Landmark className={`h-3.5 w-3.5 ${color} opacity-60`} />
-      </div>
-      <p className={`mt-2 text-xl font-bold currency-amount ${color}`}>{value}</p>
-    </Link>
+    </Card>
   )
 }

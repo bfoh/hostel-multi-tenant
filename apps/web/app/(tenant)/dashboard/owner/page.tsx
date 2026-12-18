@@ -13,11 +13,18 @@ import {
   type DailyReport,
   type DailyRollup,
 } from '@/lib/reports/daily'
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatDateRange, formatTime, formatPercent } from '@/lib/format'
 import {
-  ArrowUpRight, ArrowDownRight, RefreshCw, AlertTriangle,
-  TrendingUp, Bed, Coffee, Dumbbell, Shirt, Wrench, ShoppingBag, SprayCan, FileWarning, ChevronRight,
+  AlertTriangle, BedDouble, Coffee, Dumbbell, Shirt, Wrench, ShoppingBag, SprayCan, FileWarning, Wallet,
 } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { Money, MoneyDelta, PercentDelta } from '@/components/ui/money'
+import { ListRow } from '@/components/ui/list-row'
+import { LinkSegmentedControl } from '@/components/ui/segmented-control'
+import { Button } from '@/components/ui/button'
+import { Alert, EmptyState } from '@/components/ui/feedback'
 import { RefreshButton } from '@/components/dashboard/refresh-button'
 import { ExportCsvButton } from '@/components/dashboard/export-csv-button'
 
@@ -63,13 +70,13 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
     primary    = await getDailyReport(tenantId, today)
     comparison = await getDailyReport(tenantId, yesterday)
     primaryDate = today
-    rangeLabel = 'Today'
+    rangeLabel = `Today · ${formatDate(today, 'weekday')}`
     exportFrom = today; exportTo = today
   } else if (tab === 'yesterday') {
     primary    = await getDailyReport(tenantId, yesterday)
     comparison = await getDailyReport(tenantId, isoMinus(today, 2))
     primaryDate = yesterday
-    rangeLabel = 'Yesterday'
+    rangeLabel = `Yesterday · ${formatDate(yesterday, 'weekday')}`
     exportFrom = yesterday; exportTo = yesterday
   } else if (tab === 'week') {
     const start7   = isoMinus(today, 6)
@@ -79,7 +86,7 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
     prevRangeRows  = await listDailyReports(tenantId, start14, end14)
     rollup         = rollupReports(rangeRows)
     prevRollup     = rollupReports(prevRangeRows)
-    rangeLabel     = `Last 7 days · ${start7} → ${today}`
+    rangeLabel     = `Last 7 days · ${formatDateRange(start7, today)}`
     exportFrom = start7; exportTo = today
   } else {
     const start30  = isoMinus(today, 29)
@@ -89,7 +96,7 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
     prevRangeRows  = await listDailyReports(tenantId, start60, end60)
     rollup         = rollupReports(rangeRows)
     prevRollup     = rollupReports(prevRangeRows)
-    rangeLabel     = `Last 30 days · ${start30} → ${today}`
+    rangeLabel     = `Last 30 days · ${formatDateRange(start30, today)}`
     exportFrom = start30; exportTo = today
   }
 
@@ -111,39 +118,38 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wider text-text-tertiary">
-          {tenantName} · Owner view
-        </p>
-        <h1 className="text-2xl font-bold text-text-primary">Daily operations</h1>
-        <p className="text-sm text-text-secondary">{rangeLabel}</p>
-      </header>
-
-      <DateTabs current={tab} />
-
-      {/* Hero */}
-      <HeroCard
-        primary={primary}
-        comparison={comparison}
-        rollup={rollup}
-        prevRollup={prevRollup}
-        ranged={ranged}
-        sdlwDelta={sdlwDelta}
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Owner view"
+        description={`${tenantName} · ${rangeLabel}`}
+        actions={
+          <>
+            <ExportCsvButton from={exportFrom} to={exportTo} />
+            <RefreshButton date={primaryDate} />
+          </>
+        }
+        toolbar={<PeriodSwitch current={tab} />}
       />
 
-      {/* KPI strip */}
-      <KpiStrip
-        primary={primary}
-        rollup={rollup}
-        ranged={ranged}
-      />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <div className="min-w-0 lg:col-span-3">
+          <HeroCard
+            primary={primary}
+            comparison={comparison}
+            rollup={rollup}
+            prevRollup={prevRollup}
+            ranged={ranged}
+            sdlwDelta={sdlwDelta}
+          />
+        </div>
+        <div className="min-w-0 lg:col-span-2">
+          <RevenueByMethod primary={primary} rollup={rollup} ranged={ranged} />
+        </div>
+      </div>
 
-      {/* Revenue breakdown */}
-      <RevenueByMethod primary={primary} rollup={rollup} ranged={ranged} />
+      <KpiStrip primary={primary} rollup={rollup} ranged={ranged} />
 
-      {/* Two-column on desktop: activity + open issues */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
         <ActivityCard primary={primary} rollup={rollup} ranged={ranged} primaryDate={primaryDate} />
         <OpenIssuesCard primary={primary} ranged={ranged} />
       </div>
@@ -151,47 +157,30 @@ export default async function OwnerDashboardPage({ searchParams }: PageProps) {
       {/* Outlook (only meaningful for today/yesterday) */}
       {!ranged && primary && <OutlookCard primary={primary} />}
 
-      {/* Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <p className="text-[11px] text-text-tertiary">
-          {primary
-            ? `Snapshot taken ${new Date(primary.computed_at).toLocaleTimeString()}`
-            : 'No snapshot yet for this range'}
-        </p>
-        <div className="flex items-center gap-2">
-          <ExportCsvButton from={exportFrom} to={exportTo} />
-          <RefreshButton date={primaryDate} />
-        </div>
-      </div>
+      <p className="text-[13px] text-text-tertiary">
+        {primary
+          ? `Figures as of ${formatTime(primary.computed_at)} on ${formatDate(primary.computed_at)}. Refresh to recount.`
+          : 'No snapshot yet for this period.'}
+      </p>
     </div>
   )
 }
 
-/* ── Date tabs ───────────────────────────────────────────────────────────── */
+/* ── Period switch ───────────────────────────────────────────────────────── */
 
-function DateTabs({ current }: { current: TabKey }) {
+function PeriodSwitch({ current }: { current: TabKey }) {
   const tabs: { key: TabKey; label: string }[] = [
     { key: 'today',     label: 'Today' },
     { key: 'yesterday', label: 'Yesterday' },
-    { key: 'week',      label: 'Last 7 days' },
-    { key: 'month',     label: 'Last 30 days' },
+    { key: 'week',      label: '7 days' },
+    { key: 'month',     label: '30 days' },
   ]
   return (
-    <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface-sunken p-1">
-      {tabs.map(t => (
-        <Link
-          key={t.key}
-          href={`/dashboard/owner?tab=${t.key}`}
-          className={`flex-1 min-w-[100px] rounded-md py-1.5 text-center text-xs font-medium transition-colors ${
-            current === t.key
-              ? 'bg-surface shadow-sm text-text-primary'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          {t.label}
-        </Link>
-      ))}
-    </div>
+    <LinkSegmentedControl
+      aria-label="Period"
+      className="w-full sm:w-auto sm:self-start"
+      items={tabs.map((t) => ({ href: `/dashboard/owner?tab=${t.key}`, label: t.label, active: current === t.key }))}
+    />
   )
 }
 
@@ -214,61 +203,70 @@ function HeroCard({
     ? (prevRollup?.revenue_total ?? 0)
     : (comparison?.revenue_total ?? 0)
 
-  const d   = deltaVs(current, previous)
-  const up  = d.pct >= 0
-  const sdlwUp = sdlwDelta >= 0
+  const d = deltaVs(current, previous)
+
+  const streams: { icon: React.ReactNode; label: string; amount: number | null; color?: string }[] = [
+    { icon: <BedDouble />,   label: 'Rooms',    amount: ranged ? rollup?.revenue_rooms ?? 0  : primary?.revenue_rooms ?? 0,  color: 'bg-chart-1' },
+    { icon: <Coffee />,      label: 'Food',     amount: ranged ? rollup?.revenue_food ?? 0   : primary?.revenue_food ?? 0,   color: 'bg-chart-2' },
+    { icon: <Dumbbell />,    label: 'Walk-in',  amount: ranged ? rollup?.revenue_walkin ?? 0 : primary?.revenue_walkin ?? 0, color: 'bg-chart-3' },
+    { icon: <ShoppingBag />, label: 'Shop',     amount: ranged ? rollup?.revenue_pos ?? 0    : primary?.revenue_pos ?? 0,    color: 'bg-chart-4' },
+    { icon: <Wallet />,      label: 'Deposits', amount: ranged ? null : primary?.revenue_deposits ?? 0 },
+  ]
+  // Revenue mix bar: the four income streams (deposits are held, not earned)
+  const mix = streams.filter((st) => st.color && (st.amount ?? 0) > 0)
+  const mixTotal = mix.reduce((sum, st) => sum + (st.amount ?? 0), 0)
 
   return (
-    <div className="rounded-2xl border border-border bg-gradient-to-br from-surface to-surface-raised p-6 space-y-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-text-tertiary">Revenue</p>
-          <p className="mt-1 text-4xl font-bold text-text-primary tracking-tight">
-            {formatGHS(current)}
-          </p>
-        </div>
-        <TrendingUp className="h-6 w-6 text-text-tertiary" />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-4">
-        <div className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-          up ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'
-        }`}>
-          {up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-          {up ? '+' : ''}{d.pct.toFixed(1)}%
-          <span className="text-text-tertiary">vs {ranged ? 'prev period' : 'yesterday'}</span>
-        </div>
-
-        {!ranged && (
-          <div className="text-xs text-text-tertiary">
-            <span className={sdlwUp ? 'text-success' : 'text-danger'}>
-              {sdlwUp ? '+' : ''}{formatGHS(sdlwDelta)}
+    <Card className="flex h-full flex-col overflow-hidden">
+      <div className="px-4 pt-4 sm:px-6 sm:pt-5">
+        <h2 className="text-[13px] font-medium text-text-secondary">Revenue</h2>
+        <p className="num mt-1 font-display text-[32px] font-semibold leading-10 tracking-[-0.02em] text-text-primary">
+          <Money value={current} />
+        </p>
+        <div className="mb-5 mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-text-tertiary">
+          <span className="inline-flex items-center gap-1.5">
+            <PercentDelta value={d.pct} />
+            {/* Direction in words as well as colour and arrow */}
+            {d.pct > 0 ? 'up' : d.pct < 0 ? 'down' : 'no change'} vs {ranged ? 'previous period' : 'the day before'}
+          </span>
+          {!ranged && (
+            <span className="inline-flex items-center gap-1.5">
+              <MoneyDelta value={sdlwDelta} />
+              {sdlwDelta > 0 ? 'more than' : sdlwDelta < 0 ? 'less than' : 'same as'} the same day last week
             </span>
-            {' '}vs same day last week
+          )}
+        </div>
+      </div>
+      {mixTotal > 0 && (
+        <div className="px-4 pb-4 sm:px-6 sm:pb-5">
+          <p className="mb-2 text-xs text-text-tertiary">Where it came from</p>
+          <div
+            className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full"
+            role="img"
+            aria-label={mix.map((st) => `${st.label} ${Math.round(((st.amount ?? 0) / mixTotal) * 100)}%`).join(', ')}
+          >
+            {mix.map((st) => (
+              <div key={st.label} className={st.color} style={{ width: `${((st.amount ?? 0) / mixTotal) * 100}%` }} />
+            ))}
           </div>
-        )}
-      </div>
-
-      {/* Stream breakdown */}
-      <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-5">
-        <StreamPill icon={<Bed className="h-3 w-3" />}    label="Rooms"    amount={ranged ? rollup?.revenue_rooms ?? 0   : primary?.revenue_rooms ?? 0} />
-        <StreamPill icon={<Coffee className="h-3 w-3" />} label="Food"     amount={ranged ? rollup?.revenue_food ?? 0    : primary?.revenue_food ?? 0} />
-        <StreamPill icon={<Dumbbell className="h-3 w-3" />} label="Walk-in" amount={ranged ? rollup?.revenue_walkin ?? 0 : primary?.revenue_walkin ?? 0} />
-        <StreamPill icon={<ShoppingBag className="h-3 w-3" />} label="POS"    amount={ranged ? rollup?.revenue_pos ?? 0    : primary?.revenue_pos ?? 0} />
-        <StreamPill icon={<Shirt className="h-3 w-3" />}  label="Deposits" amount={!ranged ? (primary?.revenue_deposits ?? 0) : 0} dim={ranged} />
-      </div>
-    </div>
-  )
-}
-
-function StreamPill({ icon, label, amount, dim }: { icon: React.ReactNode; label: string; amount: number; dim?: boolean }) {
-  return (
-    <div className={`rounded-lg border border-border bg-surface px-3 py-2 ${dim ? 'opacity-50' : ''}`}>
-      <div className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-text-tertiary">
-        {icon}{label}
-      </div>
-      <p className="mt-0.5 font-mono text-sm font-semibold text-text-primary">{formatGHS(amount)}</p>
-    </div>
+        </div>
+      )}
+      <dl className="-mb-px -mr-px mt-auto grid grid-cols-2 border-t border-border-muted pt-0 sm:grid-cols-5 [&>*]:shadow-[inset_-1px_-1px_0_hsl(var(--color-border-muted))]">
+        {streams.map((st) => (
+          <div key={st.label} className="min-w-0 px-4 py-3 last:col-span-2 sm:px-5 sm:last:col-span-1">
+            <dt className="flex items-center gap-1.5 text-xs text-text-tertiary [&_svg]:size-3.5">
+              {st.color
+                ? <span className={`size-2.5 shrink-0 rounded-[3px] ${st.color}`} aria-hidden="true" />
+                : <span aria-hidden="true">{st.icon}</span>}
+              {st.label}
+            </dt>
+            <dd className="num mt-0.5 text-sm font-semibold text-text-primary">
+              {st.amount === null ? <span className="font-normal text-text-tertiary" title="Deposits are counted per day">—</span> : <Money value={st.amount} />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   )
 }
 
@@ -282,66 +280,60 @@ function KpiStrip({
   ranged:  boolean
 }) {
   if (!primary && !ranged) return null
+  const cashAlert = hasCashAlert(primary, rollup, ranged)
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <KpiCard
+    <StatStrip columns={4}>
+      <Stat
         label="Occupancy"
         value={
           ranged
-            ? `${(rollup?.occupancy_pct_avg ?? 0).toFixed(1)}%`
-            : `${primary?.occupancy_pct ?? 0}%`
+            ? formatPercent(rollup?.occupancy_pct_avg ?? 0, 1)
+            : formatPercent(primary?.occupancy_pct ?? 0, 1)
         }
-        sub={
+        hint={
           ranged
-            ? 'Avg over period'
-            : `${primary?.rooms_occupied ?? 0}/${primary?.rooms_total ?? 0} rooms`
+            ? 'Average over the period'
+            : `${primary?.rooms_occupied ?? 0} of ${primary?.rooms_total ?? 0} rooms`
         }
         href="/rooms"
       />
-      <KpiCard
-        label="Movement"
+      <Stat
+        label="Check-ins / check-outs"
         value={
           ranged
-            ? `+${rollup?.arrivals ?? 0} / -${rollup?.departures ?? 0}`
-            : `+${primary?.arrivals_today ?? 0} / -${primary?.departures_today ?? 0}`
+            ? `${rollup?.arrivals ?? 0} / ${rollup?.departures ?? 0}`
+            : `${primary?.arrivals_today ?? 0} / ${primary?.departures_today ?? 0}`
         }
-        sub={
-          ranged
-            ? 'in / out total'
-            : `${primary?.no_shows_today ?? 0} no-show`
-        }
+        hint={ranged ? 'In and out, total' : `${primary?.no_shows_today ?? 0} no-show${primary?.no_shows_today === 1 ? '' : 's'}`}
         href="/bookings"
       />
-      <KpiCard
-        label="Cash variance"
-        value={ranged ? formatGHS(rollup?.cash_variance ?? 0) : formatGHS(primary?.cash_variance ?? 0)}
-        sub={
+      <Stat
+        label="Cash difference"
+        value={<Money value={ranged ? rollup?.cash_variance ?? 0 : primary?.cash_variance ?? 0} sign="always" />}
+        tone={cashAlert ? 'warning' : 'default'}
+        hint={
           ranged
-            ? `${rollup?.days ?? 0} days`
+            ? `Over ${rollup?.days ?? 0} days`
             : variancePctLabel(primary?.cash_expected ?? 0, primary?.cash_variance ?? 0)
         }
         href="/shift-closeout/review"
-        tone={hasCashAlert(primary, rollup, ranged) ? 'warn' : 'normal'}
       />
-      <KpiCard
+      <Stat
         label="Walk-ins"
         value={String(ranged ? rollup?.walkin_count ?? 0 : primary?.walkin_count ?? 0)}
-        sub={
-          ranged
-            ? `${rollup?.food_orders_count ?? 0} food orders`
-            : `${primary?.food_orders_count ?? 0} food orders`
-        }
+        hint={`${ranged ? rollup?.food_orders_count ?? 0 : primary?.food_orders_count ?? 0} food orders`}
         href="/visitors"
       />
-    </div>
+    </StatStrip>
   )
 }
 
 function variancePctLabel(expected: number, variance: number) {
-  if (expected === 0) return variance === 0 ? 'balanced' : 'unmatched'
+  if (expected === 0) return variance === 0 ? 'Balanced' : 'Nothing expected'
+  if (variance === 0) return 'Balanced'
   const pct = (variance / expected) * 100
   const sign = pct >= 0 ? '+' : ''
-  return `${sign}${pct.toFixed(2)}%`
+  return `${sign}${pct.toFixed(2)}% of expected`
 }
 
 function hasCashAlert(primary: DailyReport | null, rollup: DailyRollup | null, ranged: boolean) {
@@ -352,87 +344,68 @@ function hasCashAlert(primary: DailyReport | null, rollup: DailyRollup | null, r
   return Math.abs(variance / expected) > 0.02              // > 2% of expected
 }
 
-function KpiCard({ label, value, sub, href, tone = 'normal' }: {
-  label: string; value: string; sub?: string; href?: string; tone?: 'normal' | 'warn'
-}) {
-  const inner = (
-    <div className={`rounded-xl border bg-surface p-4 transition-colors ${
-      tone === 'warn'
-        ? 'border-warning/30 hover:bg-warning-subtle/40'
-        : 'border-border hover:bg-surface-raised'
-    }`}>
-      <p className="text-[10px] uppercase tracking-wide text-text-tertiary">{label}</p>
-      <p className={`mt-1 text-lg font-bold ${tone === 'warn' ? 'text-warning-fg' : 'text-text-primary'}`}>
-        {value}
-      </p>
-      {sub && <p className="mt-0.5 text-[11px] text-text-tertiary">{sub}</p>}
-    </div>
-  )
-  return href ? <Link href={href}>{inner}</Link> : inner
-}
-
 /* ── Revenue by method ───────────────────────────────────────────────────── */
 
 function RevenueByMethod({ primary, rollup, ranged }: {
   primary: DailyReport | null; rollup: DailyRollup | null; ranged: boolean
 }) {
+  // Chart tokens, in the order of the stacked bar
   const buckets: { label: string; value: number; color: string }[] = ranged
     ? [
-        { label: 'Cash', value: rollup?.rev_cash ?? 0, color: 'bg-emerald-500' },
-        { label: 'MoMo', value: rollup?.rev_momo ?? 0, color: 'bg-amber-500' },
-        { label: 'Card', value: rollup?.rev_card ?? 0, color: 'bg-blue-500' },
-        { label: 'Bank', value: rollup?.rev_bank ?? 0, color: 'bg-purple-500' },
+        { label: 'MoMo', value: rollup?.rev_momo ?? 0, color: 'bg-chart-1' },
+        { label: 'Cash', value: rollup?.rev_cash ?? 0, color: 'bg-chart-2' },
+        { label: 'Card', value: rollup?.rev_card ?? 0, color: 'bg-chart-3' },
+        { label: 'Bank', value: rollup?.rev_bank ?? 0, color: 'bg-chart-4' },
       ]
     : [
-        { label: 'Cash', value: primary?.rev_cash ?? 0, color: 'bg-emerald-500' },
-        { label: 'MoMo', value: primary?.rev_momo ?? 0, color: 'bg-amber-500' },
-        { label: 'Card', value: primary?.rev_card ?? 0, color: 'bg-blue-500' },
-        { label: 'Bank', value: primary?.rev_bank ?? 0, color: 'bg-purple-500' },
+        { label: 'MoMo', value: primary?.rev_momo ?? 0, color: 'bg-chart-1' },
+        { label: 'Cash', value: primary?.rev_cash ?? 0, color: 'bg-chart-2' },
+        { label: 'Card', value: primary?.rev_card ?? 0, color: 'bg-chart-3' },
+        { label: 'Bank', value: primary?.rev_bank ?? 0, color: 'bg-chart-4' },
         ...(primary?.rev_online_other
-          ? [{ label: 'On account', value: primary.rev_online_other, color: 'bg-slate-400' }]
+          ? [{ label: 'On account', value: primary.rev_online_other, color: 'bg-chart-5' }]
           : []),
       ]
   const total = buckets.reduce((s, b) => s + b.value, 0)
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-text-primary">Revenue by method</h2>
-        <Link href="/reports/revenue" className="flex items-center gap-0.5 text-xs text-brand hover:underline">
-          See report <ChevronRight className="h-3 w-3" />
-        </Link>
-      </div>
+    <Card className="flex h-full flex-col">
+      <CardHeader
+        actions={
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/reports/revenue">See report</Link>
+          </Button>
+        }
+      >
+        <CardTitle as="h2">By payment method</CardTitle>
+      </CardHeader>
 
       {total === 0 ? (
-        <p className="rounded-lg border border-dashed border-border py-6 text-center text-xs text-text-tertiary">
-          No revenue recorded yet.
-        </p>
+        <EmptyState size="sm" icon={<Wallet />} title="No payments yet" description="Payments for this period show up here by method." />
       ) : (
-        <>
-          {/* Stacked bar */}
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
-            {buckets.map(b => {
+        <div className="flex flex-1 flex-col gap-4 px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+          <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label={buckets.filter((b) => b.value > 0).map((b) => `${b.label} ${Math.round((b.value / total) * 100)}%`).join(', ')}>
+            {buckets.map((b) => {
               const pct = (b.value / total) * 100
               if (pct < 0.1) return null
               return <div key={b.label} className={b.color} style={{ width: `${pct}%` }} />
             })}
           </div>
-
-          {/* Legend */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {buckets.map(b => (
-              <div key={b.label} className="flex items-center gap-2 text-xs">
-                <span className={`h-2 w-2 rounded-full ${b.color}`} />
-                <div>
-                  <p className="font-medium text-text-primary">{b.label}</p>
-                  <p className="font-mono text-text-tertiary">{formatGHS(b.value)}</p>
-                </div>
-              </div>
+          <ul role="list" className="flex flex-col divide-y divide-border-muted">
+            {buckets.map((b) => (
+              <li key={b.label} className="flex items-center gap-2.5 py-2 text-sm">
+                <span className={`size-2.5 shrink-0 rounded-[3px] ${b.color}`} aria-hidden="true" />
+                <span className="flex-1 text-text-secondary">{b.label}</span>
+                <span className="num w-10 text-right text-[13px] text-text-tertiary">
+                  {Math.round((b.value / total) * 100)}%
+                </span>
+                <span className="num w-28 text-right font-medium text-text-primary"><Money value={b.value} /></span>
+              </li>
             ))}
-          </div>
-        </>
+          </ul>
+        </div>
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -459,21 +432,17 @@ function ActivityCard({ primary, rollup, ranged, primaryDate }: {
         { label: 'Walk-in QR sales', value: primary?.walkin_count ?? 0,  href: `/visitors` },
       ]
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-      <h2 className="text-sm font-semibold text-text-primary">Activity</h2>
-      <div className="divide-y divide-border">
-        {rows.map(r => (
-          <Link key={r.label} href={r.href}
-                className="flex items-center justify-between py-2.5 text-sm hover:bg-surface-raised -mx-1 px-1 rounded-md transition-colors">
-            <span className="text-text-secondary">{r.label}</span>
-            <span className="flex items-center gap-1 font-semibold text-text-primary">
-              {r.value}
-              <ChevronRight className="h-3 w-3 text-text-tertiary" />
-            </span>
-          </Link>
+    <Card className="overflow-hidden">
+      <CardHeader className="pb-3 sm:pb-3">
+        <CardTitle as="h2">Activity</CardTitle>
+        <CardDescription>{ranged ? 'Totals for the period' : 'For the day'}</CardDescription>
+      </CardHeader>
+      <ul role="list" className="divide-y divide-border-muted border-t border-border-muted">
+        {rows.map((r) => (
+          <ListRow key={r.label} href={r.href} title={r.label} trailing={String(r.value)} className="min-h-12 py-1.5" />
         ))}
-      </div>
-    </div>
+      </ul>
+    </Card>
   )
 }
 
@@ -484,60 +453,58 @@ function OpenIssuesCard({ primary, ranged }: { primary: DailyReport | null; rang
   // current state so the owner sees what's outstanding right now.
   if (!primary) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-5">
-        <h2 className="text-sm font-semibold text-text-primary">Open issues</h2>
-        <p className="mt-3 text-xs text-text-tertiary">No snapshot yet.</p>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">Open issues</CardTitle>
+        </CardHeader>
+        <EmptyState size="sm" icon={<AlertTriangle />} title="No snapshot yet" description="Refresh to count what's open right now." />
+      </Card>
     )
   }
 
   const items: { label: string; value: number; icon: React.ReactNode; href: string; alert?: boolean }[] = [
-    { label: 'Maintenance open',   value: primary.maintenance_open,    icon: <Wrench className="h-3.5 w-3.5" />, href: '/maintenance?status=open' },
-    { label: 'Housekeeping pending', value: primary.housekeeping_pending, icon: <SprayCan className="h-3.5 w-3.5" />, href: '/housekeeping' },
-    { label: 'Laundry in progress', value: primary.laundry_in_progress, icon: <Shirt className="h-3.5 w-3.5" />, href: '/revenue-points' },
-    { label: 'Bank drafts pending', value: primary.bank_drafts_pending, icon: <FileWarning className="h-3.5 w-3.5" />, href: '/payments/drafts' },
-    { label: 'Anomalies (critical)', value: primary.anomalies_critical, icon: <AlertTriangle className="h-3.5 w-3.5" />, href: '/intelligence/anomalies', alert: primary.anomalies_critical > 0 },
-    { label: 'Overdue installments', value: primary.overdue_installments_count, icon: <FileWarning className="h-3.5 w-3.5" />, href: '/payments?overdue=true', alert: primary.overdue_installments_count > 0 },
+    { label: 'Maintenance open',     value: primary.maintenance_open,           icon: <Wrench />,        href: '/maintenance?status=open' },
+    { label: 'Housekeeping pending', value: primary.housekeeping_pending,       icon: <SprayCan />,      href: '/housekeeping' },
+    { label: 'Laundry in progress',  value: primary.laundry_in_progress,        icon: <Shirt />,         href: '/revenue-points' },
+    { label: 'Bank drafts pending',  value: primary.bank_drafts_pending,        icon: <FileWarning />,   href: '/payments/drafts' },
+    { label: 'Critical anomalies',   value: primary.anomalies_critical,         icon: <AlertTriangle />, href: '/intelligence/anomalies', alert: primary.anomalies_critical > 0 },
+    { label: 'Overdue instalments',  value: primary.overdue_installments_count, icon: <FileWarning />,   href: '/payments?overdue=true', alert: primary.overdue_installments_count > 0 },
   ]
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-text-primary">Open issues</h2>
-        {!ranged && <p className="text-[10px] text-text-tertiary">Live now</p>}
-      </div>
-      <div className="divide-y divide-border">
-        {items.map(i => (
-          <Link key={i.label} href={i.href}
-                className={`flex items-center justify-between py-2.5 text-sm -mx-1 px-1 rounded-md transition-colors ${
-                  i.alert ? 'hover:bg-warning-subtle/40' : 'hover:bg-surface-raised'
-                }`}>
-            <span className={`flex items-center gap-2 ${i.alert ? 'text-warning-fg' : 'text-text-secondary'}`}>
-              {i.icon}
-              {i.label}
-            </span>
-            <span className={`flex items-center gap-1 font-semibold ${i.alert ? 'text-warning-fg' : 'text-text-primary'}`}>
-              {i.value}
-              <ChevronRight className="h-3 w-3 text-text-tertiary" />
-            </span>
-          </Link>
+    <Card className="overflow-hidden">
+      <CardHeader className="pb-3 sm:pb-3">
+        <CardTitle as="h2">Open issues</CardTitle>
+        <CardDescription>{ranged ? 'Right now, not for the period' : 'Right now'}</CardDescription>
+      </CardHeader>
+      <ul role="list" className="divide-y divide-border-muted border-t border-border-muted">
+        {items.map((i) => (
+          <ListRow
+            key={i.label}
+            href={i.href}
+            leading={<span className={i.alert ? 'text-warning [&>svg]:size-4' : 'text-text-tertiary [&>svg]:size-4'}>{i.icon}</span>}
+            title={i.label}
+            trailing={<span className={i.alert ? 'text-warning' : undefined}>{String(i.value)}</span>}
+            className="min-h-12 py-1.5"
+          />
         ))}
-      </div>
+        {primary.outstanding_balance > 0 && (
+          <ListRow
+            leading={<span className="text-text-tertiary [&>svg]:size-4"><Wallet /></span>}
+            title="Outstanding balance"
+            trailing={<Money value={primary.outstanding_balance} />}
+            className="min-h-12 py-1.5"
+          />
+        )}
+      </ul>
       {primary.first_anomaly_msg && (
-        <div className="rounded-lg border border-warning/30 bg-warning-subtle/40 px-3 py-2 text-xs text-warning-fg">
-          <strong className="font-semibold">Latest critical: </strong>
-          {primary.first_anomaly_msg}
+        <div className="border-t border-border-muted p-4 sm:px-5">
+          <Alert tone="warning" title="Latest critical anomaly">
+            {primary.first_anomaly_msg}
+          </Alert>
         </div>
       )}
-      {primary.outstanding_balance > 0 && (
-        <div className="rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs text-text-secondary">
-          Outstanding receivable balance:{' '}
-          <span className="font-mono font-semibold text-text-primary">
-            {formatGHS(primary.outstanding_balance)}
-          </span>
-        </div>
-      )}
-    </div>
+    </Card>
   )
 }
 
@@ -545,23 +512,14 @@ function OpenIssuesCard({ primary, ranged }: { primary: DailyReport | null; rang
 
 function OutlookCard({ primary }: { primary: DailyReport }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-2">
-      <h2 className="text-sm font-semibold text-text-primary">Outlook</h2>
-      <div className="grid grid-cols-3 gap-3">
-        <Link href="/bookings?upcoming=7" className="rounded-lg border border-border bg-surface-raised p-3 hover:bg-surface-sunken transition-colors">
-          <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Arrivals · 7 d</p>
-          <p className="mt-1 text-lg font-bold text-text-primary">{primary.arrivals_next_7d}</p>
-        </Link>
-        <Link href="/bookings/renewals" className="rounded-lg border border-border bg-surface-raised p-3 hover:bg-surface-sunken transition-colors">
-          <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Renewals · 30 d</p>
-          <p className="mt-1 text-lg font-bold text-text-primary">{primary.renewals_due_30d}</p>
-        </Link>
-        <Link href="/bookings/renewals" className="rounded-lg border border-border bg-surface-raised p-3 hover:bg-surface-sunken transition-colors">
-          <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Lease expiry · 30 d</p>
-          <p className="mt-1 text-lg font-bold text-text-primary">{primary.lease_expiry_30d}</p>
-        </Link>
-      </div>
-    </div>
+    <section aria-labelledby="outlook-heading" className="flex flex-col gap-2">
+      <h2 id="outlook-heading" className="px-1 text-[13px] font-semibold text-text-secondary">Coming up</h2>
+      <StatStrip columns={3}>
+        <Stat label="Arrivals, next 7 days" value={primary.arrivals_next_7d} href="/bookings?upcoming=7" />
+        <Stat label="Renewals, next 30 days" value={primary.renewals_due_30d} href="/bookings/renewals" />
+        <Stat label="Leases ending, next 30 days" value={primary.lease_expiry_30d} href="/bookings/renewals" />
+      </StatStrip>
+    </section>
   )
 }
 

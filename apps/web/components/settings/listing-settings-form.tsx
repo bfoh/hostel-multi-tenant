@@ -1,9 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import Link from 'next/link'
-import { Loader2, ExternalLink, AlertTriangle } from 'lucide-react'
-import { formatGHS } from '@/lib/utils'
+import { ExternalLink } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { SwitchField } from '@/components/ui/switch'
+import { RadioGroup, RadioCard } from '@/components/ui/radio'
+import { Alert } from '@/components/ui/feedback'
+import { FormSection, FormGrid } from '@/components/ui/form-layout'
+import { Money } from '@/components/ui/money'
+import { toast } from '@/components/ui/toaster'
+import { SettingsCard } from './settings-card'
 
 const GHANA_REGIONS = [
   'Ahafo', 'Ashanti', 'Bono', 'Bono East', 'Central', 'Eastern',
@@ -30,8 +39,6 @@ interface Props {
   isHotel?:                   boolean
 }
 
-const inputCls = 'w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors'
-
 export function ListingSettingsForm({
   slug, initialListed, initialOnlineBookingEnabled, initialPaymentMode, initialCity, initialRegion, hasPayoutAccount, categories, isHotel,
 }: Props) {
@@ -43,10 +50,31 @@ export function ListingSettingsForm({
   const [region,              setRegion]               = useState(initialRegion ?? '')
   const [saving,              setSaving]               = useState(false)
   const [error,               setError]                = useState('')
-  const [success,             setSuccess]              = useState('')
+  // What the server last saved, so we can tell whether anything is unsaved.
+  const [savedState, setSavedState] = useState({
+    listed: initialListed, onlineBookingEnabled: initialOnlineBookingEnabled, paymentMode: initialPaymentMode,
+    city: initialCity ?? '', region: initialRegion ?? '',
+  })
+  const current = { listed, onlineBookingEnabled, paymentMode, city, region }
+  const dirty = (Object.keys(savedState) as (keyof typeof savedState)[]).some((k) => savedState[k] !== current[k])
+
+  // Keep a focused control clear of the unsaved-changes bar (and the phone
+  // tab bar under it): if it would end up underneath, centre it instead.
+  const barRef = useRef<HTMLDivElement>(null)
+  function keepFocusVisible(e: React.FocusEvent<HTMLDivElement>) {
+    const bar = barRef.current
+    if (!bar) return
+    const r = (e.target as HTMLElement).getBoundingClientRect()
+    if (r.bottom > bar.getBoundingClientRect().top - 8) (e.target as HTMLElement).scrollIntoView({ block: 'center' })
+  }
+
+  function discard() {
+    setListed(savedState.listed); setOnlineBookingEnabled(savedState.onlineBookingEnabled)
+    setPaymentMode(savedState.paymentMode); setCity(savedState.city); setRegion(savedState.region); setError('')
+  }
 
   async function save() {
-    setSaving(true); setError(''); setSuccess('')
+    setSaving(true); setError('')
     try {
       const res = await fetch('/api/settings/listing', {
         method:  'PATCH',
@@ -61,7 +89,8 @@ export function ListingSettingsForm({
       })
       const data = await res.json()
       if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : data.message ?? 'Failed to save')
-      setSuccess('Listing settings saved.')
+      setSavedState({ ...current })
+      toast.success('Listing saved')
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -72,174 +101,145 @@ export function ListingSettingsForm({
   const marketplaceUrl = `https://${process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'}/listing/${slug}`
 
   return (
-    <div className="space-y-6">
-      {error   && <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>}
-      {success && <p className="rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm text-success">{success}</p>}
-
-      {/* Public marketplace visibility */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-text-primary">List on the Beddilo marketplace</p>
-            <p className="mt-0.5 text-xs text-text-secondary">
-              Prospective guests can find and book your rooms directly, free — even after your trial ends.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={listed}
-            onClick={() => setListed(!listed)}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${listed ? 'bg-brand' : 'bg-border'}`}
-          >
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${listed ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-          </button>
-        </div>
+    <div onFocusCapture={keepFocusVisible}>
+    <SettingsCard
+      hint={
+        error ? <span role="alert" className="text-danger">{error}</span>
+        : dirty ? 'You have unsaved changes. Nothing changes on your listing until you save.'
+        : 'All changes saved. Switches and choices here take effect only when you save.'
+      }
+      footer={<Button type="button" loading={saving} disabled={!dirty} onClick={save}>Save listing</Button>}
+    >
+      <FormSection layout="split" title="Visibility" description="Whether guests can find you on the Beddilo marketplace. Takes effect when you save.">
+        <SwitchField
+          label="List on the Beddilo marketplace"
+          description="Guests can find and book your rooms directly, free, even after your trial ends."
+          checked={listed}
+          onCheckedChange={(v) => setListed(v)}
+        />
         {listed && (
           <a
             href={marketplaceUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+            className="inline-flex min-h-11 w-fit items-center gap-1 text-[13px] font-medium text-brand-text underline-offset-4 hover:underline md:min-h-0"
           >
-            View your public listing <ExternalLink className="h-3 w-3" />
+            View your public listing <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
         )}
-      </div>
-
-      {/* Online booking pause */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-text-primary">Accept online bookings</p>
-            <p className="mt-0.5 text-xs text-text-secondary">
-              Turn off to pause new online bookings without unlisting your {nounSingular} — your rooms stay
-              visible, but the booking page shows none available until you turn this back on. Useful when
-              you've taken enough offline bookings and need time to allocate rooms before opening back up.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={onlineBookingEnabled}
-            onClick={() => setOnlineBookingEnabled(!onlineBookingEnabled)}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${onlineBookingEnabled ? 'bg-brand' : 'bg-border'}`}
-          >
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${onlineBookingEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-          </button>
-        </div>
+        <SwitchField
+          label="Accept online bookings"
+          description={`Turn this off to pause new online bookings without unlisting your ${nounSingular}. Rooms stay visible but show as unavailable, which gives you time to allocate rooms after a rush of offline bookings.`}
+          checked={onlineBookingEnabled}
+          onCheckedChange={(v) => setOnlineBookingEnabled(v)}
+        />
         {!onlineBookingEnabled && (
-          <p className="rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2 text-xs text-warning-fg">
-            Online booking is currently paused. Guests who visit your booking page will see "no rooms available"
-            and a prompt to contact you directly.
-          </p>
+          <Alert tone="warning">
+            {savedState.onlineBookingEnabled
+              ? 'Online booking will pause when you save. Guests who visit your booking page will see that no rooms are available and will be asked to contact you.'
+              : 'Online booking is paused. Guests who visit your booking page see that no rooms are available and are asked to contact you.'}
+          </Alert>
         )}
-      </div>
+      </FormSection>
 
-      {/* Guest checkout mode */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Guest checkout mode</p>
-        <p className="text-xs text-text-secondary">
-          How guests pay when they book your rooms from the public listing.
-        </p>
+      <FormSection layout="split" title="Guest checkout" description="How guests pay when they book from your public listing.">
         {paymentMode === 'online' && !hasPayoutAccount && (
-          <div role="status" className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2.5 text-xs text-warning-fg">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <p>
-              <span className="font-semibold">Online payment isn&apos;t active yet.</span>{' '}
-              Until you connect a payout account, guests reserve and pay you at the {nounSingular}.{' '}
-              <Link href="/settings/payouts" className="font-semibold underline underline-offset-2">
-                Connect payout account
-              </Link>
-            </p>
-          </div>
+          <Alert
+            tone="warning"
+            title="Online payment isn’t active yet"
+            action={
+              <Button asChild variant="secondary" size="sm">
+                <Link href="/settings/payouts">Connect payout account</Link>
+              </Button>
+            }
+          >
+            Until you connect a payout account, guests reserve and pay you at the {nounSingular}.
+          </Alert>
         )}
-        <div className="space-y-2">
-          <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm cursor-pointer has-[:checked]:border-brand has-[:checked]:bg-brand/5">
-            <input
-              type="radio"
-              name="payment_mode"
-              className="mt-0.5"
-              checked={paymentMode === 'online'}
-              disabled={!hasPayoutAccount}
-              onChange={() => setPaymentMode('online')}
-            />
-            <span>
-              <span className="font-medium text-text-primary">Pay online at booking</span>
-              <span className="block text-xs text-text-secondary">
-                Guest pays via Paystack when they book. Charged to your connected payout account.
-                {!hasPayoutAccount && ' Connect a payout bank account first to enable this.'}
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm cursor-pointer has-[:checked]:border-brand has-[:checked]:bg-brand/5">
-            <input
-              type="radio"
-              name="payment_mode"
-              className="mt-0.5"
-              checked={paymentMode === 'pay_at_hostel'}
-              onChange={() => setPaymentMode('pay_at_hostel')}
-            />
-            <span>
-              <span className="font-medium text-text-primary">Reserve now, pay at the {nounSingular}</span>
-              <span className="block text-xs text-text-secondary">
-                Booking is confirmed immediately with no online payment; guest pays on arrival.
-              </span>
-            </span>
-          </label>
-        </div>
-      </div>
+        <RadioGroup
+          name="payment_mode"
+          legend="Payment"
+          hideLegend
+          layout="cards"
+          columns={1}
+          value={paymentMode}
+          onValueChange={(v) => setPaymentMode(v as 'online' | 'pay_at_hostel')}
+        >
+          <RadioCard
+            value="online"
+            disabled={!hasPayoutAccount}
+            label="Pay online when booking"
+            description={`Guests pay through Paystack when they book, into your payout account.${!hasPayoutAccount ? ' Connect a payout account first to turn this on.' : ''}`}
+          />
+          <RadioCard
+            value="pay_at_hostel"
+            label={`Reserve now, pay at the ${nounSingular}`}
+            description="The booking is confirmed at once with no online payment. Guests pay when they arrive."
+          />
+        </RadioGroup>
+      </FormSection>
 
-      {/* Location */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Location</p>
-        <p className="text-xs text-text-secondary">Used for search and filtering on the public marketplace.</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary">City / area</label>
-            <input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Kumasi" maxLength={100} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary">Region</label>
-            <select className={inputCls} value={region} onChange={(e) => setRegion(e.target.value)}>
-              <option value="">Select a region</option>
+      <FormSection layout="split" title="Location" description="Used for search and filters on the marketplace.">
+        <FormGrid>
+          <Field label="City or area">
+            <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Kumasi" maxLength={100} />
+          </Field>
+          <Field label="Region">
+            <NativeSelect value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Choose a region">
               {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+      </FormSection>
+
+      <FormSection layout="split" title="Prices" description="Room prices shown on your listing.">
+        {categories.length === 0 ? (
+          <p className="text-sm text-text-secondary">
+            No room types yet. <Link href="/rooms/categories" className="font-medium text-brand-text underline-offset-4 hover:underline">Add room types</Link> to show prices.
+          </p>
+        ) : (
+          <div className="overflow-hidden rounded-md border border-border">
+            <ul className="divide-y divide-border-muted">
+              {categories.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm">
+                  <span className="min-w-0 truncate text-text-primary">{c.name}</span>
+                  <span className="shrink-0 text-text-secondary">
+                    <Money value={c.base_rate} className="font-medium text-text-primary" /> / {c.rate_unit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <Link href="/rooms/categories" className="inline-flex min-h-11 w-fit items-center text-[13px] font-medium text-brand-text underline-offset-4 hover:underline md:min-h-0">
+          Edit prices
+        </Link>
+      </FormSection>
+    </SettingsCard>
+
+    {/* Unsaved-changes bar: fixed above the phone tab bar (and the safe
+        area); sticky at the bottom of the content column on desktop. */}
+    {dirty && (
+      <>
+        <div aria-hidden="true" className="h-24 lg:hidden" />
+        <div
+          ref={barRef}
+          data-sticky-footer=""
+          role="region"
+          aria-label="Unsaved changes"
+          className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-30 border-t border-border bg-surface px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] lg:sticky lg:inset-x-auto lg:bottom-0 lg:mt-6 lg:border-0 lg:bg-background lg:px-0 lg:pb-6 lg:pt-3 lg:shadow-none"
+        >
+          <div className="flex min-w-0 items-center gap-3 lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:px-5 lg:py-3 lg:shadow-md">
+            <p className="min-w-0 flex-1 text-sm text-text-secondary">
+              <span className="font-medium text-text-primary">Unsaved changes</span>
+              <span className="hidden sm:inline"> to your listing</span>
+            </p>
+            <Button type="button" variant="ghost" onClick={discard} disabled={saving}>Discard</Button>
+            <Button type="button" loading={saving} onClick={save}>Save</Button>
           </div>
         </div>
-      </div>
-
-      {/* Prices preview */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-text-primary">Room prices shown on your listing</p>
-          <Link href="/rooms/categories" className="text-xs font-medium text-brand hover:underline">
-            Edit prices
-          </Link>
-        </div>
-        {categories.length === 0 ? (
-          <p className="text-sm text-text-secondary">No room types configured yet.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {categories.map((c) => (
-              <li key={c.id} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-text-primary">{c.name}</span>
-                <span className="font-medium text-text-secondary">
-                  {formatGHS(c.base_rate)} / {c.rate_unit}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <button
-        onClick={save}
-        disabled={saving}
-        className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-      >
-        {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
-      </button>
+      </>
+    )}
     </div>
   )
 }

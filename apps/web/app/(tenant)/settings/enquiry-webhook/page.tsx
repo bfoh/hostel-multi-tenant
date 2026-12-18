@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { EnquiryWebhookClient } from '@/components/settings/enquiry-webhook-client'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'Website Enquiry Webhook' }
+export const metadata: Metadata = { title: 'Enquiry form webhook' }
 export const dynamic = 'force-dynamic'
 
 export default async function EnquiryWebhookPage() {
@@ -29,25 +29,19 @@ export default async function EnquiryWebhookPage() {
   const webhookUrl = `${appUrl}/api/webhooks/enquiry/${data.slug}`
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <Link
-          href="/settings"
-          className="inline-flex items-center gap-1 text-xs text-text-tertiary hover:text-text-primary"
-        >
-          <ChevronLeft className="h-3 w-3" />
-          Back to Settings
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold text-text-primary">Website Enquiry Webhook</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Lets external form services (Readdy.ai, FormBold, Zapier, custom scripts) post enquiries
-          straight into the dashboard. Submissions appear under{' '}
-          <Link href="/waiting-list?source=website" className="text-brand underline">
-            Waiting List & Enquiries
-          </Link>{' '}
-          with the <strong>Website</strong> source.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Enquiry form webhook"
+        description={
+          <>
+            Lets form tools on your website (Readdy.ai, FormBold, Zapier or your own code) send enquiries straight into Beddilo. They appear under{' '}
+            <Link href="/waiting-list?source=website" className="font-medium text-brand-text underline-offset-4 hover:underline">
+              Waiting list and enquiries
+            </Link>{' '}
+            marked as from your website.
+          </>
+        }
+      />
 
       <EnquiryWebhookClient
         webhookUrl={webhookUrl}

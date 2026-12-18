@@ -2,7 +2,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Save } from 'lucide-react'
+import Link from 'next/link'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { MoneyInput } from '@/components/ui/money-input'
+import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
 
 interface Room { id: string; room_number: string; block: string | null }
 
@@ -32,12 +40,9 @@ const CATEGORIES = ['general', 'furniture', 'appliance', 'electronics', 'fixture
 const CONDITIONS  = ['excellent', 'good', 'fair', 'poor']
 const STATUSES    = ['active', 'maintenance', 'disposed', 'lost']
 
-const inputCls = 'w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors'
-const labelCls = 'block text-sm font-medium text-text-primary mb-1'
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><label className={labelCls}>{label}</label>{children}</div>
-}
+const NAME_REQUIRED = 'Give the asset a name.'
+const label = (v: string) => v.charAt(0).toUpperCase() + v.slice(1)
+const STATUS_LABEL: Record<string, string> = { active: 'In use', maintenance: 'In repair', disposed: 'Disposed', lost: 'Lost' }
 
 export function AssetForm({ rooms, initial }: Props) {
   const router = useRouter()
@@ -63,7 +68,7 @@ export function AssetForm({ rooms, initial }: Props) {
   const [error,  setError]  = useState('')
 
   async function save() {
-    if (!name.trim()) { setError('Asset name is required.'); return }
+    if (!name.trim()) { setError(NAME_REQUIRED); return }
     setSaving(true)
     setError('')
     try {
@@ -92,6 +97,7 @@ export function AssetForm({ rooms, initial }: Props) {
       const data = await res.json()
       if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to save')
 
+      toast.success(isEdit ? 'Asset saved' : 'Asset added', name.trim())
       router.push('/assets')
       router.refresh()
     } catch (e: any) {
@@ -102,104 +108,93 @@ export function AssetForm({ rooms, initial }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      {error && <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>}
+    <form
+      onSubmit={(e) => { e.preventDefault(); save() }}
+      className="flex flex-col gap-6"
+      noValidate
+    >
+      {error && error !== NAME_REQUIRED && <Alert tone="danger">{error}</Alert>}
 
-      {/* Identity */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Asset Details</h3>
-        <Field label="Name *">
-          <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Dining table" maxLength={120} />
+      <FormSection title="What it is">
+        <Field label="Name" required error={error === NAME_REQUIRED && !name.trim() ? error : undefined}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Dining table" maxLength={120} required />
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <FormGrid>
           <Field label="Category">
-            <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
-            </select>
+            <NativeSelect value={category} onChange={(e) => setCategory(e.target.value)}>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{label(c)}</option>)}
+            </NativeSelect>
           </Field>
           <Field label="Condition">
-            <select className={inputCls} value={condition} onChange={(e) => setCondition(e.target.value)}>
-              {CONDITIONS.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
-            </select>
+            <NativeSelect value={condition} onChange={(e) => setCondition(e.target.value)}>
+              {CONDITIONS.map((c) => <option key={c} value={c}>{label(c)}</option>)}
+            </NativeSelect>
           </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
           <Field label="Brand">
-            <input className={inputCls} value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Samsung" maxLength={80} />
+            <Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Samsung" maxLength={80} />
           </Field>
           <Field label="Model">
-            <input className={inputCls} value={model} onChange={(e) => setModel(e.target.value)} placeholder="WW70T4540TE" maxLength={80} />
+            <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="WW70T4540TE" maxLength={80} />
           </Field>
-        </div>
+        </FormGrid>
         <Field label="Serial number">
-          <input className={inputCls} value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} placeholder="SN-XXXXXXXX" maxLength={80} />
+          <Input value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} maxLength={80} className="ref-number" />
         </Field>
         <Field label="Description">
-          <textarea rows={2} className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional notes about the asset…" maxLength={500} />
+          <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
         </Field>
-      </section>
+      </FormSection>
 
-      {/* Location */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Location</h3>
-        <Field label="Room (optional)">
-          <select className={inputCls} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-            <option value="">— Not assigned to a room —</option>
+      <FormSection title="Where it is" description="Pick a room, or describe the spot if it lives somewhere shared.">
+        <Field label="Room">
+          <NativeSelect value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+            <option value="">Not in a room</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
                 Room {r.room_number}{r.block ? ` (${r.block})` : ''}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
-        <Field label="Location note">
-          <input className={inputCls} value={locationNote} onChange={(e) => setLocationNote(e.target.value)} placeholder="e.g. Common room, near window" maxLength={200} />
+        <Field label="Spot">
+          <Input value={locationNote} onChange={(e) => setLocationNote(e.target.value)} placeholder="Common room, by the window" maxLength={200} />
         </Field>
-      </section>
+      </FormSection>
 
-      {/* Purchase info */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Purchase Information</h3>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Purchase date">
-            <input type="date" className={inputCls} value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
+      <FormSection title="Purchase" description="Helps you track what your property is worth and when warranties run out.">
+        <FormGrid>
+          <Field label="Bought on">
+            <DatePicker value={purchaseDate} onValueChange={setPurchaseDate} clearable />
           </Field>
-          <Field label="Purchase price (GH₵)">
-            <input type="number" min={0} step={0.01} className={inputCls} value={purchasePriceGhs} onChange={(e) => setPurchasePriceGhs(e.target.value)} placeholder="0.00" />
+          <Field label="Price paid">
+            <MoneyInput value={purchasePriceGhs} onChange={(e) => setPurchasePriceGhs(e.target.value)} />
           </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
           <Field label="Supplier">
-            <input className={inputCls} value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Melcom" maxLength={100} />
+            <Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Melcom" maxLength={100} />
           </Field>
-          <Field label="Warranty expiry">
-            <input type="date" className={inputCls} value={warrantyExpiry} onChange={(e) => setWarrantyExpiry(e.target.value)} />
+          <Field label="Warranty ends">
+            <DatePicker value={warrantyExpiry} onValueChange={setWarrantyExpiry} clearable />
           </Field>
-        </div>
-      </section>
+        </FormGrid>
+      </FormSection>
 
-      {/* Status + notes */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Status &amp; Notes</h3>
+      <FormSection title={isEdit ? 'Status and notes' : 'Notes'}>
         {isEdit && (
           <Field label="Status">
-            <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUSES.map((s) => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-            </select>
+            <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)}>
+              {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? label(s)}</option>)}
+            </NativeSelect>
           </Field>
         )}
         <Field label="Notes">
-          <textarea rows={2} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Any additional notes…" maxLength={500} />
+          <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
         </Field>
-      </section>
+      </FormSection>
 
-      <button
-        onClick={save}
-        disabled={saving}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-      >
-        {saving ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : <><Save className="h-4 w-4" /> {isEdit ? 'Save changes' : 'Add asset'}</>}
-      </button>
-    </div>
+      <FormFooter sticky>
+        <Button asChild variant="ghost"><Link href={isEdit ? `/assets/${initial!.id}` : '/assets'}>Cancel</Link></Button>
+        <Button type="submit" loading={saving}>{isEdit ? 'Save changes' : 'Add asset'}</Button>
+      </FormFooter>
+    </form>
   )
 }

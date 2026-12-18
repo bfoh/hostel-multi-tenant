@@ -1,12 +1,14 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { RoomCategoryForm } from '@/components/rooms/room-category-form'
+import { DeleteCategoryButton } from '@/components/rooms/delete-category-button'
+import { PageHeader } from '@/components/ui/page-header'
+import { FormPage } from '@/components/ui/form-layout'
+import { StatusBadge } from '@/components/ui/badge'
 
-export const metadata: Metadata = { title: 'Edit Room Type' }
+export const metadata: Metadata = { title: 'Edit room type' }
 
 async function getCategory(id: string) {
   const tenantId = await getServerTenantId()
@@ -33,19 +35,14 @@ export default async function EditRoomCategoryPage({
   if (!category) notFound()
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <Link
-          href="/rooms/categories"
-          className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Room Types
-        </Link>
-        <h1 className="text-2xl font-bold text-text-primary">Edit Room Type</h1>
-        <p className="text-sm text-text-secondary">Update pricing, capacity, and amenities.</p>
-      </div>
-
+    <FormPage>
+      <PageHeader
+        breadcrumbs={[{ label: 'Rooms', href: '/rooms' }, { label: 'Room types', href: '/rooms/categories' }, { label: category.name }]}
+        title={category.name}
+        meta={!category.is_active ? <StatusBadge status="inactive" /> : undefined}
+        description="Changes apply to every room of this type."
+        actions={<DeleteCategoryButton id={category.id} name={category.name} redirectTo="/rooms/categories" />}
+      />
       <RoomCategoryForm
         categoryId={category.id}
         imageUrls={category.image_urls ?? []}
@@ -60,6 +57,6 @@ export default async function EditRoomCategoryPage({
           is_active:   category.is_active,
         }}
       />
-    </div>
+    </FormPage>
   )
 }

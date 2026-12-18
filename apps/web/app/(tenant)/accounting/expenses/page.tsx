@@ -16,16 +16,10 @@ export default async function ExpensesPage() {
   ])
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Expenses</h1>
-        <p className="mt-1 text-sm text-text-secondary">Track operational costs by category — auto-posts to journal on save</p>
-      </div>
-      <ExpensesClient
-        initialExpenses={expenses as any}
-        fxRates={fxRates.map((r) => ({ code: r.currency_code, rate: r.rate_to_base, asOf: r.as_of_date }))}
-      />
-    </div>
+    <ExpensesClient
+      initialExpenses={expenses as any}
+      fxRates={fxRates.map((r) => ({ code: r.currency_code, rate: r.rate_to_base, asOf: r.as_of_date }))}
+    />
   )
 }
 

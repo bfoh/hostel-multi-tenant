@@ -2,9 +2,20 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, Phone, Mail, UserRound } from 'lucide-react'
+import { ChevronLeft, ChevronRight, SearchX, Users } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { formatGHS } from '@/lib/utils'
+import { formatDateTime, formatNumber, toISODate } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Money } from '@/components/ui/money'
+import { EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { NativeSelect } from '@/components/ui/input'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 
 export const metadata: Metadata = { title: 'Walk-in visitors' }
@@ -100,152 +111,145 @@ export default async function VisitorsPage({ searchParams }: PageProps) {
     v.last_seen_at  ? new Date(v.last_seen_at).toISOString().slice(0, 10)  : '',
   ])
 
+  const filtered = Boolean(q || rpId || linkedFilter)
+  const nameOf = (v: any) => [v.first_name, v.last_name].filter(Boolean).join(' ') || v.phone || 'Unnamed visitor'
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link
-            href="/dashboard"
-            className="mb-2 inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary"
-          >
-            <ArrowLeft className="h-3 w-3" /> Dashboard
-          </Link>
-          <h1 className="text-2xl font-bold text-text-primary">Walk-in visitors</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Marketing CRM · everyone who used a revenue point QR (gym, sports, laundry, restaurant, mini-mart…). De-duped by phone per tenant.
-          </p>
+    <div>
+      <PageHeader
+        title="Walk-in visitors"
+        breadcrumbs={[{ label: 'Revenue points', href: '/revenue-points' }, { label: 'Walk-in visitors' }]}
+        description="Everyone who has paid at a revenue point by QR code, one entry per phone number. Use it to reach regulars."
+        actions={
+          <ExportCsvButton
+            filename={`walkin-visitors-${toISODate(new Date())}`}
+            headers={['Name', 'Phone', 'Email', 'Type', 'Visits', 'Total spend (GHS)', 'First seen', 'Last seen']}
+            rows={csvRows}
+            label={`Export ${csvRows.length} for marketing`}
+          />
+        }
+      />
+
+      <form role="search" className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center">
+        <div className="w-full lg:max-w-xs">
+          <SearchInput name="q" defaultValue={q} placeholder="Search name, phone or email" aria-label="Search visitors" />
         </div>
-        <ExportCsvButton
-          filename={`walkin-visitors-${new Date().toISOString().slice(0, 10)}`}
-          headers={['Name', 'Phone', 'Email', 'Type', 'Visits', 'Total spend (GHS)', 'First seen', 'Last seen']}
-          rows={csvRows}
-          label={`Export ${csvRows.length} for marketing`}
-        />
-      </div>
-
-      <form className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          name="q"
-          defaultValue={q}
-          placeholder="Search by name, phone or email…"
-          className="flex-1 min-w-[200px] rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-        {rps.length > 0 && (
-          <select
-            name="rp"
-            defaultValue={rpId}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-          >
-            <option value="">All revenue points</option>
-            {rps.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        )}
-        <select
-          name="linked"
-          defaultValue={linkedFilter}
-          className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-        >
-          <option value="">Residents + guests</option>
-          <option value="occupant">Residents only</option>
-          <option value="guest">Outside guests only</option>
-        </select>
-        <button
-          type="submit"
-          className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-        >
-          Search
-        </button>
-      </form>
-
-      <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-sunken/50">
-            <tr>
-              <th className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">Name</th>
-              <th className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">Contact</th>
-              <th className="px-4 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">Visits</th>
-              <th className="px-4 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">Total spend</th>
-              <th className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Last seen</th>
-              <th className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Link</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {visible.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-xs text-text-tertiary">
-                  No visitors yet. Anyone who pays through a walk-in QR will appear here.
-                </td>
-              </tr>
-            )}
-            {visible.map((v) => (
-              <tr key={v.id} className="hover:bg-surface-raised transition-colors">
-                <td className="px-4 py-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-raised text-xs font-semibold text-text-secondary">
-                      {(v.first_name?.[0] ?? '?')}
-                    </div>
-                    <span className="font-medium text-text-primary">
-                      {[v.first_name, v.last_name].filter(Boolean).join(' ') || '—'}
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-2 text-xs text-text-secondary">
-                  <div className="flex items-center gap-1.5">
-                    <Phone className="h-3 w-3 text-text-tertiary" />
-                    <a href={`tel:${v.phone}`} className="hover:underline">{v.phone}</a>
-                  </div>
-                  {v.email && (
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <Mail className="h-3 w-3 text-text-tertiary" />
-                      <a href={`mailto:${v.email}`} className="hover:underline truncate">{v.email}</a>
-                    </div>
-                  )}
-                </td>
-                <td className="px-4 py-2 text-right font-mono text-text-primary">{v.visit_count}</td>
-                <td className="px-4 py-2 text-right font-mono font-semibold text-text-primary">
-                  {formatGHS(v.total_spend ?? 0)}
-                </td>
-                <td className="px-4 py-2 hidden md:table-cell text-xs text-text-tertiary">
-                  {v.last_seen_at ? new Date(v.last_seen_at).toLocaleString() : '—'}
-                </td>
-                <td className="px-4 py-2 hidden md:table-cell">
-                  {v.occupant_id ? (
-                    <Link
-                      href={`/occupants/${v.occupant_id}`}
-                      className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
-                    >
-                      <UserRound className="h-3 w-3" />
-                      Occupant
-                    </Link>
-                  ) : (
-                    <span className="text-[11px] text-text-tertiary">Guest</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {(nextCursor || cursor) && (
-        <div className="flex items-center justify-between text-xs">
-          {cursor ? (
-            <Link href={`/visitors?q=${encodeURIComponent(q)}`} className="text-brand hover:underline">
-              ← First page
-            </Link>
-          ) : <span />}
-          {nextCursor && (
-            <Link
-              href={`/visitors?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(nextCursor)}`}
-              className="text-brand hover:underline"
-            >
-              Next page →
-            </Link>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex">
+          {rps.length > 0 && (
+            <NativeSelect name="rp" defaultValue={rpId} aria-label="Revenue point" className="lg:w-52">
+              <option value="">All revenue points</option>
+              {rps.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </NativeSelect>
+          )}
+          <NativeSelect name="linked" defaultValue={linkedFilter} aria-label="Visitor type" className="lg:w-48">
+            <option value="">Residents and guests</option>
+            <option value="occupant">Residents only</option>
+            <option value="guest">Outside guests only</option>
+          </NativeSelect>
+        </div>
+        <div className="flex gap-2">
+          <Button type="submit" variant="secondary" className="max-lg:flex-1">Apply</Button>
+          {filtered && (
+            <Button variant="ghost" asChild>
+              <Link href="/visitors">Clear</Link>
+            </Button>
           )}
         </div>
+      </form>
+
+      {visible.length === 0 ? (
+        <Card>
+          {filtered ? (
+            <EmptyState
+              icon={<SearchX />}
+              title="No visitors match"
+              description="Try another name or number, or clear the filters."
+              action={<Button variant="secondary" asChild><Link href="/visitors">Clear filters</Link></Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<Users />}
+              title="No walk-in visitors yet"
+              description="Anyone who pays through a revenue point’s QR code will appear here."
+            />
+          )}
+        </Card>
+      ) : (
+        <>
+          <TableCard className="hidden md:block">
+            <Table caption="Walk-in visitors">
+              <THead>
+                <TR>
+                  <TH>Visitor</TH>
+                  <TH>Contact</TH>
+                  <TH align="right">Visits</TH>
+                  <TH align="right">Total spend</TH>
+                  <TH>Last seen</TH>
+                  <TH>Type</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {visible.map((v) => (
+                  <TR key={v.id}>
+                    <TD>
+                      <div className="flex items-center gap-3">
+                        <Avatar name={nameOf(v)} size="md" />
+                        <span className="font-medium text-text-primary">{nameOf(v)}</span>
+                      </div>
+                    </TD>
+                    <TD muted>
+                      <a href={`tel:${v.phone}`} className="block hover:text-text-primary hover:underline">{v.phone}</a>
+                      {v.email && <a href={`mailto:${v.email}`} className="block max-w-[16rem] truncate text-[13px] text-text-tertiary hover:underline">{v.email}</a>}
+                    </TD>
+                    <TD align="right">{formatNumber(v.visit_count ?? 0)}</TD>
+                    <TD align="right"><Money value={v.total_spend ?? 0} /></TD>
+                    <TD muted className="whitespace-nowrap">{v.last_seen_at ? formatDateTime(v.last_seen_at) : '—'}</TD>
+                    <TD>
+                      {v.occupant_id ? (
+                        <Link href={`/occupants/${v.occupant_id}`} title="Open resident profile" className="inline-flex rounded-full hover:opacity-80 focus-visible:outline-offset-2">
+                          <Badge tone="info" dot>Resident</Badge>
+                        </Link>
+                      ) : (
+                        <Badge tone="neutral" dot>Guest</Badge>
+                      )}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableCard>
+
+          <ListGroup inset className="md:hidden">
+            {visible.map((v) => (
+              <ListRow
+                key={v.id}
+                href={v.occupant_id ? `/occupants/${v.occupant_id}` : undefined}
+                leading={<Avatar name={nameOf(v)} size="lg" />}
+                title={nameOf(v)}
+                subtitle={`${v.phone ?? ''}${v.phone ? ' · ' : ''}${formatNumber(v.visit_count ?? 0)} ${v.visit_count === 1 ? 'visit' : 'visits'}`}
+                trailing={<Money value={v.total_spend ?? 0} />}
+                meta={v.occupant_id ? <Badge tone="info" dot>Resident</Badge> : <Badge tone="neutral" dot>Guest</Badge>}
+              />
+            ))}
+          </ListGroup>
+        </>
+      )}
+
+      {(nextCursor || cursor) && (
+        <nav aria-label="Pages" className="mt-4 flex items-center justify-between">
+          {cursor ? (
+            <Button variant="secondary" leadingIcon={<ChevronLeft />} asChild>
+              <Link href={`/visitors?q=${encodeURIComponent(q)}`}>First page</Link>
+            </Button>
+          ) : <span />}
+          {nextCursor && (
+            <Button variant="secondary" trailingIcon={<ChevronRight />} asChild>
+              <Link href={`/visitors?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(nextCursor)}`}>Next page</Link>
+            </Button>
+          )}
+        </nav>
       )}
     </div>
   )

@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { headers } from 'next/headers'
-import { ChevronRight, Store, Image as ImageIcon } from 'lucide-react'
+import { Image as ImageIcon } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ListingSettingsForm } from '@/components/settings/listing-settings-form'
+import { ListRow } from '@/components/ui/list-row'
+import { MobilePageTitle, MobileGroup } from '@/components/owner-mobile/mobile-shell'
 
 export const metadata: Metadata = { title: 'Listing · Owner' }
 export const dynamic = 'force-dynamic'
@@ -11,7 +12,6 @@ export const dynamic = 'force-dynamic'
 export default async function OwnerMobileListingPage() {
   const h        = await headers()
   const tenantId = h.get('x-tenant-id')
-  const color    = h.get('x-tenant-color') ?? '#173B42'
   const nounSingular = h.get('x-tenant-business-type') === 'hotel' ? 'hotel' : 'hostel'
 
   const admin = createAdminClient()
@@ -29,32 +29,27 @@ export default async function OwnerMobileListingPage() {
     .order('sort_order')
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-slate-800">Public Listing</h1>
-          <p className="mt-0.5 text-xs text-slate-500">How your {nounSingular} appears on the marketplace</p>
-        </div>
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}18` }}>
-          <Store className="h-4.5 w-4.5" style={{ color }} />
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <MobilePageTitle
+        className="mb-0"
+        title="Listing"
+        description={`How your ${nounSingular} appears to guests on the marketplace`}
+      />
 
-      <Link
-        href="/rooms/categories"
-        className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors active:bg-slate-50"
-      >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle">
-          <ImageIcon className="h-4.5 w-4.5 text-brand" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-800">Room types &amp; photos</p>
-          <p className="text-xs text-slate-500">Manage rates, availability, and the photos guests see</p>
-        </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-      </Link>
+      <MobileGroup>
+        <ListRow
+          href="/rooms/categories"
+          leading={<ImageIcon />}
+          title="Room types and photos"
+          subtitle="Rates and the photos guests see"
+        />
+      </MobileGroup>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      {/* Text links in the form ("View your public listing", "Edit prices") get a 44 px tap height.
+          The save rule is stated once, by the form's own save bar.
+          On the phone the Prices list sits flat in its card (no box inside a box);
+          requested in the form itself so this override can go. */}
+      <div className="flex flex-col gap-3 [&_a]:min-h-11 [&_div.overflow-hidden.rounded-md.border:has(>ul.divide-y)]:rounded-none [&_div.overflow-hidden.rounded-md.border:has(>ul.divide-y)]:border-x-0 [&_div.overflow-hidden.rounded-md.border:has(>ul.divide-y)_li]:px-0">
         <ListingSettingsForm
           slug={tenant?.slug ?? ''}
           initialListed={tenant?.listed_publicly ?? true}

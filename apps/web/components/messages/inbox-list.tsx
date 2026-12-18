@@ -1,10 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Megaphone, Users, Pin, BellOff, MessagesSquare, SearchX } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { Megaphone, Users, MessageCircle, Pin, BellOff, Search, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { formatDate, formatDateTime, formatTime } from '@/lib/format'
+import { Avatar } from '@/components/ui/avatar'
+import { CountBadge } from '@/components/ui/badge'
+import { FilterChip, SearchInput } from '@/components/ui/filter-bar'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { InboxItem } from '@/lib/messages/server'
 import type { PeerMap } from '@/lib/messages/peers'
 
@@ -12,6 +19,11 @@ interface Props {
   currentUserId: string
   initial:       InboxItem[]
   peerNames:     PeerMap
+  /** Highlights the open conversation when the list sits beside a thread */
+  activeId?:     string
+  /** Links go to `${basePath}/${id}` */
+  basePath?:     string
+  className?:    string
 }
 
 interface SearchHit {
@@ -22,10 +34,21 @@ interface SearchHit {
   created_at:      string
 }
 
-export function InboxList({ currentUserId, initial, peerNames }: Props) {
+type Filter = 'all' | 'unread' | 'groups' | 'broadcast'
+
+export function InboxList({ currentUserId, initial, peerNames, activeId, basePath = '/messages', className }: Props) {
   const router = useRouter()
-  const [items, setItems] = useState<InboxItem[]>(initial)
-  const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'broadcast'>('all')
+  // Follow the server list (router.refresh() on realtime events sends a new
+  // `initial`) and sort for display: pinned first, then newest message.
+  const items = useMemo(
+    () =>
+      [...initial].sort((a, b) => {
+        if (!!a.pinned_at !== !!b.pinned_at) return a.pinned_at ? -1 : 1
+        return (b.last_message_at ?? '').localeCompare(a.last_message_at ?? '')
+      }),
+    [initial],
+  )
+  const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ]            = useState('')
   const [hits, setHits]      = useState<SearchHit[]>([])
   const [searching, setSrch] = useState(false)
@@ -60,6 +83,10 @@ export function InboxList({ currentUserId, initial, peerNames }: Props) {
     return () => { sb.removeChannel(ch) }
   }, [currentUserId, router])
 
+  const counts = useMemo(() => ({
+    unread: items.filter(i => i.unread_count > 0).length,
+  }), [items])
+
   // Apply local filter
   const visible = items.filter((i) => {
     if (filter === 'unread')    return i.unread_count > 0
@@ -69,105 +96,140 @@ export function InboxList({ currentUserId, initial, peerNames }: Props) {
   })
 
   const showingSearch = q.trim().length >= 2
+  const nameById = useMemo(() => {
+    const m: Record<string, string> = {}
+    for (const i of items) m[i.conversation_id] = displayName(i, peerNames)
+    return m
+  }, [items, peerNames])
 
   return (
-    <div className="space-y-3">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-tertiary" />
-        <input
+    <div className={cn('flex min-h-0 flex-col', className)}>
+      {/* 16 px gutter, the same as the rows below; chips wrap on narrow phones. */}
+      <div className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
+        <SearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search messages…"
-          className="w-full rounded-lg border border-border bg-surface pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+          onClear={() => setQ('')}
+          placeholder="Search messages"
+          aria-label="Search messages"
         />
-        {searching && (
-          <Loader2 className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-text-tertiary" />
+        {!showingSearch && (
+          <div role="group" aria-label="Show conversations" className="flex flex-wrap gap-1.5">
+            {([
+              { value: 'all',       label: 'All' },
+              { value: 'unread',    label: 'Unread',     count: counts.unread || undefined },
+              { value: 'groups',    label: 'Groups' },
+              { value: 'broadcast', label: 'Broadcasts' },
+            ] as { value: Filter; label: string; count?: number }[]).map((o) => (
+              <FilterChip key={o.value} active={filter === o.value} count={o.count} onClick={() => setFilter(o.value)} className="px-3">
+                {o.label}
+              </FilterChip>
+            ))}
+          </div>
         )}
       </div>
 
-      {showingSearch && (
-        <div className="overflow-hidden rounded-xl border border-border bg-surface">
-          {hits.length === 0 && !searching ? (
-            <p className="py-6 text-center text-xs text-text-tertiary">No messages match.</p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {showingSearch ? (
+          searching && hits.length === 0 ? (
+            <div className="flex flex-col gap-3 p-4" aria-busy="true" aria-label="Searching">
+              {[0, 1, 2].map((k) => (
+                <div key={k} className="flex flex-col gap-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-1/3" />
+                </div>
+              ))}
+            </div>
+          ) : hits.length === 0 ? (
+            <EmptyState
+              size="sm"
+              icon={<SearchX />}
+              title="No messages match"
+              description={`Nothing found for “${q.trim()}”. Try a different word.`}
+            />
           ) : (
-            <ul className="divide-y divide-border">
+            <ul role="list" className="divide-y divide-border-muted">
               {hits.map((h) => (
                 <li key={h.id}>
-                  <Link href={`/messages/${h.conversation_id}`} className="block px-4 py-2 text-sm hover:bg-surface-raised transition-colors">
-                    <p className="truncate text-text-primary">{h.body}</p>
-                    <p className="text-[10px] text-text-tertiary">{new Date(h.created_at).toLocaleString()}</p>
+                  <Link
+                    href={`${basePath}/${h.conversation_id}`}
+                    className="flex flex-col gap-0.5 px-4 py-3 transition-colors duration-fast hover:bg-surface-raised"
+                  >
+                    <span className="truncate text-[13px] font-medium text-text-secondary">
+                      {nameById[h.conversation_id] ?? 'Conversation'}
+                    </span>
+                    <span className="line-clamp-2 text-sm text-text-primary">{h.body}</span>
+                    <span className="text-xs text-text-tertiary">{formatDateTime(h.created_at)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-      )}
-
-      <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface-sunken p-1">
-        {[
-          { k: 'all',       label: 'All' },
-          { k: 'unread',    label: 'Unread' },
-          { k: 'groups',    label: 'Groups' },
-          { k: 'broadcast', label: 'Broadcasts' },
-        ].map((f) => (
-          <button
-            key={f.k}
-            onClick={() => setFilter(f.k as any)}
-            className={`flex-1 min-w-[80px] rounded-md py-1.5 text-xs font-medium transition-colors ${
-              filter === f.k
-                ? 'bg-surface shadow-sm text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
-        {visible.length === 0 ? (
-          <p className="py-12 text-center text-xs text-text-tertiary">
-            {filter === 'unread' ? 'No unread messages.' : 'No conversations yet.'}
-          </p>
+          )
+        ) : visible.length === 0 ? (
+          <EmptyState
+            size="sm"
+            icon={<MessagesSquare />}
+            title={
+              filter === 'unread' ? "You're all caught up"
+              : filter === 'groups' ? 'No groups yet'
+              : filter === 'broadcast' ? 'No broadcasts yet'
+              : 'No conversations yet'
+            }
+            description={
+              filter === 'unread' ? 'New messages will show here.'
+              : filter === 'groups' ? 'Groups you create or join will show here.'
+              : filter === 'broadcast' ? 'Announcements sent to residents will show here.'
+              : 'Start a conversation with a guest or a colleague.'
+            }
+          />
         ) : (
-          <ul className="divide-y divide-border">
-            {visible.map((i) => (
-              <li key={i.conversation_id}>
-                <Link
-                  href={`/messages/${i.conversation_id}`}
-                  className="flex items-start gap-3 px-4 py-3 hover:bg-surface-raised transition-colors"
-                >
-                  <ConversationIcon type={i.type} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-text-primary">
-                        {displayName(i, peerNames)}
-                      </p>
-                      <span className="shrink-0 text-[10px] text-text-tertiary">
-                        {i.last_message_at ? formatRelative(i.last_message_at) : ''}
+          <ul role="list" className="divide-y divide-border-muted">
+            {visible.map((i) => {
+              const name = displayName(i, peerNames)
+              const unread = i.unread_count > 0
+              const active = i.conversation_id === activeId
+              const muted = !!i.muted_until && new Date(i.muted_until) > new Date()
+              return (
+                <li key={i.conversation_id}>
+                  <Link
+                    href={`${basePath}/${i.conversation_id}`}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'relative flex items-start gap-3 px-4 py-3 transition-colors duration-fast hover:bg-surface-raised focus-visible:outline-offset-[-2px]',
+                      active && 'bg-brand-subtle/60 hover:bg-brand-subtle/80',
+                    )}
+                  >
+                    {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-brand" aria-hidden="true" />}
+                    <ConversationAvatar type={i.type} name={name} src={i.peer_user_id ? peerNames[i.peer_user_id]?.avatar_url : null} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className={cn('truncate text-sm text-text-primary', unread ? 'font-semibold' : 'font-medium')}>
+                          {name}
+                        </span>
+                        <span className={cn('num shrink-0 text-xs', unread ? 'font-medium text-brand-text' : 'text-text-tertiary')}>
+                          {i.last_message_at ? inboxTime(i.last_message_at) : ''}
+                        </span>
                       </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-xs text-text-secondary">
-                        {i.last_message_preview ?? <span className="italic text-text-tertiary">No messages yet</span>}
-                      </p>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {i.pinned_at && <Pin className="h-3 w-3 text-text-tertiary" />}
-                        {i.muted_until && new Date(i.muted_until) > new Date() && (
-                          <BellOff className="h-3 w-3 text-text-tertiary" />
-                        )}
-                        {i.unread_count > 0 && (
-                          <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-brand-fg">
-                            {i.unread_count > 99 ? '99+' : i.unread_count}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            ))}
+                      <span className="flex items-center justify-between gap-2">
+                        <span className={cn('truncate text-[13px]', unread ? 'text-text-primary' : 'text-text-tertiary')}>
+                          {i.last_message_preview ?? <span className="italic">No messages yet</span>}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5 text-text-tertiary">
+                          {i.pinned_at && <Pin className="size-3.5" aria-label="Pinned" />}
+                          {muted && <BellOff className="size-3.5" aria-label="Muted" />}
+                          {unread && (
+                            <>
+                              <CountBadge count={i.unread_count} tone="brand" />
+                              <span className="sr-only">unread</span>
+                            </>
+                          )}
+                        </span>
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
@@ -175,47 +237,52 @@ export function InboxList({ currentUserId, initial, peerNames }: Props) {
   )
 }
 
-function ConversationIcon({ type }: { type: InboxItem['type'] }) {
-  const cls = 'mt-0.5 h-9 w-9 shrink-0 rounded-full flex items-center justify-center'
+export function ConversationAvatar({
+  type,
+  name,
+  src,
+  size = 'lg',
+}: {
+  type: InboxItem['type']
+  name: string
+  src?: string | null
+  size?: 'md' | 'lg'
+}) {
+  const box = size === 'lg' ? 'size-10' : 'size-8'
   if (type === 'broadcast') {
     return (
-      <div className={`${cls} bg-amber-100 text-amber-700`}>
-        <Megaphone className="h-4 w-4" />
-      </div>
+      <span className={cn(box, 'flex shrink-0 items-center justify-center rounded-full bg-warning-subtle text-warning-fg')} aria-hidden="true">
+        <Megaphone className="size-4" />
+      </span>
     )
   }
   if (type === 'group') {
     return (
-      <div className={`${cls} bg-blue-100 text-blue-700`}>
-        <Users className="h-4 w-4" />
-      </div>
+      <span className={cn(box, 'flex shrink-0 items-center justify-center rounded-full bg-brand-subtle text-brand-text')} aria-hidden="true">
+        <Users className="size-4" />
+      </span>
     )
   }
-  return (
-    <div className={`${cls} bg-surface-raised text-text-secondary`}>
-      <MessageCircle className="h-4 w-4" />
-    </div>
-  )
+  return <Avatar name={name} src={src} size={size} />
 }
 
-function displayName(item: InboxItem, peers: PeerMap): string {
+export function displayName(item: InboxItem, peers: PeerMap): string {
   if (item.title) return item.title
   if (item.type === 'broadcast') return 'Announcements'
-  if (item.type === 'direct' && item.peer_user_id) {
-    return peers[item.peer_user_id]?.display ?? 'Direct message'
+  if (item.type === 'direct') {
+    return (item.peer_user_id && peers[item.peer_user_id]?.display) || 'Guest'
   }
   return 'Conversation'
 }
 
-function formatRelative(iso: string): string {
-  const then = new Date(iso).getTime()
-  const diff = Date.now() - then
-  const min = Math.floor(diff / 60000)
-  if (min < 1)    return 'now'
-  if (min < 60)   return `${min}m`
-  const hr = Math.floor(min / 60)
-  if (hr < 24)    return `${hr}h`
-  const d = Math.floor(hr / 24)
-  if (d < 7)     return `${d}d`
-  return new Date(iso).toLocaleDateString('en-GH', { day: '2-digit', month: 'short' })
+/** 14:05 today · Yesterday · Mon (this week) · 3 Dec */
+function inboxTime(iso: string): string {
+  const then = new Date(iso)
+  const now = new Date()
+  const startOfToday = new Date(now); startOfToday.setHours(0, 0, 0, 0)
+  const diffDays = Math.floor((startOfToday.getTime() - new Date(then).setHours(0, 0, 0, 0)) / 86400000)
+  if (diffDays <= 0) return formatTime(then)
+  if (diffDays === 1) return 'Yesterday'
+  if (diffDays < 7) return formatDate(then, 'weekday').split(' ')[0]
+  return formatDate(then, 'dayMonth')
 }

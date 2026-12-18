@@ -1,21 +1,38 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Plus, CalendarClock, AlertCircle, CheckCircle2, PauseCircle } from 'lucide-react'
+import { Plus, CalendarClock } from 'lucide-react'
 import { getPmSchedules, getPmStats, FREQUENCY_LABELS } from '@/lib/data/pm-schedules'
+import { PageHeader } from '@/components/ui/page-header'
+import { LinkTabs } from '@/components/ui/tabs'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { formatDate, toISODate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'PM Schedules' }
+export const metadata: Metadata = { title: 'Preventive schedules' }
 
-const STATUS_BADGE: Record<string, string> = {
-  active:   'bg-success/10 text-success',
-  paused:   'bg-warning/10 text-warning',
-  archived: 'bg-surface-raised text-text-tertiary',
+const TABS = [
+  { value: 'active',   label: 'Active' },
+  { value: 'paused',   label: 'Paused' },
+  { value: 'archived', label: 'Archived' },
+  { value: 'all',      label: 'All' },
+] as const
+
+const CATEGORY: Record<string, string> = {
+  hvac: 'Air conditioning', pest_control: 'Pest control',
 }
+const categoryLabel = (c: string) => CATEGORY[c] ?? (c.charAt(0).toUpperCase() + c.slice(1).replace(/_/g, ' '))
 
-const PRIORITY_BADGE: Record<string, string> = {
-  low:    'bg-surface-raised text-text-secondary',
-  medium: 'bg-brand/10 text-brand',
-  high:   'bg-warning/10 text-warning',
-  urgent: 'bg-danger/10 text-danger',
+function dueText(date: string, active: boolean): { text: string; tone: 'danger' | 'warning' | 'default' } {
+  if (!active) return { text: formatDate(date), tone: 'default' }
+  const days = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${toISODate(new Date())}T00:00:00Z`)) / 86_400_000)
+  if (days < 0) return { text: days === -1 ? 'Overdue by 1 day' : `Overdue by ${-days} days`, tone: 'danger' }
+  if (days === 0) return { text: 'Due today', tone: 'warning' }
+  if (days === 1) return { text: 'Tomorrow', tone: 'default' }
+  return { text: formatDate(date, 'weekday'), tone: 'default' }
 }
 
 export default async function PmSchedulesPage({
@@ -29,122 +46,112 @@ export default async function PmSchedulesPage({
     getPmStats(),
   ])
 
-  const today = new Date().toISOString().slice(0, 10)
+  const tabHref = (s: string) => (s === 'active' ? '/maintenance/schedules' : `/maintenance/schedules?status=${s}`)
+  const repeat = (s: { interval_value: number; frequency: keyof typeof FREQUENCY_LABELS }) =>
+    s.interval_value > 1 ? `Every ${s.interval_value} · ${FREQUENCY_LABELS[s.frequency].toLowerCase()}` : FREQUENCY_LABELS[s.frequency]
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Link href="/maintenance" className="text-sm text-text-secondary hover:text-text-primary transition-colors">Maintenance</Link>
-            <span className="text-text-disabled">/</span>
-            <h1 className="text-xl font-semibold text-text-primary">PM Schedules</h1>
-          </div>
-          <p className="mt-1 text-sm text-text-secondary">Recurring maintenance tasks that auto-generate work orders.</p>
-        </div>
-        <Link
-          href="/maintenance/schedules/new"
-          className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shrink-0"
-        >
-          <Plus className="h-4 w-4" /> New schedule
-        </Link>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Maintenance', href: '/maintenance' }, { label: 'Preventive schedules' }]}
+        title="Preventive schedules"
+        description="Jobs that repeat, like servicing the pump. Each one creates a work order when it falls due."
+        actions={
+          <Button asChild leadingIcon={<Plus />}>
+            <Link href="/maintenance/schedules/new">New schedule</Link>
+          </Button>
+        }
+        className="mb-0"
+      />
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: 'Active',    value: stats.active,   icon: CheckCircle2,  cls: 'text-success' },
-          { label: 'Overdue',   value: stats.overdue,  icon: AlertCircle,   cls: 'text-danger' },
-          { label: 'Due today', value: stats.dueToday, icon: CalendarClock, cls: 'text-warning' },
-          { label: 'Total',     value: stats.total,    icon: CalendarClock, cls: 'text-text-primary' },
-        ].map(s => {
-          const Icon = s.icon
-          return (
-            <div key={s.label} className="rounded-xl border border-border bg-surface p-4">
-              <p className="text-xs text-text-secondary">{s.label}</p>
-              <p className={`mt-1.5 text-2xl font-bold ${s.cls}`}>{s.value}</p>
-            </div>
-          )
-        })}
-      </div>
+      <StatStrip columns={3} className="hidden sm:block">
+        <Stat label="Overdue" value={stats.overdue} hint="active schedules past due" tone={stats.overdue > 0 ? 'danger' : 'default'} />
+        <Stat label="Due today" value={stats.dueToday} hint="work orders to create" tone={stats.dueToday > 0 ? 'warning' : 'default'} />
+        <Stat label="Active" value={stats.active} hint={`of ${stats.total} schedules`} />
+      </StatStrip>
 
-      {/* Filters */}
-      <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
-        {(['active', 'paused', 'archived', 'all'] as const).map(s => (
-          <Link
-            key={s}
-            href={s === 'active' ? '/maintenance/schedules' : `/maintenance/schedules?status=${s}`}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors capitalize ${
-              status === s || (s === 'active' && !searchParams)
-                ? 'bg-brand text-white shadow-sm'
-                : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
-            }`}
-          >
-            {s}
-          </Link>
-        ))}
-      </div>
+      <LinkTabs
+        aria-label="Filter by status"
+        active={tabHref(status)}
+        items={TABS.map((t) => ({ href: tabHref(t.value), label: t.label, count: t.value === 'active' ? stats.active : t.value === 'all' ? stats.total : undefined }))}
+      />
 
-      {/* List */}
       {schedules.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-surface p-16 text-center">
-          <CalendarClock className="mx-auto h-10 w-10 text-text-disabled mb-3" />
-          <p className="text-sm font-medium text-text-primary">No schedules found</p>
-          <p className="text-xs text-text-secondary mt-1">Create a recurring schedule to automate preventive maintenance.</p>
-          <Link href="/maintenance/schedules/new" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
-            <Plus className="h-4 w-4" /> New schedule
-          </Link>
+        <div className="rounded-lg border border-border bg-surface">
+          {status === 'active' || status === 'all' ? (
+            <EmptyState
+              icon={<CalendarClock />}
+              title="No schedules yet"
+              description="Set up the jobs that repeat (pump service, filter cleaning, fire checks) and work orders appear on time."
+              action={<Button asChild leadingIcon={<Plus />}><Link href="/maintenance/schedules/new">New schedule</Link></Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<CalendarClock />}
+              title={`No ${status} schedules`}
+              action={<Button asChild variant="secondary"><Link href="/maintenance/schedules">Show active schedules</Link></Button>}
+            />
+          )}
         </div>
       ) : (
-        <div className="rounded-xl border border-border bg-surface overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-border bg-surface-raised">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Task</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden sm:table-cell">Frequency</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Next due</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Priority</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Status</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {schedules.map(s => {
-                const isOverdue = s.status === 'active' && s.next_due_date < today
-                return (
-                  <tr key={s.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-text-primary">{s.title}</p>
-                      <p className="text-xs text-text-tertiary capitalize">{s.category.replace('_', ' ')}{s.room ? ` · Room ${s.room.room_number}` : ''}</p>
-                    </td>
-                    <td className="px-4 py-3 text-text-secondary hidden sm:table-cell">
-                      {s.interval_value > 1 ? `Every ${s.interval_value} ` : ''}{FREQUENCY_LABELS[s.frequency]}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={isOverdue ? 'text-danger font-semibold' : 'text-text-primary'}>
-                        {s.next_due_date}
+        <TableCard>
+          <div className="hidden md:block">
+            <Table caption="Preventive schedules">
+              <THead>
+                <tr>
+                  <TH>Job</TH>
+                  <TH className="w-48">Repeats</TH>
+                  <TH className="w-44">Next due</TH>
+                  <TH className="w-28">Priority</TH>
+                  <TH className="w-28">Status</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {schedules.map((s) => {
+                  const due = dueText(s.next_due_date, s.status === 'active')
+                  return (
+                    <TR key={s.id} href={`/maintenance/schedules/${s.id}`}>
+                      <TD className="max-w-0">
+                        <RowLink href={`/maintenance/schedules/${s.id}`} className="block truncate">{s.title}</RowLink>
+                        <p className="truncate text-[13px] text-text-tertiary">
+                          {categoryLabel(s.category)}{s.room ? ` · Room ${s.room.room_number}` : ''}
+                        </p>
+                      </TD>
+                      <TD muted>{repeat(s)}</TD>
+                      <TD className={cn('whitespace-nowrap', due.tone === 'danger' && 'font-medium text-danger', due.tone === 'warning' && 'font-medium text-warning')} title={formatDate(s.next_due_date)}>
+                        {due.text}
+                      </TD>
+                      <TD><PriorityIndicator level={s.default_priority} /></TD>
+                      <TD><StatusBadge status={s.status} /></TD>
+                    </TR>
+                  )
+                })}
+              </TBody>
+            </Table>
+          </div>
+          <ul role="list" className="divide-y divide-border-muted md:hidden">
+            {schedules.map((s) => {
+              const due = dueText(s.next_due_date, s.status === 'active')
+              return (
+                <li key={s.id}>
+                  <Link href={`/maintenance/schedules/${s.id}`} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-raised active:bg-surface-sunken">
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex items-center justify-between gap-3">
+                        <span className="truncate text-[15px] font-medium leading-5 text-text-primary">{s.title}</span>
+                        {s.status !== 'active' && <StatusBadge status={s.status} className="shrink-0" />}
                       </span>
-                      {isOverdue && <span className="ml-1 text-[10px] text-danger">OVERDUE</span>}
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${PRIORITY_BADGE[s.default_priority]}`}>
-                        {s.default_priority}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-text-tertiary">
+                        <span className={cn(due.tone === 'danger' && 'font-medium text-danger', due.tone === 'warning' && 'font-medium text-warning')}>{due.text}</span>
+                        <span>{repeat(s)}</span>
+                        <PriorityIndicator level={s.default_priority} />
                       </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${STATUS_BADGE[s.status]}`}>
-                        {s.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link href={`/maintenance/schedules/${s.id}`} className="text-xs text-brand hover:underline">View</Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </TableCard>
       )}
     </div>
   )

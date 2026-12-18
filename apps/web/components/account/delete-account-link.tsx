@@ -9,7 +9,7 @@ export function DeleteAccountLink() {
   return (
     <Link
       href="/account/delete"
-      className="mx-auto flex min-h-[44px] w-fit items-center px-3 text-sm text-slate-500 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-red-600"
+      className="mx-auto flex min-h-[44px] w-fit items-center px-3 text-sm text-text-tertiary underline decoration-border-strong underline-offset-4 transition-colors hover:text-danger"
     >
       Delete account
     </Link>

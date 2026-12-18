@@ -2,59 +2,64 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Trash2, Loader2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
-export function DeleteStaffButton({ staffId, staffName }: { staffId: string; staffName: string }) {
-  const [status, setStatus] = useState<'idle' | 'confirm' | 'loading'>('idle')
-  const router = useRouter()
-
-  async function doDelete() {
-    setStatus('loading')
-    try {
-      const res = await fetch(`/api/staff/${staffId}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const d = await res.json()
-        alert(d.error ?? 'Failed to delete')
-        setStatus('idle')
-        return
-      }
-      router.refresh()
-    } catch {
-      alert('Failed to delete')
-      setStatus('idle')
+/** Same endpoint as before: DELETE /api/staff/:id. Returns true on success. */
+export async function deleteStaff(staffId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/staff/${staffId}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}))
+      toast.error('Couldn’t remove staff member', d.error ?? 'Failed to delete')
+      return false
     }
+    return true
+  } catch {
+    toast.error('Couldn’t remove staff member', 'Failed to delete')
+    return false
+  }
+}
+
+export function useDeleteStaff() {
+  const confirm = useConfirm()
+  const router = useRouter()
+  return async function run(staffId: string, staffName: string, after?: () => void) {
+    const ok = await confirm({
+      title: `Remove ${staffName}?`,
+      description: 'Their staff record is deleted. Past payroll and attendance stay in your books.',
+      confirmLabel: 'Remove',
+      tone: 'danger',
+    })
+    if (!ok) return false
+    const done = await deleteStaff(staffId)
+    if (done) {
+      toast.success(`${staffName} removed`)
+      if (after) after()
+      else router.refresh()
+    }
+    return done
+  }
+}
+
+export function DeleteStaffButton({ staffId, staffName, label }: { staffId: string; staffName: string; label?: string }) {
+  const [loading, setLoading] = useState(false)
+  const run = useDeleteStaff()
+
+  async function onClick() {
+    setLoading(true)
+    await run(staffId, staffName)
+    setLoading(false)
   }
 
-  if (status === 'confirm') {
+  if (label) {
     return (
-      <span className="flex items-center gap-1.5">
-        <button
-          onClick={doDelete}
-          className="rounded px-2 py-1 text-[11px] font-semibold bg-danger text-white hover:bg-danger/90 transition-colors"
-        >
-          Yes, delete
-        </button>
-        <button
-          onClick={() => setStatus('idle')}
-          className="rounded px-2 py-1 text-[11px] text-text-secondary hover:text-text-primary transition-colors"
-        >
-          Cancel
-        </button>
-      </span>
+      <Button variant="danger-outline" leadingIcon={<Trash2 />} loading={loading} onClick={onClick}>
+        {label}
+      </Button>
     )
   }
-
-  return (
-    <button
-      onClick={() => setStatus('confirm')}
-      disabled={status === 'loading'}
-      title={`Delete ${staffName}`}
-      className="rounded p-1.5 text-text-disabled hover:text-danger hover:bg-danger/10 transition-colors disabled:opacity-40"
-    >
-      {status === 'loading'
-        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        : <Trash2 className="h-3.5 w-3.5" />
-      }
-    </button>
-  )
+  return <IconButton label={`Remove ${staffName}`} icon={<Trash2 />} variant="danger-ghost" size="sm" loading={loading} onClick={onClick} />
 }

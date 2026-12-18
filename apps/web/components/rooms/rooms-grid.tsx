@@ -1,12 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Trash2, Loader2, X, CheckSquare, Phone, UsersRound } from 'lucide-react'
+import { BedDouble, CheckSquare, Plus, SearchX, Trash2, Upload, X } from 'lucide-react'
 
-import { formatGHS } from '@/lib/utils'
-import { DeleteRoomButton } from '@/components/rooms/delete-room-button'
+import { cn } from '@/lib/utils'
+import { formatNumber } from '@/lib/format'
+import { Button } from '@/components/ui/button'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { EmptyState } from '@/components/ui/empty-state'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 interface RoomOccupantSummary {
   bookingId: string
@@ -29,36 +35,118 @@ export interface RoomCardData {
   occupants:          RoomOccupantSummary[]
 }
 
-const ROOM_STATUS_STYLES: Record<string, string> = {
-  available:   'bg-success-subtle text-success border-success/20',
-  partial:     'bg-warning-subtle text-warning-fg border-warning/20',
-  occupied:    'bg-brand-subtle text-brand border-brand/20',
-  reserved:    'bg-warning-subtle text-warning-fg border-warning/20',
-  maintenance: 'bg-danger-subtle text-danger border-danger/20',
-  blocked:     'bg-surface-sunken text-text-disabled border-border',
-}
-const HK_STATUS_STYLES: Record<string, string> = {
-  clean:       'text-success',
-  dirty:       'text-warning',
-  inspecting:  'text-info',
-  out_of_order:'text-danger',
+/** Room state as one badge. "occupied" means every bed is taken. */
+function RoomState({ room }: { room: RoomCardData }) {
+  switch (room.effectiveStatus) {
+    case 'occupied':    return <StatusBadge status="occupied" label="Full" />
+    case 'partial':     return <Badge tone="info" dot>Part filled</Badge>
+    case 'available':   return <StatusBadge status="available" label="Empty" />
+    default:            return <StatusBadge status={room.effectiveStatus} />
+  }
 }
 
-function occupantInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+/** Beds as segments: filled = taken. Long dorms fall back to one bar. */
+function BedMeter({ taken, capacity, muted }: { taken: number; capacity: number; muted?: boolean }) {
+  const fill = muted ? 'bg-text-tertiary' : 'bg-brand'
+  if (capacity > 8) {
+    const pct = capacity ? Math.min(100, (taken / capacity) * 100) : 0
+    return (
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-border" aria-hidden="true">
+        <div className={cn('h-full rounded-full', fill)} style={{ width: `${pct}%` }} />
+      </div>
+    )
+  }
+  return (
+    <div className="flex w-full gap-1" aria-hidden="true">
+      {Array.from({ length: Math.max(1, capacity) }, (_, i) => (
+        <span key={i} className={cn('h-1.5 flex-1 rounded-full', i < taken ? fill : 'bg-border')} />
+      ))}
+    </div>
+  )
 }
 
-export function RoomsGrid({ rooms }: { rooms: RoomCardData[] }) {
+function guestLine(room: RoomCardData) {
+  if (room.effectiveStatus === 'maintenance' || room.effectiveStatus === 'blocked') return 'Out of service'
+  if (room.occupants.length === 0) return `${room.capacity} ${room.capacity === 1 ? 'bed' : 'beds'} free`
+  const [first, ...rest] = room.occupants
+  return rest.length ? `${first.name} +${rest.length}` : first.name
+}
+
+function RoomTile({ room, selectMode, selected }: { room: RoomCardData; selectMode: boolean; selected: boolean }) {
+  const out = room.effectiveStatus === 'maintenance' || room.effectiveStatus === 'blocked'
+  const taken = Math.min(room.bedsTaken, room.capacity)
+  const needsCleaning = room.housekeeping_status && room.housekeeping_status !== 'clean'
+  return (
+    <div
+      className={cn(
+        'flex h-full min-h-[128px] flex-col gap-2.5 rounded-lg border bg-surface p-3.5 text-left transition-colors duration-fast',
+        out && 'bg-surface-sunken/60',
+        selected ? 'border-brand ring-2 ring-brand/25' : 'border-border group-hover:border-border-strong group-hover:bg-surface-raised',
+      )}
+    >
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <p className="num max-w-full shrink-0 truncate text-[15px] font-semibold leading-5 text-text-primary">{room.room_number}</p>
+          {selectMode ? (
+            <Checkbox checked={selected} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
+          ) : (
+            <RoomState room={room} />
+          )}
+        </div>
+        <p className="mt-1 truncate text-[13px] leading-[18px] text-text-tertiary">{room.categoryName ?? 'No room type'}</p>
+      </div>
+
+      <div className="mt-auto flex flex-col gap-1.5">
+        <BedMeter taken={taken} capacity={room.capacity} muted={out} />
+        <div className="flex items-center justify-between gap-2 text-[13px] leading-[18px]">
+          <span className={cn('min-w-0 truncate', room.occupants.length ? 'text-text-secondary' : 'text-text-tertiary')}>
+            {guestLine(room)}
+          </span>
+          <span className="num shrink-0 text-text-tertiary">{taken}/{room.capacity}</span>
+        </div>
+        {needsCleaning && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
+            <span className="size-1.5 rounded-full bg-warning-solid" aria-hidden="true" />
+            {room.housekeeping_status === 'dirty' ? 'Needs cleaning' : room.housekeeping_status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function RoomsGrid({
+  rooms,
+  toolbar,
+  hasRooms = true,
+  isFiltered = false,
+}: {
+  rooms: RoomCardData[]
+  /** Search and filter chips, rendered above the board */
+  toolbar?: React.ReactNode
+  /** False when the property has no rooms at all (first-run state) */
+  hasRooms?: boolean
+  /** A search or filter is narrowing the list */
+  isFiltered?: boolean
+}) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected]     = useState<Set<string>>(new Set())
   const [busy, setBusy]             = useState(false)
-  const [error, setError]           = useState<string | null>(null)
 
   const allSelected = selected.size === rooms.length && rooms.length > 0
+
+  // Group by block, keeping the server's room-number order inside each block.
+  const groups = useMemo(() => {
+    const map = new Map<string, RoomCardData[]>()
+    for (const r of rooms) {
+      const key = r.block?.trim() || ''
+      if (!map.has(key)) map.set(key, [])
+      map.get(key)!.push(r)
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, undefined, { numeric: true })))
+  }, [rooms])
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -73,13 +161,19 @@ export function RoomsGrid({ rooms }: { rooms: RoomCardData[] }) {
   function exitSelect() {
     setSelectMode(false)
     setSelected(new Set())
-    setError(null)
   }
 
   async function bulkDelete() {
     if (selected.size === 0) return
-    if (!confirm(`Delete ${selected.size} room${selected.size === 1 ? '' : 's'}? Rooms with bookings are skipped.`)) return
-    setBusy(true); setError(null)
+    const noun = `${selected.size} room${selected.size === 1 ? '' : 's'}`
+    const ok = await confirm({
+      title: `Delete ${noun}?`,
+      description: 'Rooms that have bookings are skipped. This can’t be undone.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setBusy(true)
     try {
       const res = await fetch('/api/rooms/bulk-delete', {
         method: 'POST',
@@ -87,195 +181,115 @@ export function RoomsGrid({ rooms }: { rooms: RoomCardData[] }) {
         body: JSON.stringify({ ids: Array.from(selected) }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setBusy(false); return }
+      if (!res.ok) { toast.error('Couldn’t delete rooms', data.error ?? `Failed (${res.status})`); return }
       if (data.blocked > 0) {
-        setError(`${data.deleted} deleted · ${data.blocked} skipped (have bookings)`)
+        toast.warning(`${data.deleted} deleted · ${data.blocked} skipped`, 'Rooms with bookings were kept.')
+      } else {
+        toast.success(`${noun} deleted`)
       }
       setSelected(new Set())
       setSelectMode(false)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      toast.error('Couldn’t delete rooms', e instanceof Error ? e.message : undefined)
     } finally {
       setBusy(false)
     }
   }
 
-  const selectionBar = !selectMode ? (
-    <button
-      type="button"
-      onClick={() => setSelectMode(true)}
-      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-    >
-      <CheckSquare className="h-4 w-4" />
+  if (!hasRooms) {
+    return (
+      <div className="rounded-lg border border-border bg-surface">
+        <EmptyState
+          icon={<BedDouble />}
+          title="No rooms yet"
+          description="Add your rooms one at a time, or import them all from a spreadsheet."
+          action={<Button asChild leadingIcon={<Plus />}><Link href="/rooms/new">Add room</Link></Button>}
+          secondaryAction={<Button asChild variant="secondary" leadingIcon={<Upload />}><Link href="/rooms/import">Import rooms</Link></Button>}
+        />
+      </div>
+    )
+  }
+
+  const selection = !selectMode ? (
+    <Button variant="secondary" size="sm" leadingIcon={<CheckSquare />} onClick={() => setSelectMode(true)} disabled={rooms.length === 0}>
       Select
-    </button>
+    </Button>
   ) : (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={toggleAll}
-        className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-      >
+    <div className="flex flex-wrap items-center gap-2" role="region" aria-label="Bulk actions">
+      <span className="text-sm font-medium text-text-secondary" aria-live="polite">
+        <span className="num">{selected.size}</span> selected
+      </span>
+      <Button variant="secondary" size="sm" onClick={toggleAll}>
         {allSelected ? 'Clear all' : 'Select all'}
-      </button>
-      <button
-        type="button"
-        onClick={bulkDelete}
-        disabled={busy || selected.size === 0}
-        className="inline-flex items-center gap-1.5 rounded-md bg-danger px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+      </Button>
+      <Button variant="danger" size="sm" leadingIcon={<Trash2 />} loading={busy} disabled={selected.size === 0} onClick={bulkDelete}>
         Delete{selected.size > 0 ? ` (${selected.size})` : ''}
-      </button>
-      <button
-        type="button"
-        onClick={exitSelect}
-        className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-      >
-        <X className="h-4 w-4" />
+      </Button>
+      <Button variant="ghost" size="sm" leadingIcon={<X />} onClick={exitSelect}>
         Cancel
-      </button>
+      </Button>
     </div>
   )
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        {selectMode && selected.size > 0 ? (
-          <p className="text-sm text-text-secondary">{selected.size} selected</p>
-        ) : <span />}
-        {selectionBar}
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="min-w-0 flex-1">{toolbar}</div>
+        <div className="hidden shrink-0 md:block">{selection}</div>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2 text-xs text-warning-fg">
-          {error}
+      {rooms.length === 0 ? (
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<SearchX />}
+            title={isFiltered ? 'No rooms match these filters' : 'No rooms on this page'}
+            description={isFiltered ? 'Try another room number, block or guest name, or clear the filters.' : undefined}
+            action={<Button asChild variant="secondary"><Link href="/rooms">Clear filters</Link></Button>}
+          />
         </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {rooms.map((room) => {
-          const isSel = selected.has(room.id)
-          const card = (
-            <div
-              className={`group relative flex h-full flex-col rounded-xl border bg-surface p-4 transition-all ${
-                selectMode
-                  ? isSel
-                    ? 'border-brand ring-2 ring-brand/30'
-                    : 'border-border hover:border-brand/40'
-                  : 'border-border hover:border-brand/40 hover:shadow-sm'
-              }`}
-            >
-              {selectMode && (
-                <div className="absolute left-3 top-3 z-10">
-                  <input
-                    type="checkbox"
-                    checked={isSel}
-                    onChange={() => toggle(room.id)}
-                    className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                  />
-                </div>
-              )}
-
-              <div className={`flex items-start justify-between ${selectMode ? 'pl-7' : ''}`}>
-                <div>
-                  <p className="font-display text-lg font-bold text-text-primary">
-                    Room {room.room_number}
-                  </p>
-                  {(room.block || room.floor != null) && (
-                    <p className="text-xs text-text-tertiary">
-                      {[room.block && `Block ${room.block}`, room.floor != null && `Floor ${room.floor}`]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {!selectMode && <DeleteRoomButton id={room.id} label={`Room ${room.room_number}`} />}
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                      ROOM_STATUS_STYLES[room.effectiveStatus] ?? 'bg-surface-sunken text-text-secondary border-border'
-                    }`}
-                  >
-                    {room.effectiveStatus === 'partial'
-                      ? `${room.bedsTaken}/${room.capacity} filled`
-                      : room.effectiveStatus.replace('_', ' ')}
-                  </span>
-                </div>
+      ) : (
+        groups.map(([block, list]) => {
+          const free = list.reduce((n, r) => n + (['maintenance', 'blocked'].includes(r.effectiveStatus) ? 0 : Math.max(0, r.capacity - r.bedsTaken)), 0)
+          return (
+            <section key={block || 'none'} aria-labelledby={`block-${block || 'none'}`} className="flex flex-col gap-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id={`block-${block || 'none'}`} className="text-base font-semibold text-text-primary">
+                  {block ? `Block ${block}` : 'No block'}
+                </h2>
+                <p className="text-[13px] text-text-tertiary">
+                  <span className="num">{formatNumber(list.length)}</span> {list.length === 1 ? 'room' : 'rooms'} · <span className="num">{formatNumber(free)}</span> {free === 1 ? 'bed' : 'beds'} free
+                </p>
               </div>
-
-              {room.categoryName && (
-                <p className="mt-2 text-xs font-medium text-text-secondary">{room.categoryName}</p>
-              )}
-
-              <div className="mt-3 overflow-hidden rounded-lg border border-border bg-surface-sunken/60">
-                <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
-                    <UsersRound className="h-3.5 w-3.5" />
-                    Occupants
-                  </span>
-                  <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold tabular-nums text-text-tertiary ring-1 ring-inset ring-border">
-                    {room.occupants.length} of {room.capacity}
-                  </span>
-                </div>
-
-                {room.occupants.length > 0 ? (
-                  <div className="divide-y divide-border">
-                    {room.occupants.map((occupant) => (
-                      <div key={occupant.bookingId} className="flex items-center gap-2.5 px-3 py-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-[10px] font-bold tracking-wide text-brand ring-1 ring-inset ring-brand/10"
+              <ul role="list" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                {list.map((room) => {
+                  const isSel = selected.has(room.id)
+                  const label = `Room ${room.room_number}`
+                  return (
+                    <li key={room.id}>
+                      {selectMode ? (
+                        <button
+                          type="button"
+                          onClick={() => toggle(room.id)}
+                          aria-pressed={isSel}
+                          aria-label={`Select ${label}`}
+                          className="group block h-full w-full rounded-lg focus-visible:outline-offset-2"
                         >
-                          {occupantInitials(occupant.name)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-text-primary">
-                            {occupant.name}
-                          </p>
-                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-text-tertiary">
-                            <Phone className="h-3 w-3 shrink-0" />
-                            <span className="truncate font-mono">
-                              {occupant.phone || 'No phone number'}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex min-h-14 items-center justify-center px-3 py-3 text-center">
-                    <p className="text-[11px] text-text-tertiary">No occupants assigned</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-auto flex items-center justify-between pt-3">
-                {room.categoryRate != null ? (
-                  <p className="currency-amount text-xs font-medium text-text-secondary">
-                    {formatGHS(room.categoryRate)}/{room.categoryRateUnit}
-                  </p>
-                ) : <span />}
-                <span className={`text-[11px] capitalize ${HK_STATUS_STYLES[room.housekeeping_status] ?? 'text-text-tertiary'}`}>
-                  {room.housekeeping_status.replace('_', ' ')}
-                </span>
-              </div>
-            </div>
+                          <RoomTile room={room} selectMode selected={isSel} />
+                        </button>
+                      ) : (
+                        <Link href={`/rooms/${room.id}`} aria-label={label} className="group block h-full rounded-lg focus-visible:outline-offset-2">
+                          <RoomTile room={room} selectMode={false} selected={false} />
+                        </Link>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
           )
-
-          // In select mode the whole card toggles selection; otherwise it links.
-          return selectMode ? (
-            <button key={room.id} type="button" onClick={() => toggle(room.id)} className="h-full text-left">
-              {card}
-            </button>
-          ) : (
-            <Link key={room.id} href={`/rooms/${room.id}`} className="h-full">
-              {card}
-            </Link>
-          )
-        })}
-      </div>
+        })
+      )}
     </div>
   )
 }

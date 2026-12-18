@@ -4,38 +4,19 @@ import { getOccupantSession } from '@/lib/auth/occupant-session'
 import { getServerBusinessType } from '@/lib/auth/tenant'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import {
-  BedDouble, CreditCard, FileText, Wrench, UserRound,
-  CheckCircle2, Clock, XCircle, ChevronRight,
-  Bell, ArrowRight, Calendar, MessageCircle,
-} from 'lucide-react'
+import { BedDouble, Pin, Wrench, MessageCircle, ChevronRight } from 'lucide-react'
+import { StatusBadge, Badge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { ListRow } from '@/components/ui/list-row'
+import { EmptyState } from '@/components/ui/feedback'
+import { formatDate } from '@/lib/format'
+import { PortalSection, portalListCls, sectionLinkCls } from '@/components/occupant-portal/page-header'
 
 export const metadata: Metadata = { title: 'Home · Resident Portal' }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
+const NOTICE_LABEL: Record<string, string> = {
+  urgent: 'Urgent', payment: 'Payment', maintenance: 'Maintenance', event: 'Event', general: 'General',
 }
-function date(d: string) {
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d))
-}
-
-const STATUS: Record<string, { label: string; cls: string; Icon: React.ElementType }> = {
-  pending_payment: { label: 'Pending Payment', cls: 'bg-amber-50 text-amber-700 ring-amber-200/70',       Icon: Clock        },
-  confirmed:       { label: 'Confirmed',        cls: 'bg-blue-50 text-blue-700 ring-blue-200/70',          Icon: CheckCircle2 },
-  checked_in:      { label: 'Checked In',       cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70', Icon: BedDouble    },
-  checked_out:     { label: 'Checked Out',      cls: 'bg-slate-50 text-slate-600 ring-slate-200/70',       Icon: CheckCircle2 },
-  cancelled:       { label: 'Cancelled',         cls: 'bg-red-50 text-red-700 ring-red-200/70',             Icon: XCircle      },
-}
-
-const NOTICE_COLORS: Record<string, string> = {
-  urgent:      'bg-red-50 text-red-700 ring-red-200/70',
-  payment:     'bg-amber-50 text-amber-700 ring-amber-200/70',
-  maintenance: 'bg-orange-50 text-orange-700 ring-orange-200/70',
-  event:       'bg-purple-50 text-purple-700 ring-purple-200/70',
-  general:     'bg-slate-50 text-slate-600 ring-slate-200/70',
-}
-
-const CARD = 'rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-18px_rgba(16,24,40,0.20)]'
 
 export default async function OccupantPortalHome() {
   const session = await getOccupantSession()
@@ -85,186 +66,178 @@ export default async function OccupantPortalHome() {
 
   const room     = featured ? (Array.isArray(featured.rooms) ? featured.rooms[0] : featured.rooms) as any : null
   const category = room?.room_categories ? (Array.isArray(room.room_categories) ? room.room_categories[0] : room.room_categories) as any : null
-  const status   = featured ? STATUS[featured.status] : null
   const balance  = featured ? featured.final_amount - featured.paid_amount : 0
-  const initials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase()
+  const paidPct  = featured && featured.final_amount > 0 ? Math.min(100, Math.round((featured.paid_amount / featured.final_amount) * 100)) : 0
+  const idLine   = [!isHotel && occupant?.student_id ? `Student ID ${occupant.student_id}` : null, !isHotel ? occupant?.institution : null].filter(Boolean).join(' · ')
+  // Money owed on other (not cancelled) bookings, from the rows already loaded.
+  const otherDue = bookings
+    .filter(b => b.id !== featured?.id && b.status !== 'cancelled')
+    .reduce((sum, b) => sum + Math.max(0, b.final_amount - b.paid_amount), 0)
+  // The other booking that owes the most, named on Home so the guest knows
+  // which stay the money is for. Amber until its stay has started.
+  const otherOwing = bookings
+    .filter(b => b.id !== featured?.id && b.status !== 'cancelled' && b.final_amount - b.paid_amount > 0)
+    .sort((a, b) => String(a.check_in_date ?? '').localeCompare(String(b.check_in_date ?? '')))
+  const nextOwing  = otherOwing[0] ?? null
+  const nextRoom   = nextOwing ? (Array.isArray(nextOwing.rooms) ? nextOwing.rooms[0] : nextOwing.rooms) as any : null
+  const todayIso   = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Accra' })
+  const otherLate  = otherOwing.some(b => b.check_in_date && String(b.check_in_date).slice(0, 10) <= todayIso)
+  const stayLabel = active ? 'Current stay' : upcoming ? 'Upcoming stay' : 'Latest booking'
+  void color
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6 [&_p]:[text-wrap:pretty]">
+      {/* ── Greeting ─────────────────────────────────────────── */}
+      <header className="pt-1">
+        <p className="text-sm text-text-secondary">Welcome back</p>
+        <h1 className="mt-0.5 truncate font-sans text-[26px] font-semibold leading-8 tracking-[-0.015em] text-text-primary">
+          {firstName}{lastName ? ` ${lastName}` : ''}
+        </h1>
+        {idLine && <p className="mt-1 text-[13px] text-text-tertiary">{idLine}</p>}
+      </header>
 
-      {/* ── Welcome card ────────────────────────────────────────── */}
-      <section
-        className="relative overflow-hidden rounded-[20px] p-5 text-white shadow-[0_10px_30px_-12px_rgba(16,24,40,0.45)]"
-        style={{ background: `linear-gradient(150deg, ${color} 0%, ${color}d9 55%, ${color}b3 100%)` }}
-      >
-        {/* soft light glow — replaces the old hard circles */}
-        <div
-          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full opacity-60"
-          style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 70%)' }}
-        />
-        <div
-          className="pointer-events-none absolute -bottom-24 -left-10 h-52 w-52 rounded-full opacity-50"
-          style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.12) 0%, transparent 70%)' }}
-        />
-
-        <div className="relative flex items-center gap-3.5">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold ring-1 ring-white/25 backdrop-blur-sm">
-            {initials || <UserRound className="h-6 w-6" />}
-          </span>
-          <div className="min-w-0">
-            <p className="text-[12px] font-medium text-white/70">Welcome back</p>
-            <h1 className="truncate font-display text-[22px] font-bold leading-tight text-white">
-              {firstName} {lastName}
-            </h1>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-white/65">
-              {!isHotel && occupant?.student_id && <span className="font-mono">{occupant.student_id}</span>}
-              {!isHotel && occupant?.student_id && occupant?.institution && <span className="text-white/35">·</span>}
-              {!isHotel && occupant?.institution && <span>{occupant.institution}</span>}
-            </p>
-          </div>
-        </div>
-
-        <div className="relative mt-5 grid grid-cols-3 gap-2">
-          {[
-            { href: '/occupant-portal/payments',        Icon: CreditCard, label: 'Payments' },
-            { href: '/occupant-portal/maintenance/new', Icon: Wrench,     label: 'Report' },
-            { href: '/occupant-portal/notices',         Icon: Bell,       label: 'Notices' },
-          ].map(({ href, Icon, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/12 py-3 text-[12px] font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/22 active:scale-95"
-            >
-              <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
-              {label}
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Current / Featured booking ─────────────────────────── */}
+      {/* ── Stay ─────────────────────────────────────────────── */}
       {featured ? (
-        <section className={`overflow-hidden ${CARD}`}>
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-            <h2 className="text-[13px] font-semibold tracking-tight text-slate-800">
-              {active ? 'Current Stay' : upcoming ? 'Upcoming Booking' : 'Latest Booking'}
-            </h2>
-            {status && (
-              <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${status.cls}`}>
-                <status.Icon className="h-3 w-3" />
-                {status.label}
-              </span>
-            )}
+        <section aria-labelledby="stay-h" className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+          <div className="flex items-center justify-between gap-3 px-4 pt-4">
+            <h2 id="stay-h" className="font-sans text-[13px] font-semibold text-text-secondary">{stayLabel}</h2>
+            <StatusBadge status={featured.status} />
           </div>
 
-          <div className="space-y-3.5 px-5 py-4">
-            <div className="flex items-start justify-between">
+          <div className="px-4 pb-5 pt-2">
+            <p className="text-[28px] font-semibold leading-9 tracking-[-0.02em] text-text-primary">
+              Room {room?.room_number ?? '—'}
+              {room?.block && !String(room?.room_number ?? '').startsWith(room.block) && <span className="ml-2 text-base font-normal text-text-tertiary">Block {room.block}</span>}
+            </p>
+            <p className="mt-0.5 text-sm text-text-secondary">
+              {[category?.name, featured.booking_ref].filter(Boolean).join(' · ')}
+            </p>
+
+            <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-border-muted pt-4">
               <div>
-                <p className="text-[26px] font-bold leading-none tracking-tight text-slate-900">
-                  Room {room?.room_number ?? '—'}
-                  {room?.block && <span className="ml-1.5 text-base font-medium text-slate-400">{room.block}</span>}
-                </p>
-                {category && <p className="mt-1 text-[13px] text-slate-500">{category.name}</p>}
+                <dt className="text-[13px] text-text-tertiary">Check-in</dt>
+                <dd className="mt-0.5 text-[15px] font-medium text-text-primary">{formatDate(featured.check_in_date)}</dd>
               </div>
-              <p className="mt-1 font-mono text-[11px] text-slate-400">{featured.booking_ref}</p>
-            </div>
+              <div>
+                <dt className="text-[13px] text-text-tertiary">Check-out</dt>
+                <dd className="mt-0.5 text-[15px] font-medium text-text-primary">
+                  {featured.check_out_date ? formatDate(featured.check_out_date) : 'Open-ended'}
+                </dd>
+              </div>
+            </dl>
+          </div>
 
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-slate-100">
-              {[
-                { label: 'Check-in',   value: date(featured.check_in_date) },
-                { label: 'Check-out',  value: featured.check_out_date ? date(featured.check_out_date) : 'Ongoing' },
-                { label: 'Total fee',  value: ghs(featured.final_amount) },
-                { label: 'Balance due', value: balance > 0 ? ghs(balance) : 'Paid in full',
-                  tone: balance > 0 ? 'text-red-600' : 'text-emerald-600' },
-              ].map((cell) => (
-                <div key={cell.label} className="bg-slate-50/80 px-3.5 py-2.5">
-                  <p className="text-[11px] font-medium text-slate-400">{cell.label}</p>
-                  <p className={`mt-0.5 text-[14px] font-semibold ${cell.tone ?? 'text-slate-700'}`}>{cell.value}</p>
-                </div>
-              ))}
+          {/* Money */}
+          <div className="border-t border-border-muted bg-surface-raised px-4 py-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-[13px] text-text-secondary">{balance > 0 ? 'Balance to pay' : 'Fees'}</p>
+              <p className="text-[13px] text-text-tertiary">
+                {balance > 0
+                  ? <><Money value={featured.paid_amount} /> of <Money value={featured.final_amount} /> paid</>
+                  : <><Money value={featured.final_amount} /> total</>}
+              </p>
             </div>
-
+            {balance > 0 ? (
+              <p className="mt-1 text-[26px] font-semibold leading-8 tracking-[-0.015em] text-text-primary"><Money value={balance} /></p>
+            ) : (
+              <p className="mt-1 text-[17px] font-semibold text-success">Paid in full</p>
+            )}
+            <div
+              className="mt-3 h-1.5 overflow-hidden rounded-full bg-border"
+              role="progressbar"
+              aria-label="Share of fees paid"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={paidPct}
+            >
+              <div className={balance > 0 ? 'h-full rounded-full bg-prop' : 'h-full rounded-full bg-success'} style={{ width: `${paidPct}%` }} />
+            </div>
             {balance > 0 && (
-              <Link
-                href="/occupant-portal/payments"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[14px] font-semibold text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-                style={{ backgroundColor: color }}
-              >
-                Pay {ghs(balance)} now <ArrowRight className="h-4 w-4" />
+              <Link href="/occupant-portal/payments" className="prop-btn prop-ring mt-4 w-full">
+                <span>Pay <Money value={balance} /></span>
               </Link>
             )}
           </div>
+          {otherDue > 0 && (
+            <Link
+              href="/occupant-portal/payments"
+              className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-3 text-sm transition-colors hover:bg-surface-raised"
+            >
+              <span className="min-w-0 flex-1 leading-5 text-text-secondary [text-wrap:pretty]">
+                <span className={otherLate ? 'font-semibold text-danger' : 'font-semibold text-warning'}><Money value={otherDue} /></span>
+                {otherOwing.length > 1
+                  ? ` left to pay on ${otherOwing.length} other bookings`
+                  : otherLate ? ' overdue' : ' left to pay for your next stay'}
+                {nextOwing && otherOwing.length === 1 && (
+                  <span className="block text-[13px] text-text-tertiary">
+                    Room {nextRoom?.room_number ?? '—'} · from {formatDate(nextOwing.check_in_date)}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 font-medium text-prop-text">Pay</span>
+              <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
+            </Link>
+          )}
         </section>
       ) : (
-        <div className={`flex flex-col items-center px-6 py-10 text-center ${CARD}`}>
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 ring-1 ring-slate-100">
-            <Calendar className="h-7 w-7 text-slate-300" />
-          </span>
-          <p className="mt-3 text-[14px] font-semibold text-slate-700">No bookings yet</p>
-          <p className="mt-0.5 text-[12.5px] text-slate-400">Contact reception to make a booking.</p>
-        </div>
-      )}
-
-      {/* ── Notices preview ────────────────────────────────────── */}
-      {notices.length > 0 && (
-        <section className={`overflow-hidden ${CARD}`}>
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-            <h2 className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-slate-800">
-              <Bell className="h-4 w-4 text-slate-400" /> Notices
-            </h2>
-            <Link href="/occupant-portal/notices" className="flex items-center gap-0.5 text-[12px] font-semibold transition-opacity hover:opacity-70" style={{ color }}>
-              View all <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {notices.map((n) => (
-              <Link
-                key={n.id}
-                href="/occupant-portal/notices"
-                className="flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50/70"
-              >
-                <span className={`mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ${NOTICE_COLORS[n.category] ?? NOTICE_COLORS.general}`}>
-                  {n.is_pinned ? '★ ' : ''}{n.category}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13.5px] font-medium text-slate-800">{n.title}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">{date(n.published_at)}</p>
-                </div>
-                <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-slate-300" />
+        <section className="rounded-xl border border-border bg-surface">
+          <EmptyState
+            icon={<BedDouble />}
+            title="No booking yet"
+            description="When the property books you a room, your stay and fees will show here."
+            action={
+              <Link href="/occupant-portal/messages" className="prop-btn prop-btn-sm prop-ring">
+                Message the property
               </Link>
-            ))}
-          </div>
+            }
+          />
         </section>
       )}
 
-      {/* ── Quick links ────────────────────────────────────────── */}
-      <section className={`overflow-hidden ${CARD}`}>
-        <div className="border-b border-slate-100 px-5 py-3.5">
-          <h2 className="text-[13px] font-semibold tracking-tight text-slate-800">Quick links</h2>
-        </div>
-        <div className="divide-y divide-slate-100">
-          {[
-            { href: '/occupant-portal/payments',    icon: CreditCard,    label: 'View payment history', sub: 'Fees paid and outstanding balance' },
-            { href: '/occupant-portal/invoices',    icon: FileText,      label: 'View invoices',        sub: 'Download tax-compliant receipts'   },
-            { href: '/occupant-portal/maintenance', icon: Wrench,        label: 'Maintenance requests', sub: 'Track submitted issues'             },
-            { href: '/occupant-portal/messages',    icon: MessageCircle, label: 'Messages',             sub: 'Chat with hostel management'        },
-            { href: '/occupant-portal/notices',     icon: Bell,          label: 'Hostel notices',       sub: 'Announcements from management'      },
-            { href: '/occupant-portal/profile',     icon: UserRound,     label: 'My profile',           sub: 'Update your personal information'   },
-          ].map(({ href, icon: Icon, label, sub }) => (
-            <Link key={href} href={href} className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-slate-50/70">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}14` }}>
-                <Icon className="h-[18px] w-[18px]" style={{ color }} strokeWidth={2.1} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] font-semibold text-slate-800">{label}</p>
-                <p className="text-[11.5px] text-slate-400">{sub}</p>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* ── Notices ──────────────────────────────────────────── */}
+      {notices.length > 0 && (
+        <PortalSection
+          title="Latest notices"
+          action={<Link href="/occupant-portal/notices" className={sectionLinkCls}>See all</Link>}
+        >
+          <ul role="list" className={portalListCls}>
+            {notices.map((n) => (
+              <li key={n.id}>
+                <Link
+                  href="/occupant-portal/notices"
+                  className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken focus-visible:outline-offset-[-2px]"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-[15px] font-medium leading-5 text-text-primary">{n.title}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-text-tertiary">
+                      {n.category === 'urgent'
+                        ? <Badge variant="danger">Urgent</Badge>
+                        : <span>{NOTICE_LABEL[n.category] ?? 'General'}</span>}
+                      <span aria-hidden="true">·</span>
+                      <span>{formatDate(n.published_at)}</span>
+                      {n.is_pinned && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 text-prop-text"><Pin className="size-3.5" aria-hidden="true" />Pinned</span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </PortalSection>
+      )}
 
+      {/* ── Help ─────────────────────────────────────────────── */}
+      <PortalSection title="Need something?">
+        <ul role="list" className={portalListCls}>
+          <ListRow href="/occupant-portal/maintenance/new" leading={<Wrench />} title="Report a problem" subtitle="Broken, leaking or not working" />
+          <ListRow href="/occupant-portal/messages" leading={<MessageCircle />} title="Message the property" subtitle="Questions, requests and updates" />
+        </ul>
+      </PortalSection>
     </div>
   )
 }

@@ -1,8 +1,24 @@
 'use client'
 
 import { useState } from 'react'
-import { ShieldX, ShieldOff, Trash2, Loader2, AlertTriangle, UserX, Search } from 'lucide-react'
-import { initials } from '@/lib/utils'
+import { MoreHorizontal, Phone, ShieldCheck, ShieldOff, Trash2, UserX } from 'lucide-react'
+
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, toISODate } from '@/lib/format'
 
 interface BlacklistEntry {
   id: string
@@ -16,16 +32,18 @@ interface BlacklistEntry {
   occupants?: { first_name: string; last_name: string; phone?: string; email?: string; photo_url?: string } | null
 }
 
-const SEV_STYLES = {
-  banned:  { cls: 'bg-danger-subtle text-danger border-danger/20',   label: 'Banned',  icon: ShieldX },
-  warning: { cls: 'bg-warning-subtle text-warning-fg border-warning/20', label: 'Warning', icon: AlertTriangle },
+const SEV_STYLES: Record<string, { tone: 'danger' | 'warning'; label: string }> = {
+  banned:  { tone: 'danger',  label: 'Banned' },
+  warning: { tone: 'warning', label: 'Warning' },
 }
+// Unknown severities (old rows, typos) must never crash the list.
+const sevOf = (s: string | null | undefined) => SEV_STYLES[s ?? ''] ?? { tone: 'warning' as const, label: s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Flagged' }
 
 export function BlacklistClient({ initialEntries }: { initialEntries: BlacklistEntry[] }) {
+  const confirm = useConfirm()
   const [entries, setEntries] = useState(initialEntries)
   const [showAll, setShowAll] = useState(false)
   const [saving, setSaving]   = useState<string | null>(null)
-  const [error, setError]     = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -37,6 +55,7 @@ export function BlacklistClient({ initialEntries }: { initialEntries: BlacklistE
   const [adding, setAdding]     = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
+  const activeCount = entries.filter((e) => e.is_active).length
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const displayed = entries.filter((entry) => {
     if (!showAll && !entry.is_active) return false
@@ -53,37 +72,53 @@ export function BlacklistClient({ initialEntries }: { initialEntries: BlacklistE
     return terms.every((term) => haystack.includes(term))
   })
 
-  async function lift(id: string) {
-    setSaving(id); setError(null)
+  async function lift(entry: BlacklistEntry, name: string) {
+    const ok = await confirm({
+      title: `Lift the ban on ${name}?`,
+      description: 'They’ll be able to book and check in again. The entry stays in the history.',
+      confirmLabel: 'Lift ban',
+    })
+    if (!ok) return
+    setSaving(entry.id)
     try {
-      const res = await fetch(`/api/blacklist/${id}`, { method: 'PATCH' })
+      const res = await fetch(`/api/blacklist/${entry.id}`, { method: 'PATCH' })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Failed')
-      setEntries((prev) => prev.map((e) => e.id === id ? { ...e, is_active: false } : e))
+      if (!res.ok) throw new Error(data.error ?? 'Try again in a moment')
+      setEntries((prev) => prev.map((e) => e.id === entry.id ? { ...e, is_active: false } : e))
+      toast.success('Ban lifted', name)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed')
+      toast.error('Couldn’t lift the ban', err instanceof Error ? err.message : undefined)
     } finally {
       setSaving(null)
     }
   }
 
-  async function remove(id: string) {
-    setSaving(id); setError(null)
+  async function remove(entry: BlacklistEntry, name: string) {
+    const ok = await confirm({
+      title: `Delete the entry for ${name}?`,
+      description: 'This removes it from the history too. It can’t be undone.',
+      confirmLabel: 'Delete entry',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setSaving(entry.id)
     try {
-      const res = await fetch(`/api/blacklist/${id}`, { method: 'DELETE' })
-      if (!res.ok) { const d = await res.json(); throw new Error(d.error ?? 'Failed') }
-      setEntries((prev) => prev.filter((e) => e.id !== id))
+      const res = await fetch(`/api/blacklist/${entry.id}`, { method: 'DELETE' })
+      if (!res.ok) { const d = await res.json(); throw new Error(d.error ?? 'Try again in a moment') }
+      setEntries((prev) => prev.filter((e) => e.id !== entry.id))
+      toast.success('Entry deleted')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed')
+      toast.error('Couldn’t delete the entry', err instanceof Error ? err.message : undefined)
     } finally {
       setSaving(null)
     }
   }
 
-  async function addEntry() {
-    if (!phone && !reason) { setFormError('Phone and reason required'); return }
-    if (!phone) { setFormError('Phone number required for manual entries'); return }
-    if (!reason) { setFormError('Reason required'); return }
+  async function addEntry(e: React.FormEvent) {
+    e.preventDefault()
+    if (!phone && !reason) { setFormError('Enter a phone number and a reason.'); return }
+    if (!phone) { setFormError('Enter the phone number to block.'); return }
+    if (!reason) { setFormError('Say why this number is being blocked.'); return }
     setAdding(true); setFormError(null)
     try {
       const res = await fetch('/api/blacklist', {
@@ -97,183 +132,143 @@ export function BlacklistClient({ initialEntries }: { initialEntries: BlacklistE
         }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Failed')
+      if (!res.ok) throw new Error(data.error ?? 'Try again in a moment')
       setEntries((prev) => [data, ...prev])
       setShowForm(false)
+      toast.success('Number added to the blacklist', phone.trim())
       setPhone(''); setReason(''); setSeverity('banned'); setExpiresAt('')
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed')
+      setFormError(err instanceof Error ? err.message : 'Couldn’t add the entry.')
     } finally {
       setAdding(false)
     }
   }
 
+  const addButton = (
+    <Button leadingIcon={<UserX />} onClick={() => { setShowForm(true); setFormError(null) }}>
+      Add by phone
+    </Button>
+  )
+
   return (
-    <div className="space-y-4">
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
+    <>
+      <PageHeader
+        title="Blacklist"
+        breadcrumbs={[{ label: 'Security', href: '/security' }, { label: 'Blacklist' }]}
+        description={`${activeCount} active ${activeCount === 1 ? 'entry' : 'entries'}. People here are flagged at booking and check-in.`}
+        actions={addButton}
+      />
+
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="w-full sm:max-w-sm">
+          <SearchInput
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name, phone, reason, or severity…"
-            className="border-border bg-surface w-full rounded-lg border py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+            onClear={() => setSearch('')}
+            placeholder="Search name, phone or reason"
+            aria-label="Search the blacklist"
           />
         </div>
-        <label className="flex items-center gap-2 text-sm text-text-secondary cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showAll}
-            onChange={(e) => setShowAll(e.target.checked)}
-            className="rounded"
-          />
-          Show lifted entries
-        </label>
-        <button
-          onClick={() => { setShowForm((p) => !p); setFormError(null) }}
-          className="text-sm font-medium text-brand hover:underline"
-        >
-          {showForm ? 'Cancel' : '+ Add by phone'}
-        </button>
+        <SegmentedControl
+          aria-label="Which entries"
+          value={showAll ? 'all' : 'active'}
+          onValueChange={(v) => setShowAll(v === 'all')}
+          options={[{ value: 'active', label: 'Active' }, { value: 'all', label: 'Include lifted' }]}
+        />
       </div>
 
-      {/* Add form (for non-occupant blacklisting by phone) */}
-      {showForm && (
-        <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-          <p className="text-sm font-medium text-text-primary">Blacklist phone number</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Phone number</label>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+233..."
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Severity</label>
-              <select
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value as 'warning' | 'banned')}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                <option value="banned">Banned</option>
-                <option value="warning">Warning only</option>
-              </select>
-            </div>
-          </div>
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason for blacklisting..."
-            rows={2}
-            className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand resize-none"
-          />
-          <div>
-            <label className="mb-1 block text-xs text-text-tertiary">Expires (leave blank for permanent)</label>
-            <input
-              type="date"
-              value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              className="rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-            />
-          </div>
-          {formError && <p className="text-xs text-danger">{formError}</p>}
-          <button
-            onClick={addEntry}
-            disabled={adding}
-            className="flex items-center gap-2 rounded-lg bg-danger px-4 py-2 text-sm font-medium text-white hover:bg-danger/90 transition-colors disabled:opacity-60"
-          >
-            {adding && <Loader2 className="h-4 w-4 animate-spin" />}
-            <UserX className="h-4 w-4" />
-            Blacklist
-          </button>
-        </div>
-      )}
-
-      {error && <p className="text-sm text-danger">{error}</p>}
-
-      {/* List */}
       {displayed.length === 0 ? (
-        <p className="py-16 text-center text-sm text-text-tertiary">No blacklist entries</p>
+        <Card>
+          <EmptyState
+            icon={<ShieldCheck />}
+            title={terms.length ? 'No entries match your search' : 'No one is blacklisted'}
+            description={terms.length ? 'Try a name, a phone number or part of the reason.' : 'Block a phone number here, or blacklist a resident from their profile.'}
+            action={terms.length ? <Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button> : undefined}
+          />
+        </Card>
       ) : (
-        <div className="space-y-2">
-          {displayed.map((entry) => {
-            const occ  = entry.occupants
-            const name = occ ? `${occ.first_name} ${occ.last_name}` : entry.phone ?? 'Unknown'
-            const sev  = SEV_STYLES[entry.severity]
-            const Icon = sev.icon
-            const isExpired = entry.expires_at && new Date(entry.expires_at) < new Date()
+        <Card className="divide-y divide-border-muted overflow-hidden p-0">
+          <ul className="divide-y divide-border-muted">
+            {displayed.map((entry) => {
+              const occ  = entry.occupants
+              const name = occ ? `${occ.first_name} ${occ.last_name}` : entry.phone ?? 'Unknown number'
+              const sev  = sevOf(entry.severity)
+              const isExpired = Boolean(entry.expires_at && toISODate(entry.expires_at) < toISODate(new Date()))
+              const inactive = !entry.is_active || isExpired
 
-            return (
-              <div
-                key={entry.id}
-                className={`rounded-xl border bg-surface p-4 ${!entry.is_active || isExpired ? 'opacity-50' : ''}`}
-              >
-                <div className="flex items-start gap-3">
-                  {/* Avatar */}
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-subtle text-sm font-semibold text-danger">
-                    {occ?.photo_url
-                      ? <img src={occ.photo_url} alt="" className="h-10 w-10 rounded-full object-cover" />
-                      : initials(name)}
-                  </div>
+              return (
+                <li key={entry.id} className="flex items-start gap-3 px-4 py-4">
+                  {occ ? (
+                    <Avatar name={name} src={occ.photo_url} size="lg" />
+                  ) : (
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text-secondary" aria-hidden="true">
+                      <Phone className="size-4" />
+                    </span>
+                  )}
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium text-text-primary text-sm">{name}</p>
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${sev.cls}`}>
-                        <Icon className="inline h-3 w-3 mr-0.5" />{sev.label}
-                      </span>
-                      {!entry.is_active && (
-                        <span className="rounded-full border border-border bg-surface-sunken px-2 py-0.5 text-[11px] text-text-tertiary">
-                          Lifted
-                        </span>
-                      )}
-                      {isExpired && (
-                        <span className="rounded-full border border-border bg-surface-sunken px-2 py-0.5 text-[11px] text-text-tertiary">
-                          Expired
-                        </span>
-                      )}
+                      <p className={`font-medium ${inactive ? 'text-text-secondary' : 'text-text-primary'}`}>{name}</p>
+                      {entry.is_active && !isExpired && <Badge tone={sev.tone} dot>{sev.label}</Badge>}
+                      {!entry.is_active && <Badge tone="neutral" dot>Lifted</Badge>}
+                      {entry.is_active && isExpired && <Badge tone="neutral" dot>Expired</Badge>}
                     </div>
-                    {occ && <p className="text-xs text-text-tertiary mt-0.5">{occ.phone ?? occ.email}</p>}
-                    <p className="mt-1 text-sm text-text-secondary">{entry.reason}</p>
-                    <div className="mt-1 flex items-center gap-3 text-xs text-text-tertiary">
-                      <span>Added {new Date(entry.created_at).toLocaleDateString()}</span>
-                      {entry.expires_at && (
-                        <span>Expires {new Date(entry.expires_at).toLocaleDateString()}</span>
-                      )}
-                    </div>
+                    <p className="text-[13px] text-text-tertiary">
+                      {occ ? (occ.phone ?? occ.email ?? 'Resident') : 'Blocked by phone number'}
+                    </p>
+                    <p className="mt-1.5 max-w-[70ch] text-sm text-text-secondary">{entry.reason}</p>
+                    <p className="mt-1.5 text-[13px] text-text-tertiary">
+                      Added {formatDate(entry.created_at)}
+                      {entry.expires_at ? ` · ${isExpired ? 'Expired' : 'Expires'} ${formatDate(entry.expires_at)}` : ' · No end date'}
+                    </p>
                   </div>
 
                   {entry.is_active && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => lift(entry.id)}
-                        disabled={saving === entry.id}
-                        title="Lift ban"
-                        className="rounded-md p-1.5 text-text-tertiary hover:text-success transition-colors disabled:opacity-60"
-                      >
-                        {saving === entry.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldOff className="h-4 w-4" />}
-                      </button>
-                      <button
-                        onClick={() => remove(entry.id)}
-                        disabled={saving === entry.id}
-                        title="Delete entry"
-                        className="rounded-md p-1.5 text-text-tertiary hover:text-danger transition-colors disabled:opacity-60"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton label={`Actions for ${name}`} icon={<MoreHorizontal />} size="sm" className="max-md:size-11" loading={saving === entry.id} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem icon={<ShieldOff />} onSelect={() => lift(entry, name)}>Lift ban</DropdownMenuItem>
+                        <DropdownMenuItem icon={<Trash2 />} tone="danger" onSelect={() => remove(entry, name)}>Delete entry</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
       )}
-    </div>
+
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent title="Block a phone number" description="For people who aren’t residents. Bookings and check-ins with this number will be flagged.">
+          <form onSubmit={addEntry} className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Phone number" required>
+                <Input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+233 24 000 0000" autoFocus />
+              </Field>
+              <Field label="Severity">
+                <NativeSelect value={severity} onChange={(e) => setSeverity(e.target.value as 'warning' | 'banned')}>
+                  <option value="banned">Banned</option>
+                  <option value="warning">Warning only</option>
+                </NativeSelect>
+              </Field>
+            </div>
+            <Field label="Reason" required>
+              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="What happened" />
+            </Field>
+            <Field label="Ends on" optional help="Leave empty to keep it in place until you lift it.">
+              <DatePicker value={expiresAt} onValueChange={setExpiresAt} clearable />
+            </Field>
+            {formError && <Alert tone="danger">{formError}</Alert>}
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+              <Button type="submit" variant="danger" loading={adding}>Add to blacklist</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, X, Plus } from 'lucide-react'
 import { formatGHS } from '@/lib/utils'
+import { useConfirm } from '@/components/ui/confirm-dialog'
 
 /* ── Remove a room from the group ─────────────────────────────────────── */
 
@@ -13,13 +14,21 @@ export function RemoveRoomButton({ groupId, bookingId, status }: {
   status: string
 }) {
   const router = useRouter()
+  const confirmDialog = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   if (['checked_out', 'cancelled'].includes(status)) return null
 
   async function remove() {
-    if (!confirm('Remove this room from the group? This cancels its booking.')) return
+    const ok = await confirmDialog({
+      title: 'Remove this room from the group?',
+      description: 'This cancels its booking.',
+      confirmLabel: 'Remove room',
+      cancelLabel: 'Keep room',
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true); setError(null)
     try {
       const res = await fetch(`/api/bookings/group/${groupId}/members`, {
@@ -229,11 +238,19 @@ export function CancelGroupButton({ groupId, hasCheckedIn }: {
   hasCheckedIn: boolean
 }) {
   const router = useRouter()
+  const confirmDialog = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function cancelGroup() {
-    if (!confirm('Cancel this entire group booking? Every room still active will be cancelled.')) return
+    const ok = await confirmDialog({
+      title: 'Cancel the whole group booking?',
+      description: 'Every room that is still active will be cancelled.',
+      confirmLabel: 'Cancel group',
+      cancelLabel: 'Keep group',
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true); setError(null)
     try {
       const res = await fetch(`/api/bookings/group/${groupId}`, { method: 'DELETE' })

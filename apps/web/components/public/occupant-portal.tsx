@@ -5,15 +5,17 @@ import { useEffect, useState } from 'react'
 import {
   Search, BedDouble, Calendar, CreditCard,
   CheckCircle2, Clock, XCircle, Phone, Download,
-  Wrench, AlertCircle, Loader2, Plus, Bell, Star, MapPin,
+  Wrench, AlertCircle, Loader2, Plus, Bell, Star, MapPin, Pin, ArrowUpRight, MessageCircle,
 } from 'lucide-react'
+import { PropertyShell } from '@/components/public/property-shell'
+import { formatMoney, formatDate as fmtDate, formatDateRange } from '@/lib/format'
 import { GUEST_MAINTENANCE_CATEGORIES, MAINTENANCE_CATEGORY_LABEL } from '@/lib/maintenance/categories'
 
 interface Tenant {
   slug:       string
   name:       string
   logoUrl:    string | null
-  brandColor: string
+  brandColor: string | null
   phone:      string | null
 }
 
@@ -35,20 +37,30 @@ interface BookingResult {
   booking_payments: { id: string; amount: number; method: string; reference: string | null; status: string; paid_at: string | null }[]
 }
 
-const STATUS_CONFIG: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
-  pending_payment: { label: 'Pending Payment', icon: <Clock className="h-4 w-4" />,         color: '#d97706' },
-  confirmed:       { label: 'Confirmed',       icon: <CheckCircle2 className="h-4 w-4" />,   color: '#2563eb' },
-  checked_in:      { label: 'Checked In',      icon: <BedDouble className="h-4 w-4" />,      color: '#16a34a' },
-  checked_out:     { label: 'Checked Out',     icon: <CheckCircle2 className="h-4 w-4" />,   color: '#6b7280' },
-  cancelled:       { label: 'Cancelled',       icon: <XCircle className="h-4 w-4" />,        color: '#dc2626' },
-  no_show:         { label: 'No Show',         icon: <XCircle className="h-4 w-4" />,        color: '#dc2626' },
+/* Booking and payment states: colour carries the meaning, the label and
+   icon carry it too (never colour alone). */
+const STATUS_CONFIG: Record<string, { label: string; icon: React.ReactNode; tone: Tone }> = {
+  pending_payment: { label: 'Waiting for payment', icon: <Clock className="h-4 w-4" />,        tone: 'warn' },
+  confirmed:       { label: 'Confirmed',           icon: <CheckCircle2 className="h-4 w-4" />, tone: 'ok' },
+  checked_in:      { label: 'Checked in',          icon: <BedDouble className="h-4 w-4" />,    tone: 'ok' },
+  checked_out:     { label: 'Checked out',         icon: <CheckCircle2 className="h-4 w-4" />, tone: 'neutral' },
+  cancelled:       { label: 'Cancelled',           icon: <XCircle className="h-4 w-4" />,      tone: 'bad' },
+  no_show:         { label: 'No show',             icon: <XCircle className="h-4 w-4" />,      tone: 'bad' },
 }
 
-const PAYMENT_STATUS: Record<string, { label: string; color: string }> = {
-  unpaid:   { label: 'Unpaid',   color: '#dc2626' },
-  partial:  { label: 'Partial',  color: '#d97706' },
-  paid:     { label: 'Paid',     color: '#16a34a' },
-  refunded: { label: 'Refunded', color: '#6b7280' },
+const PAYMENT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  unpaid:   { label: 'Waiting for payment', tone: 'warn' },
+  partial:  { label: 'Part paid',    tone: 'warn' },
+  paid:     { label: 'Paid in full', tone: 'ok' },
+  refunded: { label: 'Refunded',     tone: 'neutral' },
+}
+
+type Tone = 'ok' | 'warn' | 'bad' | 'neutral'
+const TONE: Record<Tone, string> = {
+  ok:      'bg-[#E7F4EC] text-bd-success',
+  warn:    'bg-bd-peach-100 text-bd-peach-700',
+  bad:     'bg-[#FDECEC] text-bd-danger',
+  neutral: 'bg-bd-lilac text-bd-slate',
 }
 
 const METHOD_LABELS: Record<string, string> = {
@@ -61,13 +73,12 @@ const METHOD_LABELS: Record<string, string> = {
   cheque:          'Cheque',
 }
 
-function formatGHS(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
+const formatGHS = (pesewas: number) => formatMoney(pesewas)
+const formatDate = (d: string) => fmtDate(d)
 
-function formatDate(d: string) {
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d))
-}
+const inputCls = 'bd-input focus:ring-prop'
+const selectCls = 'bd-select focus:ring-prop'
+const cardCls = 'rounded-[20px] bg-white ring-1 ring-bd-ink/[0.08]'
 
 const MAINT_CATEGORIES = GUEST_MAINTENANCE_CATEGORIES.map((value) => ({
   value, label: MAINTENANCE_CATEGORY_LABEL[value],
@@ -261,541 +272,552 @@ export function OccupantPortal({ tenant, payStatus, initialRef, initialPhone, in
   const statusCfg  = result ? (STATUS_CONFIG[result.status]           ?? null) : null
   const paymentCfg = result ? (PAYMENT_STATUS[result.payment_status]  ?? null) : null
 
-  return (
-    <div className="min-h-screen bg-gray-50" style={{ fontFamily: 'Inter, sans-serif' }}>
-      {/* Header */}
-      <header style={{ background: `linear-gradient(135deg, ${tenant.brandColor} 0%, ${tenant.brandColor}CC 100%)` }}>
-        <div className="mx-auto max-w-2xl px-4 py-8 text-white">
-          <div className="flex items-center gap-3">
-            {tenant.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={tenant.logoUrl} alt={tenant.name} className="h-10 w-10 rounded-lg object-cover bg-white/20 p-0.5" />
-            ) : (
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 font-bold text-lg">
-                {tenant.name[0]}
-              </div>
-            )}
-            <div>
-              <h1 className="text-lg font-bold">{tenant.name}</h1>
-              <p className="text-sm text-white/70">Booking Portal</p>
-            </div>
-          </div>
-        </div>
-      </header>
+  const tabs = ([
+    { id: 'booking',     icon: BedDouble, label: 'My booking' },
+    { id: 'maintenance', icon: Wrench,    label: 'Requests' },
+    { id: 'guide',       icon: MapPin,    label: 'Local guide' },
+    { id: 'notices',     icon: Bell,      label: 'Notices' },
+    { id: 'feedback',    icon: Star,      label: 'Rate your stay' },
+  ] as const).filter((t) => t.id !== 'feedback' || stayIsOver(result?.status, result?.check_out_date))
 
-      <main className="mx-auto max-w-2xl px-4 py-8 space-y-6">
+  return (
+    <PropertyShell
+      tenant={{ name: tenant.name, logo_url: tenant.logoUrl, primary_color: tenant.brandColor }}
+      title="My booking"
+      width="wide"
+    >
+      <div className="space-y-5">
         {/* Paystack return banner */}
         {payStatus === 'success' && (
-          <div className="rounded-2xl bg-green-50 border border-green-200 px-5 py-4 flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 text-green-500 shrink-0" />
+          <div role="status" className="flex items-start gap-3 rounded-2xl bg-[#E7F4EC] px-5 py-4">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-bd-success" aria-hidden="true" />
             <div>
-              <p className="text-sm font-semibold text-green-800">Payment successful!</p>
-              <p className="text-xs text-green-700">Look up your booking below to see your updated balance.</p>
+              <p className="text-[15px] font-semibold text-bd-ink">Payment received</p>
+              <p className="text-[14px] text-bd-slate">Look up your booking below to see your new balance.</p>
             </div>
           </div>
         )}
         {(payStatus === 'failed' || payStatus === 'error') && (
-          <div className="rounded-2xl bg-red-50 border border-red-200 px-5 py-4 flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-red-500 shrink-0" />
-            <p className="text-sm text-red-700">Payment was not completed. Please try again.</p>
+          <div role="alert" className="flex items-start gap-3 rounded-2xl bg-[#FDECEC] px-5 py-4">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-bd-danger" aria-hidden="true" />
+            <p className="text-[15px] text-bd-ink">The payment didn&apos;t go through. Please try again.</p>
           </div>
         )}
 
         {/* Lookup form */}
-        <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-6">
-          <h2 className="text-base font-semibold text-gray-900 mb-1">Check your booking</h2>
-          <p className="text-sm text-gray-500 mb-5">Enter your booking reference and the phone number used when booking.</p>
+        {!result && (
+          <section className={`${cardCls} p-5 sm:p-7`}>
+            <h2 className="font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">Find your booking</h2>
+            <p className="mt-1 text-[15px] leading-relaxed text-bd-slate">
+              Enter your booking reference and the phone number you booked with. Your reference is in your confirmation message.
+            </p>
 
-          <form onSubmit={lookup} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Booking reference</label>
-              <input
-                value={ref}
-                onChange={e => setRef(e.target.value.toUpperCase())}
-                placeholder="e.g. BK-20250001"
-                required
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-mono text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:border-transparent transition-all"
-                style={{ '--tw-ring-color': tenant.brandColor } as React.CSSProperties}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Phone number</label>
-              <input
-                value={phone}
-                onChange={e => setPhone(e.target.value)}
-                type="tel"
-                placeholder="0241234567"
-                required
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:border-transparent transition-all"
-              />
-            </div>
+            <form onSubmit={lookup} className="mt-6 space-y-4">
+              <label className="block">
+                <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">Booking reference</span>
+                <input
+                  value={ref}
+                  onChange={e => setRef(e.target.value.toUpperCase())}
+                  placeholder="e.g. ACA-2026-104218"
+                  required
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className={`${inputCls} font-mono tracking-wide`}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">Phone number</span>
+                <input
+                  value={phone}
+                  onChange={e => setPhone(e.target.value)}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="e.g. 024 400 0000"
+                  required
+                  className={inputCls}
+                />
+              </label>
 
-            {error && (
-              <p className="rounded-xl bg-red-50 border border-red-100 px-4 py-2.5 text-sm text-red-600">{error}</p>
-            )}
+              {error && (
+                <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-[#FDECEC] p-4 text-[15px] text-bd-danger">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{error}
+                </p>
+              )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-opacity"
-              style={{ backgroundColor: tenant.brandColor }}
-            >
-              <Search className="h-4 w-4" />
-              {loading ? 'Looking up…' : 'Find my booking'}
-            </button>
-          </form>
-        </div>
+              <button type="submit" disabled={loading} className="prop-btn prop-ring w-full">
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Search className="h-4 w-4" aria-hidden="true" />}
+                {loading ? 'Looking it up…' : 'Find my booking'}
+              </button>
+            </form>
+          </section>
+        )}
 
         {/* Result */}
         {result && (
-          <div className="space-y-4">
-            {/* Status banner */}
-            <div
-              className="rounded-2xl p-5 text-white"
-              style={{ backgroundColor: statusCfg?.color ?? '#6b7280' }}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                {statusCfg?.icon}
-                <span className="text-sm font-medium">{statusCfg?.label ?? result.status}</span>
-              </div>
-              <p className="text-2xl font-bold">{result.booking_ref}</p>
-              {occupant && (
-                <p className="mt-1 text-white/80 text-sm">
-                  {occupant.first_name} {occupant.last_name}
-                </p>
-              )}
-            </div>
-
-            {/* Booking details */}
-            <div className="rounded-2xl bg-white border border-gray-100 shadow-sm divide-y divide-gray-100">
-              <div className="p-5">
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">Room</h3>
-                {room ? (
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100">
-                      <BedDouble className="h-4 w-4 text-gray-500" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-gray-900">
-                        Room {room.room_number}
-                        {room.block ? `, Block ${room.block}` : ''}
-                        {room.floor != null ? `, Floor ${room.floor}` : ''}
-                      </p>
-                      {cat && <p className="text-xs text-gray-500 mt-0.5 capitalize">{cat.name} · {cat.type}</p>}
-                    </div>
-                  </div>
-                ) : <p className="text-sm text-gray-500">—</p>}
-              </div>
-
-              <div className="p-5">
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">Stay dates</h3>
-                <div className="flex items-center gap-3">
-                  <Calendar className="h-4 w-4 text-gray-400 shrink-0" />
-                  <span className="text-sm text-gray-700">
-                    {formatDate(result.check_in_date)} → {formatDate(result.check_out_date)}
-                  </span>
-                </div>
-                {result.semester && (
-                  <p className="mt-1.5 text-xs text-gray-500 pl-7">
-                    {result.semester}{result.academic_year ? ` · ${result.academic_year}` : ''}
-                  </p>
-                )}
-              </div>
-
-              <div className="p-5">
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">Payment</h3>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm text-gray-500">Status</span>
-                  <span
-                    className="text-sm font-semibold"
-                    style={{ color: paymentCfg?.color ?? '#6b7280' }}
-                  >
-                    {paymentCfg?.label ?? result.payment_status}
-                  </span>
-                </div>
-                <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Total</span>
-                    <span className="font-medium text-gray-900">{formatGHS(result.final_amount)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Paid</span>
-                    <span className="font-medium text-green-600">{formatGHS(result.paid_amount)}</span>
-                  </div>
-                  {balance > 0 && (
-                    <div className="flex justify-between border-t border-gray-100 pt-1.5">
-                      <span className="text-gray-700 font-medium">Balance due</span>
-                      <span className="font-bold text-red-600">{formatGHS(balance)}</span>
-                    </div>
+          <div className="space-y-5">
+            {/* Summary */}
+            <section className={`${cardCls} p-5 sm:p-6`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-bd-slate">Booking</p>
+                  <p className="ref-number font-mono text-[24px] font-bold tracking-wide text-bd-ink">{result.booking_ref}</p>
+                  {occupant && (
+                    <p className="mt-0.5 text-[15px] text-bd-slate">{occupant.first_name} {occupant.last_name}</p>
                   )}
                 </div>
+                <span className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold ${TONE[statusCfg?.tone ?? 'neutral']}`}>
+                  <span aria-hidden="true">{statusCfg?.icon}</span>
+                  {statusCfg?.label ?? result.status}
+                </span>
               </div>
-
-              {payments.length > 0 && (
-                <div className="p-5">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-3">Payment history</h3>
-                  <div className="space-y-2">
-                    {payments.map(p => (
-                      <div key={p.id} className="flex items-center justify-between text-sm">
-                        <div className="flex items-center gap-2">
-                          <CreditCard className="h-3.5 w-3.5 text-gray-400" />
-                          <span className="text-gray-700">{METHOD_LABELS[p.method] ?? p.method}</span>
-                          {p.reference && (
-                            <span className="text-xs text-gray-400 font-mono">{p.reference}</span>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <p className="font-medium text-gray-900">{formatGHS(p.amount)}</p>
-                          {p.paid_at && <p className="text-xs text-gray-400">{formatDate(p.paid_at)}</p>}
-                        </div>
-                      </div>
-                    ))}
+              <dl className="mt-5 grid gap-4 border-t border-bd-ink/[0.07] pt-4 sm:grid-cols-2">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-prop-soft text-prop-text" aria-hidden="true">
+                    <BedDouble className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <dt className="text-[13px] text-bd-slate">Room</dt>
+                    <dd className="text-[15px] font-medium text-bd-ink">
+                      {room ? (
+                        <>
+                          Room {room.room_number}
+                          {room.block ? `, Block ${room.block}` : ''}
+                          {room.floor != null ? `, Floor ${room.floor}` : ''}
+                        </>
+                      ) : 'Not given yet'}
+                    </dd>
+                    {cat && <dd className="text-[14px] capitalize text-bd-slate">{cat.name} · {cat.type}</dd>}
                   </div>
                 </div>
-              )}
-
-              {/* Pay online */}
-              {balance > 0 && (
-                <div className="p-5 border-t border-gray-100">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-3">Pay online</h3>
-                  <form onSubmit={startPayment} className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <label className="block text-xs text-gray-500 mb-1">Amount (GHS)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="1"
-                        max={(balance / 100).toFixed(2)}
-                        value={payAmount}
-                        onChange={(e) => setPayAmount(e.target.value)}
-                        placeholder={(balance / 100).toFixed(2)}
-                        required
-                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={payLoading}
-                      className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-opacity whitespace-nowrap"
-                      style={{ backgroundColor: tenant.brandColor }}
-                    >
-                      {payLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                      {payLoading ? 'Redirecting…' : 'Pay with card'}
-                    </button>
-                  </form>
-                  {payError && (
-                    <p className="mt-2 text-xs text-red-600 flex items-center gap-1">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />{payError}
-                    </p>
-                  )}
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-prop-soft text-prop-text" aria-hidden="true">
+                    <Calendar className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <dt className="text-[13px] text-bd-slate">Stay</dt>
+                    <dd className="text-[15px] font-medium text-bd-ink">{formatDateRange(result.check_in_date, result.check_out_date)}</dd>
+                    {result.semester && (
+                      <dd className="text-[14px] text-bd-slate">
+                        {result.semester}{result.academic_year ? ` · ${result.academic_year}` : ''}
+                      </dd>
+                    )}
+                  </div>
                 </div>
-              )}
-
-              {/* Download invoice */}
-              <div className="p-5">
-                <a
-                  href={`/api/invoices/${result.id}/pdf`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 w-full rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-                >
-                  <Download className="h-4 w-4" />
-                  Download invoice PDF
-                </a>
-              </div>
-            </div>
-
-            {/* Contact hostel */}
-            {tenant.phone && balance > 0 && (
-              <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5">
-                <p className="text-sm text-gray-600 mb-3">
-                  Need to make a payment or have a question? Contact the hostel directly.
-                </p>
-                <a
-                  href={`https://wa.me/${tenant.phone.replace(/\D/g, '').replace(/^0/, '233')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-opacity"
-                  style={{ backgroundColor: tenant.brandColor }}
-                >
-                  <Phone className="h-4 w-4" />
-                  WhatsApp {tenant.phone}
-                </a>
-              </div>
-            )}
+              </dl>
+            </section>
 
             {/* Tab bar */}
-            <div className="flex gap-1 rounded-2xl bg-white border border-gray-100 shadow-sm p-1">
-              {([
-                { id: 'booking',     icon: BedDouble, label: 'My Booking' },
-                { id: 'maintenance', icon: Wrench,    label: 'Requests' },
-                { id: 'guide',       icon: MapPin,    label: 'Local Guide' },
-                { id: 'notices',     icon: Bell,      label: 'Notices' },
-              { id: 'feedback',    icon: Star,      label: 'Rate Stay' },
-              ] as const).map((tab) => {
-                if (tab.id === 'feedback' && !stayIsOver(result?.status, result?.check_out_date)) return null
-                return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    setActiveTab(tab.id as any)
-                    if (tab.id === 'notices') loadNotices()
-                    if (tab.id === 'guide') loadLocalGuide()
-                  }}
-                  className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-medium transition-colors ${
-                    activeTab === tab.id ? 'text-white' : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                  style={activeTab === tab.id ? { backgroundColor: tenant.brandColor } : {}}
-                >
-                  <tab.icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-                )
-              })}
-            </div>
+            <nav aria-label="Booking sections" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+              <div className="inline-flex min-w-full gap-1 rounded-full bg-white p-1 ring-1 ring-bd-ink/[0.08]">
+                {tabs.map((tab) => {
+                  const on = activeTab === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        setActiveTab(tab.id as any)
+                        if (tab.id === 'notices') loadNotices()
+                        if (tab.id === 'guide') loadLocalGuide()
+                      }}
+                      className={`prop-ring flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors ${
+                        on ? 'prop-chip-on' : 'text-bd-slate hover:bg-bd-lilac-50 hover:text-bd-ink'
+                      }`}
+                    >
+                      <tab.icon className="h-4 w-4" aria-hidden="true" />
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </nav>
+
+            {/* My booking: money, history, invoice */}
+            {activeTab === 'booking' && (
+              <>
+                <section className={`${cardCls} divide-y divide-bd-ink/[0.07]`}>
+                  <div className="p-5 sm:p-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Payment</h3>
+                      <span className={`inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold ${TONE[paymentCfg?.tone ?? 'neutral']}`}>
+                        {paymentCfg?.label ?? result.payment_status}
+                      </span>
+                    </div>
+                    <dl className="mt-4 space-y-2 text-[15px]">
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-bd-slate">Total</dt>
+                        <dd className="bd-num text-bd-ink">{formatGHS(result.final_amount)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-bd-slate">Paid</dt>
+                        <dd className="bd-num text-bd-ink">{formatGHS(result.paid_amount)}</dd>
+                      </div>
+                      {balance > 0 && (
+                        <div className="flex items-baseline justify-between gap-4 border-t border-bd-ink/10 pt-3">
+                          <dt className="font-semibold text-bd-ink">Balance to pay</dt>
+                          <dd className="bd-num font-display text-[22px] font-bold text-bd-danger">{formatGHS(balance)}</dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    {/* Pay online */}
+                    {balance > 0 && (
+                      <form onSubmit={startPayment} className="mt-5 rounded-2xl bg-bd-lilac-50 p-4 ring-1 ring-bd-ink/[0.06]">
+                        <label className="block">
+                          <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">Amount to pay now</span>
+                          <div className="relative">
+                            <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-[16px] text-bd-slate">GH₵</span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.01"
+                              min="1"
+                              max={(balance / 100).toFixed(2)}
+                              value={payAmount}
+                              onChange={(e) => setPayAmount(e.target.value)}
+                              placeholder={(balance / 100).toFixed(2)}
+                              required
+                              className={`${inputCls} bd-num pl-14`}
+                            />
+                          </div>
+                        </label>
+                        <button type="submit" disabled={payLoading} className="prop-btn prop-ring mt-3 w-full">
+                          {payLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CreditCard className="h-4 w-4" aria-hidden="true" />}
+                          {payLoading ? 'Opening payment…' : 'Pay online'}
+                        </button>
+                        <p className="mt-2 text-center text-[13px] text-bd-slate">Mobile Money, card or bank transfer, through Paystack.</p>
+                        {payError && (
+                          <p role="alert" className="mt-2 flex items-center gap-1.5 text-[14px] text-bd-danger">
+                            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{payError}
+                          </p>
+                        )}
+                      </form>
+                    )}
+                  </div>
+
+                  {payments.length > 0 && (
+                    <div className="p-5 sm:p-6">
+                      <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Payment history</h3>
+                      <ul className="mt-3 divide-y divide-bd-ink/[0.07]">
+                        {payments.map(p => (
+                          <li key={p.id} className="flex items-center justify-between gap-4 py-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-bd-slate" aria-hidden="true">
+                                <CreditCard className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-[15px] font-medium text-bd-ink">{METHOD_LABELS[p.method] ?? p.method}</p>
+                                <p className="truncate text-[13px] text-bd-slate">
+                                  {p.paid_at ? formatDate(p.paid_at) : 'Pending'}
+                                  {p.reference && <span className="font-mono"> · {p.reference}</span>}
+                                </p>
+                              </div>
+                            </div>
+                            <p className="bd-num shrink-0 text-[15px] font-medium text-bd-ink">{formatGHS(p.amount)}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Download invoice */}
+                  <div className="p-5 sm:p-6">
+                    <a
+                      href={`/api/invoices/${result.id}/pdf`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bd-btn-secondary prop-ring w-full"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      Download invoice (PDF)
+                    </a>
+                  </div>
+                </section>
+
+                {/* Contact the property */}
+                {tenant.phone && balance > 0 && (
+                  <section className={`${cardCls} flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6`}>
+                    <p className="flex-1 text-[15px] leading-relaxed text-bd-slate">
+                      Want to pay another way, or have a question? Message {tenant.name} directly.
+                    </p>
+                    <a
+                      href={`https://wa.me/${tenant.phone.replace(/\D/g, '').replace(/^0/, '233')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bd-btn-secondary prop-ring shrink-0"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      WhatsApp {tenant.phone}
+                    </a>
+                  </section>
+                )}
+              </>
+            )}
 
             {/* Maintenance request form */}
             {activeTab === 'maintenance' && (
-              <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-gray-900">Request something or report an issue</h3>
+              <section className={`${cardCls} p-5 sm:p-6`}>
+                <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Ask for something or report a problem</h3>
+                <p className="mt-0.5 text-[14px] text-bd-slate">The staff see it straight away.</p>
 
                 {mSuccess && (
-                  <div className="rounded-xl bg-green-50 border border-green-100 px-4 py-3 text-sm text-green-700 flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    Request submitted! Staff will attend to it soon.
+                  <div role="status" className="mt-4 flex items-center gap-2.5 rounded-2xl bg-[#E7F4EC] px-4 py-3 text-[15px] text-bd-ink">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-bd-success" aria-hidden="true" />
+                    Request sent. Staff will look at it soon.
                   </div>
                 )}
 
-                <form onSubmit={submitMaintenance} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Title *</label>
+                <form onSubmit={submitMaintenance} className="mt-5 space-y-4">
+                  <label className="block">
+                    <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">What&apos;s it about?</span>
                     <input
                       value={mTitle}
                       onChange={(e) => setMTitle(e.target.value)}
                       required
-                      placeholder="e.g. Tap is leaking"
-                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 transition-all"
+                      placeholder="e.g. the tap is leaking"
+                      className={inputCls}
                     />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Category</label>
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">Category</span>
                       <select
                         value={mCat}
                         onChange={(e) => setMCat(e.target.value as typeof mCat)}
-                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2"
+                        className={selectCls}
                       >
                         {MAINT_CATEGORIES.map((c) => (
                           <option key={c.value} value={c.value}>{c.label}</option>
                         ))}
                       </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Urgency</label>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">How urgent?</span>
                       <select
                         value={mPriority}
                         onChange={(e) => setMPriority(e.target.value)}
-                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2"
+                        className={selectCls}
                       >
                         <option value="low">Low</option>
                         <option value="medium">Medium</option>
                         <option value="high">High</option>
                         <option value="urgent">Urgent</option>
                       </select>
-                    </div>
+                    </label>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Description (optional)</label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">
+                      Details <span className="font-normal text-bd-slate">(optional)</span>
+                    </span>
                     <textarea
                       value={mDesc}
                       onChange={(e) => setMDesc(e.target.value)}
                       rows={3}
-                      placeholder="Describe the issue in detail…"
-                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 resize-none transition-all"
+                      placeholder="Where is it, and what's happening?"
+                      className={`${inputCls} resize-none`}
                     />
-                  </div>
+                  </label>
                   {mError && (
-                    <p className="rounded-xl bg-red-50 border border-red-100 px-4 py-2.5 text-sm text-red-600 flex items-center gap-2">
-                      <AlertCircle className="h-4 w-4 shrink-0" />{mError}
+                    <p role="alert" className="flex items-center gap-2.5 rounded-2xl bg-[#FDECEC] p-4 text-[15px] text-bd-danger">
+                      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{mError}
                     </p>
                   )}
-                  <button
-                    type="submit"
-                    disabled={mSending}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-opacity"
-                    style={{ backgroundColor: tenant.brandColor }}
-                  >
-                    {mSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                    {mSending ? 'Submitting…' : 'Submit request'}
+                  <button type="submit" disabled={mSending} className="prop-btn prop-ring w-full">
+                    {mSending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+                    {mSending ? 'Sending…' : 'Send request'}
                   </button>
                 </form>
-              </div>
+              </section>
             )}
 
             {/* Local Guide tab */}
             {activeTab === 'guide' && (
-              <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5 space-y-3">
-                <h3 className="text-sm font-semibold text-gray-900">Local Guide</h3>
+              <section className={`${cardCls} p-5 sm:p-6`}>
+                <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Local guide</h3>
+                <p className="mt-0.5 text-[14px] text-bd-slate">Places nearby, picked by {tenant.name}.</p>
                 {localGuideLoading && (
-                  <div className="flex justify-center py-6">
-                    <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                  <div className="mt-4 space-y-3" aria-label="Loading">
+                    {[0, 1, 2].map((k) => <div key={k} className="bd-skeleton h-20" />)}
                   </div>
                 )}
                 {!localGuideLoading && (localGuide === null || localGuide.length === 0) && (
-                  <p className="py-6 text-center text-sm text-gray-400">Nothing added yet — check back soon</p>
+                  <p className="mt-4 rounded-2xl bg-bd-lilac-50 py-8 text-center text-[15px] text-bd-slate">Nothing here yet. Check back soon.</p>
                 )}
                 {!localGuideLoading && localGuide && localGuide.length > 0 && (
-                  <div className="space-y-3">
+                  <ul className="mt-4 divide-y divide-bd-ink/[0.07]">
                     {localGuide.map((entry) => (
-                      <div key={entry.id} className="rounded-xl border border-gray-100 bg-gray-50 p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-semibold text-gray-900">{entry.name}</p>
-                          <span className="shrink-0 rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium capitalize text-gray-600">
-                            {entry.category}
-                          </span>
+                      <li key={entry.id} className="py-4 first:pt-0 last:pb-0">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[16px] font-semibold text-bd-ink">{entry.name}</p>
+                            {entry.distance && <p className="text-[14px] text-bd-slate">{entry.distance}</p>}
+                          </div>
+                          <span className="bd-badge shrink-0 capitalize">{entry.category}</span>
                         </div>
-                        {entry.distance && <p className="mt-1 text-xs text-gray-500">{entry.distance}</p>}
-                        {entry.note && <p className="mt-1.5 text-sm text-gray-600">{entry.note}</p>}
+                        {entry.note && <p className="mt-1.5 text-[15px] leading-relaxed text-bd-ink">{entry.note}</p>}
                         {entry.link && (
                           <a
                             href={entry.link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="mt-2 inline-block text-xs font-medium"
-                            style={{ color: tenant.brandColor }}
+                            className="prop-text prop-ring mt-1 inline-flex h-11 items-center gap-1 text-[14px] font-semibold"
                           >
-                            More info →
+                            More about {entry.name}
+                            <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                           </a>
                         )}
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
-              </div>
+              </section>
             )}
 
             {/* Notices tab */}
             {activeTab === 'notices' && (
-              <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5 space-y-3">
-                <h3 className="text-sm font-semibold text-gray-900">Notice Board</h3>
+              <section className={`${cardCls} p-5 sm:p-6`}>
+                <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Notice board</h3>
                 {noticesLoading && (
-                  <div className="flex justify-center py-6">
-                    <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                  <div className="mt-4 space-y-3" aria-label="Loading">
+                    {[0, 1].map((k) => <div key={k} className="bd-skeleton h-24" />)}
                   </div>
                 )}
                 {!noticesLoading && (notices === null || notices.length === 0) && (
-                  <p className="py-6 text-center text-sm text-gray-400">No notices at this time</p>
+                  <p className="mt-4 rounded-2xl bg-bd-lilac-50 py-8 text-center text-[15px] text-bd-slate">No notices right now.</p>
                 )}
                 {!noticesLoading && notices && notices.length > 0 && (
-                  <div className="space-y-3">
+                  <ul className="mt-4 space-y-3">
                     {notices.map((n) => (
-                      <div key={n.id}
-                        className={`rounded-xl border p-4 ${n.category === 'urgent' ? 'border-red-200 bg-red-50' : 'border-gray-100 bg-gray-50'}`}>
-                        <div className="flex items-start justify-between gap-2">
-                          <p className={`text-sm font-semibold ${n.category === 'urgent' ? 'text-red-700' : 'text-gray-900'}`}>
-                            {n.is_pinned ? '📌 ' : ''}{n.title}
+                      <li
+                        key={n.id}
+                        className={`rounded-2xl p-4 ${n.category === 'urgent' ? 'bg-[#FDECEC]' : 'bg-bd-lilac-50 ring-1 ring-bd-ink/[0.06]'}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <p className={`flex items-start gap-1.5 text-[16px] font-semibold ${n.category === 'urgent' ? 'text-bd-danger' : 'text-bd-ink'}`}>
+                            {n.is_pinned && (
+                              <>
+                                <Pin className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="sr-only">Pinned: </span>
+                              </>
+                            )}
+                            {n.title}
                           </p>
-                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
-                            n.category === 'urgent' ? 'bg-red-100 text-red-700'
-                            : n.category === 'payment' ? 'bg-blue-100 text-blue-700'
-                            : n.category === 'event' ? 'bg-green-100 text-green-700'
-                            : 'bg-gray-200 text-gray-600'
-                          }`}>{n.category}</span>
+                          <span className={`bd-badge shrink-0 capitalize ${n.category === 'urgent' ? 'bg-white text-bd-danger' : n.category === 'payment' ? 'bd-badge-peach' : n.category === 'event' ? 'bd-badge-success' : 'bg-white'}`}>
+                            {n.category}
+                          </span>
                         </div>
-                        <p className="mt-1.5 text-sm text-gray-600 whitespace-pre-wrap">{n.body}</p>
-                        <p className="mt-2 text-xs text-gray-400">
-                          {new Date(n.published_at).toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-                        </p>
-                      </div>
+                        <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-bd-ink">{n.body}</p>
+                        <p className="mt-2 text-[13px] text-bd-slate">{formatDate(n.published_at)}</p>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
-              </div>
+              </section>
             )}
 
             {/* Feedback tab */}
             {activeTab === 'feedback' && (
-              <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-gray-900">Rate your stay</h3>
+              <section className={`${cardCls} p-5 sm:p-6`}>
+                <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Rate your stay</h3>
                 {fbSuccess ? (
-                  <div className="rounded-xl bg-green-50 border border-green-100 px-4 py-4 text-center">
-                    <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto mb-2" />
-                    <p className="text-sm font-semibold text-green-700">Thank you for your feedback!</p>
-                    <p className="text-xs text-green-600 mt-1">Your review helps us improve.</p>
+                  <div role="status" className="mt-4 rounded-2xl bg-[#E7F4EC] px-4 py-6 text-center">
+                    <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-bd-success" aria-hidden="true" />
+                    <p className="text-[16px] font-semibold text-bd-ink">Thank you for your feedback</p>
+                    <p className="mt-1 text-[14px] text-bd-slate">It helps {tenant.name} get better.</p>
                   </div>
                 ) : (
-                  <form onSubmit={submitFeedback} className="space-y-4">
+                  <form onSubmit={submitFeedback} className="mt-5 space-y-5">
                     {([
                       { label: 'Overall experience', state: fbRating,  set: setFbRating },
                       { label: 'Cleanliness',        state: fbClean,   set: setFbClean },
                       { label: 'Staff',              state: fbStaff,   set: setFbStaff },
                       { label: 'Value for money',    state: fbValue,   set: setFbValue },
                     ] as const).map(({ label, state, set }) => (
-                      <div key={label}>
-                        <p className="text-xs font-medium text-gray-600 mb-1">{label}</p>
+                      <fieldset key={label}>
+                        <legend className="mb-2 text-[14px] font-medium text-bd-ink">{label}</legend>
                         <div className="flex gap-2">
                           {[1,2,3,4,5].map((n) => (
-                            <button key={n} type="button" onClick={() => (set as any)(n)}
-                              className={`flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold transition-colors ${
-                                n <= state ? 'text-white' : 'border border-gray-200 text-gray-400'
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => (set as any)(n)}
+                              aria-pressed={n === state}
+                              aria-label={`${n} out of 5`}
+                              className={`prop-ring flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
+                                n <= state ? 'bg-prop-soft text-prop-text' : 'bg-white text-bd-ink/25 ring-1 ring-inset ring-bd-ink/15 hover:text-bd-ink/50'
                               }`}
-                              style={n <= state ? { backgroundColor: tenant.brandColor } : {}}>
-                              {n}
+                            >
+                              <Star className={`h-5 w-5 ${n <= state ? 'fill-current' : ''}`} aria-hidden="true" />
                             </button>
                           ))}
                         </div>
-                      </div>
+                      </fieldset>
                     ))}
-                    <div>
-                      <p className="text-xs font-medium text-gray-600 mb-1">Would you recommend us?</p>
+                    <fieldset>
+                      <legend className="mb-2 text-[14px] font-medium text-bd-ink">Would you recommend {tenant.name}?</legend>
                       <div className="flex gap-2">
                         {[true, false].map((v) => (
-                          <button key={String(v)} type="button" onClick={() => setFbRecommend(v)}
-                            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-                              fbRecommend === v ? 'text-white' : 'border border-gray-200 text-gray-500'
+                          <button
+                            key={String(v)}
+                            type="button"
+                            onClick={() => setFbRecommend(v)}
+                            aria-pressed={fbRecommend === v}
+                            className={`prop-ring h-11 min-w-[88px] rounded-full px-5 text-[15px] font-semibold transition-colors ${
+                              fbRecommend === v ? 'prop-chip-on' : 'bg-white text-bd-ink ring-1 ring-inset ring-bd-ink/15 hover:ring-bd-ink/30'
                             }`}
-                            style={fbRecommend === v ? { backgroundColor: tenant.brandColor } : {}}>
+                          >
                             {v ? 'Yes' : 'No'}
                           </button>
                         ))}
                       </div>
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-gray-600 mb-1">Comments (optional)</p>
-                      <textarea value={fbComments} onChange={(e) => setFbComments(e.target.value)}
-                        rows={3} placeholder="Tell us about your experience…"
-                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 resize-none" />
-                    </div>
+                    </fieldset>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">
+                        Anything else? <span className="font-normal text-bd-slate">(optional)</span>
+                      </span>
+                      <textarea
+                        value={fbComments}
+                        onChange={(e) => setFbComments(e.target.value)}
+                        rows={3}
+                        placeholder="What went well, or what could be better"
+                        className={`${inputCls} resize-none`}
+                      />
+                    </label>
                     {fbError && (
-                      <p className="rounded-xl bg-red-50 border border-red-100 px-4 py-2.5 text-sm text-red-600 flex items-center gap-2">
-                        <AlertCircle className="h-4 w-4 shrink-0" />{fbError}
+                      <p role="alert" className="flex items-center gap-2.5 rounded-2xl bg-[#FDECEC] p-4 text-[15px] text-bd-danger">
+                        <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{fbError}
                       </p>
                     )}
-                    <button type="submit" disabled={fbSending}
-                      className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-opacity"
-                      style={{ backgroundColor: tenant.brandColor }}>
-                      {fbSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Star className="h-4 w-4" />}
-                      {fbSending ? 'Submitting…' : 'Submit feedback'}
+                    <button type="submit" disabled={fbSending} className="prop-btn prop-ring w-full">
+                      {fbSending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Star className="h-4 w-4" aria-hidden="true" />}
+                      {fbSending ? 'Sending…' : 'Send feedback'}
                     </button>
                   </form>
                 )}
-              </div>
+              </section>
             )}
 
             {/* Start new lookup */}
             <button
+              type="button"
               onClick={() => { setResult(null); setRef(''); setPhone(''); setActiveTab('booking') }}
-              className="w-full text-sm text-gray-500 hover:text-gray-700 transition-colors py-2"
+              className="prop-ring mx-auto flex h-11 items-center rounded-full px-4 text-[14px] font-semibold text-bd-slate hover:bg-white hover:text-bd-ink"
             >
               Look up a different booking
             </button>
           </div>
         )}
-      </main>
 
-      <footer className="py-8 text-center text-xs text-gray-400 border-t border-gray-100 mt-8">
-        {tenant.name} · Powered by <span className="font-semibold">Beddilo</span>
-      </footer>
-    </div>
+        {!result && tenant.phone && (
+          <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[14px] text-bd-slate">
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            Can&apos;t find it? Call
+            <a href={`tel:${tenant.phone}`} className="prop-text prop-ring inline-flex h-11 items-center font-semibold underline underline-offset-2">{tenant.phone}</a>
+          </p>
+        )}
+      </div>
+    </PropertyShell>
   )
 }

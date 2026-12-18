@@ -2,58 +2,35 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCheck, Loader2, Search, AlertTriangle, SprayCan } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
+import { MoreHorizontal } from 'lucide-react'
+
+import { Button, IconButton } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { toast } from '@/components/ui/toaster'
+import { formatDate } from '@/lib/format'
 
 type HKStatus = 'clean' | 'dirty' | 'inspecting' | 'out_of_order'
 
-const STATUS_CONFIG: Record<HKStatus, {
-  label: string
-  bg: string
-  text: string
-  border: string
-  dot: string
-  icon: React.ReactNode
-}> = {
-  clean: {
-    label: 'Clean',
-    bg: 'bg-success-subtle',
-    text: 'text-success',
-    border: 'border-success/20',
-    dot: 'bg-success',
-    icon: <SprayCan className="h-3.5 w-3.5" />,
-  },
-  dirty: {
-    label: 'Dirty',
-    bg: 'bg-warning-subtle',
-    text: 'text-warning-fg',
-    border: 'border-warning/20',
-    dot: 'bg-warning',
-    icon: <AlertTriangle className="h-3.5 w-3.5" />,
-  },
-  inspecting: {
-    label: 'Inspecting',
-    bg: 'bg-info-subtle',
-    text: 'text-info',
-    border: 'border-info/20',
-    dot: 'bg-info',
-    icon: <Search className="h-3.5 w-3.5" />,
-  },
-  out_of_order: {
-    label: 'Out of Order',
-    bg: 'bg-danger-subtle',
-    text: 'text-danger',
-    border: 'border-danger/20',
-    dot: 'bg-danger',
-    icon: <AlertTriangle className="h-3.5 w-3.5" />,
-  },
-}
-
+/** Same transitions as before: the first is the button, the second the menu. */
 const NEXT_ACTIONS: Record<HKStatus, { status: HKStatus; label: string }[]> = {
   dirty:        [{ status: 'inspecting', label: 'Start cleaning' }, { status: 'out_of_order', label: 'Mark out of order' }],
   inspecting:   [{ status: 'clean', label: 'Mark clean' }, { status: 'dirty', label: 'Back to dirty' }],
   clean:        [{ status: 'dirty', label: 'Mark dirty' }, { status: 'inspecting', label: 'Inspect' }],
   out_of_order: [{ status: 'dirty', label: 'Ready to clean' }, { status: 'clean', label: 'Mark clean' }],
+}
+
+const OCCUPANCY: Record<string, string> = {
+  occupied: 'Occupied',
+  reserved: 'Reserved',
+  available: 'Vacant',
+  maintenance: 'Maintenance',
+  blocked: 'Blocked',
 }
 
 interface Props {
@@ -76,10 +53,11 @@ export function RoomHKCard({ room }: Props) {
   const [loading, setLoading] = useState<string | null>(null)
 
   const cat = Array.isArray(room.category) ? room.category[0] : room.category
-  const cfg = STATUS_CONFIG[hkStatus]
-  const actions = NEXT_ACTIONS[hkStatus]
+  const actions = NEXT_ACTIONS[hkStatus] ?? NEXT_ACTIONS.dirty
+  const [primary, ...rest] = actions
+  const needsWork = hkStatus === 'dirty' || hkStatus === 'inspecting'
 
-  async function updateStatus(newStatus: HKStatus) {
+  async function updateStatus(newStatus: HKStatus, label: string) {
     setLoading(newStatus)
     const res = await fetch(`/api/rooms/${room.id}/housekeeping`, {
       method: 'PATCH',
@@ -88,68 +66,81 @@ export function RoomHKCard({ room }: Props) {
     })
     if (res.ok) {
       setHkStatus(newStatus)
+      toast.success(`Room ${room.room_number}: ${label.toLowerCase()}`)
       router.refresh()
+    } else {
+      toast.error('Couldn’t update the room', 'Check your connection and try again.')
     }
     setLoading(null)
   }
 
-  return (
-    <div className={`rounded-xl border ${cfg.border} bg-surface p-4 space-y-3`}>
-      {/* Room info */}
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="font-semibold text-text-primary">
-            Room {room.room_number}
-            {room.block ? ` · Block ${room.block}` : ''}
-          </p>
-          <p className="text-xs text-text-tertiary mt-0.5">
-            {cat?.name ?? 'Standard'}
-            {room.floor != null ? ` · Floor ${room.floor}` : ''}
-          </p>
-        </div>
-        {/* Occupancy dot */}
-        <span className={`mt-0.5 h-2 w-2 rounded-full shrink-0 ${
-          room.status === 'occupied' ? 'bg-success' :
-          room.status === 'reserved' ? 'bg-warning' : 'bg-border'
-        }`} title={room.status} />
-      </div>
+  // Occupancy first, so it is the part that never gets cut off.
+  const details = [OCCUPANCY[room.status] ?? null, cat?.name, room.floor != null ? `Floor ${room.floor}` : null].filter(Boolean)
+  const history = room.last_inspected_at && hkStatus === 'clean'
+    ? `Inspected ${formatDate(room.last_inspected_at, 'dayMonth')}`
+    : room.last_cleaned_at
+      ? `Cleaned ${formatDate(room.last_cleaned_at, 'dayMonth')}`
+      : 'Not cleaned yet'
 
-      {/* HK status badge */}
-      <div className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${cfg.bg} ${cfg.text} ${cfg.border}`}>
-        {cfg.icon}
-        {cfg.label}
-      </div>
-
-      {/* Last cleaned / inspected */}
-      <div className="space-y-0.5">
-        {room.last_cleaned_at && (
-          <p className="text-[11px] text-text-tertiary flex items-center gap-1">
-            <CheckCheck className="h-3 w-3" />
-            Cleaned {formatDate(room.last_cleaned_at)}
-          </p>
-        )}
-        {room.last_inspected_at && (
-          <p className="text-[11px] text-text-tertiary flex items-center gap-1">
-            <Search className="h-3 w-3" />
-            Inspected {formatDate(room.last_inspected_at)}
-          </p>
-        )}
-      </div>
-
-      {/* Actions */}
-      <div className="flex gap-2 pt-1">
-        {actions.map((a) => (
-          <button
-            key={a.status}
-            disabled={!!loading}
-            onClick={() => updateStatus(a.status)}
-            className="flex-1 rounded-md border border-border px-2 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
-          >
-            {loading === a.status ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+  const menuItems = (items: { status: HKStatus; label: string }[]) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={`More actions for room ${room.room_number}`} icon={<MoreHorizontal />} variant="secondary" size="sm" disabled={!!loading} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {items.map((a) => (
+          <DropdownMenuItem key={a.status} onSelect={() => updateStatus(a.status, a.label)}>
             {a.label}
-          </button>
+          </DropdownMenuItem>
         ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  const primaryButton = (className?: string) => (
+    <Button
+      className={className}
+      size="sm"
+      variant={needsWork ? 'primary' : 'secondary'}
+      loading={loading === primary.status}
+      disabled={!!loading && loading !== primary.status}
+      onClick={() => updateStatus(primary.status, primary.label)}
+    >
+      {primary.label}
+    </Button>
+  )
+
+  return (
+    <>
+      {/* Phone: a compact row. Rooms that need work keep their next step as a
+          button; for ready rooms every change sits in the menu. */}
+      <div className="flex items-center gap-3 rounded-lg border border-border bg-surface py-2.5 pl-4 pr-2.5 sm:hidden">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2">
+            <span className="text-base font-semibold leading-6 text-text-primary">{room.room_number}</span>
+            <StatusBadge status={hkStatus} />
+          </p>
+          <p className="text-[13px] leading-[18px] text-text-secondary">{details.join(' · ')}</p>
+          <p className="text-[13px] leading-[18px] text-text-tertiary">{history}</p>
+        </div>
+        {needsWork && primaryButton()}
+        {menuItems(needsWork ? rest : actions)}
       </div>
-    </div>
+
+      <article aria-label={`Room ${room.room_number}`} className="hidden flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-lg font-semibold leading-6 tracking-[-0.01em] text-text-primary">{room.room_number}</p>
+            <p className="text-[13px] leading-[18px] text-text-secondary">{details.join(' · ')}</p>
+            <p className="text-[13px] leading-[18px] text-text-tertiary">{history}</p>
+          </div>
+          <StatusBadge status={hkStatus} />
+        </div>
+        <div className="mt-auto flex items-center gap-2">
+          {primaryButton('flex-1')}
+          {menuItems(rest)}
+        </div>
+      </article>
+    </>
   )
 }

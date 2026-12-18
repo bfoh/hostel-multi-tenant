@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { formatDate } from '@/lib/format'
 import { History, CalendarClock } from 'lucide-react'
 
-export const metadata: Metadata = { title: 'Daily digest' }
+export const metadata: Metadata = { title: 'Owner digest' }
 export const dynamic = 'force-dynamic'
 
 /**
@@ -38,10 +38,10 @@ export default async function OwnerDigestTodayPage() {
   ])
 
   return (
-    <div className="mx-auto w-full max-w-reading">
+    <div className="w-full">
       <PageHeader
-        title="Today"
-        description={formatDate(today, 'long')}
+        title="Owner digest"
+        description={`Today, ${formatDate(today, 'long')}`}
         actions={
           <Button variant="secondary" asChild>
             <Link href="/owner-digest/history">
@@ -53,16 +53,16 @@ export default async function OwnerDigestTodayPage() {
       />
 
       {todayReport ? (
-        <DigestCard report={todayReport} yesterday={yesterdayReport ?? null} />
+        <DigestCard report={todayReport} yesterday={yesterdayReport ?? null} links />
       ) : (
         <div className="rounded-lg border border-border bg-surface">
           <EmptyState
             icon={<CalendarClock />}
-            title="Today’s summary isn’t ready yet"
+            title="Today’s digest isn’t ready yet"
             description="It’s prepared at the end of each day. Check back later, or open a past day."
             action={
               <Button variant="secondary" asChild>
-                <Link href="/owner-digest/history">View past digests</Link>
+                <Link href="/owner-digest/history">See past days</Link>
               </Button>
             }
           />

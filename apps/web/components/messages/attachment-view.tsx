@@ -56,9 +56,9 @@ export function AttachmentView({ attachment, mine }: Props) {
         <Music className="h-3.5 w-3.5 shrink-0 opacity-70" />
         {url
           ? <audio controls src={url} className="h-8 max-w-[220px]" preload="metadata" />
-          : <span className="text-[11px] opacity-70">Loading audio…</span>}
+          : <span className="text-xs opacity-80">Loading audio…</span>}
         {attachment.duration_s != null && (
-          <span className="text-[10px] opacity-70">{attachment.duration_s}s</span>
+          <span className="text-xs opacity-80">{attachment.duration_s}s</span>
         )}
       </div>
     )
@@ -84,7 +84,7 @@ export function AttachmentView({ attachment, mine }: Props) {
       <FileText className="h-4 w-4 shrink-0 opacity-80" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium">{attachment.filename}</p>
-        <p className="text-[10px] opacity-70">{fmtSize(attachment.size)}</p>
+        <p className="text-xs opacity-80">{fmtSize(attachment.size)}</p>
       </div>
       <Download className="h-3.5 w-3.5 opacity-70" />
     </a>

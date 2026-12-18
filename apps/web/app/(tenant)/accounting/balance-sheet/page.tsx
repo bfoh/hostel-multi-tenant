@@ -1,11 +1,21 @@
 import type { Metadata } from 'next'
+import { CheckCircle2, AlertTriangle } from 'lucide-react'
 
 import { getBalanceSheet } from '@/lib/data/accounting'
-import { formatGHS } from '@/lib/utils'
+import { formatDate } from '@/lib/format'
 import { PeriodPicker } from '@/components/accounting/period-picker'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
+import {
+  Statement, StatementSection, StatementLine, StatementSubtotal, StatementTotal, StatementEmpty,
+} from '@/components/accounting/statement'
+import { PageHeader } from '@/components/ui/page-header'
+import { Alert } from '@/components/ui/feedback'
+import { Money } from '@/components/ui/money'
+import { Card } from '@/components/ui/card'
 
-export const metadata: Metadata = { title: 'Balance Sheet' }
+export const metadata: Metadata = { title: 'Balance sheet' }
+
+type Row = { account_id: string; code: string; name: string; balance: number }
 
 export default async function BalanceSheetPage({
   searchParams,
@@ -24,138 +34,85 @@ export default async function BalanceSheetPage({
     ...bs.equity.map((a) => [a.code, a.name, 'equity', (a.balance / 100).toFixed(2)]),
   ]
 
+  const lines = (rows: Row[], empty: string) =>
+    rows.length === 0 ? (
+      <StatementEmpty span={2}>{empty}</StatementEmpty>
+    ) : (
+      rows.map((a) => (
+        <StatementLine
+          key={a.account_id}
+          code={a.code}
+          name={a.name}
+          values={[<Money key="v" value={a.balance} />]}
+          href={`/accounting/journal?account=${a.account_id}`}
+        />
+      ))
+    )
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Balance Sheet</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Financial position as at{' '}
-            <strong className="text-text-primary">
-              {new Date(asOf).toLocaleDateString('en-GH', { day: 'numeric', month: 'long', year: 'numeric' })}
-            </strong>
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PeriodPicker mode="asOf" asOf={asOf} from="" to="" />
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        title="Balance sheet"
+        description={<>What the business owns and owes as at {formatDate(asOf)}</>}
+        actions={
           <ExportCsvButton
             filename={`balance-sheet-${asOf}`}
             headers={['Code', 'Account', 'Section', 'Balance (GHS)']}
             rows={csvRows}
           />
-        </div>
-      </div>
+        }
+        toolbar={<PeriodPicker mode="asOf" asOf={asOf} from="" to="" />}
+      />
 
       {!balanced && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-          Balance sheet does not balance (Assets ≠ Liabilities + Equity). Check for unposted journal entries.
-        </div>
+        <Alert tone="danger" title="The balance sheet doesn’t balance">
+          Assets don’t equal liabilities plus equity. Check for journal entries that were not posted in full.
+        </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KpiCard label="Total Assets"      value={formatGHS(bs.totalAssets)}      tone="success" />
-        <KpiCard label="Total Liabilities" value={formatGHS(bs.totalLiabilities)} tone="danger"  />
-        <KpiCard label="Total Equity"      value={formatGHS(bs.totalEquity)}      tone="brand"   />
+      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+        <Card className="overflow-hidden">
+          <Statement caption="Assets" columns={['Balance']}>
+            <StatementSection title="Assets" span={2} />
+            {lines(bs.assets, 'No asset balances.')}
+            <StatementTotal label="Total assets" values={[bs.totalAssets]} />
+          </Statement>
+        </Card>
+
+        <Card className="overflow-hidden">
+          <Statement caption="Liabilities and equity" columns={['Balance']}>
+            <StatementSection title="Liabilities" span={2} />
+            {lines(bs.liabilities, 'No liabilities.')}
+            <StatementSubtotal label="Total liabilities" values={[bs.totalLiabilities]} />
+            <StatementSection title="Equity" span={2} />
+            {lines(bs.equity, 'No equity balances.')}
+            <StatementSubtotal label="Total equity" values={[bs.totalEquity]} />
+            <StatementTotal label="Total liabilities and equity" values={[bs.totalLiabilities + bs.totalEquity]} />
+          </Statement>
+        </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Assets" total={bs.totalAssets} totalLabel="Total Assets" totalColor="text-success">
-          {bs.assets.length === 0
-            ? <EmptyRow />
-            : bs.assets.map((a) => <AccountRow key={a.account_id} code={a.code} name={a.name} amount={a.balance} />)}
-        </Section>
-
-        <div className="space-y-6">
-          <Section title="Liabilities" total={bs.totalLiabilities} totalLabel="Total Liabilities" totalColor="text-danger">
-            {bs.liabilities.length === 0
-              ? <EmptyRow />
-              : bs.liabilities.map((a) => <AccountRow key={a.account_id} code={a.code} name={a.name} amount={a.balance} />)}
-          </Section>
-
-          <Section title="Equity" total={bs.totalEquity} totalLabel="Total Equity" totalColor="text-brand">
-            {bs.equity.length === 0
-              ? <EmptyRow />
-              : bs.equity.map((a) => <AccountRow key={a.account_id} code={a.code} name={a.name} amount={a.balance} />)}
-          </Section>
-
-          <div className="rounded-xl border-2 border-border bg-surface px-4 py-3 flex items-center justify-between">
-            <span className="text-sm font-semibold text-text-primary">Liabilities + Equity</span>
-            <span className={`font-bold currency-amount ${balanced ? 'text-success' : 'text-danger'}`}>
-              {formatGHS(bs.totalLiabilities + bs.totalEquity)}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface-raised px-5 py-4 text-xs text-text-secondary">
-        <span className="font-mono">Assets ({formatGHS(bs.totalAssets)})</span>
-        {' = '}
-        <span className="font-mono">Liabilities ({formatGHS(bs.totalLiabilities)})</span>
-        {' + '}
-        <span className="font-mono">Equity ({formatGHS(bs.totalEquity)})</span>
-        {balanced
-          ? <span className="ml-2 text-success font-medium">✓ Balanced</span>
-          : <span className="ml-2 text-danger font-medium">✗ Out of balance</span>}
+      <div
+        className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5"
+        role="status"
+      >
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-text-secondary">
+          <span>Assets <Money value={bs.totalAssets} className="font-medium text-text-primary" /></span>
+          <span aria-hidden="true">=</span>
+          <span>Liabilities <Money value={bs.totalLiabilities} className="font-medium text-text-primary" /></span>
+          <span aria-hidden="true">+</span>
+          <span>Equity <Money value={bs.totalEquity} className="font-medium text-text-primary" /></span>
+        </p>
+        {balanced ? (
+          <span className="inline-flex items-center gap-1.5 font-medium text-success">
+            <CheckCircle2 className="size-4" aria-hidden="true" /> Balanced
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 font-medium text-danger">
+            <AlertTriangle className="size-4" aria-hidden="true" /> Out of balance
+          </span>
+        )}
       </div>
     </div>
   )
-}
-
-function KpiCard({
-  label,
-  value,
-  tone,
-}: {
-  label: string
-  value: string
-  tone: 'success' | 'danger' | 'brand'
-}) {
-  const color = tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-brand'
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className={`mt-1 text-xl font-bold currency-amount ${color}`}>{value}</p>
-    </div>
-  )
-}
-
-function Section({
-  title,
-  total,
-  totalLabel,
-  totalColor,
-  children,
-}: {
-  title: string
-  total: number
-  totalLabel: string
-  totalColor: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
-      <div className="border-b border-border bg-surface-raised px-4 py-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">{title}</h2>
-      </div>
-      <div className="divide-y divide-border/50">{children}</div>
-      <div className="border-t border-border bg-surface-raised px-4 py-2.5 flex items-center justify-between">
-        <span className="text-xs font-semibold text-text-secondary">{totalLabel}</span>
-        <span className={`text-sm font-bold currency-amount ${totalColor}`}>{formatGHS(total)}</span>
-      </div>
-    </div>
-  )
-}
-
-function AccountRow({ code, name, amount }: { code: string; name: string; amount: number }) {
-  return (
-    <div className="flex items-center px-4 py-2.5 text-sm">
-      <span className="w-14 shrink-0 font-mono text-xs text-text-tertiary">{code}</span>
-      <span className="flex-1 text-text-secondary">{name}</span>
-      <span className="font-medium currency-amount text-text-primary">{formatGHS(amount)}</span>
-    </div>
-  )
-}
-
-function EmptyRow() {
-  return <div className="px-4 py-3 text-xs text-text-tertiary italic">No entries</div>
 }

@@ -2,13 +2,11 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ArrowRight } from 'lucide-react'
-import { BootstrapPlansButton } from '@/components/admin/bootstrap-plans-button'
 import { TenantStatusBadge, planLabel } from '@/components/admin/tenant-status'
 import { PageHeader, SectionHeader } from '@/components/ui/page-header'
 import { Stat, StatStrip } from '@/components/ui/stat'
 import { Money } from '@/components/ui/money'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { RowLink, TBody, TD, TH, THead, TR, Table, TableCard, TableMessageRow } from '@/components/ui/table'
 import { ListGroup, ListRow } from '@/components/ui/list-row'
 import { formatDate, formatNumber } from '@/lib/format'
@@ -66,41 +64,47 @@ export default async function AdminOverviewPage() {
   const [stats, tenants] = await Promise.all([getPlatformStats(), getRecentTenants()])
 
   return (
-    <div className="mx-auto max-w-page">
+    <div className="w-full">
       <PageHeader title="Platform overview" description="Live numbers across every property on Beddilo." />
 
-      <StatStrip columns={4} className="mb-8">
-        <Stat label="Properties" value={formatNumber(stats.totalTenants)} hint={`${formatNumber(stats.activeTenants)} active`} href="/admin/tenants" />
-        <Stat label="On trial" value={formatNumber(stats.trialTenants)} hint="Converting soon" href="/admin/tenants?status=trial" />
+      <h2 className="sr-only">Properties</h2>
+      <StatStrip columns={4} className="mb-4">
+        <Stat label="Properties" value={formatNumber(stats.totalTenants)} hint={stats.totalTenants > 0 ? `${formatNumber(stats.activeTenants)} out of trial` : undefined} href="/admin/tenants" />
+        <Stat label="On trial" value={formatNumber(stats.trialTenants)} hint={stats.trialTenants > 0 ? 'Trial running' : 'None on trial'} href="/admin/tenants?status=trial" />
         <Stat
           label="Trial expired"
           value={formatNumber(stats.trialExpiredTenants)}
-          hint="Lapsed, still listed"
+          hint={stats.trialExpiredTenants > 0 ? 'Lapsed, still listed' : 'None lapsed'}
           tone={stats.trialExpiredTenants > 0 ? 'warning' : 'default'}
           href="/admin/tenants?status=trial_expired"
         />
         <Stat
           label="Suspended"
           value={formatNumber(stats.suspendedTenants)}
-          hint="Need attention"
+          hint={stats.suspendedTenants > 0 ? 'Need attention' : 'None suspended'}
           tone={stats.suspendedTenants > 0 ? 'danger' : 'default'}
           href="/admin/tenants?status=suspended"
         />
+      </StatStrip>
+      <h2 className="sr-only">Activity</h2>
+      <StatStrip columns={3} className="mb-8">
         <Stat label="Rooms" value={formatNumber(stats.totalRooms)} hint="Across all properties" />
         <Stat label="Bookings" value={formatNumber(stats.totalBookings)} hint="All time" />
-        <Stat label="Booking revenue" value={<Money value={stats.totalRevenue} />} hint="All-time payments" />
+        <Stat
+          label="Earned (all time)"
+          value={<Money value={stats.totalRevenue} />}
+          hint="Booking income, all properties"
+          className="[@container(max-width:599px)]:col-span-2"
+        />
       </StatStrip>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div>
         <section aria-labelledby="recent-heading" className="min-w-0">
           <SectionHeader
             title={<span id="recent-heading">Newest properties</span>}
             actions={
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/admin/tenants">
-                  View all
-                  <ArrowRight aria-hidden="true" />
-                </Link>
+              <Button variant="link" size="sm" asChild trailingIcon={<ArrowRight aria-hidden="true" />}>
+                <Link href="/admin/tenants">View all</Link>
               </Button>
             }
           />
@@ -142,7 +146,7 @@ export default async function AdminOverviewPage() {
                   key={t.id}
                   href={`/admin/tenants/${t.id}`}
                   title={t.name}
-                  subtitle={`${planLabel(t.plan)} · ${formatDate(t.created_at)}`}
+                  subtitle={`${planLabel(t.plan)} · Joined ${formatDate(t.created_at)}`}
                   meta={<TenantStatusBadge status={t.status} />}
                 />
               ))}
@@ -150,19 +154,6 @@ export default async function AdminOverviewPage() {
           </div>
         </section>
 
-        <Card className="self-start">
-          <CardHeader>
-            <CardTitle as="h2">Paystack plans</CardTitle>
-            <CardDescription>
-              One-time setup: creates the platform subscription plans. Starter and Growth for hostels, Hotel
-              Starter and Hotel Growth for hotels, each billed monthly, quarterly, 6-monthly or yearly (16
-              plans). Safe to run again: it skips plans whose env code is already set.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BootstrapPlansButton />
-          </CardContent>
-        </Card>
       </div>
     </div>
   )

@@ -6,6 +6,7 @@ import { listInbox } from '@/lib/messages/server'
 import { InboxList } from '@/components/messages/inbox-list'
 import { NewMessageButton } from '@/components/messages/new-message-button'
 import { resolvePeerDisplayNames } from '@/lib/messages/peers'
+import { MobilePageTitle } from '@/components/owner-mobile/mobile-shell'
 
 export const metadata: Metadata = { title: 'Messages · Staff' }
 export const dynamic = 'force-dynamic'
@@ -26,16 +27,20 @@ export default async function StaffMobileMessagesPage() {
   const peerNames = await resolvePeerDisplayNames(tenantId, peerIds)
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-slate-800">Messages</h1>
-          <p className="mt-0.5 text-xs text-slate-500">Guests, colleagues, and {nounSingular} announcements.</p>
-        </div>
-        <NewMessageButton basePath="/messages" />
-      </div>
-
-      <InboxList currentUserId={user.id} initial={items} peerNames={peerNames} />
-    </div>
+    <>
+      <MobilePageTitle
+        title="Messages"
+        description={`Guests, colleagues and ${nounSingular} announcements`}
+        action={<NewMessageButton basePath="/messages" />}
+      />
+      {/* In a bordered card, as on the guest Messages page, so the search,
+          chips and rows share one edge inside it. */}
+      <InboxList
+        currentUserId={user.id}
+        initial={items}
+        peerNames={peerNames}
+        className="overflow-hidden rounded-lg border border-border bg-surface"
+      />
+    </>
   )
 }

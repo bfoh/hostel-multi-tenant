@@ -62,11 +62,11 @@ export function DeleteAccountForm() {
           className="bd-input mt-2 w-full"
         />
       </div>
-      {error && <p role="alert" className="text-[15px] font-medium text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-[15px] font-medium text-danger">{error}</p>}
       <button
         type="submit"
         disabled={!ready || busy}
-        className="bd-btn bd-focus bg-red-700 text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+        className="bd-btn bd-focus bg-danger text-danger-fg hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? 'Deleting…' : 'Delete my account'}
       </button>

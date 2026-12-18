@@ -1,18 +1,38 @@
 import type { Metadata } from 'next'
-import { MessageSquare, CheckCircle2, XCircle, Clock, Search } from 'lucide-react'
+import Link from 'next/link'
+import { ClipboardList, Send } from 'lucide-react'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import { formatDate } from '@/lib/utils'
+import { formatDate, formatNumber } from '@/lib/format'
 import { BroadcastForm } from '@/components/communications/broadcast-form'
 import { ListPagination } from '@/components/ui/list-pagination'
 import { normalisePage, paginateRows } from '@/lib/data/listing'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { StatusBadge } from '@/components/ui/badge'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { EmptyState } from '@/components/ui/empty-state'
+import { SearchInput } from '@/components/ui/filter-bar'
 
-export const metadata: Metadata = { title: 'Communications' }
+export const metadata: Metadata = { title: 'Announcements' }
 
-const STATUS_STYLES: Record<string, { icon: React.ReactNode; style: string }> = {
-  pending:   { icon: <Clock className="h-3.5 w-3.5" />,        style: 'text-text-secondary' },
-  scheduled: { icon: <Clock className="h-3.5 w-3.5" />,        style: 'text-warning-fg' },
-  sent:      { icon: <CheckCircle2 className="h-3.5 w-3.5" />, style: 'text-success' },
-  failed:    { icon: <XCircle className="h-3.5 w-3.5" />,      style: 'text-danger' },
+const AUDIENCE_LABEL: Record<string, string> = {
+  all:             'All active residents',
+  all_active:      'All active residents',
+  checked_in:      'Checked in now',
+  confirmed:       'Confirmed and checked in',
+  overdue_balance: 'Overdue balance',
+  unpaid:          'Overdue balance',
+  block:           'One block',
+  occupants:       'Residents',
+}
+
+function audienceLabel(b: any): string {
+  const key = b.recipient_filter ?? b.recipient_type
+  if (!key) return 'Residents'
+  const k = String(key)
+  return AUDIENCE_LABEL[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ')
 }
 
 export default async function CommunicationsPage({
@@ -46,96 +66,123 @@ export default async function CommunicationsPage({
   const hasEmail = !!(process.env.BREVO_API_KEY ?? process.env.RESEND_API_KEY)
   const hasPush  = !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
 
+  const totals = {
+    sent:       filtered.reduce((n, b) => n + (b.sent_count ?? 0), 0),
+    recipients: filtered.reduce((n, b) => n + (b.recipient_count ?? b.sent_count ?? 0), 0),
+    failed:     filtered.filter((b) => b.status === 'failed').length,
+  }
+  const noneYet = allBlasts.length === 0
+
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Communications</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Broadcast messages to occupants via SMS, email, or push</p>
-        </div>
-        <a href="/communications/notices"
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors">
-          <MessageSquare className="h-4 w-4" />
-          Notice Board
-        </a>
-      </div>
+    <>
+      <PageHeader
+        title="Announcements"
+        description="Send SMS, email or push messages to residents, and see what went out."
+        actions={
+          <Button asChild variant="secondary" leadingIcon={<ClipboardList />}>
+            <Link href="/communications/notices">Notice board</Link>
+          </Button>
+        }
+      />
 
-      {/* ── Broadcast form ───────────────────────────────────────── */}
-      <BroadcastForm hasSms={hasSms} hasEmail={hasEmail} hasPush={hasPush} />
+      <div className="flex flex-col gap-8">
+        <BroadcastForm hasSms={hasSms} hasEmail={hasEmail} hasPush={hasPush} />
 
-      <form method="get" className="flex max-w-lg gap-2">
-        <div className="relative flex-1">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search message, audience, or status…"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-md border py-2 pl-9 pr-3 text-sm focus:outline-none"
-          />
-        </div>
-        <button className="bg-brand text-brand-fg hover:bg-brand-hover rounded-md px-3 py-2 text-sm font-semibold">Search</button>
-      </form>
+        <section aria-labelledby="history-h" className="flex flex-col gap-4">
+          <SectionHeader title={<span id="history-h">Send history</span>} description="Every broadcast, newest first." />
 
-      {/* ── Stats strip ──────────────────────────────────────────── */}
-      {filtered.length > 0 && (
-        <div className="grid grid-cols-3 gap-4">
-          <StatCard label="Total broadcasts" value={filtered.length} />
-          <StatCard label="Messages sent" value={filtered.reduce((s, b) => s + (b.sent_count ?? 0), 0)} />
-          <StatCard label="Total recipients" value={filtered.reduce((s, b) => s + (b.recipient_count ?? b.sent_count ?? 0), 0)} />
-        </div>
-      )}
+          {!noneYet && (
+            <StatStrip columns={4}>
+              <Stat label="Broadcasts" value={formatNumber(filtered.length)} />
+              <Stat label="Messages delivered" value={formatNumber(totals.sent)} />
+              <Stat label="Recipients" value={formatNumber(totals.recipients)} />
+              <Stat label="Failed" value={formatNumber(totals.failed)} tone={totals.failed > 0 ? 'danger' : 'default'} />
+            </StatStrip>
+          )}
 
-      {/* ── Send history ─────────────────────────────────────────── */}
-      <div>
-        <h2 className="text-sm font-semibold text-text-primary mb-3">Send history</h2>
-        {blasts.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-            <MessageSquare className="h-10 w-10 text-text-disabled" />
-            <div>
-              <p className="font-medium text-text-primary">No messages sent yet</p>
-              <p className="mt-0.5 text-sm text-text-secondary">
-                Use the form above to broadcast a message to your occupants.
-              </p>
+          {noneYet ? (
+            <div className="rounded-lg border border-dashed border-border-strong bg-surface">
+              <EmptyState
+                icon={<Send />}
+                title="Nothing sent yet"
+                description="Messages you send from the form above will be listed here with their delivery status."
+              />
             </div>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {blasts.map(blast => {
-              const statusInfo = STATUS_STYLES[blast.status] ?? STATUS_STYLES.pending
-              return (
-                <div key={blast.id} className="rounded-xl border border-border bg-surface p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-text-primary line-clamp-2">{blast.message}</p>
-                      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-text-tertiary">
-                        <span>{(blast as any).recipient_filter ?? blast.recipient_type ?? 'Occupants'}</span>
-                        {blast.sent_count != null && <span>{blast.sent_count} sent</span>}
-                        <span>{formatDate(blast.created_at)}</span>
-                      </div>
-                    </div>
-                    <div className={`flex items-center gap-1.5 text-xs font-medium capitalize shrink-0 ${statusInfo.style}`}>
-                      {statusInfo.icon}
-                      {blast.status}
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-      <ListPagination pathname="/communications" page={paged.page} pageSize={paged.pageSize} total={paged.total} params={{ q }} />
-    </div>
-  )
-}
+          ) : (
+            <>
+              <form method="get" role="search" className="flex w-full max-w-md gap-2">
+                <SearchInput
+                  name="q"
+                  defaultValue={q}
+                  placeholder="Search message, audience or status"
+                  aria-label="Search send history"
+                  className="flex-1"
+                />
+                <Button type="submit" variant="secondary">Search</Button>
+              </form>
 
-function StatCard({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className="mt-1 text-2xl font-bold text-text-primary">{value.toLocaleString()}</p>
-    </div>
+              {blasts.length === 0 ? (
+                <div className="rounded-lg border border-border bg-surface">
+                  <EmptyState
+                    size="sm"
+                    title="No broadcasts match"
+                    description={`Nothing found for “${q}”.`}
+                    action={<Button asChild variant="secondary" size="sm"><Link href="/communications">Clear search</Link></Button>}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="hidden md:block">
+                    <TableCard>
+                      <Table>
+                        <THead>
+                          <TR>
+                            <TH className="w-[50%]">Message</TH>
+                            <TH>Audience</TH>
+                            <TH align="right">Delivered</TH>
+                            <TH>Date</TH>
+                            <TH>Status</TH>
+                          </TR>
+                        </THead>
+                        <TBody>
+                          {blasts.map((b) => (
+                            <TR key={b.id}>
+                              <TD className="max-w-0">
+                                <p className="line-clamp-2 whitespace-normal text-text-primary">{b.message}</p>
+                              </TD>
+                              <TD className="text-text-secondary">{audienceLabel(b)}</TD>
+                              <TD align="right">
+                                {formatNumber(b.sent_count ?? 0)}
+                                <span className="text-text-tertiary"> of {formatNumber(b.recipient_count ?? 0)}</span>
+                              </TD>
+                              <TD className="whitespace-nowrap text-text-secondary">{formatDate(b.created_at)}</TD>
+                              <TD><StatusBadge status={b.status} /></TD>
+                            </TR>
+                          ))}
+                        </TBody>
+                      </Table>
+                    </TableCard>
+                  </div>
+                  <div className="md:hidden">
+                    <ListGroup>
+                      {blasts.map((b) => (
+                        <ListRow
+                          key={b.id}
+                          title={b.message}
+                          subtitle={`${audienceLabel(b)} · ${formatDate(b.created_at)}`}
+                          trailing={`${formatNumber(b.sent_count ?? 0)} of ${formatNumber(b.recipient_count ?? 0)}`}
+                          meta={<StatusBadge status={b.status} />}
+                        />
+                      ))}
+                    </ListGroup>
+                  </div>
+                </>
+              )}
+              <ListPagination pathname="/communications" page={paged.page} pageSize={paged.pageSize} total={paged.total} params={{ q }} />
+            </>
+          )}
+        </section>
+      </div>
+    </>
   )
 }

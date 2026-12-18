@@ -1,11 +1,17 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Plus, Search, Package } from 'lucide-react'
+import { Package, Plus, SearchX } from 'lucide-react'
 import { getLfItemsPage, getLfStats } from '@/lib/data/lost-found'
 import { LostFoundTable, type LfRow } from '@/components/lost-found/lost-found-table'
 import { ListPagination } from '@/components/ui/list-pagination'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { LinkTabs } from '@/components/ui/tabs'
 
-export const metadata: Metadata = { title: 'Lost & Found' }
+export const metadata: Metadata = { title: 'Lost and found' }
 
 export default async function LostFoundPage({
   searchParams,
@@ -19,79 +25,69 @@ export default async function LostFoundPage({
   ])
   const { rows: items, total, page, pageSize } = result
 
+  const href = (s: string) => {
+    const p = new URLSearchParams()
+    if (s !== 'unclaimed') p.set('status', s)
+    if (q) p.set('q', q)
+    const qs = p.toString()
+    return qs ? `/lost-found?${qs}` : '/lost-found'
+  }
+  const TABS: { value: string; label: string; count?: number }[] = [
+    { value: 'unclaimed', label: 'Unclaimed', count: stats.unclaimed },
+    { value: 'claimed',   label: 'Claimed',   count: stats.claimed },
+    { value: 'donated',   label: 'Donated' },
+    { value: 'disposed',  label: 'Disposed' },
+    { value: 'all',       label: 'All',       count: stats.total },
+  ]
+  const activeTab = TABS.some((t) => t.value === status) ? status : 'unclaimed'
+  const logButton = (
+    <Button leadingIcon={<Plus />} asChild>
+      <Link href="/lost-found/new">Log item</Link>
+    </Button>
+  )
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Lost &amp; Found</h1>
-          <p className="mt-1 text-sm text-text-secondary">Log found items and track their return to occupants.</p>
-        </div>
-        <Link
-          href="/lost-found/new"
-          className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shrink-0"
-        >
-          <Plus className="h-4 w-4" /> Log item
-        </Link>
-      </div>
+    <div>
+      <PageHeader
+        title="Lost and found"
+        description="Items handed in at the desk, and getting them back to their owners."
+        actions={logButton}
+      />
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-secondary">Unclaimed</p>
-          <p className="mt-1.5 text-2xl font-bold text-warning">{stats.unclaimed}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-secondary">Claimed</p>
-          <p className="mt-1.5 text-2xl font-bold text-success">{stats.claimed}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-secondary">Total logged</p>
-          <p className="mt-1.5 text-2xl font-bold text-text-primary">{stats.total}</p>
-        </div>
-      </div>
+      <LinkTabs
+        aria-label="Filter by status"
+        className="mb-4"
+        active={href(activeTab)}
+        items={TABS.map((t) => ({ href: href(t.value), label: t.label, count: t.count }))}
+      />
 
-      {/* Filters */}
-      <form method="GET" className="flex flex-wrap gap-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-tertiary" />
-          <input
-            name="q"
-            defaultValue={q}
-            placeholder="Search items…"
-            className="rounded-lg border border-border bg-surface pl-9 pr-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none"
-          />
-        </div>
-        <select
-          name="status"
-          defaultValue={status}
-          className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text-primary focus:border-brand focus:outline-none"
-        >
-          <option value="all">All statuses</option>
-          <option value="unclaimed">Unclaimed</option>
-          <option value="claimed">Claimed</option>
-          <option value="disposed">Disposed</option>
-          <option value="donated">Donated</option>
-        </select>
-        <button type="submit" className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity">
-          Filter
-        </button>
-        {(status !== 'unclaimed' || q) && (
-          <Link href="/lost-found" className="rounded-lg border border-border px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-raised transition-colors">
-            Clear
-          </Link>
-        )}
+      <form method="GET" role="search" className="mb-4 w-full lg:max-w-sm">
+        {status !== 'unclaimed' && <input type="hidden" name="status" value={status} />}
+        <SearchInput name="q" defaultValue={q} placeholder="Search items" aria-label="Search lost and found items" />
       </form>
 
-      {/* List */}
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-surface p-16 text-center">
-          <Package className="mx-auto h-10 w-10 text-text-disabled mb-3" />
-          <p className="text-sm font-medium text-text-primary">No items found</p>
-          <p className="text-xs text-text-secondary mt-1">Log found items to help occupants recover their belongings.</p>
-          <Link href="/lost-found/new" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
-            <Plus className="h-4 w-4" /> Log first item
-          </Link>
-        </div>
+        <Card>
+          {q || status !== 'unclaimed' ? (
+            <EmptyState
+              icon={<SearchX />}
+              title={q ? 'No items match your search' : 'Nothing here'}
+              description={q ? 'Try another word, or look under All.' : 'No items have this status.'}
+              action={
+                <Button variant="secondary" asChild>
+                  <Link href="/lost-found">Back to unclaimed</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<Package />}
+              title="No unclaimed items"
+              description="When something is handed in, log it here so its owner can get it back."
+              action={logButton}
+            />
+          )}
+        </Card>
       ) : (
         <>
           <LostFoundTable
@@ -107,13 +103,15 @@ export default async function LostFoundPage({
               : null,
             }))}
           />
-          <ListPagination
-            pathname="/lost-found"
-            page={page}
-            pageSize={pageSize}
-            total={total}
-            params={{ status: status === 'unclaimed' ? undefined : status, q }}
-          />
+          <div className="mt-4">
+            <ListPagination
+              pathname="/lost-found"
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              params={{ status: status === 'unclaimed' ? undefined : status, q }}
+            />
+          </div>
         </>
       )}
     </div>

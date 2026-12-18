@@ -1,13 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import { Key, RefreshCw, Trash2, Eye, EyeOff, Loader2, Copy, CheckCircle2 } from 'lucide-react'
+import { Key, RefreshCw, Trash2, Eye, EyeOff, Copy, Check } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Alert } from '@/components/ui/feedback'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 interface Props {
   initialKey: string | null
 }
 
 export function ApiKeyPanel({ initialKey }: Props) {
+  const confirm = useConfirm()
   const [apiKey,    setApiKey]    = useState(initialKey)
   const [visible,   setVisible]   = useState(false)
   const [loading,   setLoading]   = useState(false)
@@ -15,7 +20,12 @@ export function ApiKeyPanel({ initialKey }: Props) {
   const [error,     setError]     = useState('')
 
   async function generate() {
-    if (apiKey && !confirm('This will invalidate the existing key. Any integrations using it will break. Continue?')) return
+    if (apiKey && !(await confirm({
+      title: 'Make a new key?',
+      description: 'The current key stops working straight away. Anything using it will break until you paste in the new one.',
+      confirmLabel: 'Make a new key',
+      tone: 'danger',
+    }))) return
     setLoading(true); setError('')
     try {
       const res  = await fetch('/api/settings/api-key', { method: 'POST' })
@@ -31,7 +41,12 @@ export function ApiKeyPanel({ initialKey }: Props) {
   }
 
   async function revoke() {
-    if (!confirm('Revoke the API key? All integrations using it will stop working immediately.')) return
+    if (!(await confirm({
+      title: 'Revoke the API key?',
+      description: 'Everything using it stops working immediately.',
+      confirmLabel: 'Revoke key',
+      tone: 'danger',
+    }))) return
     setLoading(true); setError('')
     try {
       const res = await fetch('/api/settings/api-key', { method: 'DELETE' })
@@ -47,69 +62,51 @@ export function ApiKeyPanel({ initialKey }: Props) {
 
   async function copy() {
     if (!apiKey) return
-    await navigator.clipboard.writeText(apiKey)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      await navigator.clipboard.writeText(apiKey)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error('Couldn’t copy', 'Show the key and copy it by hand.')
+    }
   }
 
-  const masked = apiKey ? apiKey.slice(0, 14) + '•'.repeat(apiKey.length - 14) : null
+  const masked = apiKey ? apiKey.slice(0, 14) + '•'.repeat(Math.max(0, apiKey.length - 14)) : null
 
   return (
-    <div className="space-y-4">
-      {error && <p className="text-xs text-danger">{error}</p>}
+    <div className="flex flex-col gap-4">
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {apiKey ? (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 py-2.5">
-            <Key className="h-3.5 w-3.5 text-text-tertiary shrink-0" />
-            <code className="flex-1 font-mono text-xs text-text-primary truncate">
+        <>
+          <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised py-1 pl-3 pr-1">
+            <Key className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+            <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-text-primary">
               {visible ? apiKey : masked}
             </code>
-            <button onClick={() => setVisible(v => !v)} className="text-text-tertiary hover:text-text-primary transition-colors" title={visible ? 'Hide' : 'Show'}>
-              {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </button>
-            <button onClick={copy} className="text-text-tertiary hover:text-brand transition-colors" title="Copy">
-              {copied ? <CheckCircle2 className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
+            <IconButton size="sm" label={visible ? 'Hide key' : 'Show key'} icon={visible ? <EyeOff /> : <Eye />} onClick={() => setVisible((v) => !v)} />
+            <IconButton size="sm" label={copied ? 'Copied' : 'Copy key'} icon={copied ? <Check className="text-success" /> : <Copy />} onClick={copy} />
           </div>
-
-          <div className="flex gap-2">
-            <button
-              onClick={generate}
-              disabled={loading}
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-50"
-            >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              Rotate key
-            </button>
-            <button
-              onClick={revoke}
-              disabled={loading}
-              className="flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-xs font-medium text-danger hover:bg-danger/10 transition-colors disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Revoke
-            </button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" leadingIcon={<RefreshCw />} loading={loading} onClick={generate}>
+              Make a new key
+            </Button>
+            <Button size="sm" variant="danger-ghost" leadingIcon={<Trash2 />} disabled={loading} onClick={revoke}>
+              Revoke
+            </Button>
           </div>
-        </div>
+        </>
       ) : (
-        <div className="space-y-3">
-          <p className="text-xs text-text-tertiary">No API key generated yet.</p>
-          <button
-            onClick={generate}
-            disabled={loading}
-            className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Key className="h-4 w-4" />}
-            Generate API key
-          </button>
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-text-secondary">No key yet.</p>
+          <Button leadingIcon={<Key />} loading={loading} onClick={generate}>Generate API key</Button>
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-secondary space-y-1">
-        <p className="font-medium text-text-primary">Usage</p>
-        <p>Send the key in the <code className="font-mono">X-Api-Key</code> header on requests to <code className="font-mono">/api/public/*</code> endpoints that require authentication.</p>
-        <p className="text-warning">Keep this key secret — treat it like a password. Rotate immediately if compromised.</p>
-      </div>
+      <p className="text-[13px] leading-5 text-text-secondary">
+        Send it in the <code className="font-mono text-text-secondary">X-Api-Key</code> header on requests to the public API.
+        Keep it secret, like a password, and make a new one straight away if it leaks.
+      </p>
     </div>
   )
 }

@@ -3,8 +3,9 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { OrderQueue } from '@/components/food/order-queue'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'Food orders · Kitchen' }
+export const metadata: Metadata = { title: 'Food orders' }
 
 export default async function FoodOrdersPage() {
   const headersList = await headers()
@@ -27,11 +28,11 @@ export default async function FoodOrdersPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="text-xl font-bold text-text-primary">Kitchen queue</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">Real-time. Advance orders left → right.</p>
-      </header>
+    <div>
+      <PageHeader
+        title="Food orders"
+        description="Open orders, oldest first. Updates live as orders come in."
+      />
       <OrderQueue tenantId={tenantId} initialOrders={orders} />
     </div>
   )

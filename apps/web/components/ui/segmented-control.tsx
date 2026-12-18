@@ -25,10 +25,11 @@ export interface SegmentOption {
 
 const wrap = 'inline-flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-surface-sunken p-0.5 no-scrollbar'
 const seg = cn(
-  'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium text-text-secondary transition-colors duration-fast md:h-8',
+  'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium text-text-secondary transition-colors duration-fast md:h-8',
   'hover:text-text-primary disabled:opacity-50 [&_svg]:size-4',
 )
-const segOn = 'bg-surface text-text-primary shadow-xs ring-1 ring-border'
+// Selected: white fill with a teal edge and deep-teal text (not just a faint fill)
+const segOn = 'bg-surface text-brand shadow-xs ring-[1.5px] ring-inset ring-brand-text hover:text-brand'
 
 export function SegmentedControl({
   options,
@@ -75,7 +76,7 @@ export function SegmentedControl({
             disabled={o.disabled}
             onClick={() => onValueChange(o.value)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn(seg, size === 'sm' && 'h-9 px-2.5 text-[13px] md:h-7', on && segOn)}
+            className={cn(seg, size === 'sm' && 'h-11 px-2.5 text-[13px] md:h-7', on && segOn)}
           >
             {o.icon}
             {o.label}

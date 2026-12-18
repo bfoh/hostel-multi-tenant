@@ -9,9 +9,11 @@ import { BedDouble, CalendarCheck, HardHat, LayoutDashboard, Menu, MessageCircle
 import { AppSidebar } from './app-sidebar'
 import { AppHeader } from './app-header'
 import { cn } from '@/lib/utils'
+import { HeaderCrumbsProvider } from '@/components/ui/header-crumbs'
 import { BottomTabBar, type TabItem } from '@/components/ui/mobile-nav'
 import { ConfirmProvider } from '@/components/ui/confirm-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { SkipLink } from '@/components/ui/skip-link'
 
 interface AppShellProps {
   user: User
@@ -44,9 +46,9 @@ function useIsDesktop() {
 function tabsFor(role: string, openMore: () => void, moreOpen: boolean): TabItem[] {
   const home: TabItem = { href: '/dashboard', label: 'Home', icon: <LayoutDashboard />, exact: true }
   const messages: TabItem = { href: '/messages', label: 'Messages', icon: <MessageCircle /> }
-  const more: TabItem = { label: 'More', icon: <Menu />, onClick: openMore, expanded: moreOpen }
+  const more: TabItem = { label: 'More', icon: <Menu />, onClick: openMore, expanded: moreOpen, fallback: true }
   if (role === 'housekeeper')
-    return [home, { href: '/housekeeping', label: 'Rooms', icon: <Sparkles /> }, { href: '/maintenance', label: 'Repairs', icon: <HardHat /> }, messages, more]
+    return [home, { href: '/housekeeping', label: 'Cleaning', icon: <Sparkles /> }, { href: '/maintenance', label: 'Repairs', icon: <HardHat /> }, messages, more]
   if (role === 'security')
     return [home, { href: '/security', label: 'Security', icon: <Shield /> }, { href: '/occupants', label: 'Occupants', icon: <Users /> }, messages, more]
   return [home, { href: '/bookings', label: 'Bookings', icon: <CalendarCheck /> }, { href: '/rooms', label: 'Rooms', icon: <BedDouble /> }, messages, more]
@@ -106,7 +108,9 @@ export function AppShell({
   return (
     <TooltipProvider delayDuration={300}>
       <ConfirmProvider>
+        <HeaderCrumbsProvider>
         <div data-app-shell className="app-ui flex h-[100dvh] flex-col overflow-hidden bg-background">
+          <SkipLink />
           {isImpersonating && (
             <div className="on-dark z-[60] flex shrink-0 items-center justify-between gap-3 bg-danger px-4 py-1.5 text-[13px] font-medium text-white" role="status">
               <span className="truncate">You&apos;re viewing this property as a platform admin</span>
@@ -134,7 +138,8 @@ export function AppShell({
                 {trialBanner}
                 <main
                   id="main"
-                  className="mx-auto w-full max-w-[90rem] px-4 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+1.5rem)] pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-8"
+                  tabIndex={-1}
+                  className="mx-auto w-full focus:outline-none max-w-[90rem] px-4 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+1.5rem)] pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-8"
                 >
                   {children}
                 </main>
@@ -161,7 +166,7 @@ export function AppShell({
                   <DialogPrimitive.Content
                     aria-describedby={undefined}
                     className={cn(
-                      'fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-xl bg-sidebar-bg pb-[env(safe-area-inset-bottom)] shadow-xl outline-none',
+                      'fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-xl bg-sidebar-bg pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-xl outline-none',
                       'duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom',
                     )}
                   >
@@ -181,6 +186,7 @@ export function AppShell({
             </>
           )}
         </div>
+        </HeaderCrumbsProvider>
       </ConfirmProvider>
     </TooltipProvider>
   )

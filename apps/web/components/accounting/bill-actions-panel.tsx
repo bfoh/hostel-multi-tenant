@@ -2,13 +2,27 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Loader2, Wallet } from 'lucide-react'
+import { CheckCircle2, Wallet } from 'lucide-react'
 
-import { formatGHS } from '@/lib/utils'
 import type { BillStatus } from '@/lib/data/ap'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { FormGrid } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { Money } from '@/components/ui/money'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatMoney, toISODate } from '@/lib/format'
+import { methodLabel } from '@/components/accounting/ledger-labels'
 
 const METHODS = ['cash','bank_transfer','momo','card','cheque'] as const
 
+/** "Next step" card on a bill: approve a draft, or record a payment. */
 export function BillActionsPanel({
   billId,
   status,
@@ -19,7 +33,8 @@ export function BillActionsPanel({
   outstanding: number
 }) {
   const router = useRouter()
-  const today = new Date().toISOString().slice(0, 10)
+  const confirm = useConfirm()
+  const today = toISODate(new Date())
 
   const [approving, setApproving]     = useState(false)
   const [paying, setPaying]           = useState(false)
@@ -32,11 +47,18 @@ export function BillActionsPanel({
   const [error, setError]             = useState<string | null>(null)
 
   async function approve() {
+    const ok = await confirm({
+      title: 'Approve this bill?',
+      description: `${formatMoney(outstanding)} is added to your books as money you owe. You can then record the payment.`,
+      confirmLabel: 'Approve bill',
+    })
+    if (!ok) return
     setApproving(true); setError(null)
     try {
       const res = await fetch(`/api/accounting/ap/bills/${billId}/approve`, { method: 'POST' })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setApproving(false); return }
+      toast.success('Bill approved')
       router.refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed')
@@ -49,9 +71,9 @@ export function BillActionsPanel({
     setError(null)
 
     const amtNum = parseFloat(amount)
-    if (!Number.isFinite(amtNum) || amtNum <= 0) { setError('Amount must be > 0'); return }
+    if (!Number.isFinite(amtNum) || amtNum <= 0) { setError('Enter an amount above zero'); return }
     const cents = Math.round(amtNum * 100)
-    if (cents > outstanding) { setError(`Cannot exceed outstanding ${formatGHS(outstanding)}`); return }
+    if (cents > outstanding) { setError(`That is more than the ${formatMoney(outstanding)} still owed`); return }
 
     setPaying(true)
     try {
@@ -68,6 +90,7 @@ export function BillActionsPanel({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setPaying(false); return }
+      toast.success('Payment recorded')
       router.refresh()
       setShowPayForm(false)
       setPaying(false)
@@ -77,138 +100,78 @@ export function BillActionsPanel({
     }
   }
 
-  return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
-      <div className="border-b border-border bg-surface-raised px-4 py-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Actions</h2>
-      </div>
+  const canPay = (status === 'approved' || status === 'partial') && outstanding > 0
 
-      <div className="p-4 space-y-3">
-        {status === 'draft' && (
-          <button
-            type="button"
-            onClick={approve}
-            disabled={approving}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-          >
-            {approving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-            Approve & post to journal
-          </button>
+  return (
+    <Card className="self-start">
+      <CardHeader><CardTitle as="h2">Next step</CardTitle></CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {status !== 'cancelled' && (
+          <div>
+            <p className="text-[13px] text-text-secondary">Still to pay</p>
+            <p className="mt-0.5 text-2xl font-semibold tracking-[-0.015em] text-text-primary"><Money value={outstanding} /></p>
+          </div>
         )}
 
-        {(status === 'approved' || status === 'partial') && outstanding > 0 && (
+        {status === 'draft' && (
           <>
-            {!showPayForm && (
-              <button
-                type="button"
-                onClick={() => setShowPayForm(true)}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90 transition-opacity"
-              >
-                <Wallet className="h-4 w-4" />
-                Record payment
-              </button>
-            )}
+            <p className="text-sm text-text-secondary">This bill is a draft. Approve it to add it to your books as money owed.</p>
+            <Button block leadingIcon={<CheckCircle2 />} onClick={approve} loading={approving}>Approve bill</Button>
+          </>
+        )}
 
-            {showPayForm && (
-              <form onSubmit={pay} className="space-y-3 rounded-lg border border-border bg-surface-raised p-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-text-secondary mb-1">Amount (GHS)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-                  />
-                  <p className="mt-1 text-[10px] text-text-tertiary">Outstanding: {formatGHS(outstanding)}</p>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-text-secondary mb-1">Paid on</label>
-                  <input
-                    type="date"
-                    value={paidAt}
-                    max={today}
-                    onChange={(e) => setPaidAt(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-text-secondary mb-1">Method</label>
-                  <select
-                    value={method}
-                    onChange={(e) => setMethod(e.target.value as typeof METHODS[number])}
-                    className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm capitalize focus:border-brand focus:outline-none"
-                  >
-                    {METHODS.map((m) => (
-                      <option key={m} value={m}>{m.replace('_', ' ')}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-text-secondary mb-1">Reference</label>
-                  <input
-                    type="text"
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="Cheque #, MoMo txn id…"
-                    className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-text-secondary mb-1">Notes</label>
-                  <textarea
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    rows={2}
-                    className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={paying}
-                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-                  >
-                    {paying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Post payment
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setShowPayForm(false); setError(null) }}
-                    disabled={paying}
-                    className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
+        {canPay && (
+          <>
+            <p className="text-sm text-text-secondary">Record each payment as you make it. Part payments are fine.</p>
+            <Button block leadingIcon={<Wallet />} onClick={() => { setError(null); setShowPayForm(true) }}>Record payment</Button>
           </>
         )}
 
         {status === 'paid' && (
-          <div className="rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success inline-flex items-center gap-2 w-full justify-center">
-            <CheckCircle2 className="h-4 w-4" />
-            Settled in full
-          </div>
+          <p className="inline-flex items-center gap-2 text-sm font-medium text-success">
+            <CheckCircle2 className="size-4" aria-hidden="true" /> Paid in full
+          </p>
         )}
 
         {status === 'cancelled' && (
-          <p className="text-sm text-text-tertiary text-center">Bill cancelled — no further actions.</p>
+          <p className="text-sm text-text-secondary">This bill was cancelled. There is nothing more to do.</p>
         )}
 
-        {error && (
-          <div className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger">
-            {error}
-          </div>
-        )}
-      </div>
-    </div>
+        {error && !showPayForm && <Alert tone="danger">{error}</Alert>}
+      </CardContent>
+
+      <Dialog open={showPayForm} onOpenChange={(o) => { if (!paying) setShowPayForm(o) }}>
+        <DialogContent title="Record a payment" description={`${formatMoney(outstanding)} is still owed on this bill.`}>
+          <form id="bill-pay-form" onSubmit={pay} className="flex flex-col gap-4">
+            <FormGrid>
+              <Field label="Amount" required>
+                <MoneyInput value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              </Field>
+              <Field label="Paid on" required>
+                <DatePicker value={paidAt} onValueChange={setPaidAt} max={today} required />
+              </Field>
+              <Field label="Paid by">
+                <NativeSelect value={method} onChange={(e) => setMethod(e.target.value as typeof METHODS[number])}>
+                  {METHODS.map((m) => (
+                    <option key={m} value={m}>{methodLabel(m)}</option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field label="Reference" optional help="Cheque number or mobile money transaction ID.">
+                <Input value={reference} onChange={(e) => setReference(e.target.value)} />
+              </Field>
+            </FormGrid>
+            <Field label="Notes" optional>
+              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+            </Field>
+            {error && <Alert tone="danger">{error}</Alert>}
+          </form>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => { setShowPayForm(false); setError(null) }} disabled={paying}>Cancel</Button>
+            <Button type="submit" form="bill-pay-form" loading={paying}>Record payment</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   )
 }

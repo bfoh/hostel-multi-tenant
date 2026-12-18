@@ -42,7 +42,7 @@ Unit-tested in `tests/unit/brand-tokens.test.ts` with pale, saturated and dark c
 | `border-input` | `#8C877C` | form control borders | 3.6:1 (WCAG 1.4.11) |
 | `text-primary` | `#1C1B18` | body, titles | 17.2:1 |
 | `text-secondary` | `#57544D` | descriptions, labels | 7.6:1 |
-| `text-tertiary` | `#6F6C64` | metadata, captions | 5.2:1 (4.85 on canvas) |
+| `text-tertiary` | `#67645C` | metadata, captions | 5.9:1 (5.5 on canvas) |
 | `text-placeholder` | `#77736B` | placeholders | 4.7:1 |
 | `text-disabled` | `#A8A59C` | disabled controls only | |
 | `brand` | `#173B42` | primary buttons, active states | white on it 12:1 |

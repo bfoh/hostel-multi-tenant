@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { formatDate } from '@/lib/format'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 /**
@@ -9,6 +10,32 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
  */
 
 export const REPORTS_CRUMB = { label: 'Reports', href: '/reports' }
+
+/**
+ * Flush card bodies (tables, lists) share the card header's 20 px inset on
+ * sm+, so titles and the first/last cells line up on one edge.
+ */
+export const FLUSH_INSET =
+  'sm:[&_td:first-child]:pl-5 sm:[&_th:first-child]:pl-5 sm:[&_td:last-child]:pr-5 sm:[&_th:last-child]:pr-5 ' +
+  // Only rows that pad themselves 16 px (ListRow and friends) widen to 20 px; list items that
+  // set their own padding, and their inner blocks, are left alone.
+  'sm:[&_li>.px-4]:px-5'
+
+/** Empty value placeholder: one glyph everywhere. */
+export const EMPTY = '—'
+
+/**
+ * Display label for an archive period (lib labels are "This Week", "Dec 1 – Dec 7").
+ * Sentence case and the app's date format; `inline` lower-cases "this …" for mid-sentence use.
+ */
+export function periodLabel(p: { idx: number; label: string; from: string; to: string }, mode: 'week' | 'month' | 'year', inline = false) {
+  let text: string
+  if (p.idx === 0) text = mode === 'week' ? 'This week' : mode === 'month' ? 'This month' : 'This year'
+  else if (mode === 'week') text = `${formatDate(p.from, 'dayMonth')} – ${formatDate(p.to, 'short')}`
+  else if (mode === 'month') text = formatDate(p.from, 'month')
+  else text = p.from.slice(0, 4)
+  return inline && p.idx === 0 ? text.toLowerCase() : text
+}
 
 /** Card with a title row and optional actions, for a chart or a table. */
 export function ReportCard({
@@ -32,12 +59,12 @@ export function ReportCard({
 }) {
   return (
     <Card className={cn('overflow-hidden', className)}>
-      <CardHeader actions={actions} className={flush ? 'pb-4' : undefined}>
+      <CardHeader actions={actions} className={cn('items-baseline [&>div:last-child]:my-0', flush && 'pb-4')}>
         <CardTitle as="h2">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
         {toolbar && <div className="mt-3 flex flex-wrap items-center gap-2">{toolbar}</div>}
       </CardHeader>
-      {flush ? <div className="border-t border-border-muted">{children}</div> : <CardContent>{children}</CardContent>}
+      {flush ? <div className={cn('border-t border-border-muted', FLUSH_INSET)}>{children}</div> : <CardContent>{children}</CardContent>}
     </Card>
   )
 }
@@ -108,39 +135,81 @@ export interface ColumnDatum {
   key: string
   label: string
   value: number
-  /** Text above the bar (e.g. compact money) */
+  /** Text above the bar, e.g. formatMoney(v, { compact: true }) — keep the currency */
   display: React.ReactNode
+  /** Emphasise this column (the current period) */
+  current?: boolean
 }
 
-/** Simple vertical column chart (monthly revenue). Accessible as a list. */
-export function ColumnChart({ data, height = 160, caption }: { data: ColumnDatum[]; height?: number; caption?: string }) {
+/**
+ * Vertical column chart (monthly figures). Hairline baseline, three light
+ * gridlines, 32 px bars, the current period in the full brand colour and the
+ * rest a step lighter. Read by screen readers as a list of label + value.
+ */
+export function ColumnChart({ data, height = 168, caption }: { data: ColumnDatum[]; height?: number; caption?: string }) {
   const max = Math.max(...data.map((d) => d.value), 1)
+  const hasCurrent = data.some((d) => d.current)
   return (
     <figure>
       {caption && <figcaption className="sr-only">{caption}</figcaption>}
-      <ul className="flex items-end gap-2 sm:gap-4" style={{ height }}>
-        {data.map((d) => {
-          const pct = (d.value / max) * 100
-          return (
-            <li key={d.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-              <span className="num hidden whitespace-nowrap text-xs text-text-secondary sm:block">{d.display}</span>
-              <span className="num whitespace-nowrap text-xs text-text-secondary sm:hidden" aria-hidden="true">
-                {typeof d.display === 'string' ? d.display.replace('GH₵', '') : d.display}
-              </span>
-              <div className="flex w-full max-w-14 flex-1 items-end">
-                <div
-                  className="w-full rounded-t-[4px] bg-chart-1"
-                  style={{ height: `${Math.max(pct, d.value > 0 ? 3 : 0)}%` }}
-                  aria-hidden="true"
-                />
-              </div>
-              <span className="hidden whitespace-nowrap text-xs text-text-tertiary sm:block">{d.label}</span>
-              <span className="whitespace-nowrap text-xs text-text-tertiary sm:hidden" aria-hidden="true">{d.label.split(' ')[0]}</span>
-            </li>
-          )
-        })}
+      <div className="relative" style={{ height }}>
+        {/* gridlines at 1/3 and 2/3, baseline at the bottom */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 top-6 flex max-sm:top-9 flex-col justify-between" aria-hidden="true">
+          <span className="border-t border-dashed border-border-muted" />
+          <span className="border-t border-dashed border-border-muted" />
+          <span className="border-t border-dashed border-border-muted" />
+          <span className="border-t border-border-strong" />
+        </div>
+        <ul className="relative flex h-full items-end gap-1 sm:gap-3">
+          {data.map((d) => {
+            const pct = (d.value / max) * 100
+            const strong = hasCurrent ? d.current : true
+            return (
+              <li key={d.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                {/* Every bar keeps its value. Below 640 px the currency moves to its own line above the
+                    number, so six values fit side by side without colliding. */}
+                <span
+                  className={cn(
+                    'num mb-1.5 whitespace-nowrap text-center text-xs max-sm:leading-tight',
+                    strong ? 'font-medium text-text-primary' : 'text-text-secondary',
+                  )}
+                >
+                  <span className="sr-only">{d.label}: </span>
+                  {splitCurrency(d.display)}
+                </span>
+                <div className="flex h-[calc(100%-1.5rem)] w-8 max-w-full items-end max-sm:h-[calc(100%-2.25rem)]">
+                  <div
+                    className={cn('w-full rounded-t-[3px]', strong ? 'bg-chart-1' : 'bg-chart-3')}
+                    style={{ height: `${Math.max(pct, d.value > 0 ? 2 : 0)}%` }}
+                    aria-hidden="true"
+                  />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      <ul className="mt-2 flex gap-1 sm:gap-3" aria-hidden="true">
+        {data.map((d) => (
+          <li key={d.key} className={cn('flex-1 text-center text-xs', d.current ? 'font-medium text-text-primary' : 'text-text-tertiary')}>
+            {d.label}
+          </li>
+        ))}
       </ul>
     </figure>
+  )
+}
+
+/** "GH₵14.3K" → currency on its own line on phones, inline from 640 px. Other values pass through. */
+function splitCurrency(display: React.ReactNode) {
+  if (typeof display !== 'string') return display
+  const m = /^(-?GH₵)(.+)$/.exec(display)
+  if (!m) return display
+  return (
+    <>
+      <span className="max-sm:block max-sm:text-[11px] max-sm:font-normal max-sm:text-text-tertiary">{m[1]}</span>
+      {m[2]}
+    </>
   )
 }
 

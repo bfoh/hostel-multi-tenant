@@ -11,13 +11,15 @@ import { ListPagination } from '@/components/ui/list-pagination'
 import { formatDate, formatDateTime, formatNumber, formatRelative, formatTime, toISODate } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
 import { FilterBar, SearchInput } from '@/components/ui/filter-bar'
+import { filterChipClass } from '@/components/ui/filter-chip'
 import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/feedback'
 import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'Activity Log' }
+export const metadata: Metadata = { title: 'Activity log' }
 
 function humanAction(action: string) {
   const s = action.replace(/[._]/g, ' ')
@@ -29,15 +31,18 @@ function humanWord(s: string) {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-// Mirrors filterChipClass() in components/ui/filter-bar (a client module, so
-// it can't be called from this server page).
+// Chips share the search field's height so the toolbar reads as one row.
 function chipClass(active: boolean) {
-  return cn(
-    'inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors duration-fast md:h-8',
-    active
-      ? 'border-brand bg-brand text-brand-fg'
-      : 'border-border-strong bg-surface text-text-secondary hover:border-border-input hover:text-text-primary',
-  )
+  return cn(filterChipClass(active), 'md:h-9')
+}
+
+// Plain words for record types that have no page of their own.
+const ENTITY_WORD: Record<string, string> = {
+  tenant: 'Settings',
+  user: 'Account',
+  payment: 'Payment',
+  visitor: 'Visitor',
+  maintenance_request: 'Work order',
 }
 
 function dayLabel(iso: string) {
@@ -159,7 +164,11 @@ export default async function ActivityPage({
             </div>
           }
           filters={
-            <nav aria-label="Filter activity" className="flex gap-2">
+            <nav
+              aria-label="Filter activity"
+              // On phones the chip row scrolls; the fade shows there is more to the right.
+              className="-mr-4 flex gap-2 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] md:mr-0 md:overflow-visible md:pr-0 md:[mask-image:none]"
+            >
               {FILTERS.map((f) => (
                 <Link
                   key={f.value}
@@ -207,48 +216,59 @@ export default async function ActivityPage({
                     const entityLink = entry.entity_type && entry.entity_id
                       ? ENTITY_LINKS[entry.entity_type]?.(entry.entity_id)
                       : null
-                    const within24h = Date.now() - new Date(entry.occurred_at).getTime() < 86_400_000
+                    // One time format per day group: "9 h ago" under Today, clock times under earlier days.
+                    const relative = g.label === 'Today'
+                    const what = entry.description || cfg.label
 
                     return (
                       <li key={entry.id} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
-                        <span className="relative shrink-0">
-                          <Avatar name={entry.actor_name ?? 'System'} size="lg" />
-                          <span className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full border-2 border-surface bg-surface-sunken text-text-secondary">
-                            <Icon className="size-3" aria-hidden="true" />
-                          </span>
-                        </span>
+                        <Avatar name={entry.actor_name ?? 'System'} size="lg" className="shrink-0" />
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-3">
-                            <p className="text-sm text-text-primary">
-                              <span className="font-medium">{entry.actor_name ?? 'System'}</span>
-                              <span className="text-text-secondary"> · {cfg.label.charAt(0).toLowerCase() + cfg.label.slice(1)}</span>
-                            </p>
+                            <p className="text-sm font-medium text-text-primary">{entry.actor_name ?? 'System'}</p>
                             <time
                               dateTime={entry.occurred_at}
                               title={formatDateTime(entry.occurred_at)}
                               className="shrink-0 whitespace-nowrap text-xs text-text-tertiary"
                             >
-                              {within24h ? formatRelative(entry.occurred_at) : formatTime(entry.occurred_at)}
+                              {relative ? formatRelative(entry.occurred_at) : formatTime(entry.occurred_at)}
                             </time>
                           </div>
 
-                          {entry.description && (
-                            <p className="mt-0.5 text-[13px] leading-snug text-text-secondary">{entry.description}</p>
-                          )}
+                          {/* The message says what happened; the event type only shows as text when there is no message. */}
+                          <p className="mt-0.5 text-[13px] leading-snug text-text-secondary">{entry.description || cfg.label}</p>
 
-                          {(entry.actor_role || entry.entity_type) && (
-                            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-tertiary">
-                              {entry.actor_role && <span>{humanWord(entry.actor_role)}</span>}
-                              {entityLink ? (
-                                <Link href={entityLink} className="font-medium text-brand-text hover:underline">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-tertiary">
+                            {entry.description && (
+                              <Badge tone="neutral" size="sm" icon={<Icon />} className="whitespace-nowrap">
+                                {cfg.label}
+                              </Badge>
+                            )}
+                            {/* Role and link read as one dotted line. */}
+                            {[
+                              entry.actor_role ? <span key="role">{humanWord(entry.actor_role)}</span> : null,
+                              entityLink ? (
+                                <Link
+                                  key="link"
+                                  href={entityLink}
+                                  aria-label={`View ${entry.entity_type}: ${what.length > 90 ? `${what.slice(0, 90)}…` : what}`}
+                                  className="-my-3 inline-flex min-h-11 items-center font-medium text-brand-text hover:underline md:my-0 md:min-h-0"
+                                >
                                   View {entry.entity_type}
                                 </Link>
                               ) : entry.entity_type ? (
-                                <span>{humanWord(entry.entity_type)}</span>
-                              ) : null}
-                            </p>
-                          )}
+                                <span key="entity">{ENTITY_WORD[entry.entity_type] ?? humanWord(entry.entity_type)}</span>
+                              ) : null,
+                            ]
+                              .filter(Boolean)
+                              .map((part, i) => (
+                                <span key={i} className="inline-flex items-center gap-2">
+                                  {i > 0 && <span aria-hidden="true">·</span>}
+                                  {part}
+                                </span>
+                              ))}
+                          </div>
                         </div>
                       </li>
                     )

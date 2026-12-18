@@ -1,12 +1,18 @@
 import type { Metadata } from 'next'
-import { Lock, Unlock } from 'lucide-react'
+import { Lock } from 'lucide-react'
 
 import { getAccountingPeriods } from '@/lib/data/periods'
 import { getPnL } from '@/lib/data/accounting'
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatMoney } from '@/lib/format'
 import { ClosePeriodActions } from '@/components/accounting/close-period-actions'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { Money } from '@/components/ui/money'
+import { StatusBadge } from '@/components/ui/badge'
 
-export const metadata: Metadata = { title: 'Period Close' }
+export const metadata: Metadata = { title: 'Close month' }
 
 function buildLast12Months(): { year: number; month: number }[] {
   const now = new Date()
@@ -33,7 +39,7 @@ export default async function PeriodClosePage() {
         return {
           year:  m.year,
           month: m.month,
-          monthLabel: new Date(m.year, m.month - 1, 1).toLocaleDateString('en-GH', { month: 'long', year: 'numeric' }),
+          monthLabel: formatDate(new Date(Date.UTC(m.year, m.month - 1, 1)), 'month'),
           status: 'closed' as const,
           revenue: closed.revenue_total ?? 0,
           expense: closed.expense_total ?? 0,
@@ -47,7 +53,7 @@ export default async function PeriodClosePage() {
       return {
         year:  m.year,
         month: m.month,
-        monthLabel: new Date(m.year, m.month - 1, 1).toLocaleDateString('en-GH', { month: 'long', year: 'numeric' }),
+        monthLabel: formatDate(new Date(Date.UTC(m.year, m.month - 1, 1)), 'month'),
         status: 'open' as const,
         revenue: pnl.totalRevenue,
         expense: pnl.totalExpenses,
@@ -57,76 +63,85 @@ export default async function PeriodClosePage() {
     })
   )
 
+  // Months must be closed in order, so only the oldest open month gets the primary button.
+  const nextToClose = [...proposals].reverse().find((p) => p.status === 'open')
+  const isNext = (p: (typeof proposals)[number]) => nextToClose != null && p.year === nextToClose.year && p.month === nextToClose.month
+  const openCount = proposals.filter((p) => p.status === 'open').length
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Period Close</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Closing a month posts revenue + expense balances to retained earnings and locks the period from edits.
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        title="Close month"
+        description="Closing a month moves its profit to retained earnings and locks it, so the figures can’t change."
+        meta={openCount > 0 ? <span className="text-[13px] text-text-tertiary">{openCount} open</span> : undefined}
+      />
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-        <table className="w-full min-w-[800px]">
-          <thead className="bg-surface-raised">
-            <tr className="border-b border-border">
-              <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-44">Period</th>
-              <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-28">Status</th>
-              <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Revenue</th>
-              <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Expenses</th>
-              <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Net profit</th>
-              <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-60">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/40">
+      <Card className="hidden overflow-hidden md:block">
+        <Table caption="Months and their status">
+          <THead>
+            <TR>
+              <TH>Month</TH>
+              <TH>Status</TH>
+              <TH align="right">Revenue</TH>
+              <TH align="right">Expenses</TH>
+              <TH align="right">Net profit</TH>
+              <TH><span className="sr-only">Actions</span></TH>
+            </TR>
+          </THead>
+          <TBody>
             {proposals.map((p) => (
-              <tr key={`${p.year}-${p.month}`} className="hover:bg-surface-raised/50 transition-colors">
-                <td className="px-4 py-3">
-                  <p className="text-sm font-medium text-text-primary">{p.monthLabel}</p>
-                  {p.closedAt && (
-                    <p className="mt-0.5 text-[11px] text-text-tertiary">
-                      closed {new Date(p.closedAt).toLocaleDateString('en-GH', { day: 'numeric', month: 'short' })}
-                    </p>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  {p.status === 'closed' ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
-                      <Lock className="h-3 w-3" /> Closed
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-text-secondary">
-                      <Unlock className="h-3 w-3" /> Open
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right text-sm tabular-nums currency-amount text-text-primary">
-                  {p.revenue > 0 ? formatGHS(p.revenue) : '—'}
-                </td>
-                <td className="px-4 py-3 text-right text-sm tabular-nums currency-amount text-text-secondary">
-                  {p.expense > 0 ? formatGHS(p.expense) : '—'}
-                </td>
-                <td className={`px-4 py-3 text-right text-sm font-semibold tabular-nums currency-amount ${p.netProfit >= 0 ? 'text-success' : 'text-danger'}`}>
-                  {p.netProfit === 0 ? '—' : `${p.netProfit < 0 ? '−' : ''}${formatGHS(Math.abs(p.netProfit))}`}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <ClosePeriodActions year={p.year} month={p.month} status={p.status} />
-                </td>
-              </tr>
+              <TR key={`${p.year}-${p.month}`} selected={isNext(p)}>
+                <TD>
+                  <span className="block font-medium">{p.monthLabel}</span>
+                  {p.closedAt && <span className="block text-[13px] text-text-tertiary">Closed {formatDate(p.closedAt)}</span>}
+                  {isNext(p) && <span className="block text-[13px] text-text-tertiary">Next to close</span>}
+                </TD>
+                <TD><StatusBadge status={p.status} domain="period" /></TD>
+                <TD align="right">{p.revenue > 0 ? <Money value={p.revenue} /> : <span className="text-text-tertiary">—</span>}</TD>
+                <TD align="right" muted>{p.expense > 0 ? <Money value={p.expense} /> : <span className="text-text-tertiary">—</span>}</TD>
+                <TD align="right" className="font-medium">{p.netProfit === 0 ? <span className="text-text-tertiary">—</span> : <Money value={p.netProfit} tone="auto" />}</TD>
+                <TD actions>
+                  <ClosePeriodActions year={p.year} month={p.month} status={p.status} primary={isNext(p)} />
+                </TD>
+              </TR>
             ))}
-          </tbody>
-        </table>
+          </TBody>
+        </Table>
+      </Card>
+
+      <div className="md:hidden">
+        <ListGroup>
+          {proposals.map((p) => (
+            <ListRow
+              key={`${p.year}-${p.month}`}
+              leading={p.status === 'closed' ? <Lock aria-label="Closed" /> : undefined}
+              title={p.monthLabel}
+              subtitle={
+                p.status === 'closed'
+                  ? `Closed${p.closedAt ? ` ${formatDate(p.closedAt)}` : ''} · net ${formatMoney(p.netProfit)}`
+                  : `Open · net ${formatMoney(p.netProfit)}`
+              }
+              control={<ClosePeriodActions year={p.year} month={p.month} status={p.status} primary={isNext(p)} />}
+            />
+          ))}
+        </ListGroup>
       </div>
 
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 space-y-1">
-        <p className="font-medium">Before closing a period</p>
-        <ul className="list-disc pl-5 space-y-0.5">
-          <li>Confirm bank reconciliation through the period end.</li>
-          <li>Run depreciation for the month.</li>
-          <li>Make sure all bills, payroll, and refunds for the month are posted.</li>
-        </ul>
-        <p className="pt-1">Once closed, the database trigger blocks any further journal entries in the period — reopening reverses the closing entry but should only be done by an accountant.</p>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">Before you close a month</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul className="list-disc space-y-1.5 pl-5 text-sm text-text-secondary marker:text-text-tertiary">
+            <li>Reconcile the bank up to the last day of the month.</li>
+            <li>Post depreciation for the month.</li>
+            <li>Make sure every bill, payroll run and refund for the month is recorded.</li>
+          </ul>
+          <p className="mt-3 text-[13px] text-text-tertiary">
+            A closed month can’t take new journal entries. Reopening removes the closing entry; leave that to your accountant.
+          </p>
+        </CardContent>
+      </Card>
     </div>
   )
 }

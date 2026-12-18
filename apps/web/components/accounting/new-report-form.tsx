@@ -1,8 +1,18 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { FilterChip } from '@/components/ui/filter-bar'
+import { CheckboxField } from '@/components/ui/checkbox'
+import { RadioGroup, Radio } from '@/components/ui/radio'
+import { DateRangePicker } from '@/components/ui/date-picker'
+import { FormSection, FormFooter } from '@/components/ui/form-layout'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/feedback'
 
 interface Account {
   id:   string
@@ -12,14 +22,17 @@ interface Account {
 }
 
 const TYPE_OPTIONS: Account['type'][] = ['revenue', 'expense', 'asset', 'liability', 'equity']
+const TYPE_LABEL: Record<Account['type'], string> = {
+  revenue: 'Revenue', expense: 'Expenses', asset: 'Assets', liability: 'Liabilities', equity: 'Equity',
+}
 
 const PERIOD_OPTIONS = [
-  { id: 'mtd',        label: 'Month to date' },
-  { id: 'qtd',        label: 'Quarter to date' },
+  { id: 'mtd',        label: 'This month' },
+  { id: 'qtd',        label: 'This quarter' },
   { id: 'ytd',        label: 'Year to date' },
   { id: 'last_month', label: 'Last month' },
   { id: 'last_year',  label: 'Last year' },
-  { id: 'custom',     label: 'Custom range' },
+  { id: 'custom',     label: 'Choose dates' },
 ] as const
 
 export function NewReportForm({ accounts }: { accounts: Account[] }) {
@@ -58,10 +71,10 @@ export function NewReportForm({ accounts }: { accounts: Account[] }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!name.trim())          { setError('Name required'); return }
-    if (types.size === 0)      { setError('Pick at least one account type'); return }
+    if (!name.trim())          { setError('Give the report a name'); return }
+    if (types.size === 0)      { setError('Choose at least one kind of account'); return }
     if (periodKind === 'custom' && (!customFrom || !customTo)) {
-      setError('Custom range needs from + to dates'); return
+      setError('Choose a start and end date'); return
     }
 
     setSubmitting(true)
@@ -85,213 +98,119 @@ export function NewReportForm({ accounts }: { accounts: Account[] }) {
         }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setSubmitting(false); return }
+      if (!res.ok) { setError(data.error ?? `Couldn’t save the report (${res.status})`); setSubmitting(false); return }
       router.push(`/accounting/reports/${data.id}`)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      setError(e instanceof Error ? e.message : 'Couldn’t save the report')
       setSubmitting(false)
     }
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Report name *</label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Marketing spend YTD"
-            required
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Description</label>
-          <input
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="optional"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          />
-        </div>
-      </div>
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <FormSection title="Report">
+        <Field label="Name" required>
+          <Input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" />
+        </Field>
+        <Field label="Description" optional help="A note for yourself about what this report is for">
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+      </FormSection>
 
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Account types</p>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {TYPE_OPTIONS.map((t) => {
-              const active = types.has(t)
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => toggleType(t)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors ${
-                    active
-                      ? 'bg-brand text-white'
-                      : 'border border-border bg-surface text-text-secondary hover:bg-surface-raised hover:text-text-primary'
-                  }`}
-                >
-                  {t}
-                </button>
-              )
-            })}
-          </div>
+      <FormSection title="Accounts" description="Pick the kinds of account to include, then narrow it to particular accounts if you like">
+        <div role="group" aria-label="Kinds of account" className="flex flex-wrap gap-2">
+          {TYPE_OPTIONS.map((t) => (
+            <FilterChip key={t} active={types.has(t)} onClick={() => toggleType(t)}>
+              {TYPE_LABEL[t]}
+            </FilterChip>
+          ))}
         </div>
 
-        <div>
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">
-              Specific accounts {accountIds.size > 0 && `(${accountIds.size})`}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] font-medium text-text-primary">
+              Particular accounts{accountIds.size > 0 && <span className="text-text-tertiary"> · {accountIds.size} chosen</span>}
             </p>
             {accountIds.size > 0 && (
-              <button
-                type="button"
-                onClick={() => setAccountIds(new Set())}
-                className="text-[11px] text-text-tertiary hover:text-text-primary transition-colors"
-              >
-                Clear · use all of selected types
-              </button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setAccountIds(new Set())}>
+                Use all
+              </Button>
             )}
           </div>
-          <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface-raised p-2 space-y-1">
+          <div className="max-h-72 overflow-y-auto rounded-md border border-border">
             {filteredAccounts.length === 0 ? (
-              <p className="px-2 py-3 text-xs text-text-tertiary text-center">Pick at least one account type first.</p>
+              <p className="px-3 py-4 text-center text-[13px] text-text-tertiary">Choose at least one kind of account above.</p>
             ) : (
-              filteredAccounts.map((a) => {
-                const active = accountIds.has(a.id)
-                return (
-                  <label key={a.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-surface cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => toggleAccount(a.id)}
-                      className="rounded border-border text-brand focus:ring-brand"
+              <ul role="list" className="divide-y divide-border-muted">
+                {filteredAccounts.map((a) => (
+                  <li key={a.id} className="px-3 py-2">
+                    <CheckboxField
+                      checked={accountIds.has(a.id)}
+                      onCheckedChange={() => toggleAccount(a.id)}
+                      label={<><span className="num mr-2 text-xs text-text-tertiary">{a.code}</span>{a.name}</>}
                     />
-                    <span className="font-mono text-[10px] text-text-tertiary">{a.code}</span>
-                    <span className="text-text-primary">{a.name}</span>
-                    <span className="ml-auto text-[10px] capitalize text-text-tertiary">{a.type}</span>
-                  </label>
-                )
-              })
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
+          <p className="text-[13px] text-text-tertiary">Leave all unticked to include every account of the kinds chosen.</p>
         </div>
-      </div>
+      </FormSection>
 
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Period</p>
-        <div className="flex flex-wrap gap-1">
-          {PERIOD_OPTIONS.map((p) => {
-            const active = periodKind === p.id
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPeriodKind(p.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-brand text-white'
-                    : 'border border-border bg-surface text-text-secondary hover:bg-surface-raised hover:text-text-primary'
-                }`}
-              >
-                {p.label}
-              </button>
-            )
-          })}
-        </div>
-        {periodKind === 'custom' && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            />
-            <input
-              type="date"
-              value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            />
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Grouping</p>
-        <div className="flex flex-wrap gap-1">
-          {(['by_account', 'by_type'] as const).map((g) => {
-            const active = grouping === g
-            return (
-              <button
-                key={g}
-                type="button"
-                onClick={() => setGrouping(g)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-brand text-white'
-                    : 'border border-border bg-surface text-text-secondary hover:bg-surface-raised hover:text-text-primary'
-                }`}
-              >
-                {g === 'by_account' ? 'By account' : 'By type'}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Comparison</p>
-        <div className="flex flex-wrap gap-1">
-          {([
-            { id: 'none',         label: 'None' },
-            { id: 'prior_period', label: 'Prior period (same length)' },
-            { id: 'prior_year',   label: 'Prior year (same window)' },
-          ] as const).map((c) => {
-            const active = comparison === c.id
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setComparison(c.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-brand text-white'
-                    : 'border border-border bg-surface text-text-secondary hover:bg-surface-raised hover:text-text-primary'
-                }`}
-              >
-                {c.label}
-              </button>
-            )
-          })}
-        </div>
-        <p className="text-[11px] text-text-tertiary">
-          Adds prior-amount + delta + delta % columns to the rendered report.
-        </p>
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-          {error}
-        </div>
-      )}
-
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+      <FormSection title="Period">
+        <RadioGroup
+          name="period"
+          legend="Period"
+          hideLegend
+          layout="inline"
+          value={periodKind}
+          onValueChange={(v: string) => setPeriodKind(v as typeof periodKind)}
         >
-          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save &amp; run
-        </button>
-      </div>
+          {PERIOD_OPTIONS.map((p) => <Radio key={p.id} value={p.id} label={p.label} />)}
+        </RadioGroup>
+        {periodKind === 'custom' && (
+          <Field label="Dates" required>
+            <DateRangePicker
+              value={{ from: customFrom, to: customTo }}
+              onValueChange={(v) => { setCustomFrom(v.from ?? ''); setCustomTo(v.to ?? '') }}
+            />
+          </Field>
+        )}
+      </FormSection>
+
+      <FormSection title="Layout">
+        <RadioGroup
+          name="grouping"
+          legend="Group results"
+          layout="inline"
+          value={grouping}
+          onValueChange={(v: string) => setGrouping(v as typeof grouping)}
+        >
+          <Radio value="by_account" label="By account" />
+          <Radio value="by_type" label="By kind of account" />
+        </RadioGroup>
+        <RadioGroup
+          name="comparison"
+          legend="Compare with"
+          layout="inline"
+          value={comparison}
+          onValueChange={(v: string) => setComparison(v as typeof comparison)}
+        >
+          <Radio value="none" label="Nothing" />
+          <Radio value="prior_period" label="The period before" />
+          <Radio value="prior_year" label="Same dates last year" />
+        </RadioGroup>
+        <p className="text-[13px] text-text-tertiary">A comparison adds the earlier amount and the change to the report.</p>
+      </FormSection>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      <FormFooter>
+        <Button asChild variant="secondary"><Link href="/accounting/reports">Cancel</Link></Button>
+        <Button type="submit" loading={submitting}>Save and run</Button>
+      </FormFooter>
     </form>
   )
 }

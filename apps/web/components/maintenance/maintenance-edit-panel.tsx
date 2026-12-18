@@ -4,6 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { NativeSelect, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { MoneyInput } from '@/components/ui/money-input'
+import { Alert } from '@/components/ui/alert'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+
 interface Contractor { id: string; name: string; phone: string | null }
 
 interface Props {
@@ -32,8 +41,7 @@ const PRIORITY_OPTIONS = [
   { value: 'urgent', label: 'Urgent' },
 ]
 
-const inputCls = 'w-full rounded-md border border-border bg-surface-raised px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors'
-
+/** The work order's editable properties. Same fields and the same PATCH as before. */
 export function MaintenanceEditPanel({
   requestId,
   currentStatus,
@@ -45,10 +53,10 @@ export function MaintenanceEditPanel({
   contractors,
 }: Props) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [saving,   setSaving]   = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error,    setError]    = useState<string | null>(null)
-  const [success,  setSuccess]  = useState(false)
 
   const [status,        setStatus]        = useState(currentStatus)
   const [priority,      setPriority]      = useState(currentPriority)
@@ -61,10 +69,17 @@ export function MaintenanceEditPanel({
     currentScheduled ? currentScheduled.slice(0, 10) : ''
   )
 
+  const dirty =
+    status !== currentStatus ||
+    priority !== currentPriority ||
+    contractorId !== (currentContractorId ?? '') ||
+    actualCost !== (currentActualCost != null ? String(currentActualCost / 100) : '') ||
+    notes !== (currentNotes ?? '') ||
+    scheduledDate !== (currentScheduled ? currentScheduled.slice(0, 10) : '')
+
   async function save() {
     setSaving(true)
     setError(null)
-    setSuccess(false)
     try {
       const res = await fetch(`/api/maintenance/${requestId}`, {
         method: 'PATCH',
@@ -82,9 +97,8 @@ export function MaintenanceEditPanel({
         const d = await res.json().catch(() => ({}))
         throw new Error(d.error ?? 'Save failed')
       }
-      setSuccess(true)
+      toast.success('Work order saved')
       router.refresh()
-      setTimeout(() => setSuccess(false), 3000)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
     } finally {
@@ -93,11 +107,18 @@ export function MaintenanceEditPanel({
   }
 
   async function destroy() {
-    if (!confirm('Delete this work order? This cannot be undone.')) return
+    const ok = await confirm({
+      title: 'Delete this work order?',
+      description: 'Its messages and history go with it. This can’t be undone.',
+      confirmLabel: 'Delete work order',
+      tone: 'danger',
+    })
+    if (!ok) return
     setDeleting(true)
     try {
       const res = await fetch(`/api/maintenance/${requestId}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Delete failed')
+      toast.success('Work order deleted')
       router.push('/maintenance')
       router.refresh()
     } catch (err) {
@@ -107,93 +128,57 @@ export function MaintenanceEditPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-text-secondary">Status</label>
-          <select value={status} onChange={e => setStatus(e.target.value)} className={inputCls}>
-            {STATUS_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-text-secondary">Priority</label>
-          <select value={priority} onChange={e => setPriority(e.target.value)} className={inputCls}>
-            {PRIORITY_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => { e.preventDefault(); save() }}
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Status">
+          <NativeSelect value={status} onChange={e => setStatus(e.target.value)}>
+            {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="Priority">
+          <NativeSelect value={priority} onChange={e => setPriority(e.target.value)}>
+            {PRIORITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </NativeSelect>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-text-secondary">Assigned contractor</label>
-        <select value={contractorId} onChange={e => setContractorId(e.target.value)} className={inputCls}>
+      <Field label="Contractor">
+        <NativeSelect value={contractorId} onChange={e => setContractorId(e.target.value)}>
           <option value="">Unassigned</option>
           {contractors.map(c => (
-            <option key={c.id} value={c.id}>
-              {c.name}{c.phone ? ` — ${c.phone}` : ''}
-            </option>
+            <option key={c.id} value={c.id}>{c.name}{c.phone ? `, ${c.phone}` : ''}</option>
           ))}
-        </select>
-      </div>
+        </NativeSelect>
+      </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-text-secondary">Scheduled date</label>
-          <input
-            type="date"
-            value={scheduledDate}
-            onChange={e => setScheduledDate(e.target.value)}
-            className={inputCls}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-text-secondary">Actual cost (GH₵)</label>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            value={actualCost}
-            onChange={e => setActualCost(e.target.value)}
-            placeholder="0.00"
-            className={inputCls}
-          />
-        </div>
-      </div>
+      <Field label="Scheduled for" optional>
+        <DatePicker value={scheduledDate} onValueChange={setScheduledDate} placeholder="Not scheduled" clearable />
+      </Field>
 
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-text-secondary">Internal notes</label>
-        <textarea
-          rows={3}
-          value={notes}
-          onChange={e => setNotes(e.target.value)}
-          placeholder="Add notes…"
-          className={`${inputCls} resize-none`}
-        />
-      </div>
+      <Field label="Actual cost" optional help="What the repair cost in the end.">
+        <MoneyInput value={actualCost} onChange={e => setActualCost(e.target.value)} />
+      </Field>
 
-      {error   && <p className="rounded-md bg-danger-subtle border border-danger/20 px-3 py-2 text-sm text-danger">{error}</p>}
-      {success && <p className="rounded-md bg-success-subtle border border-success/20 px-3 py-2 text-sm text-success">Saved successfully.</p>}
+      <Field label="Internal notes" optional help="Staff only. The resident doesn’t see these.">
+        <Textarea rows={3} autoGrow value={notes} onChange={e => setNotes(e.target.value)} placeholder="Parts ordered, access arranged…" />
+      </Field>
 
-      <div className="flex items-center gap-3 pt-1">
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex-1 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors"
-        >
-          {saving ? 'Saving…' : 'Save changes'}
-        </button>
-        <button
-          onClick={destroy}
-          disabled={deleting}
-          className="flex items-center gap-1.5 rounded-md border border-danger/30 px-3 py-2 text-sm font-medium text-danger hover:bg-danger-subtle disabled:opacity-50 transition-colors"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          {deleting ? 'Deleting…' : 'Delete'}
-        </button>
+      {error && <Alert tone="danger" title="Couldn’t save">{error}</Alert>}
+
+      <div className="flex flex-col gap-2 border-t border-border-muted pt-4">
+        <Button type="submit" block loading={saving} disabled={!dirty && !saving} aria-describedby={!dirty && !saving ? 'mr-save-hint' : undefined}>
+          Save changes
+        </Button>
+        {!dirty && !saving && (
+          <p id="mr-save-hint" className="text-center text-[13px] text-text-tertiary">Change a field above to save.</p>
+        )}
+        <Button type="button" variant="danger-ghost" block leadingIcon={<Trash2 />} loading={deleting} onClick={destroy}>
+          Delete work order
+        </Button>
       </div>
-    </div>
+    </form>
   )
 }

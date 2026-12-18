@@ -2,11 +2,20 @@
 
 import { useState, useTransition, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { 
-  User, Calendar, ArrowRight, Search,
-  CheckCircle2, AlertTriangle, XCircle, Info, Settings,
-  Loader2, Home, Users, Check, AlertCircle, RefreshCw
-} from 'lucide-react'
+import { User, CheckCircle2, AlertTriangle, XCircle, Settings, Home } from 'lucide-react'
+
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Badge, StatusBadge, CountBadge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Select } from '@/components/ui/select'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/input'
+import { formatDateRange } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { calculateCompatibility, calculateRoomHarmonyScore, type OccupantMatchingProfile } from '@/lib/matching'
 
 interface Occupant {
@@ -537,552 +546,418 @@ export function MatchingDashboard({ rooms, bookings, profiles, matchingEnabled }
     return analysis
   }, [selectedBooking, selectedProfile, compareRoomId, sharedRooms, activeBookingsByRoom, profileMap])
 
+  const [assigning, setAssigning] = useState(false)
+  async function confirmAssign() {
+    setAssigning(true)
+    try {
+      await executeReassignment()
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  const scoreVariant = (s: number): 'success' | 'warning' | 'danger' => (s >= 80 ? 'success' : s >= 60 ? 'warning' : 'danger')
+  const sleepLabel = (v: string) => (v === 'early_bird' ? 'Early riser' : v === 'night_owl' ? 'Night owl' : 'Flexible sleep')
+  const severityIcon = {
+    none: <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />,
+    warning: <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />,
+    danger: <XCircle className="size-4 shrink-0 text-danger" aria-hidden="true" />,
+  }
+  const severityLabel = { none: 'Compatible', warning: 'Watch', danger: 'Conflict' }
+  const compareRoom = compareRoomId ? sharedRooms.find((r) => r.id === compareRoomId) : null
+  const targetRoom = targetRoomId ? rooms.find((r) => r.id === targetRoomId) : null
+  const selectedName = selectedBooking ? `${selectedBooking.occupant?.first_name ?? ''} ${selectedBooking.occupant?.last_name ?? ''}`.trim() : ''
+
   return (
-    <div className="flex flex-col gap-6 lg:h-[calc(100vh-8rem)] lg:overflow-hidden">
-      
-      {/* ── Top Header Bar ─────────────────────────────────────────── */}
-      <div className="flex items-start justify-between border-b border-border pb-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-text-primary tracking-tight sm:text-2xl">Roommate Matching Workspace</h1>
-            {matchingEnabled ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-500 ring-1 ring-emerald-500/20">
-                <Check className="h-3 w-3" /> Enabled
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-500 ring-1 ring-amber-500/20">
-                Disabled
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-text-secondary">
-            Assign incoming bookings to shared rooms based on compatibility scores, and resolve potential roommate friction.
-          </p>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Roommate matching"
+        breadcrumbs={[{ label: 'Bookings', href: '/bookings' }, { label: 'Roommate matching' }]}
+        meta={matchingEnabled ? <Badge variant="success">On</Badge> : <Badge>Off</Badge>}
+        description="Place incoming bookings in shared rooms where they fit best, and spot roommate friction before it starts."
+      />
 
       {!matchingEnabled && (
-        <div className="flex items-center justify-between rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 text-amber-500 shrink-0" />
-            <div>
-              <p className="font-semibold text-text-primary">Roommate Matching is disabled</p>
-              <p className="mt-0.5 text-sm text-text-secondary">
-                To start matching roommates and collecting survey preferences on booking checkout, enable this feature in settings.
-              </p>
-            </div>
-          </div>
-          <a
-            href="/settings?tab=branding"
-            className="flex items-center gap-2 rounded-md bg-amber-500 px-4 py-2 text-sm font-semibold text-black hover:bg-amber-600 transition-colors"
-          >
-            <Settings className="h-4 w-4" />
-            Go to Settings
-          </a>
-        </div>
+        <Alert
+          tone="warning"
+          title="Roommate matching is off"
+          className="mb-5"
+          action={
+            <Button asChild variant="secondary" size="sm" leadingIcon={<Settings />}>
+              <a href="/settings?tab=branding">Open settings</a>
+            </Button>
+          }
+        >
+          Turn it on in settings to collect lifestyle surveys at booking checkout and see match scores here.
+        </Alert>
       )}
 
-      {/* ── Workspace ──────────────────────────────────────────────── */}
-      <div className="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-6 lg:overflow-hidden">
-        
-        {/* ── LEFT PANEL: Pending Bookings Queue ────────────────────── */}
-        <div className="flex w-full flex-col rounded-xl border border-border bg-surface overflow-hidden shrink-0 lg:w-80">
-          <div className="p-4 border-b border-border bg-surface-sunken">
-            <h2 className="font-bold text-text-primary flex items-center gap-2">
-              <Users className="h-4 w-4 text-brand" />
-              Incoming Shared Bookings
-            </h2>
-            <p className="text-[11px] text-text-disabled mt-0.5">
-              Select an occupant to evaluate and reassign.
-            </p>
-            
-            <div className="relative mt-3">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-text-disabled" />
-              <input
-                type="search"
-                placeholder="Search guest or ref..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full rounded-md border border-border bg-surface pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-1 focus:ring-brand focus:border-brand transition-colors"
+      <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
+        {/* ── Incoming bookings ─────────────────────────────────────── */}
+        <section aria-labelledby="mq-title" className="overflow-hidden rounded-lg border border-border bg-surface lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]">
+          <div className="border-b border-border-muted px-4 py-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="mq-title" className="text-[15px] font-semibold text-text-primary">Incoming shared bookings</h2>
+              <CountBadge count={pendingBookings.length} />
+            </div>
+            <p className="mt-0.5 text-[13px] text-text-tertiary">Pick one to see how it fits each room.</p>
+            <SearchInput
+              className="mt-3"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              placeholder="Search guest or ref"
+              aria-label="Search incoming bookings"
+            />
+          </div>
+
+          <div className="max-h-[60vh] overflow-y-auto lg:max-h-[calc(100dvh-var(--header-h)-15rem)]">
+            {pendingBookings.length === 0 ? (
+              <EmptyState
+                size="sm"
+                icon={<User />}
+                title={searchQuery ? 'No bookings match' : 'Nothing to place'}
+                description={searchQuery ? 'Try another name or ref.' : 'Pending and confirmed bookings for shared rooms show here.'}
+              />
+            ) : (
+              <ul role="list" className="divide-y divide-border-muted">
+                {pendingBookings.map((b) => {
+                  const isSelected = b.id === selectedBookingId
+                  const hasProfile = profileMap.has(b.occupant_id)
+                  const currentRoom = sharedRooms.find((r) => r.id === b.room_id)
+                  const name = `${b.occupant?.first_name ?? ''} ${b.occupant?.last_name ?? ''}`.trim()
+                  return (
+                    <li key={b.id}>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedBookingId(isSelected ? null : b.id)}
+                        className={cn(
+                          'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast focus-visible:outline-offset-[-2px]',
+                          isSelected ? 'bg-brand-subtle shadow-[inset_3px_0_0_hsl(var(--brand))]' : 'hover:bg-surface-raised',
+                        )}
+                      >
+                        <Avatar name={name || '?'} size="md" />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-medium text-text-primary">{name}</span>
+                            {hasProfile ? <Badge variant="success">Surveyed</Badge> : <Badge>No survey</Badge>}
+                          </span>
+                          <span className="truncate text-[13px] text-text-tertiary">
+                            <span className="font-mono">{b.booking_ref}</span> · <span className="num">{formatDateRange(b.check_in_date, b.check_out_date)}</span>
+                          </span>
+                          {currentRoom && <span className="text-[13px] font-medium text-brand-text">Now in room {currentRoom.room_number}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        {/* ── Shared rooms ──────────────────────────────────────────── */}
+        <section aria-labelledby="mr-title" className="min-w-0">
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="mr-title" className="text-[15px] font-semibold text-text-primary">Shared rooms</h2>
+              <p className="text-[13px] text-text-tertiary">
+                {selectedBooking ? (
+                  <>Match scores for <span className="font-medium text-text-primary">{selectedName}</span>. Select a room to assign.</>
+                ) : (
+                  `${filteredRooms.length} room${filteredRooms.length === 1 ? '' : 's'} with more than one bed`
+                )}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Select
+                value={blockFilter}
+                onValueChange={setBlockFilter}
+                aria-label="Filter by block"
+                size="sm"
+                className="w-36"
+                options={[{ value: 'all', label: 'All blocks' }, ...blocks.map((b) => ({ value: b, label: `Block ${b}` }))]}
+              />
+              <Select
+                value={categoryFilter}
+                onValueChange={setCategoryFilter}
+                aria-label="Filter by room type"
+                size="sm"
+                className="w-44"
+                options={[{ value: 'all', label: 'All room types' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
               />
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-border">
-            {pendingBookings.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-8 text-center text-text-disabled h-48">
-                <User className="h-8 w-8 mb-2 stroke-[1.5]" />
-                <p className="text-xs">No pending shared bookings found</p>
-              </div>
-            ) : (
-              pendingBookings.map(b => {
-                const isSelected = b.id === selectedBookingId
-                const hasProfile = profileMap.has(b.occupant_id)
-                const currentRoom = sharedRooms.find(r => r.id === b.room_id)
+          {filteredRooms.length === 0 ? (
+            <div className="rounded-lg border border-border bg-surface">
+              <EmptyState
+                icon={<Home />}
+                title="No shared rooms match"
+                description="Try another block or room type."
+                action={
+                  <Button variant="secondary" onClick={() => { setBlockFilter('all'); setCategoryFilter('all') }}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <ul role="list" className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+              {filteredRooms.map((room) => {
+                const cat = Array.isArray(room.category) ? room.category[0] : room.category
+                const capacity = cat?.capacity ?? 1
+                const roomBookings = activeBookingsByRoom.get(room.id) ?? []
+                const liveStats = selectedBooking ? roomCompatibilityScores.get(room.id) : null
+                const roommates = selectedBooking
+                  ? roomBookings.filter((b) => b.id !== selectedBooking.id && doDatesOverlap(selectedBooking.check_in_date, selectedBooking.check_out_date, b.check_in_date, b.check_out_date))
+                  : roomBookings
+                const occupCount = roommates.length
+                const isRoomFull = liveStats?.isFull ?? occupCount >= capacity
+                const score = liveStats?.score ?? 100
+                const isCurrent = !!selectedBooking && selectedBooking.room_id === room.id
+                const canAssign = !!selectedBooking && !isRoomFull && !isCurrent
 
                 return (
-                  <div
-                    key={b.id}
-                    onClick={() => setSelectedBookingId(isSelected ? null : b.id)}
-                    className={`p-3.5 cursor-pointer text-left transition-colors relative ${
-                      isSelected 
-                        ? 'bg-brand/10 border-l-4 border-brand' 
-                        : 'hover:bg-surface-raised'
-                    }`}
+                  <li
+                    key={room.id}
+                    onClick={() => {
+                      if (canAssign) {
+                        setTargetRoomId(room.id)
+                        setIsConfirmingReassign(true)
+                      }
+                    }}
+                    className={cn(
+                      'flex flex-col rounded-lg border bg-surface transition-[border-color,box-shadow] duration-fast',
+                      isCurrent ? 'border-brand ring-2 ring-brand/15' : 'border-border',
+                      canAssign && 'cursor-pointer hover:border-border-strong hover:shadow-sm',
+                      selectedBooking && isRoomFull && 'opacity-60',
+                    )}
                   >
-                    <div className="flex justify-between items-start gap-1">
-                      <p className="font-semibold text-sm text-text-primary">
-                        {b.occupant?.first_name} {b.occupant?.last_name}
-                      </p>
-                      {hasProfile ? (
-                        <span className="inline-flex rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-500 ring-1 ring-emerald-500/20">
-                          Surveyed
-                        </span>
-                      ) : (
-                        <span className="inline-flex rounded-full bg-text-disabled/10 px-1.5 py-0.5 text-[9px] font-medium text-text-secondary">
-                          No Survey
-                        </span>
-                      )}
-                    </div>
-                    
-                    <p className="text-[11px] text-text-tertiary mt-0.5">
-                      {b.booking_ref}
-                    </p>
-                    
-                    <div className="mt-2.5 flex flex-col gap-1 text-[11px] text-text-secondary">
-                      <span className="flex items-center gap-1.5">
-                        <Calendar className="h-3 w-3 text-text-tertiary" />
-                        {new Date(b.check_in_date).toLocaleDateString('en-GH', { month: 'short', day: 'numeric' })} - {new Date(b.check_out_date).toLocaleDateString('en-GH', { month: 'short', day: 'numeric', year: '2-digit' })}
-                      </span>
-                      {currentRoom && (
-                        <span className="flex items-center gap-1.5 font-medium text-brand">
-                          <Home className="h-3 w-3" />
-                          Currently: Room {currentRoom.room_number}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })
-            )}
-          </div>
-        </div>
-
-        {/* ── RIGHT PANEL: Shared Rooms Grid & Filters ──────────────── */}
-        <div className="flex-1 flex flex-col rounded-xl border border-border bg-surface overflow-hidden">
-          
-          {/* Filters header */}
-          <div className="p-4 border-b border-border bg-surface-sunken flex items-center justify-between gap-4 flex-wrap">
-            <h2 className="font-bold text-text-primary flex items-center gap-2">
-              <Home className="h-4 w-4 text-brand" />
-              Shared Rooms Inventory
-            </h2>
-            
-            <div className="flex gap-2.5">
-              {/* Block filter */}
-              <select
-                value={blockFilter}
-                onChange={e => setBlockFilter(e.target.value)}
-                className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:outline-none"
-              >
-                <option value="all">All Blocks</option>
-                {blocks.map(b => (
-                  <option key={b} value={b}>Block {b}</option>
-                ))}
-              </select>
-
-              {/* Room type filter */}
-              <select
-                value={categoryFilter}
-                onChange={e => setCategoryFilter(e.target.value)}
-                className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:outline-none"
-              >
-                <option value="all">All Room Types</option>
-                {categories.map(c => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Rooms Grid */}
-          <div className="flex-1 overflow-y-auto p-4 bg-surface-sunken/40">
-            {filteredRooms.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-16 text-center text-text-disabled h-full">
-                <Home className="h-10 w-10 mb-3 stroke-[1.5]" />
-                <p className="font-medium text-text-primary">No shared rooms fit the filter criteria</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredRooms.map(room => {
-                  const cat = Array.isArray(room.category) ? room.category[0] : room.category
-                  const capacity = cat?.capacity ?? 1
-                  const roomBookings = activeBookingsByRoom.get(room.id) ?? []
-                  
-                  // Live status overlay details if a booking is selected on the left
-                  const liveStats = selectedBooking ? roomCompatibilityScores.get(room.id) : null
-                  
-                  // Overlapping active roommates
-                  const roommates = selectedBooking 
-                    ? roomBookings.filter(b => b.id !== selectedBooking.id && doDatesOverlap(selectedBooking.check_in_date, selectedBooking.check_out_date, b.check_in_date, b.check_out_date))
-                    : roomBookings
-
-                  const occupCount = roommates.length
-                  const isRoomFull = liveStats?.isFull ?? (occupCount >= capacity)
-                  const score = liveStats?.score ?? 100
-
-                  // Color mapping based on harmony score
-                  const getScoreColors = (s: number) => {
-                    if (s >= 80) return { bg: 'bg-emerald-500/10', text: 'text-emerald-500', border: 'border-emerald-500/20' }
-                    if (s >= 60) return { bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20' }
-                    return { bg: 'bg-rose-500/10', text: 'text-rose-500', border: 'border-rose-500/20' }
-                  }
-
-                  const scoreStyle = getScoreColors(score)
-
-                  return (
-                    <div
-                      key={room.id}
-                      className={`relative flex flex-col justify-between rounded-xl border bg-surface p-4 transition-all ${
-                        selectedBooking && isRoomFull
-                          ? 'opacity-60 border-border'
-                          : selectedBooking && selectedBooking.room_id === room.id
-                          ? 'border-brand ring-2 ring-brand/20 bg-brand/5 shadow-sm'
-                          : selectedBooking
-                          ? `hover:shadow-md cursor-pointer ${scoreStyle.border} border-2`
-                          : 'border-border hover:shadow-sm'
-                      }`}
-                      onClick={() => {
-                        if (selectedBooking && !isRoomFull && selectedBooking.room_id !== room.id) {
-                          setTargetRoomId(room.id)
-                          setIsConfirmingReassign(true)
-                        }
-                      }}
-                    >
-                      {/* Room Card Header */}
-                      <div>
-                        <div className="flex justify-between items-start gap-2">
-                          <div>
-                            <h3 className="font-bold text-base text-text-primary">
-                              Room {room.room_number}
-                            </h3>
-                            <p className="text-[11px] text-text-secondary font-medium">
-                              {cat?.name} {room.block ? `· Block ${room.block}` : ''}
-                            </p>
-                          </div>
-
-                          {/* Live Harmony Score Badge */}
-                          {selectedBooking ? (
-                            isRoomFull ? (
-                              <span className="inline-flex rounded-full bg-rose-500/10 px-2 py-0.5 text-xs font-semibold text-rose-500 ring-1 ring-rose-500/20">
-                                Full
-                              </span>
-                            ) : (
-                              <div className={`flex flex-col items-center justify-center rounded-lg px-2.5 py-1 text-center font-bold shadow-sm ${scoreStyle.bg} ${scoreStyle.text}`}>
-                                <span className="text-sm">{score}%</span>
-                                <span className="text-[8px] uppercase tracking-wider font-semibold opacity-80">Harmony</span>
-                              </div>
-                            )
-                          ) : (
-                            <span className="text-xs font-semibold text-text-tertiary">
-                              {occupCount} / {capacity} beds
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Capacity gauge */}
-                        <div className="w-full bg-surface-sunken rounded-full h-1.5 mt-3 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isRoomFull ? 'bg-rose-500' : occupCount > 0 ? 'bg-brand' : 'bg-text-disabled'
-                            }`}
-                            style={{ width: `${(occupCount / capacity) * 100}%` }}
-                          />
-                        </div>
-
-                        {/* Room Occupants Details */}
-                        <div className="mt-4 space-y-3">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-tertiary">
-                            {selectedBooking ? 'Overlapping Roommates' : 'Current Occupants'}
+                    <div className="flex-1 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-[15px] font-semibold text-text-primary">Room {room.room_number}</h3>
+                          <p className="truncate text-[13px] text-text-tertiary">
+                            {cat?.name}
+                            {room.block ? ` · Block ${room.block}` : ''}
                           </p>
-                          {roommates.length === 0 ? (
-                            <p className="text-xs text-text-disabled italic py-1">No occupants scheduled during this period.</p>
-                          ) : (
-                            <div className="space-y-2">
-                              {roommates.map(ocB => {
-                                const oProf = profileMap.get(ocB.occupant_id)
-                                return (
-                                  <div key={ocB.id} className="text-xs flex flex-col rounded-lg bg-surface-sunken p-2 border border-border/50">
-                                    <div className="flex justify-between items-center gap-1.5">
-                                      <span className="font-semibold text-text-primary truncate">
-                                        {ocB.occupant?.first_name} {ocB.occupant?.last_name}
-                                      </span>
-                                      <span className={`px-1 py-0.5 rounded text-[8px] font-medium uppercase ${
-                                        ocB.status === 'checked_in' 
-                                          ? 'bg-emerald-500/10 text-emerald-500' 
-                                          : 'bg-amber-500/10 text-amber-500'
-                                      }`}>
-                                        {ocB.status.replace('_', ' ')}
-                                      </span>
-                                    </div>
-                                    {oProf && (
-                                      <div className="mt-1 flex flex-wrap gap-1">
-                                        {oProf.sleep_schedule && (
-                                          <span className="bg-surface px-1 py-0.5 rounded text-[9px] text-text-secondary ring-1 ring-border/50">
-                                            {oProf.sleep_schedule === 'early_bird' ? '🌅 Early' : oProf.sleep_schedule === 'night_owl' ? '🦉 Night' : '🔄 Flex'}
-                                          </span>
-                                        )}
-                                        {oProf.cleanliness && (
-                                          <span className="bg-surface px-1 py-0.5 rounded text-[9px] text-text-secondary ring-1 ring-border/50">
-                                            🧹 {oProf.cleanliness}/5
-                                          </span>
-                                        )}
-                                        {oProf.religion && (
-                                          <span className="bg-surface px-1 py-0.5 rounded text-[9px] text-text-secondary ring-1 ring-border/50 capitalize">
-                                            🙏 {oProf.religion}
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          )}
                         </div>
+                        {selectedBooking ? (
+                          isCurrent ? (
+                            <Badge variant="brand">Current room</Badge>
+                          ) : isRoomFull ? (
+                            <Badge variant="danger">Full</Badge>
+                          ) : (
+                            <Badge variant={scoreVariant(score)} className="num">{score}% match</Badge>
+                          )
+                        ) : (
+                          <span className={cn('num shrink-0 text-[13px]', occupCount > capacity ? 'font-medium text-danger' : 'text-text-secondary')}>
+                            {occupCount} of {capacity} beds
+                          </span>
+                        )}
                       </div>
 
-                      {/* Card Footer Actions */}
-                      {selectedBooking && (
-                        <div className="mt-4 pt-3 border-t border-border flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setCompareRoomId(room.id)
-                            }}
-                            disabled={roommates.length === 0}
-                            className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-50"
-                          >
-                            Compare
-                          </button>
-                          
-                          {selectedBooking.room_id !== room.id && !isRoomFull && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setTargetRoomId(room.id)
-                                setIsConfirmingReassign(true)
-                              }}
-                              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-                            >
-                              Assign
-                            </button>
-                          )}
-                        </div>
+                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+                        <div
+                          className={cn('h-full rounded-full', occupCount > capacity ? 'bg-danger-solid' : occupCount > 0 ? 'bg-brand' : 'bg-transparent')}
+                          style={{ width: `${Math.min(100, (occupCount / capacity) * 100)}%` }}
+                        />
+                      </div>
+
+                      <p className="mt-4 text-[13px] font-medium text-text-secondary">
+                        {selectedBooking ? 'Roommates during this stay' : 'Current occupants'}
+                      </p>
+                      {roommates.length === 0 ? (
+                        <p className="mt-1 text-[13px] text-text-tertiary">Nobody booked in for these dates.</p>
+                      ) : (
+                        <ul role="list" className="mt-2 flex flex-col gap-2">
+                          {roommates.map((ocB) => {
+                            const oProf = profileMap.get(ocB.occupant_id)
+                            return (
+                              <li key={ocB.id} className="rounded-md border border-border-muted bg-surface-raised px-2.5 py-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-[13px] font-medium text-text-primary">
+                                    {ocB.occupant?.first_name} {ocB.occupant?.last_name}
+                                  </span>
+                                  <StatusBadge status={ocB.status} noDot />
+                                </div>
+                                {oProf && (oProf.sleep_schedule || oProf.cleanliness || oProf.religion) && (
+                                  <p className="mt-1 truncate text-xs text-text-tertiary">
+                                    {[
+                                      oProf.sleep_schedule ? sleepLabel(oProf.sleep_schedule) : null,
+                                      oProf.cleanliness ? `Tidiness ${oProf.cleanliness}/5` : null,
+                                      oProf.religion ? oProf.religion.charAt(0).toUpperCase() + oProf.religion.slice(1) : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </p>
+                                )}
+                              </li>
+                            )
+                          })}
+                        </ul>
                       )}
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+
+                    {selectedBooking && (
+                      <div className="flex justify-end gap-2 border-t border-border-muted px-4 py-2.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={roommates.length === 0}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setCompareRoomId(room.id)
+                          }}
+                        >
+                          Compare
+                        </Button>
+                        {canAssign && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setTargetRoomId(room.id)
+                              setIsConfirmingReassign(true)
+                            }}
+                          >
+                            Assign here
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
       </div>
 
-      {/* ── COMPARISON PANEL DIALOG ─────────────────────────────────── */}
-      {compareRoomId && selectedBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="w-full max-w-3xl rounded-xl border border-border bg-surface text-left shadow-2xl flex flex-col max-h-[85vh]">
-            
-            {/* Modal Header */}
-            <div className="p-4 border-b border-border bg-surface-sunken flex justify-between items-start">
-              <div>
-                <h3 className="font-bold text-lg text-text-primary">
-                  Roommate Comparison & Friction Analysis
-                </h3>
-                <p className="text-xs text-text-secondary mt-0.5">
-                  Comparing <span className="font-semibold text-brand">{selectedBooking.occupant?.first_name} {selectedBooking.occupant?.last_name}</span> against Room {sharedRooms.find(r => r.id === compareRoomId)?.room_number} roommates.
-                </p>
-              </div>
-              <button 
-                onClick={() => setCompareRoomId(null)}
-                className="rounded-md p-1.5 hover:bg-surface-raised text-text-tertiary transition-colors"
-              >
-                <XCircle className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Modal Body / Table comparison */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              
-              {/* Overall Harmony summary */}
-              <div className="flex items-center gap-4 rounded-lg bg-surface-sunken p-4 border border-border">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500 font-bold text-lg ring-1 ring-emerald-500/20">
+      {/* ── Comparison ──────────────────────────────────────────────── */}
+      <Dialog open={!!compareRoomId && !!selectedBooking} onOpenChange={(o) => !o && setCompareRoomId(null)}>
+        <DialogContent
+          size="xl"
+          title={`${selectedName} and room ${compareRoom?.room_number ?? ''}`}
+          description="How the guest’s lifestyle survey lines up with the roommates staying at the same time."
+        >
+          {compareRoomId && (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-4 rounded-md border border-border bg-surface-raised p-4">
+                <span className="num flex size-14 shrink-0 items-center justify-center rounded-full bg-surface text-lg font-semibold text-text-primary ring-1 ring-border">
                   {roomCompatibilityScores.get(compareRoomId)?.score}%
-                </div>
+                </span>
                 <div>
-                  <p className="font-bold text-sm text-text-primary">Overall Compatibility Harmony Score</p>
-                  <p className="text-xs text-text-secondary mt-0.5">
-                    This score is the average compatibility across all lifestyle survey categories. Higher scores indicate lower lifestyle friction.
+                  <p className="text-sm font-medium text-text-primary">Overall match</p>
+                  <p className="mt-0.5 text-[13px] text-text-secondary">
+                    The average across the survey questions. Higher means less day-to-day friction.
                   </p>
                 </div>
               </div>
 
-              {/* Side-by-side Table */}
-              <div className="overflow-hidden rounded-lg border border-border bg-surface">
-                <div className="divide-y divide-border">
-                  
-                  {/* Grid header */}
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-3 bg-surface-sunken font-bold text-xs text-text-tertiary uppercase tracking-wider">
-                    <span className="md:col-span-1">Survey Preference</span>
-                    <span className="md:col-span-1 text-brand">New Guest</span>
-                    <span className="md:col-span-1">Roommates</span>
-                    <span className="md:col-span-1">Compatibility / Friction</span>
+              {frictionAnalysis.length === 0 ? (
+                <p className="text-sm text-text-secondary">This guest hasn’t answered the lifestyle survey, so there’s nothing to compare yet.</p>
+              ) : (
+                <div className="overflow-hidden rounded-md border border-border">
+                  <div className="hidden grid-cols-[160px_1fr_1fr_1.4fr] gap-4 border-b border-border bg-surface-raised px-4 py-2 text-xs font-medium text-text-secondary md:grid">
+                    <span>Question</span>
+                    <span>{selectedBooking?.occupant?.first_name ?? 'Guest'}</span>
+                    <span>Roommates</span>
+                    <span>Verdict</span>
                   </div>
-
-                  {/* Comparisons */}
-                  {frictionAnalysis.map((item, idx) => {
-                    const statusIcons = {
-                      none: <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />,
-                      warning: <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />,
-                      danger: <XCircle className="h-4 w-4 text-rose-500 shrink-0" />,
-                    }
-
-                    const statusBg = {
-                      none: 'bg-emerald-500/5',
-                      warning: 'bg-amber-500/5',
-                      danger: 'bg-rose-500/5',
-                    }
-
-                    return (
-                      <div key={idx} className={`grid grid-cols-1 md:grid-cols-4 gap-4 p-3.5 items-start text-xs ${statusBg[item.severity]}`}>
-                        <span className="font-semibold text-text-primary text-[11px]">{item.label}</span>
-                        
-                        {/* New Guest column */}
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium text-text-secondary capitalize">{item.guestVal}</span>
-                          <span className="text-[10px] text-text-tertiary">Applicant</span>
-                        </div>
-
-                        {/* Roommates column */}
-                        <div className="space-y-2">
+                  <ul role="list" className="divide-y divide-border-muted">
+                    {frictionAnalysis.map((item, idx) => (
+                      <li key={idx} className="grid grid-cols-1 gap-2 px-4 py-3 text-[13px] md:grid-cols-[160px_1fr_1fr_1.4fr] md:gap-4">
+                        <span className="font-medium text-text-primary">{item.label}</span>
+                        <span className="capitalize text-text-secondary">{item.guestVal}</span>
+                        <span className="flex flex-col gap-1">
                           {item.roommateVals.map((rm, rIdx) => (
-                            <div key={rIdx} className="flex flex-col">
-                              <span className="font-medium text-text-secondary capitalize">{rm.val}</span>
-                              <span className="text-[10px] text-text-tertiary truncate">{rm.name}</span>
-                            </div>
+                            <span key={rIdx} className="text-text-secondary">
+                              <span className="capitalize">{rm.val}</span>
+                              <span className="text-text-tertiary"> · {rm.name}</span>
+                            </span>
                           ))}
-                        </div>
-
-                        {/* Friction explanation column */}
-                        <div className="flex gap-2 items-start md:col-span-1">
-                          {statusIcons[item.severity]}
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-text-secondary leading-tight">{item.explanation}</span>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+                        </span>
+                        <span className="flex items-start gap-2">
+                          {severityIcon[item.severity]}
+                          <span className="text-text-secondary">
+                            <span className="sr-only">{severityLabel[item.severity]}: </span>
+                            {item.explanation}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-border bg-surface-sunken flex justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCompareRoomId(null)}
-                className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-surface-raised transition-colors"
-              >
-                Close
-              </button>
-              
-              {selectedBooking.room_id !== compareRoomId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTargetRoomId(compareRoomId)
-                    setIsConfirmingReassign(true)
-                  }}
-                  className="rounded-md bg-brand px-4 py-2 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-                >
-                  Confirm Room Assignment
-                </button>
               )}
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── CONFIRMATION MODAL ─────────────────────────────────────── */}
-      {isConfirmingReassign && selectedBooking && targetRoomId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 text-left shadow-2xl space-y-4">
-            
-            <div className="flex items-start gap-3">
-              <RefreshCw className="h-5 w-5 text-brand shrink-0 animate-spin-slow" />
-              <div>
-                <h3 className="font-bold text-base text-text-primary">
-                  Confirm Occupant Reassignment
-                </h3>
-                <p className="text-xs text-text-secondary mt-1">
-                  You are reassigning <span className="font-semibold text-text-primary">{selectedBooking.occupant?.first_name} {selectedBooking.occupant?.last_name}</span> to <strong>Room {rooms.find(r => r.id === targetRoomId)?.room_number}</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="reason" className="text-xs font-medium text-text-secondary">
-                Reason for reassignment (optional)
-              </label>
-              <textarea
-                id="reason"
-                rows={3}
-                placeholder="e.g. Requested roommate change, better lifestyle compatibility match."
-                value={reassignReason}
-                onChange={e => setReassignReason(e.target.value)}
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-1 focus:ring-brand focus:border-brand transition-colors"
-              />
-            </div>
-
-            {errorMsg && (
-              <div className="rounded-md bg-rose-500/10 p-2.5 text-xs text-rose-500 flex items-center gap-1.5">
-                <Info className="h-4 w-4" />
-                {errorMsg}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2.5">
-              <button
-                type="button"
+          )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setCompareRoomId(null)}>
+              Close
+            </Button>
+            {selectedBooking && compareRoomId && selectedBooking.room_id !== compareRoomId && (
+              <Button
                 onClick={() => {
-                  setIsConfirmingReassign(false)
-                  setReassignReason('')
-                  setErrorMsg(null)
+                  setTargetRoomId(compareRoomId)
+                  setIsConfirmingReassign(true)
                 }}
-                disabled={isPending}
-                className="rounded-md border border-border px-3.5 py-2 text-xs font-semibold text-text-secondary hover:bg-surface-raised transition-colors disabled:opacity-50"
               >
-                Cancel
-              </button>
-              
-              <button
-                type="button"
-                onClick={executeReassignment}
-                disabled={isPending}
-                className="flex items-center gap-1.5 rounded-md bg-brand px-3.5 py-2 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-              >
-                {isPending && <Loader2 className="h-3 w-3 animate-spin" />}
-                Confirm Reassign
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                Assign to this room
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
+      {/* ── Confirm reassignment ────────────────────────────────────── */}
+      <Dialog
+        open={isConfirmingReassign && !!selectedBooking && !!targetRoomId}
+        onOpenChange={(o) => {
+          if (!o && !assigning) {
+            setIsConfirmingReassign(false)
+            setReassignReason('')
+            setErrorMsg(null)
+          }
+        }}
+      >
+        <DialogContent size="sm" title={`Move ${selectedName} to room ${targetRoom?.room_number ?? ''}?`}>
+          <div className="flex flex-col gap-4">
+            <Field label="Reason" optional>
+              <Textarea
+                rows={3}
+                placeholder="e.g. Asked to change roommate, better lifestyle match"
+                value={reassignReason}
+                onChange={(e) => setReassignReason(e.target.value)}
+              />
+            </Field>
+            {errorMsg && (
+              <Alert tone="danger" title="Couldn’t move the booking" role="alert">
+                {errorMsg}
+              </Alert>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              disabled={assigning || isPending}
+              onClick={() => {
+                setIsConfirmingReassign(false)
+                setReassignReason('')
+                setErrorMsg(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button loading={assigning || isPending} onClick={confirmAssign}>
+              Move booking
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

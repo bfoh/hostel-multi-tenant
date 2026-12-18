@@ -62,18 +62,17 @@ export function SidebarDraftBadge({ tenantId, initialCount, compact = false }: P
   if (compact) {
     return (
       <span
+        role="img"
         aria-label={`${count} pending bank drafts`}
-        className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-[#000000]"
-      >
-        {count > 9 ? '9+' : count}
-      </span>
+        className="absolute right-2 top-1.5 size-2 rounded-full bg-danger ring-2 ring-black"
+      />
     )
   }
 
   return (
     <span
       aria-label={`${count} pending bank drafts`}
-      className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white"
+      className="num ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-xs font-semibold leading-none text-white"
     >
       {count}
     </span>

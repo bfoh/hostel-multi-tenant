@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, ChevronLeft, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Loader2, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { GuestStepper } from '@/components/public/guest-stepper'
+import { DatePicker } from '@/components/ui/date-picker'
 import { GhanaCardCapture } from '@/components/public/ghana-card-capture'
-import { formatGHS } from '@/lib/utils'
+import { formatMoney, formatDate } from '@/lib/format'
 import { offerOn, quoteStay, todayISO, type RateOverride } from '@/lib/pricing/rate-overrides'
 
 type RoomOption = {
@@ -110,6 +112,31 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
     return true
   }
 
+  /** Why Continue is off, said beside it (never a silent disabled button). */
+  function blockedReason(): string | null {
+    if (step === 0) {
+      const missing = [
+        !form.first_name.trim() && 'first name',
+        !form.last_name.trim() && 'last name',
+        form.phone.replace(/\D/g, '').length < 10 && 'a phone number of at least 10 digits',
+      ].filter(Boolean) as string[]
+      if (missing.length === 0) return null
+      const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`
+      return `Add your ${list} to continue.`
+    }
+    if (step === 1) {
+      if (!form.category_id) return 'Choose a room type to continue.'
+      if (!(form.check_in_date < form.check_out_date)) return 'Choose a check-out date after your check-in date.'
+      return null
+    }
+    if (step === 2) {
+      if (!frontFile && !backFile) return 'Add photos of both sides of your Ghana Card to continue.'
+      if (!frontFile) return 'Add a photo of the front of your Ghana Card to continue.'
+      if (!backFile) return 'Add a photo of the back of your Ghana Card to continue.'
+    }
+    return null
+  }
+
   async function submit() {
     if (!frontFile || !backFile) return
     setSubmitting(true)
@@ -175,71 +202,79 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
     }
   }
 
+  const total = selectedCategory
+    ? quoteStay({
+        baseRate: selectedCategory.base_rate,
+        rateUnit: selectedCategory.rate_unit,
+        categoryId: selectedCategory.id,
+        checkIn: form.check_in_date || todayISO(),
+        checkOut: form.check_out_date,
+        overrides: rateOverrides,
+      }).total
+    : 0
+
+  const reason = blockedReason()
+
   return (
-    <div className="space-y-4">
-      {/* Progress */}
-      <div className="flex items-center justify-between text-xs text-text-tertiary">
-        {STEPS.map((label, i) => (
-          <div key={label} className="flex items-center gap-1.5">
-            <div
-              className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold ${
-                i <= step ? 'bg-brand text-white' : 'bg-surface-sunken text-text-tertiary'
-              }`}
-            >
-              {i + 1}
-            </div>
-            {i < STEPS.length - 1 && (
-              <div className={`h-px w-4 ${i < step ? 'bg-brand' : 'bg-border'}`} />
-            )}
-          </div>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <GuestStepper steps={STEPS} current={step + 1} label="Check-in progress" />
 
       {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/20 bg-danger-subtle p-3 text-sm text-danger">
-          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+        <div role="alert" className="flex items-start gap-3 rounded-2xl bg-[#FDECEC] p-4 text-[15px] text-bd-danger">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <p>{error}</p>
         </div>
       )}
 
-      <div className="rounded-xl border border-border bg-surface p-5">
-        <h2 className="mb-4 text-base font-bold text-text-primary">{STEPS[step]}</h2>
+      <section className="rounded-[20px] bg-white p-5 ring-1 ring-bd-ink/[0.08] sm:p-7">
+        <h2 className="font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">{STEP_TITLES[step]}</h2>
+        <p className="mt-1 text-[15px] leading-relaxed text-bd-slate">{STEP_HINTS[step]}</p>
+        {(step === 0 || step === 1) && (
+          <p className="mt-2 text-[13px] text-bd-slate">
+            Fields marked <span className="font-semibold text-bd-danger" aria-hidden="true">*</span>
+            <span className="sr-only">with a star</span> are required.
+          </p>
+        )}
 
+        <div className="mt-6">
         {/* ── Step 0: details ───────────────────────────────────── */}
         {step === 0 && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="First name *">
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="First name" required>
                 <input
                   type="text"
                   autoComplete="given-name"
                   value={form.first_name}
                   onChange={(e) => set('first_name', e.target.value)}
                   className={inputCls}
+                  required
                 />
               </Field>
-              <Field label="Last name *">
+              <Field label="Last name" required>
                 <input
                   type="text"
                   autoComplete="family-name"
                   value={form.last_name}
                   onChange={(e) => set('last_name', e.target.value)}
                   className={inputCls}
+                  required
                 />
               </Field>
             </div>
-            <Field label="Phone *">
+            <Field label="Phone number" required hint="We'll use this to reach you about your room.">
               <input
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="0244000000"
+                placeholder="e.g. 024 400 0000"
                 value={form.phone}
                 onChange={(e) => set('phone', e.target.value)}
                 className={inputCls}
+                required
               />
             </Field>
-            <Field label="Email">
+            <Field label="Email" optional>
               <input
                 type="email"
                 inputMode="email"
@@ -249,11 +284,11 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                 className={inputCls}
               />
             </Field>
-            <Field label="Gender">
+            <Field label="Gender" optional>
               <select
                 value={form.gender}
                 onChange={(e) => set('gender', e.target.value as Form['gender'])}
-                className={inputCls}
+                className={selectCls}
               >
                 <option value="">Prefer not to say</option>
                 <option value="male">Male</option>
@@ -261,113 +296,131 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                 <option value="prefer_not_to_say">Prefer not to say</option>
               </select>
             </Field>
-            <Field label="Institution">
-              <input
-                type="text"
-                value={form.institution}
-                onChange={(e) => set('institution', e.target.value)}
-                className={inputCls}
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Student ID">
+
+            <fieldset className="space-y-4 border-t border-bd-ink/10 pt-5">
+              <legend className="sr-only">School</legend>
+              <p aria-hidden="true" className="!mt-0 text-[16px] font-semibold text-bd-ink">School</p>
+              <Field label="Institution" optional>
                 <input
                   type="text"
-                  value={form.student_id}
-                  onChange={(e) => set('student_id', e.target.value)}
+                  value={form.institution}
+                  onChange={(e) => set('institution', e.target.value)}
                   className={inputCls}
                 />
               </Field>
-              <Field label="Programme">
-                <input
-                  type="text"
-                  value={form.programme}
-                  onChange={(e) => set('programme', e.target.value)}
-                  className={inputCls}
-                />
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Emergency contact name">
-                <input
-                  type="text"
-                  value={form.emergency_contact_name}
-                  onChange={(e) => set('emergency_contact_name', e.target.value)}
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Emergency contact phone">
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  value={form.emergency_contact_phone}
-                  onChange={(e) => set('emergency_contact_phone', e.target.value)}
-                  className={inputCls}
-                />
-              </Field>
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Student ID" optional>
+                  <input
+                    type="text"
+                    value={form.student_id}
+                    onChange={(e) => set('student_id', e.target.value)}
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Programme" optional>
+                  <input
+                    type="text"
+                    value={form.programme}
+                    onChange={(e) => set('programme', e.target.value)}
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+            </fieldset>
+
+            <fieldset className="space-y-4 border-t border-bd-ink/10 pt-5">
+              <legend className="sr-only">Emergency contact</legend>
+              <p aria-hidden="true" className="!mt-0 text-[16px] font-semibold text-bd-ink">Emergency contact</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Name" optional>
+                  <input
+                    type="text"
+                    value={form.emergency_contact_name}
+                    onChange={(e) => set('emergency_contact_name', e.target.value)}
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Phone number" optional>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={form.emergency_contact_phone}
+                    onChange={(e) => set('emergency_contact_phone', e.target.value)}
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+            </fieldset>
           </div>
         )}
 
         {/* ── Step 1: room ──────────────────────────────────────── */}
         {step === 1 && (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              {categories.map((c) => (
-                <label
-                  key={c.id}
-                  className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 transition-colors ${
-                    form.category_id === c.id
-                      ? 'border-brand bg-brand/5'
-                      : 'border-border bg-surface hover:bg-surface-raised'
-                  }`}
-                >
-                  <div className="flex-1">
-                    <p className="font-medium text-text-primary">{c.name}</p>
-                    {c.description && (
-                      <p className="mt-0.5 text-xs text-text-secondary">{c.description}</p>
-                    )}
-                    <p className="mt-1 text-[11px] text-text-tertiary">
-                      {c.available} available
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    {(() => {
-                      const offer = offerOn(c.base_rate, c.id, form.check_in_date || todayISO(), rateOverrides)
-                      return (
-                        <>
-                          {offer.was !== null && (
-                            <p className="text-[11px] text-text-tertiary line-through">
-                              <span className="sr-only">Usually </span>{formatGHS(offer.was)}
-                            </p>
-                          )}
-                          <p className="font-bold text-text-primary">{formatGHS(offer.price)}</p>
-                        </>
-                      )
-                    })()}
-                    <p className="text-[11px] text-text-tertiary">per {c.rate_unit}</p>
-                  </div>
-                  <input
-                    type="radio"
-                    name="category"
-                    value={c.id}
-                    checked={form.category_id === c.id}
-                    onChange={() => {
-                      set('category_id', c.id)
-                      set('room_id',   '')
-                      set('bed_label', '')
-                    }}
-                    className="sr-only"
-                  />
-                </label>
-              ))}
-            </div>
+          <div className="space-y-6">
+            <fieldset>
+              <legend className="mb-3 block text-[14px] font-medium text-bd-ink">
+                Room type<span className="text-bd-danger" aria-hidden="true"> *</span>
+              </legend>
+              <div className="space-y-3">
+                {categories.map((c) => {
+                  const offer = offerOn(c.base_rate, c.id, form.check_in_date || todayISO(), rateOverrides)
+                  const on = form.category_id === c.id
+                  return (
+                    <label
+                      key={c.id}
+                      className={`flex cursor-pointer items-start gap-3.5 rounded-2xl p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--prop-text))] ${
+                        on ? 'bg-prop-soft ring-2 ring-prop' : 'bg-white ring-1 ring-bd-ink/15 hover:ring-bd-ink/30'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="category"
+                        value={c.id}
+                        checked={on}
+                        onChange={() => {
+                          set('category_id', c.id)
+                          set('room_id',   '')
+                          set('bed_label', '')
+                        }}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                          on ? 'bg-prop' : 'ring-2 ring-inset ring-bd-ink/25'
+                        }`}
+                      >
+                        {on && <span className="h-2 w-2 rounded-full bg-white" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[16px] font-semibold text-bd-ink">{c.name}</span>
+                        {c.description && (
+                          <span className="mt-0.5 block text-[14px] leading-snug text-bd-slate">{c.description}</span>
+                        )}
+                        <span className="mt-1.5 block text-[13px] font-medium text-bd-slate">
+                          {c.available} {c.available === 1 ? 'bed' : 'beds'} free
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        {offer.was !== null && (
+                          <s className="bd-num block text-[13px] text-bd-slate">
+                            <span className="sr-only">Usually </span>{formatMoney(offer.was)}
+                          </s>
+                        )}
+                        <span className="bd-num block text-[16px] font-semibold text-bd-ink">{formatMoney(offer.price)}</span>
+                        <span className="block text-[13px] text-bd-slate">per {c.rate_unit}</span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
 
             {/* Room + bed pickers — appear once a category is chosen */}
             {selectedCategory && selectedCategory.rooms && selectedCategory.rooms.length > 0 && (
-              <div className="space-y-3 rounded-lg border border-border bg-surface p-3">
-                <p className="text-xs font-semibold uppercase tracking-widest text-text-secondary">
-                  Pick a specific room (optional)
+              <div className="space-y-4 rounded-2xl bg-bd-lilac-50 p-4 ring-1 ring-bd-ink/[0.06]">
+                <p className="text-[15px] font-semibold text-bd-ink">
+                  Pick a room <span className="font-normal text-bd-slate">(optional)</span>
                 </p>
 
                 <Field label="Room">
@@ -377,9 +430,9 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                       set('room_id', e.target.value)
                       set('bed_label', '')
                     }}
-                    className={inputCls}
+                    className={selectCls}
                   >
-                    <option value="">Auto-assign any available room</option>
+                    <option value="">Any available room</option>
                     {selectedCategory.rooms.map((r) => {
                       const label = r.block
                         ? `Block ${r.block} · Room ${r.room_number}`
@@ -403,43 +456,45 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                   const bedOptions: string[] = []
                   for (let i = 1; i <= room.capacity; i++) bedOptions.push(`Bed ${i}`)
                   return (
-                    <Field label={`Bed slot (${room.free_beds} of ${room.capacity} free)`}>
+                    <Field
+                      label={`Bed (${room.free_beds} of ${room.capacity} free)`}
+                      hint="The front desk notes your choice and confirms your bed at check-in."
+                    >
                       <select
                         value={form.bed_label}
                         onChange={(e) => set('bed_label', e.target.value)}
-                        className={inputCls}
+                        className={selectCls}
                       >
                         <option value="">No preference</option>
                         {bedOptions.map((b) => (
                           <option key={b} value={b}>{b}</option>
                         ))}
                       </select>
-                      <p className="mt-1 text-[11px] text-text-tertiary">
-                        Your preference is noted for the front desk. Final bed assignment is confirmed at check-in.
-                      </p>
                     </Field>
                   )
                 })()}
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3 border-t border-border pt-4">
-              <Field label="Check-in">
-                <input
-                  type="date"
+            <div className="grid gap-4 border-t border-bd-ink/10 pt-5 sm:grid-cols-2">
+              <Field label="Check-in date" as="div" required>
+                <DatePicker
+                  aria-label="Check-in date"
                   value={form.check_in_date}
                   min={todayIso()}
-                  onChange={(e) => set('check_in_date', e.target.value)}
-                  className={inputCls}
+                  onValueChange={(v) => set('check_in_date', v)}
+                  size="lg"
+                  className={dateCls}
                 />
               </Field>
-              <Field label="Check-out">
-                <input
-                  type="date"
+              <Field label="Check-out date" as="div" required>
+                <DatePicker
+                  aria-label="Check-out date"
                   value={form.check_out_date}
                   min={form.check_in_date}
-                  onChange={(e) => set('check_out_date', e.target.value)}
-                  className={inputCls}
+                  onValueChange={(v) => set('check_out_date', v)}
+                  size="lg"
+                  className={dateCls}
                 />
               </Field>
             </div>
@@ -449,9 +504,6 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
         {/* ── Step 2: Ghana Card ────────────────────────────────── */}
         {step === 2 && (
           <div className="space-y-4">
-            <p className="text-sm text-text-secondary">
-              Capture both sides of your Ghana Card. Stay close so the text is readable.
-            </p>
             <GhanaCardCapture
               label="Front"
               previewUrl={frontPreview}
@@ -476,33 +528,30 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                 setBackPreview(null)
               }}
             />
+            <p className="flex items-start gap-2 text-[14px] leading-relaxed text-bd-slate">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-prop-text" aria-hidden="true" />
+              Only {tenant.name} sees these photos, to confirm who you are.
+            </p>
           </div>
         )}
 
         {/* ── Step 3: review ────────────────────────────────────── */}
         {step === 3 && selectedCategory && (
-          <div className="space-y-3 text-sm">
-            <Row k="Name" v={`${form.first_name} ${form.last_name}`} />
-            <Row k="Phone" v={form.phone} />
-            {form.email && <Row k="Email" v={form.email} />}
-            {form.institution && <Row k="Institution" v={form.institution} />}
-            <Row k="Room" v={selectedCategory.name} />
-            <Row k="Check-in" v={form.check_in_date} />
-            <Row k="Check-out" v={form.check_out_date} />
-            <div className="flex items-center justify-between border-t border-border pt-3">
-              <span className="font-medium text-text-primary">Total</span>
-              <span className="text-lg font-bold text-text-primary">
-                {formatGHS(quoteStay({
-                  baseRate: selectedCategory.base_rate,
-                  rateUnit: selectedCategory.rate_unit,
-                  categoryId: selectedCategory.id,
-                  checkIn: form.check_in_date || todayISO(),
-                  checkOut: form.check_out_date,
-                  overrides: rateOverrides,
-                }).total)}
-              </span>
+          <div className="space-y-5">
+            <dl className="divide-y divide-bd-ink/[0.07] rounded-2xl bg-bd-lilac-50 px-4 ring-1 ring-bd-ink/[0.06]">
+              <Row k="Name" v={`${form.first_name} ${form.last_name}`} />
+              <Row k="Phone" v={form.phone} />
+              {form.email && <Row k="Email" v={form.email} />}
+              {form.institution && <Row k="Institution" v={form.institution} />}
+              <Row k="Room" v={selectedCategory.name} />
+              <Row k="Check-in" v={formatDate(form.check_in_date)} />
+              <Row k="Check-out" v={formatDate(form.check_out_date)} />
+            </dl>
+            <div className="flex items-baseline justify-between gap-4 px-1">
+              <span className="text-[16px] font-semibold text-bd-ink">Total to pay</span>
+              <span className="bd-num font-display text-[24px] font-bold tracking-[-0.02em] text-bd-ink">{formatMoney(total)}</span>
             </div>
-            <Field label="Notes (optional)">
+            <Field label="Anything the front desk should know?" optional>
               <textarea
                 rows={3}
                 value={form.notes}
@@ -510,70 +559,113 @@ export function SelfCheckinFlow({ tenant, categories, rateOverrides = [] }: Prop
                 className={inputCls}
               />
             </Field>
-            <div className="flex items-start gap-2 rounded-lg bg-surface-sunken p-3 text-xs text-text-secondary">
-              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-success" />
-              <p>
-                After payment, show the confirmation code to staff. They will assign your room.
-              </p>
-            </div>
+            <p className="flex items-start gap-2.5 rounded-2xl bg-prop-soft p-4 text-[14px] leading-relaxed text-bd-ink">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-prop-text" aria-hidden="true" />
+              You&apos;ll pay on Paystack&apos;s secure page with Mobile Money, card or bank transfer. Then show your check-in code at the front desk and they will give you your room.
+            </p>
           </div>
         )}
-      </div>
+        </div>
+      </section>
 
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setStep((s) => Math.max(0, s - 1))}
-          disabled={step === 0 || submitting}
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-40"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back
-        </button>
+      <div>
+        <div className="flex items-center gap-3">
+          {step > 0 && (
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.max(0, s - 1))}
+              disabled={submitting}
+              className="bd-btn-secondary prop-ring"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back
+            </button>
+          )}
 
-        {step < STEPS.length - 1 ? (
-          <button
-            type="button"
-            onClick={() => setStep((s) => s + 1)}
-            disabled={!canAdvance()}
-            className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-40"
-          >
-            Next
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={submit}
-            disabled={submitting || !canAdvance()}
-            className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            {submitting ? 'Submitting…' : 'Submit & Pay'}
-          </button>
+          {step < STEPS.length - 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s + 1)}
+              disabled={!canAdvance()}
+              aria-describedby={reason ? 'checkin-blocked' : undefined}
+              className={`prop-btn prop-ring flex-1 ${DISABLED}`}
+            >
+              Continue
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={submit}
+              disabled={submitting || !canAdvance()}
+              className={`prop-btn prop-ring flex-1 ${DISABLED}`}
+            >
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting ? 'Submitting…' : `Pay ${formatMoney(total)}`}
+            </button>
+          )}
+        </div>
+        {reason && (
+          <p id="checkin-blocked" className="mt-2.5 text-center text-[14px] text-bd-slate" aria-live="polite">
+            {reason}
+          </p>
         )}
       </div>
     </div>
   )
 }
 
-const inputCls =
-  'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors'
+/** Disabled main button: readable (≥3:1) neutral, not a washed-out tint. */
+const DISABLED = 'disabled:bg-bd-ink/10 disabled:text-bd-slate disabled:opacity-100'
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+const STEP_TITLES = ['About you', 'Choose your room', 'Your Ghana Card', 'Check and pay'] as const
+const STEP_HINTS = [
+  'The front desk uses these to set up your stay.',
+  'Pick a room type and your dates. Prices update for the dates you choose.',
+  'Take a clear photo of both sides. Hold the phone close so the text is sharp.',
+  'Make sure everything is right, then pay to finish.',
+] as const
+
+const inputCls = 'bd-input focus:ring-prop'
+const selectCls = 'bd-select focus:ring-prop'
+const dateCls = 'h-12 rounded-2xl border-bd-ink/25 bg-white px-4 text-[16px] md:h-12 md:text-[16px]'
+
+function Field({
+  label,
+  hint,
+  optional = false,
+  required = false,
+  as = 'label',
+  children,
+}: {
+  label: string
+  hint?: string
+  optional?: boolean
+  /** Shows the red star (the input keeps its own required attribute). */
+  required?: boolean
+  /** 'div' when the control brings its own label (date picker) */
+  as?: 'label' | 'div'
+  children: React.ReactNode
+}) {
+  const Tag = as
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-text-secondary">{label}</span>
+    <Tag className="block">
+      <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">
+        {label}
+        {required && <span className="text-bd-danger" aria-hidden="true"> *</span>}
+        {optional && <span className="font-normal text-bd-slate"> (optional)</span>}
+      </span>
       {children}
-    </label>
+      {hint && <span className="mt-1.5 block text-[13px] leading-snug text-bd-slate">{hint}</span>}
+    </Tag>
   )
 }
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <span className="text-text-tertiary">{k}</span>
-      <span className="text-right font-medium text-text-primary">{v}</span>
+    <div className="flex items-start justify-between gap-4 py-3 text-[15px]">
+      <dt className="text-bd-slate">{k}</dt>
+      <dd className="text-right font-medium text-bd-ink">{v}</dd>
     </div>
   )
 }

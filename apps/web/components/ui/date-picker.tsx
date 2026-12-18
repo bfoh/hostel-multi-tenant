@@ -41,24 +41,32 @@ export function Calendar({ className, classNames, ...props }: DayPickerProps) {
       locale={enGB}
       weekStartsOn={1}
       showOutsideDays
+      // Month and year jump straight from the caption (birthdays, old receipts, next year's semester)
+      captionLayout="dropdown"
+      startMonth={new Date(1930, 0)}
+      endMonth={new Date(new Date().getFullYear() + 5, 11)}
       className={cn('p-1', className)}
       classNames={{
         months: 'relative flex flex-col gap-4 sm:flex-row',
         month: 'flex flex-col gap-3',
-        month_caption: 'flex h-9 items-center justify-center',
-        caption_label: 'text-sm font-semibold text-text-primary',
+        month_caption: 'flex h-11 items-center justify-center md:h-9',
+        caption_label: 'inline-flex items-center gap-1 text-sm font-semibold text-text-primary [&>svg]:size-3.5 [&>svg]:text-text-tertiary',
+        dropdowns: 'flex items-center gap-1',
+        dropdown_root:
+          'relative inline-flex h-11 items-center rounded-md px-2 hover:bg-surface-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[hsl(var(--color-brand-text))] md:h-9',
+        dropdown: 'absolute inset-0 z-[1] w-full cursor-pointer opacity-0',
         nav: 'absolute inset-x-0 top-0 flex items-center justify-between',
         button_previous:
-          'inline-flex size-9 items-center justify-center rounded-md text-text-secondary hover:bg-surface-sunken disabled:opacity-40',
+          'relative z-[2] inline-flex size-11 md:size-9 items-center justify-center rounded-md text-text-secondary hover:bg-surface-sunken disabled:opacity-40',
         button_next:
-          'inline-flex size-9 items-center justify-center rounded-md text-text-secondary hover:bg-surface-sunken disabled:opacity-40',
+          'relative z-[2] inline-flex size-11 md:size-9 items-center justify-center rounded-md text-text-secondary hover:bg-surface-sunken disabled:opacity-40',
         month_grid: 'w-full border-collapse',
         weekdays: 'flex',
-        weekday: 'w-10 pb-1 text-center text-xs font-medium text-text-tertiary md:w-9',
+        weekday: 'w-11 pb-1 text-center text-xs font-medium text-text-tertiary md:w-9',
         week: 'mt-0.5 flex w-full',
-        day: 'relative size-10 p-0 text-center text-sm md:size-9',
+        day: 'relative size-11 p-0 text-center text-sm md:size-9',
         day_button:
-          'inline-flex size-10 items-center justify-center rounded-md font-normal text-text-primary transition-colors hover:bg-surface-sunken md:size-9 num',
+          'inline-flex size-11 items-center justify-center rounded-md font-normal text-text-primary transition-colors hover:bg-surface-sunken md:size-9 num',
         selected:
           '[&>button]:bg-brand [&>button]:font-medium [&>button]:text-brand-fg [&>button]:hover:bg-brand-hover',
         range_start: 'rounded-l-md bg-brand-subtle',
@@ -156,7 +164,7 @@ export function DatePicker({
             type="button"
             onClick={() => set('')}
             aria-label="Clear date"
-            className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-text-tertiary hover:bg-surface-sunken hover:text-text-primary"
+            className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded text-text-tertiary md:right-1 md:size-7 hover:bg-surface-sunken hover:text-text-primary"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
@@ -286,7 +294,7 @@ export function DateRangePicker({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="inline-flex h-9 items-center rounded-md bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
+                className="inline-flex h-11 items-center rounded-md bg-brand px-4 text-sm font-medium text-brand-fg hover:bg-brand-hover md:h-9 md:px-3"
               >
                 Done
               </button>

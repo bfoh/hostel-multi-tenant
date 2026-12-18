@@ -3,8 +3,14 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notFound } from 'next/navigation'
 import { ShiftCloseoutForm } from './closeout-form'
+import { CloseoutStatus, Discrepancy } from './closeout-status'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { Money } from '@/components/ui/money'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
+import { formatDate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'Shift Close-Out' }
+export const metadata: Metadata = { title: 'Shift close-out' }
 
 export default async function ShiftCloseoutPage() {
   const tenantId = await getServerTenantId()
@@ -21,70 +27,61 @@ export default async function ShiftCloseoutPage() {
     .order('shift_date', { ascending: false })
     .limit(10)
 
+  const rows = (recentCloseouts ?? []) as any[]
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Shift Close-Out</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          End your shift by declaring the cash you collected. The system will compare against recorded payments.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Shift close-out"
+        description="End your shift by counting the cash. We check it against the cash payments recorded today."
+      />
 
-      <ShiftCloseoutForm today={today} />
-
-      {/* Recent close-outs */}
-      {(recentCloseouts?.length ?? 0) > 0 && (
-        <div className="rounded-xl border border-border overflow-hidden">
-          <div className="border-b border-border bg-surface-sunken px-5 py-3">
-            <h2 className="font-semibold text-text-primary text-sm">Recent Close-Outs</h2>
-          </div>
-          <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-sunken/50">
-              <tr>
-                <th className="px-5 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Date</th>
-                <th className="px-5 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">System Cash</th>
-                <th className="px-5 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Declared</th>
-                <th className="px-5 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Discrepancy</th>
-                <th className="px-5 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-text-tertiary">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {(recentCloseouts as any[])?.map((c: any) => {
-                const disc = (c as any).discrepancy ?? 0
-                return (
-                  <tr key={c.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-5 py-2.5 text-text-primary">
-                      {new Date(c.shift_date).toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-                    </td>
-                    <td className="px-5 py-2.5 text-right font-mono text-text-secondary">
-                      GH₵ {((c.system_cash ?? 0) / 100).toFixed(2)}
-                    </td>
-                    <td className="px-5 py-2.5 text-right font-mono text-text-secondary">
-                      GH₵ {((c.declared_cash ?? 0) / 100).toFixed(2)}
-                    </td>
-                    <td className={`px-5 py-2.5 text-right font-mono font-semibold ${
-                      disc === 0 ? 'text-success' : disc < 0 ? 'text-danger' : 'text-warning-fg'
-                    }`}>
-                      {disc === 0 ? '—' : `${disc > 0 ? '+' : ''}GH₵ ${(disc / 100).toFixed(2)}`}
-                    </td>
-                    <td className="px-5 py-2.5 text-center">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        c.status === 'approved' ? 'bg-success/10 text-success' :
-                        c.status === 'flagged'  ? 'bg-danger/10 text-danger' :
-                        'bg-warning/10 text-warning-fg'
-                      }`}>
-                        {c.status}
-                      </span>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          </div>
+      <div className="flex flex-col gap-8">
+        <div className="w-full max-w-form">
+          <ShiftCloseoutForm today={today} />
         </div>
-      )}
+
+        {rows.length > 0 && (
+          <section>
+            <SectionHeader title="Recent close-outs" className="mb-3" />
+            <TableCard className="hidden md:block">
+              <Table caption="Recent close-outs">
+                <THead>
+                  <TR>
+                    <TH>Date</TH>
+                    <TH align="right">Recorded cash</TH>
+                    <TH align="right">Counted</TH>
+                    <TH align="right">Difference</TH>
+                    <TH>Status</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map((c: any) => (
+                    <TR key={c.id}>
+                      <TD className="whitespace-nowrap">{formatDate(c.shift_date)}</TD>
+                      <TD align="right" muted><Money value={c.system_cash ?? 0} /></TD>
+                      <TD align="right"><Money value={c.declared_cash ?? 0} /></TD>
+                      <TD align="right"><Discrepancy value={c.discrepancy} /></TD>
+                      <TD><CloseoutStatus status={c.status} /></TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableCard>
+            <ListGroup inset className="md:hidden">
+              {rows.map((c: any) => (
+                <ListRow
+                  key={c.id}
+                  title={formatDate(c.shift_date)}
+                  subtitle={<>Counted <Money value={c.declared_cash ?? 0} /> of <Money value={c.system_cash ?? 0} /></>}
+                  trailing={<Discrepancy value={c.discrepancy} />}
+                  meta={<CloseoutStatus status={c.status} />}
+                />
+              ))}
+            </ListGroup>
+          </section>
+        )}
+      </div>
     </div>
   )
 }

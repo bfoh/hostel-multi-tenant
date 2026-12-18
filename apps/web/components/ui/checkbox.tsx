@@ -59,10 +59,12 @@ export function CheckboxField({
   const auto = React.useId().replace(/:/g, '')
   const cid = id ?? `cb${auto}`
   return (
-    <div className={cn('flex items-start gap-3', className)}>
+    // The whole row is the target (44 px tall on phones): the label's
+    // pseudo-element covers it, so a tap anywhere toggles the box.
+    <div className={cn('relative flex items-start gap-3 max-md:min-h-11 max-md:py-2.5', className)}>
       <Checkbox id={cid} className="mt-0.5" aria-describedby={description ? `${cid}-d` : undefined} {...props} />
       <div className="flex flex-col gap-0.5 peer-disabled:opacity-60">
-        <label htmlFor={cid} className="cursor-pointer text-sm font-medium leading-5 text-text-primary peer-disabled:cursor-not-allowed">
+        <label htmlFor={cid} className="cursor-pointer text-sm font-medium leading-5 text-text-primary after:absolute after:inset-0 after:content-[''] peer-disabled:cursor-not-allowed">
           {label}
         </label>
         {description && (

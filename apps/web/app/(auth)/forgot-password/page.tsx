@@ -27,6 +27,7 @@ type FormValues = z.infer<typeof schema>
 
 export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false)
+  const [sentTo, setSentTo] = useState('')
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
@@ -47,6 +48,7 @@ export default function ForgotPasswordPage() {
         setServerError('Something went wrong. Please try again.')
         return
       }
+      setSentTo(values.email.trim())
       setSent(true)
     } catch {
       setServerError('Network error. Please try again.')
@@ -55,7 +57,7 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <div className="space-y-5 text-center" role="status">
+      <div className="space-y-5" role="status">
         <AuthStatusIcon>
           <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -63,9 +65,9 @@ export default function ForgotPasswordPage() {
         </AuthStatusIcon>
         <AuthHeading
           title="Check your email"
-          subtitle={<>If an account exists, we&apos;ve emailed a reset code. Enter it on the reset page to choose a new password. The code expires in 1 hour.</>}
+          subtitle={<>If an account exists, we’ve emailed a reset code. Enter it on the reset page to choose a new password. The code expires in 1 hour.</>}
         />
-        <Link href="/reset-password" className={authPrimaryButtonClass}>
+        <Link href={sentTo ? `/reset-password?email=${encodeURIComponent(sentTo)}` : '/reset-password'} className={authPrimaryButtonClass}>
           Enter reset code
         </Link>
         <Link href="/login" className={`${authLinkClass} inline-flex min-h-[44px] items-center text-[15px]`}>
@@ -79,7 +81,7 @@ export default function ForgotPasswordPage() {
     <div className="space-y-6">
       <AuthHeading
         title="Reset your password"
-        subtitle={<>Enter your email and we&apos;ll send you a reset code.</>}
+        subtitle={<>Enter your email and we’ll send you a reset code.</>}
       />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
@@ -95,7 +97,7 @@ export default function ForgotPasswordPage() {
             {...register('email')}
             {...fieldA11y('email', !!errors.email)}
             className={authInputClass}
-            placeholder="you@example.com"
+            placeholder="e.g. ama@example.com"
           />
           <FieldError id="email" message={errors.email?.message} />
         </div>

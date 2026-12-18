@@ -12,8 +12,11 @@
  *   formatRelative(d)              → "2 h ago" (feeds only)
  *
  * Money input is in PESEWAS (integer minor units), like the database.
- * Dates are shown in Africa/Accra (UTC+0, no DST), so server and browser
- * agree and there is no hydration mismatch.
+ * Every date and time is shown in Africa/Accra (UTC+0, no DST), whatever
+ * the device's time zone, so server, browser and an owner's phone abroad all
+ * agree and there is no hydration mismatch. Calendar dates (YYYY-MM-DD) never
+ * shift a day in any zone. Don't format dates with toLocaleDateString or
+ * date-fns format(): those use the device's zone.
  */
 
 const TZ = 'Africa/Accra'
@@ -78,13 +81,33 @@ export function formatPercent(n: number | null | undefined, maxFractionDigits = 
 
 type DateInput = string | number | Date | null | undefined
 
+const pad = (n: number) => String(n).padStart(2, '0')
+
 function toDate(d: DateInput): Date | null {
   if (d === null || d === undefined || d === '') return null
-  // A bare YYYY-MM-DD is a calendar date: pin it to midday so no time zone
-  // can move it to the previous or next day.
-  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return new Date(`${d}T12:00:00Z`)
+  if (typeof d === 'string') {
+    // A bare YYYY-MM-DD is a calendar date: pin it to midday UTC so no time
+    // zone can move it to the previous or next day.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return new Date(`${d}T12:00:00Z`)
+    // A timestamp with no zone ("2026-12-16T09:30", Postgres "2026-12-16 09:30:00")
+    // is Accra wall time (UTC+0), not the device's local time.
+    const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(d)
+    if (m) return new Date(`${m[1]}T${m[2]}Z`)
+  }
   const date = d instanceof Date ? d : new Date(d)
-  return Number.isNaN(date.getTime()) ? null : date
+  if (Number.isNaN(date.getTime())) return null
+  // A Date at exactly local midnight on a device that isn't on UTC almost
+  // always came from a calendar date parsed in local time (new Date(y, m, d),
+  // date-fns parseISO('2026-12-16')). Read it as that calendar day, or a
+  // device east of Accra would show the day before.
+  if (
+    d instanceof Date &&
+    date.getTimezoneOffset() !== 0 &&
+    date.getHours() === 0 && date.getMinutes() === 0 && date.getSeconds() === 0 && date.getMilliseconds() === 0
+  ) {
+    return new Date(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T12:00:00Z`)
+  }
+  return date
 }
 
 const fmtCache = new Map<string, Intl.DateTimeFormat>()
@@ -168,18 +191,25 @@ export function formatDateRange(from: DateInput, to: DateInput): string {
   return `${pa.day}–${pb.day} ${pb.month} ${pb.year}`
 }
 
-/** "just now", "5 min ago", "2 h ago", "3 d ago", then the date. Feeds only. */
-export function formatRelative(d: DateInput, now: Date = new Date()): string {
+/**
+ * "just now", "5 min ago", "2 h ago", "3 d ago", then the date. Feeds only.
+ * Things that already happened are never shown as "in 2 h": a time slightly
+ * ahead of this device's clock (clock skew, a fast server) reads "just now".
+ * Pass { allowFuture: true } for genuinely upcoming events.
+ */
+export function formatRelative(d: DateInput, now: Date = new Date(), opts: { allowFuture?: boolean } = {}): string {
   const date = toDate(d)
   if (!date) return '—'
-  const diff = (now.getTime() - date.getTime()) / 1000
+  let diff = (now.getTime() - date.getTime()) / 1000
+  if (diff < 0 && !opts.allowFuture) diff = 0
   const future = diff < 0
   const abs = Math.abs(diff)
   const wrap = (s: string) => (future ? `in ${s}` : `${s} ago`)
   if (abs < 60) return 'just now'
-  if (abs < 3600) return wrap(`${Math.round(abs / 60)} min`)
-  if (abs < 86400) return wrap(`${Math.round(abs / 3600)} h`)
-  if (abs < 86400 * 7) return wrap(`${Math.round(abs / 86400)} d`)
+  // Compact everywhere: "5m ago", "22h ago", "3d ago", "in 2h"
+  if (abs < 3600) return wrap(`${Math.round(abs / 60)}m`)
+  if (abs < 86400) return wrap(`${Math.round(abs / 3600)}h`)
+  if (abs < 86400 * 7) return wrap(`${Math.round(abs / 86400)}d`)
   return formatDate(date)
 }
 

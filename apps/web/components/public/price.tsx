@@ -1,8 +1,8 @@
-import { formatGHSPrice } from '@/lib/utils'
+import { formatMoney } from '@/lib/format'
 
 /**
  * A rate with its billing unit, the same way everywhere on the
- * marketplace: "From GH₵5,500 / semester". Amounts are pesewas; the unit is
+ * marketplace: "From GH₵5,500.00 / semester" (the shared money format). Amounts are pesewas; the unit is
  * room_categories.rate_unit and is always shown, so a semester price never
  * reads as nightly. With `was`, the usual price is shown crossed out before
  * a discounted one (Settings → Rates).
@@ -26,22 +26,24 @@ export function Price({
   const discounted = was !== null && was > amount
   return (
     <p className={`leading-tight text-bd-slate ${size === 'lg' ? 'text-[15px]' : 'text-[14px]'} ${className}`}>
-      {from && <span>From </span>}
+      {from && <span>From{'\u00A0'}</span>}
       {discounted && (
         <>
           <s className="whitespace-nowrap tabular-nums decoration-bd-slate/70">
             <span className="sr-only">usually </span>
-            {formatGHSPrice(was)}
+            {formatMoney(was)}
           </s>{' '}
           <span className="sr-only">now </span>
         </>
       )}
       <span className={`whitespace-nowrap font-semibold tabular-nums text-bd-ink ${size === 'lg' ? 'text-[22px] tracking-[-0.01em]' : 'text-[16px]'}`}>
-        {formatGHSPrice(amount)}
+        {formatMoney(amount)}
       </span>
+      {/* A real space before the unit, so a narrow card wraps "/ semester" to its own line */}
+      {unit && ' '}
       {unit && (
         <span className="whitespace-nowrap">
-          <span aria-hidden="true"> / </span>
+          <span aria-hidden="true">/ </span>
           <span className="sr-only"> per </span>
           {unit}
         </span>

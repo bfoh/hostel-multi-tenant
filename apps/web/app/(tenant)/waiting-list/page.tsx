@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { WaitingListClient } from '@/components/waiting-list/waiting-list-client'
 
-export const metadata: Metadata = { title: 'Waiting List' }
+export const metadata: Metadata = { title: 'Waiting list' }
 
 export default async function WaitingListPage({
   searchParams,

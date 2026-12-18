@@ -1,8 +1,11 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus, Minus, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Plus, Minus } from 'lucide-react'
 import { haptics } from '@/lib/native/haptics'
+import { Money } from '@/components/ui/money'
+import { toast } from '@/components/ui/toaster'
+import { cn } from '@/lib/utils'
 
 interface Props {
   id:            string
@@ -13,16 +16,17 @@ interface Props {
   is_sold_out:   boolean
   initialQty:    number
   onChange:      (id: string, qty: number) => Promise<void>
-  color:         string
+  /** Kept for callers; the colour now comes from <PropertyTheme>. */
+  color?:        string
 }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
-export function MenuItemCard({ id, name, description, price_pesewas, photo_url, is_sold_out, initialQty, onChange, color }: Props) {
+/** One dish. Render inside a <ul role="list">. */
+export function MenuItemCard({ id, name, description, price_pesewas, photo_url, is_sold_out, initialQty, onChange }: Props) {
   const [qty,  setQty]  = useState(initialQty)
   const [busy, setBusy] = useState(false)
+
+  // The saved cart arrives after first paint; show its quantities once it does.
+  useEffect(() => { if (!busy) setQty(initialQty) }, [initialQty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = async (next: number) => {
     if (next < 0 || next > 10) return
@@ -30,43 +34,55 @@ export function MenuItemCard({ id, name, description, price_pesewas, photo_url, 
     setQty(next)
     setBusy(true)
     haptics.light()
-    try { await onChange(id, next) } catch { setQty(prev); haptics.error() }
+    try { await onChange(id, next) } catch {
+      setQty(prev); haptics.error()
+      toast.error('Couldn’t update your order', 'Check your connection and try again.')
+    }
     setBusy(false)
   }
 
+  const stepBtn = 'flex size-11 items-center justify-center rounded-full text-prop-text transition-colors duration-fast hover:bg-prop-soft disabled:opacity-40'
+
   return (
-    <div className={`flex gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-20px_rgba(16,24,40,0.18)] ${is_sold_out ? 'opacity-60' : ''}`}>
-      {photo_url
+    <li className={cn('flex gap-3 px-4 py-3', is_sold_out && 'bg-surface-raised')}>
+      {photo_url && (
         // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={photo_url} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" />
-        : <div className="h-20 w-20 shrink-0 rounded-xl bg-slate-100" />}
-      <div className="flex-1 min-w-0">
-        <p className="text-[14px] font-semibold text-slate-900">{name}</p>
-        {description && <p className="mt-0.5 text-[12px] text-slate-500 line-clamp-2">{description}</p>}
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-sm font-bold text-slate-900">{ghs(price_pesewas)}</span>
-          {is_sold_out
-            ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-500">Sold out</span>
-            : qty === 0
-              ? <button onClick={() => update(1)} disabled={busy}
-                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-white"
-                  style={{ backgroundColor: color }}>
-                  {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Add
-                </button>
-              : <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-1 py-0.5">
-                  <button onClick={() => update(qty - 1)} disabled={busy}
-                    className="rounded-full p-1 hover:bg-slate-100">
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className="min-w-[1.25rem] text-center text-xs font-semibold">{qty}</span>
-                  <button onClick={() => update(qty + 1)} disabled={busy || qty >= 10}
-                    className="rounded-full p-1 hover:bg-slate-100">
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-          }
-        </div>
+        <img src={photo_url} alt="" loading="lazy" className={cn('size-14 shrink-0 self-start rounded-lg border border-border-muted object-cover', is_sold_out && 'opacity-50 grayscale')} />
+      )}
+      {/* Name, description and price on the left; the control centred on
+          the right, so each dish is one compact row (about 80 px). */}
+      <div className="min-w-0 flex-1">
+        <p className={cn('text-[15px] font-medium leading-5', is_sold_out ? 'text-text-tertiary' : 'text-text-primary')}>{name}</p>
+        {description && <p className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-text-tertiary">{description}</p>}
+        <p className={cn('mt-1 text-[15px] font-semibold leading-5', is_sold_out ? 'text-text-tertiary' : 'text-text-primary')}>
+          <Money value={price_pesewas} />
+        </p>
       </div>
-    </div>
+      <div className="shrink-0 self-center">
+        {is_sold_out ? (
+          <span className="text-[13px] font-medium text-text-tertiary">Sold out</span>
+        ) : qty === 0 ? (
+          <button
+            type="button"
+            onClick={() => update(1)}
+            disabled={busy}
+            aria-label={`Add ${name}`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 text-sm font-semibold text-prop-text transition-colors duration-fast hover:border-[rgb(var(--prop))] hover:bg-prop-soft disabled:opacity-60"
+          >
+            <Plus className="size-4" aria-hidden="true" /> Add
+          </button>
+        ) : (
+          <div role="group" aria-label={`${name} quantity`} className="inline-flex items-center rounded-full border border-[rgb(var(--prop))] bg-prop-soft">
+            <button type="button" onClick={() => update(qty - 1)} disabled={busy} aria-label={qty === 1 ? `Remove ${name}` : `One fewer ${name}`} className={stepBtn}>
+              <Minus className="size-4" aria-hidden="true" />
+            </button>
+            <span aria-live="polite" className="num min-w-6 text-center text-[15px] font-semibold text-text-primary">{qty}</span>
+            <button type="button" onClick={() => update(qty + 1)} disabled={busy || qty >= 10} aria-label={`One more ${name}`} className={stepBtn}>
+              <Plus className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+    </li>
   )
 }

@@ -40,8 +40,8 @@ export function ListPagination({
   }
 
   const btn =
-    'inline-flex h-10 items-center gap-1 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text-primary transition-colors hover:border-border-input hover:bg-surface-raised md:h-8 md:px-2.5'
-  const off = 'inline-flex h-10 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text-disabled md:h-8 md:px-2.5'
+    'inline-flex h-11 items-center gap-1 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text-primary transition-colors hover:border-border-input hover:bg-surface-raised md:h-8 md:px-2.5'
+  const off = 'inline-flex h-11 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text-disabled md:h-8 md:px-2.5'
 
   return (
     <nav aria-label="Pagination" className={cn('flex flex-wrap items-center justify-between gap-3', !bare && 'mt-4 border-t border-border pt-4')}>

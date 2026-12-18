@@ -1,10 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import { QrCode } from 'lucide-react'
+import { MoreHorizontal, Pencil, QrCode, Eye } from 'lucide-react'
 
-import { formatGHS } from '@/lib/utils'
 import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
+import { Money } from '@/components/ui/money'
+import { StatusBadge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { IconButton } from '@/components/ui/button'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { Condition, categoryLabel } from './asset-format'
 
 export interface AssetRow {
   id:             string
@@ -19,107 +25,99 @@ export interface AssetRow {
   qr_code:        string
 }
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  active:      { label: 'Active',      cls: 'bg-success/10 text-success' },
-  maintenance: { label: 'Maintenance', cls: 'bg-warning/10 text-warning' },
-  disposed:    { label: 'Disposed',    cls: 'bg-surface-raised text-text-tertiary' },
-  lost:        { label: 'Lost',        cls: 'bg-danger/10 text-danger' },
-}
-const CONDITION_BADGE: Record<string, string> = {
-  excellent: 'text-success',
-  good:      'text-info',
-  fair:      'text-warning',
-  poor:      'text-danger',
+function RowMenu({ asset }: { asset: AssetRow }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={`Actions for ${asset.name}`} icon={<MoreHorizontal />} variant="ghost" size="sm" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild icon={<Eye />}><Link href={`/assets/${asset.id}`}>View details</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild icon={<Pencil />}><Link href={`/assets/${asset.id}/edit`}>Edit</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild icon={<QrCode />}><Link href={`/assets/qr/${asset.qr_code}`}>QR label</Link></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
-export function AssetsTable({ assets }: { assets: AssetRow[] }) {
+export function AssetsTable({ assets, total, footer }: { assets: AssetRow[]; total: number; footer?: React.ReactNode }) {
   const bulk = useBulkSelect(assets.map((a) => a.id))
+  const sub = (a: AssetRow) => [a.brand, a.model].filter(Boolean).join(' ')
 
   return (
-    <div className="space-y-3">
-      <div className="flex justify-end">
-        <BulkActionBar bulk={bulk} resource="assets" itemNoun="asset" />
+    <TableCard
+      toolbar={
+        <div className="flex w-full items-center justify-between gap-3">
+          <span className="text-sm text-text-secondary">{total} asset{total === 1 ? '' : 's'}</span>
+          <BulkActionBar bulk={bulk} resource="assets" itemNoun="asset" />
+        </div>
+      }
+      footer={footer}
+    >
+      <div className="hidden md:block">
+        <Table caption="Assets">
+          <THead>
+            <TR>
+              {bulk.selectMode && (
+                <TH className="w-10">
+                  <Checkbox checked={bulk.allSelected} onCheckedChange={bulk.toggleAll} aria-label="Select all assets" />
+                </TH>
+              )}
+              <TH>Asset</TH>
+              <TH className="hidden lg:table-cell">Category</TH>
+              <TH>Condition</TH>
+              <TH>Status</TH>
+              <TH align="right">Value</TH>
+              <TH><span className="sr-only">Actions</span></TH>
+            </TR>
+          </THead>
+          <TBody>
+            {assets.map((asset) => (
+              <TR key={asset.id} href={bulk.selectMode ? undefined : `/assets/${asset.id}`} selected={bulk.isSelected(asset.id)}>
+                {bulk.selectMode && (
+                  <TD>
+                    <Checkbox checked={bulk.isSelected(asset.id)} onCheckedChange={() => bulk.toggle(asset.id)} aria-label={`Select ${asset.name}`} />
+                  </TD>
+                )}
+                <TD className="min-w-0">
+                  <RowLink href={`/assets/${asset.id}`}>{asset.name}</RowLink>
+                  <p className="text-xs text-text-tertiary">{[sub(asset), asset.locationLabel].filter(Boolean).join(' · ')}</p>
+                </TD>
+                <TD muted className="hidden lg:table-cell">{categoryLabel(asset.category)}</TD>
+                <TD><Condition value={asset.condition} /></TD>
+                <TD className="whitespace-nowrap"><StatusBadge status={asset.status} domain="asset" /></TD>
+                <TD align="right" numeric className="whitespace-nowrap">
+                  {asset.purchase_price ? <Money value={asset.purchase_price} /> : <span className="text-text-tertiary">—</span>}
+                </TD>
+                <TD actions><RowMenu asset={asset} /></TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
       </div>
 
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-border bg-surface-raised">
-              <tr>
-                {bulk.selectMode && (
-                  <th className="px-4 py-3 w-8">
-                    <input
-                      type="checkbox"
-                      checked={bulk.allSelected}
-                      onChange={bulk.toggleAll}
-                      className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                      aria-label="Select all"
-                    />
-                  </th>
-                )}
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Asset</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden sm:table-cell">Category</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Location</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden lg:table-cell">Value</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">QR</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {assets.map((asset) => {
-                const badge = STATUS_BADGE[asset.status] ?? { label: asset.status, cls: 'bg-surface-raised text-text-tertiary' }
-                const condCls = CONDITION_BADGE[asset.condition] ?? 'text-text-tertiary'
-                return (
-                  <tr key={asset.id} className="hover:bg-surface-raised transition-colors">
-                    {bulk.selectMode && (
-                      <td className="px-4 py-3">
-                        <input
-                          type="checkbox"
-                          checked={bulk.isSelected(asset.id)}
-                          onChange={() => bulk.toggle(asset.id)}
-                          className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                        />
-                      </td>
-                    )}
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-text-primary">{asset.name}</p>
-                      {(asset.brand || asset.model) && (
-                        <p className="text-xs text-text-tertiary">{[asset.brand, asset.model].filter(Boolean).join(' ')}</p>
-                      )}
-                      <span className={`text-[11px] font-medium ${condCls}`}>{asset.condition}</span>
-                    </td>
-                    <td className="px-4 py-3 text-text-secondary hidden sm:table-cell capitalize">{asset.category}</td>
-                    <td className="px-4 py-3 text-text-secondary hidden md:table-cell text-xs">{asset.locationLabel}</td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 currency-amount text-text-secondary hidden lg:table-cell">
-                      {asset.purchase_price ? formatGHS(asset.purchase_price) : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/assets/qr/${asset.qr_code}`}
-                        className="flex items-center gap-1 text-xs text-brand hover:underline font-mono"
-                      >
-                        <QrCode className="h-3 w-3" />
-                        {asset.qr_code}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link href={`/assets/${asset.id}/edit`} className="text-xs text-brand hover:underline">
-                        Edit
-                      </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+      <ul role="list" className="divide-y divide-border-muted md:hidden">
+        {assets.map((asset) => (
+          <li key={asset.id} className="flex items-center gap-3 px-4 py-3">
+            {bulk.selectMode && (
+              <Checkbox checked={bulk.isSelected(asset.id)} onCheckedChange={() => bulk.toggle(asset.id)} aria-label={`Select ${asset.name}`} />
+            )}
+            <Link href={`/assets/${asset.id}`} className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-[15px] font-medium text-text-primary">{asset.name}</span>
+                {asset.purchase_price ? <Money value={asset.purchase_price} className="shrink-0 text-sm text-text-secondary" /> : null}
+              </span>
+              <span className="mt-0.5 block truncate text-[13px] text-text-tertiary">
+                {categoryLabel(asset.category)} · {asset.locationLabel}
+              </span>
+              <span className="mt-1.5 flex items-center gap-2">
+                <StatusBadge status={asset.status} domain="asset" size="sm" />
+                <span className="text-[13px] text-text-tertiary">Condition: <Condition value={asset.condition} /></span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </TableCard>
   )
 }

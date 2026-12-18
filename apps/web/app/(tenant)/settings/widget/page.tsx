@@ -1,14 +1,20 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronLeft, ExternalLink } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { WidgetSettingsForm } from '@/components/settings/widget-settings-form'
 import { ApiKeyPanel } from '@/components/settings/api-key-panel'
 import { getServerBusinessType } from '@/lib/auth/tenant'
 import { bareRootDomain } from '@/lib/tenant/host-classification'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { FormSection } from '@/components/ui/form-layout'
+import { CopyField } from '@/components/settings/copy-field'
+import { SettingsGuide } from '@/components/settings/settings-guide'
 
-export const metadata: Metadata = { title: 'Widget Settings' }
+export const metadata: Metadata = { title: 'Booking widget' }
 
 export default async function WidgetSettingsPage() {
   const headersList = await headers()
@@ -51,93 +57,63 @@ export default async function WidgetSettingsPage() {
 ></script>`
 
   return (
-    <div className="space-y-8 max-w-2xl">
-      <div className="flex items-center gap-3">
-        <Link href="/settings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Settings
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm font-medium text-text-primary">Booking Widget</span>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        title="Booking widget"
+        description="Let guests book on your own website. The widget shows your Beddilo booking page, so rooms, prices and payment always match Beddilo. Guests pay the way you chose under Public listing."
+        actions={
+          <Button asChild variant="secondary" trailingIcon={<ExternalLink />}>
+            <a href={previewUrl} target="_blank" rel="noopener noreferrer">Preview booking form</a>
+          </Button>
+        }
+      />
 
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Booking Widget</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Let guests book on your own website. The widget shows your Beddilo booking page, so rooms,
-          prices and payment are always the same as on Beddilo. Guests pay the way you chose under
-          Public Listing.
-        </p>
-        <a
-          href={previewUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline"
-        >
-          Preview the booking form <ExternalLink className="h-3.5 w-3.5" />
-        </a>
-      </div>
+      <Card>
+        <CardContent>
+          <FormSection
+            layout="split"
+            title={<span className="inline-flex items-center gap-2">Floating button <Badge tone="brand">Recommended</Badge></span>}
+            description="Adds a “Book a room” button to the bottom-right corner of every page. It opens the booking form in a panel, full screen on phones."
+          >
+            <CopyField value={floatingSnippet} multiline label="Copy code" />
+            <p className="text-[13px] leading-5 text-text-secondary">
+              Add <code className="font-mono text-text-secondary">data-label=&quot;…&quot;</code> to change the button text, or give any link on your site{' '}
+              <code className="font-mono text-text-secondary">data-beddilo-open</code> to open the panel.
+            </p>
+          </FormSection>
+          <FormSection
+            layout="split"
+            title="Inline form"
+            description="Puts the booking form inside your page. It grows to fit, with no scrollbar of its own."
+          >
+            <CopyField value={inlineSnippet} multiline label="Copy code" />
+          </FormSection>
+          <FormSection
+            layout="split"
+            title="Allowed websites"
+            description="Only these websites may show your widget. Subdomains are included. Leave empty to allow any website."
+          >
+            <WidgetSettingsForm tenantId={tenantId ?? ''} initialDomains={domains} />
+          </FormSection>
+          <FormSection
+            layout="split"
+            title="Public API key"
+            description={`For developers who connect to your ${nounSingular}'s public API.`}
+          >
+            <ApiKeyPanel initialKey={apiKey} />
+          </FormSection>
+        </CardContent>
+      </Card>
 
-      {/* Floating button snippet */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-text-primary">Floating button (recommended)</h2>
-        <p className="text-xs text-text-secondary">
-          Adds a &quot;Book a room&quot; button to the bottom-right corner of every page. It opens the
-          booking form in a panel, full screen on phones. Add <code className="font-mono">data-label=&quot;…&quot;</code> to change
-          the button text, or give any link on your site <code className="font-mono">data-beddilo-open</code> to open the panel.
-        </p>
-        <SnippetBox code={floatingSnippet} />
-      </section>
-
-      {/* Inline snippet */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-text-primary">Inline embed</h2>
-        <p className="text-xs text-text-secondary">
-          Puts the booking form inside your page. It grows to fit, with no scrollbar of its own.
-        </p>
-        <SnippetBox code={inlineSnippet} />
-      </section>
-
-      {/* Domain whitelist */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-text-primary">Allowed websites</h2>
-          <p className="mt-1 text-xs text-text-secondary">
-            The websites that may show your booking widget, e.g. <span className="font-mono">yourhostel.com</span> (its
-            subdomains are included). Leave blank to allow any website.
-          </p>
-        </div>
-        <WidgetSettingsForm tenantId={tenantId ?? ''} initialDomains={domains} />
-      </section>
-
-      {/* API key */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-text-primary">Public API Key</h2>
-          <p className="mt-1 text-xs text-text-secondary">
-            Used to authenticate programmatic access to your {nounSingular}&apos;s public API.
-          </p>
-        </div>
-        <ApiKeyPanel initialKey={apiKey} />
-      </section>
-
-      {/* Platform guide */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-text-primary">Platform guides</h2>
-        <ul className="space-y-2 text-sm text-text-secondary">
-          <li><span className="font-medium text-text-primary">WordPress:</span> Paste the snippet into your theme's <code className="font-mono text-xs bg-surface-raised px-1 py-0.5 rounded">footer.php</code> before <code className="font-mono text-xs bg-surface-raised px-1 py-0.5 rounded">&lt;/body&gt;</code>.</li>
-          <li><span className="font-medium text-text-primary">Wix / Squarespace:</span> Use the "Custom Code" section in site settings → paste in head or footer.</li>
-          <li><span className="font-medium text-text-primary">Webflow:</span> Site Settings → Custom Code → Footer Code.</li>
-          <li><span className="font-medium text-text-primary">Plain HTML:</span> Paste anywhere before <code className="font-mono text-xs bg-surface-raised px-1 py-0.5 rounded">&lt;/body&gt;</code>.</li>
-        </ul>
-      </section>
-    </div>
-  )
-}
-
-function SnippetBox({ code }: { code: string }) {
-  return (
-    <div className="relative rounded-lg border border-border bg-[#0d1117] overflow-x-auto">
-      <pre className="p-4 text-xs text-[#e6edf3] font-mono leading-relaxed whitespace-pre">{code}</pre>
+      <SettingsGuide title="Where to paste the code">
+        <dl className="flex flex-col gap-3">
+          <div><dt className="font-medium text-text-primary">WordPress</dt><dd>Paste it into your theme&apos;s <code className="font-mono text-[13px]">footer.php</code>, just before <code className="font-mono text-[13px]">&lt;/body&gt;</code>.</dd></div>
+          <div><dt className="font-medium text-text-primary">Wix or Squarespace</dt><dd>Open Custom code in your site settings and paste it into the head or footer.</dd></div>
+          <div><dt className="font-medium text-text-primary">Webflow</dt><dd>Site settings → Custom code → Footer code.</dd></div>
+          <div><dt className="font-medium text-text-primary">Plain HTML</dt><dd>Paste it anywhere before <code className="font-mono text-[13px]">&lt;/body&gt;</code>.</dd></div>
+        </dl>
+      </SettingsGuide>
     </div>
   )
 }

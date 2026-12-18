@@ -2,26 +2,37 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Package, X } from 'lucide-react'
+import { Package } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
+import { toISODate } from '@/lib/format'
+
+const blank = () => ({
+  type:           'found',
+  item_name:      '',
+  description:    '',
+  location_found: '',
+  found_date:     toISODate(new Date()),
+  owner_name:     '',
+  owner_phone:    '',
+  room_number:    '',
+})
 
 export function LogLostFoundButton() {
   const router = useRouter()
   const [open, setOpen]     = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState<string | null>(null)
+  const [form, setForm]     = useState(blank)
 
-  const [form, setForm] = useState({
-    type:           'found',
-    item_name:      '',
-    description:    '',
-    location_found: '',
-    found_date:     new Date().toISOString().slice(0, 10),
-    owner_name:     '',
-    owner_phone:    '',
-    room_number:    '',
-  })
-
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: keyof ReturnType<typeof blank>, v: string) => setForm(f => ({ ...f, [k]: v }))
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -40,101 +51,67 @@ export function LogLostFoundButton() {
         }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(JSON.stringify(data.error))
+      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Check the details and try again.')
       setOpen(false)
-      setForm({ type: 'found', item_name: '', description: '', location_found: '', found_date: new Date().toISOString().slice(0, 10), owner_name: '', owner_phone: '', room_number: '' })
+      toast.success(form.type === 'found' ? 'Found item logged' : 'Lost item logged', form.item_name)
+      setForm(blank())
+      setSaving(false)
       router.refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed')
+      setError(err instanceof Error ? err.message : 'Couldn’t log the item. Try again.')
       setSaving(false)
     }
   }
 
+  const found = form.type === 'found'
+
   return (
-    <>
-      <button onClick={() => { setOpen(true); setError(null) }}
-        className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors">
-        <Package className="h-4 w-4" /> Log item
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="font-semibold text-text-primary">Log lost / found item</h2>
-              <button onClick={() => setOpen(false)} className="text-text-disabled hover:text-text-primary transition-colors">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={submit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Type *</label>
-                <div className="flex gap-2">
-                  {['found', 'lost'].map(t => (
-                    <button key={t} type="button" onClick={() => set('type', t)}
-                      className={`flex-1 rounded-md border py-2 text-sm font-medium capitalize transition-colors ${form.type === t ? 'border-brand bg-brand text-brand-fg' : 'border-border bg-surface text-text-secondary hover:bg-surface-raised'}`}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Item name *</label>
-                <input value={form.item_name} onChange={e => set('item_name', e.target.value)} required
-                  className={inputCls} placeholder="e.g. Black Nokia phone" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Description</label>
-                <textarea value={form.description} onChange={e => set('description', e.target.value)}
-                  className={inputCls} rows={2} placeholder="Identifying features…" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Location found</label>
-                  <input value={form.location_found} onChange={e => set('location_found', e.target.value)}
-                    className={inputCls} placeholder="Block B corridor" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Date</label>
-                  <input type="date" value={form.found_date} onChange={e => set('found_date', e.target.value)}
-                    className={inputCls} />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Owner name</label>
-                  <input value={form.owner_name} onChange={e => set('owner_name', e.target.value)}
-                    className={inputCls} placeholder="If known" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Owner phone</label>
-                  <input value={form.owner_phone} onChange={e => set('owner_phone', e.target.value)}
-                    className={inputCls} placeholder="If known" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Room number</label>
-                <input value={form.room_number} onChange={e => set('room_number', e.target.value)}
-                  className={inputCls} placeholder="e.g. 12A" />
-              </div>
-
-              {error && <p className="text-sm text-danger">{error}</p>}
-
-              <div className="flex gap-2 justify-end">
-                <button type="button" onClick={() => setOpen(false)} className={cancelCls}>Cancel</button>
-                <button type="submit" disabled={saving} className={submitCls}>
-                  {saving ? 'Logging…' : 'Log item'}
-                </button>
-              </div>
-            </form>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setError(null) }}>
+      <Button leadingIcon={<Package />} onClick={() => setOpen(true)}>
+        Log item
+      </Button>
+      <DialogContent title="Log a lost or found item">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <SegmentedControl
+            aria-label="Item type"
+            value={form.type}
+            onValueChange={(v) => set('type', v)}
+            options={[{ value: 'found', label: 'Found an item' }, { value: 'lost', label: 'Someone lost an item' }]}
+          />
+          <Field label="Item" required>
+            <Input value={form.item_name} onChange={e => set('item_name', e.target.value)} required placeholder="e.g. Black phone in a blue case" autoFocus />
+          </Field>
+          <Field label="Description" optional>
+            <Textarea value={form.description} onChange={e => set('description', e.target.value)} rows={2} placeholder="Marks, brand, colour — anything that identifies it" />
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label={found ? 'Where it was found' : 'Last seen'} optional>
+              <Input value={form.location_found} onChange={e => set('location_found', e.target.value)} placeholder="e.g. Block B corridor" />
+            </Field>
+            <Field label="Date">
+              <DatePicker value={form.found_date} onValueChange={v => set('found_date', v)} />
+            </Field>
           </div>
-        </div>
-      )}
-    </>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Owner name" optional>
+              <Input value={form.owner_name} onChange={e => set('owner_name', e.target.value)} placeholder="If known" />
+            </Field>
+            <Field label="Owner phone" optional>
+              <Input type="tel" inputMode="tel" value={form.owner_phone} onChange={e => set('owner_phone', e.target.value)} placeholder="If known" />
+            </Field>
+          </div>
+          <Field label="Room" optional>
+            <Input value={form.room_number} onChange={e => set('room_number', e.target.value)} placeholder="e.g. 12A" />
+          </Field>
+
+          {error && <Alert tone="danger">{error}</Alert>}
+
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={saving}>Log item</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
-
-const inputCls  = 'w-full rounded-md border border-border bg-surface-raised px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors'
-const cancelCls = 'rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors'
-const submitCls = 'rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors'

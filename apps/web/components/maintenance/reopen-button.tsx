@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { RotateCcw, Loader2 } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toaster'
 
 export function ReopenButton({ requestId, onReopened }: { requestId: string; onReopened: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -9,13 +11,16 @@ export function ReopenButton({ requestId, onReopened }: { requestId: string; onR
     setBusy(true)
     const res = await fetch(`/api/maintenance/${requestId}/reopen`, { method: 'POST' })
     setBusy(false)
-    if (res.ok) onReopened()
+    if (res.ok) {
+      toast.success('Work order reopened')
+      onReopened()
+    } else {
+      toast.error('Couldn’t reopen the work order')
+    }
   }
   return (
-    <button type="button" onClick={click} disabled={busy}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+    <Button variant="secondary" size="sm" leadingIcon={<RotateCcw />} loading={busy} onClick={click}>
       Reopen
-    </button>
+    </Button>
   )
 }

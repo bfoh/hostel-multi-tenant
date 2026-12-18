@@ -1,10 +1,21 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, Clock, LogIn, LogOut } from 'lucide-react'
+import { Clock } from 'lucide-react'
 
 import { getAttendanceRecords, getStaff } from '@/lib/data/staff'
-import { formatDate, initials } from '@/lib/utils'
+import { formatDate, formatTime } from '@/lib/format'
 import { ClockActions } from '@/components/staff/clock-actions'
+import { AutoSubmitSelect } from '@/components/staff/auto-submit-select'
+import { recentMonths } from '@/components/staff/format'
+import { StaffNav } from '@/components/staff/staff-nav'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { StatusBadge } from '@/components/ui/badge'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Field } from '@/components/ui/field'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/feedback'
 
 export const metadata: Metadata = { title: 'Attendance' }
 
@@ -29,135 +40,120 @@ export default async function AttendancePage({
     return sum + (new Date(r.clock_out).getTime() - new Date(r.clock_in).getTime()) / 3600000
   }, 0)
 
-  return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link href="/staff" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-            <ChevronLeft className="h-4 w-4" /> Staff
-          </Link>
-          <span className="text-text-disabled">/</span>
-          <h1 className="text-xl font-bold text-text-primary">Attendance</h1>
-        </div>
-        <ClockActions staff={allStaff} />
-      </div>
+  const onDuty = records.filter(r => r.clock_in && !r.clock_out).length
+  const monthLabel = new Date(`${currentMonth}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Accra' })
+  const hoursFor = (r: { clock_in: string | null; clock_out: string | null }) =>
+    r.clock_in && r.clock_out ? ((new Date(r.clock_out).getTime() - new Date(r.clock_in).getTime()) / 3600000).toFixed(1) : null
 
-      {/* ── Filters ──────────────────────────────────────────────── */}
-      <form method="get" className="flex gap-3 flex-wrap">
-        <div>
-          <label className="block text-xs text-text-secondary mb-1">Month</label>
-          <input
-            name="month"
-            type="month"
-            defaultValue={currentMonth}
-            className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-text-secondary mb-1">Staff member</label>
-          <select
-            name="staff_id"
-            defaultValue={staff_id ?? ''}
-            className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors"
-          >
-            <option value="">All staff</option>
+  return (
+    <div>
+      <PageHeader
+        title="Attendance"
+        description="Who clocked in and out, and for how long."
+        actions={<ClockActions staff={allStaff} />}
+        toolbar={<StaffNav />}
+      />
+
+      <form method="get" className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <Field label="Month" className="sm:w-52">
+          <AutoSubmitSelect name="month" defaultValue={currentMonth}>
+            {recentMonths(currentMonth).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </AutoSubmitSelect>
+        </Field>
+        <Field label="Staff member" className="sm:w-56">
+          <AutoSubmitSelect name="staff_id" defaultValue={staff_id ?? ''}>
+            <option value="">Everyone</option>
             {allStaff.map(s => (
               <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
             ))}
-          </select>
-        </div>
-        <div className="self-end">
-          <button type="submit" className="rounded-md bg-brand px-4 py-1.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors">
-            Filter
-          </button>
-        </div>
+          </AutoSubmitSelect>
+        </Field>
+        <noscript><Button type="submit" variant="secondary">Show</Button></noscript>
       </form>
 
-      {/* ── KPI strip ────────────────────────────────────────────── */}
-      <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2 text-text-secondary text-sm">
-            <Clock className="h-4 w-4" /> Attendance entries
-          </div>
-          <p className="mt-1.5 text-2xl font-bold text-text-primary">{totalPresent}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2 text-text-secondary text-sm">
-            <LogIn className="h-4 w-4" /> Clocked out
-          </div>
-          <p className="mt-1.5 text-2xl font-bold text-text-primary">
-            {records.filter(r => r.clock_out).length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2 text-text-secondary text-sm">
-            <LogOut className="h-4 w-4" /> Total hours
-          </div>
-          <p className="mt-1.5 text-2xl font-bold text-text-primary">{totalHours.toFixed(1)}h</p>
-        </div>
-      </div>
+      <StatStrip columns={4} className="mb-6">
+        <Stat label="Shifts worked" value={totalPresent} hint={monthLabel} />
+        <Stat label="On duty now" value={onDuty} />
+        <Stat label="Clocked out" value={records.filter(r => r.clock_out).length} />
+        <Stat label="Hours recorded" value={`${totalHours.toFixed(1)} h`} />
+      </StatStrip>
 
-      {/* ── Table ────────────────────────────────────────────────── */}
-      {records.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <Clock className="h-10 w-10 text-text-disabled" />
-          <p className="font-medium text-text-primary">No attendance records for this period</p>
-          <p className="text-sm text-text-secondary">Use the clock-in button to start tracking attendance.</p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Staff</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Date</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Clock in</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Clock out</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Hours</th>
-                <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary md:table-cell">Notes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+      <TableCard>
+        {records.length === 0 ? (
+          <EmptyState
+            icon={<Clock />}
+            title={`No attendance for ${monthLabel}`}
+            description="Use Clock in when someone starts their shift. Their hours appear here."
+          />
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table caption="Attendance">
+                <THead>
+                  <TR>
+                    <TH>Staff</TH>
+                    <TH>Date</TH>
+                    <TH>Clock in</TH>
+                    <TH>Clock out</TH>
+                    <TH align="right">Hours</TH>
+                    <TH className="hidden lg:table-cell">Notes</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {records.map(rec => {
+                    const s = Array.isArray(rec.staff) ? rec.staff[0] : rec.staff
+                    const name = s ? `${s.first_name} ${s.last_name}` : 'Unknown'
+                    const hours = hoursFor(rec)
+                    return (
+                      <TR key={rec.id} href={`/staff/${rec.staff_id}?tab=attendance`}>
+                        <TD>
+                          <div className="flex items-center gap-3">
+                            <Avatar name={name} src={s?.photo_url ?? undefined} size="md" />
+                            <div className="min-w-0">
+                              <RowLink href={`/staff/${rec.staff_id}?tab=attendance`}>{name}</RowLink>
+                              {s?.job_title && <p className="text-xs text-text-tertiary">{s.job_title}</p>}
+                            </div>
+                          </div>
+                        </TD>
+                        <TD className="whitespace-nowrap">{formatDate(rec.date, 'weekday')}</TD>
+                        <TD muted>{rec.clock_in ? formatTime(rec.clock_in) : '—'}</TD>
+                        <TD muted>{rec.clock_out ? formatTime(rec.clock_out) : <StatusBadge status="active" label="On duty" />}</TD>
+                        <TD align="right">{hours ? `${hours} h` : '—'}</TD>
+                        <TD muted className="hidden lg:table-cell">{rec.notes ?? '—'}</TD>
+                      </TR>
+                    )
+                  })}
+                </TBody>
+              </Table>
+            </div>
+            <ul role="list" className="divide-y divide-border-muted md:hidden">
               {records.map(rec => {
                 const s = Array.isArray(rec.staff) ? rec.staff[0] : rec.staff
-                const hours = rec.clock_in && rec.clock_out
-                  ? ((new Date(rec.clock_out).getTime() - new Date(rec.clock_in).getTime()) / 3600000).toFixed(1)
-                  : null
+                const name = s ? `${s.first_name} ${s.last_name}` : 'Unknown'
+                const hours = hoursFor(rec)
                 return (
-                  <tr key={rec.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3">
-                      <Link href={`/staff/${rec.staff_id}?tab=attendance`} className="flex items-center gap-2">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-[10px] font-semibold text-brand">
-                          {s ? initials(`${s.first_name} ${s.last_name}`) : '?'}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-text-primary hover:text-brand transition-colors">
-                            {s ? `${s.first_name} ${s.last_name}` : 'Unknown'}
-                          </p>
-                          {s?.job_title && <p className="text-xs text-text-tertiary">{s.job_title}</p>}
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-primary">{formatDate(rec.date)}</td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">
-                      {rec.clock_in ? new Date(rec.clock_in).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' }) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">
-                      {rec.clock_out
-                        ? new Date(rec.clock_out).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' })
-                        : <span className="inline-flex items-center gap-1 text-success text-xs font-medium"><span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" /> On duty</span>
-                      }
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">{hours ? `${hours}h` : '—'}</td>
-                    <td className="hidden px-4 py-3 text-sm text-text-tertiary md:table-cell">{rec.notes ?? '—'}</td>
-                  </tr>
+                  <li key={rec.id}>
+                    <Link href={`/staff/${rec.staff_id}?tab=attendance`} className="flex items-center gap-3 px-4 py-3">
+                      <Avatar name={name} src={s?.photo_url ?? undefined} size="lg" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium text-text-primary">{name}</span>
+                        <span className="block truncate text-[13px] text-text-tertiary">
+                          {formatDate(rec.date, 'weekday')} · {rec.clock_in ? formatTime(rec.clock_in) : '—'} to {rec.clock_out ? formatTime(rec.clock_out) : 'now'}
+                        </span>
+                      </span>
+                      {rec.clock_out ? (
+                        <span className="num shrink-0 text-sm text-text-secondary">{hours ? `${hours} h` : '—'}</span>
+                      ) : (
+                        <StatusBadge status="active" label="On duty" size="sm" />
+                      )}
+                    </Link>
+                  </li>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </ul>
+          </>
+        )}
+      </TableCard>
     </div>
   )
 }

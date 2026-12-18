@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import Link from 'next/link'
+import { PageHeader } from '@/components/ui/page-header'
 import { RenewalClient } from '@/components/bookings/renewal-client'
 
-export const metadata: Metadata = { title: 'Lease Renewals' }
+export const metadata: Metadata = { title: 'Renewals' }
 
 export default async function RenewalsPage() {
   const supabase = await createTenantAdminClientFromHeaders()
@@ -36,20 +36,19 @@ export default async function RenewalsPage() {
     .lte('check_out_date', in30)
     .order('check_out_date')
 
+  const count = expiring?.length ?? 0
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Lease Renewals</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Bookings expiring within 30 days — {expiring?.length ?? 0} found
-          </p>
-        </div>
-        <Link href="/bookings"
-          className="text-sm text-text-secondary hover:text-text-primary transition-colors">
-          ← All bookings
-        </Link>
-      </div>
+    <div>
+      <PageHeader
+        title="Renewals"
+        description={
+          count > 0
+            ? `${count} stay${count === 1 ? '' : 's'} ending in the next 30 days. Renew them or send a reminder.`
+            : 'Stays ending in the next 30 days.'
+        }
+        breadcrumbs={[{ label: 'Bookings', href: '/bookings' }, { label: 'Renewals' }]}
+      />
       <RenewalClient initialBookings={expiring ?? []} paystackEnabled={paystackReady} />
     </div>
   )

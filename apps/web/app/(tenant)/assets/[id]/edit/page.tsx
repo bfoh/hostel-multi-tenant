@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
+import { PageHeader } from '@/components/ui/page-header'
+import { FormPage } from '@/components/ui/form-layout'
 
-export const metadata: Metadata = { title: 'Edit Asset' }
+export const metadata: Metadata = { title: 'Edit asset' }
 
 export default async function EditAssetPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -48,19 +48,13 @@ export default async function EditAssetPage({ params }: { params: Promise<{ id: 
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/assets" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Assets
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm font-medium text-text-primary">Edit asset</span>
-      </div>
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Edit Asset</h1>
-        <p className="mt-1 text-sm text-text-secondary">{a.name}</p>
-      </div>
+    <FormPage>
+      <PageHeader
+        title="Edit asset"
+        description={a.name}
+        breadcrumbs={[{ label: 'Assets', href: '/assets' }, { label: a.name, href: `/assets/${a.id}` }, { label: 'Edit' }]}
+      />
       <AssetForm rooms={rooms ?? []} initial={initial} />
-    </div>
+    </FormPage>
   )
 }

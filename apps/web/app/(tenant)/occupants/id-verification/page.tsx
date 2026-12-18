@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import Link from 'next/link'
 import { IdVerificationClient } from '@/components/occupants/id-verification-client'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'ID Verification Queue' }
+export const metadata: Metadata = { title: 'ID checks' }
 
 export default async function IdVerificationPage() {
   const supabase = await createTenantAdminClientFromHeaders()
@@ -31,19 +31,15 @@ export default async function IdVerificationPage() {
     .limit(20)
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">ID Verification Queue</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            {withDocs.length} occupant{withDocs.length !== 1 ? 's' : ''} awaiting review
-          </p>
-        </div>
-        <Link href="/occupants" className="text-sm text-text-secondary hover:text-text-primary transition-colors">
-          ← Occupants
-        </Link>
-      </div>
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: 'Occupants', href: '/occupants' }, { label: 'ID checks' }]}
+        title="ID checks"
+        description={withDocs.length
+          ? `${withDocs.length} ${withDocs.length === 1 ? 'occupant has' : 'occupants have'} uploaded an ID to check.`
+          : 'Check the IDs occupants upload before you mark them verified.'}
+      />
       <IdVerificationClient initialQueue={withDocs as any[]} recentReviews={(recentReviews ?? []) as any} />
-    </div>
+    </>
   )
 }

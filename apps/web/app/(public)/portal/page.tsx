@@ -64,7 +64,7 @@ export default async function PortalPage({
         slug:       tenant.slug,
         name:       tenant.name,
         logoUrl:    tenant.logo_url,
-        brandColor: tenant.primary_color ?? '#2563EB',
+        brandColor: tenant.primary_color,
         phone:      tenant.contact_phone,
       }}
       payStatus={pay as 'success' | 'failed' | 'error' | undefined}

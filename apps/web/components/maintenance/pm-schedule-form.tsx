@@ -2,8 +2,18 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Save } from 'lucide-react'
+import { CalendarClock } from 'lucide-react'
+
 import { FREQUENCY_LABELS, computeNextDue, type PmFrequency } from '@/lib/data/pm-schedules-shared'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { MoneyInput } from '@/components/ui/money-input'
+import { FormFooter, FormGrid, FormSection } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/alert'
+import { toast } from '@/components/ui/toaster'
+import { formatDate } from '@/lib/format'
 
 interface Room       { id: string; room_number: string; block: string | null }
 interface Contractor { id: string; name: string }
@@ -30,16 +40,13 @@ interface Props {
   }
 }
 
-const CATEGORIES = ['plumbing','electrical','hvac','structural','furniture','appliance','cleaning','pest_control','security','other']
-const PRIORITIES = ['low','medium','high','urgent']
+const CATEGORIES: [string, string][] = [
+  ['plumbing', 'Plumbing'], ['electrical', 'Electrical'], ['hvac', 'Air conditioning and ventilation'], ['structural', 'Structural'],
+  ['furniture', 'Furniture'], ['appliance', 'Appliance'], ['cleaning', 'Cleaning'], ['pest_control', 'Pest control'],
+  ['security', 'Security'], ['other', 'Other'],
+]
+const PRIORITIES: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']]
 const FREQUENCIES: PmFrequency[] = ['daily','weekly','fortnightly','monthly','quarterly','biannual','annual']
-
-const inputCls = 'w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none transition-colors'
-const labelCls = 'block text-sm font-medium text-text-primary mb-1'
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><label className={labelCls}>{label}</label>{children}</div>
-}
 
 export function PmScheduleForm({ rooms, contractors, initial }: Props) {
   const router  = useRouter()
@@ -64,6 +71,7 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
   const [error,  setError]  = useState('')
 
   const previewNext = computeNextDue(startDate || today, frequency, intervalValue)
+  const unit = FREQUENCY_LABELS[frequency].toLowerCase()
 
   async function save() {
     if (!title.trim()) { setError('Title is required.'); return }
@@ -92,6 +100,7 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
       const data   = await res.json()
       if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to save')
 
+      toast.success(isEdit ? 'Schedule saved' : 'Schedule created')
       router.push('/maintenance/schedules')
       router.refresh()
     } catch (e: any) {
@@ -101,116 +110,112 @@ export function PmScheduleForm({ rooms, contractors, initial }: Props) {
     }
   }
 
+  const titleError = error === 'Title is required.' ? error : undefined
+  const startError = error === 'Start date is required.' ? error : undefined
+  const otherError = error && !titleError && !startError ? error : ''
+
   return (
-    <div className="space-y-6">
-      {error && <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>}
-
-      {/* Identity */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Schedule Details</h3>
-        <Field label="Title *">
-          <input className={inputCls} value={title} onChange={e => setTitle(e.target.value)} placeholder="Monthly boiler inspection" maxLength={150} />
+    <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); save() }} noValidate>
+      <FormSection title="What needs doing">
+        <Field label="Title" required error={titleError}>
+          <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Service the water pump" maxLength={150} />
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <FormGrid>
           <Field label="Category">
-            <select className={inputCls} value={category} onChange={e => setCategory(e.target.value)}>
-              {CATEGORIES.map(c => <option key={c} value={c}>{c.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</option>)}
-            </select>
+            <NativeSelect value={category} onChange={e => setCategory(e.target.value)}>
+              {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </NativeSelect>
           </Field>
-          <Field label="Default priority">
-            <select className={inputCls} value={defaultPriority} onChange={e => setDefaultPriority(e.target.value)}>
-              {PRIORITIES.map(p => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}
-            </select>
+          <Field label="Priority of each work order">
+            <NativeSelect value={defaultPriority} onChange={e => setDefaultPriority(e.target.value)}>
+              {PRIORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </NativeSelect>
           </Field>
-        </div>
-        <Field label="Description">
-          <textarea rows={2} className={inputCls} value={description} onChange={e => setDescription(e.target.value)} placeholder="What work needs to be done…" maxLength={500} />
+        </FormGrid>
+        <Field label="Checklist or instructions" optional>
+          <Textarea rows={2} autoGrow value={description} onChange={e => setDescription(e.target.value)} placeholder="What the person doing it should check or replace" maxLength={500} />
         </Field>
-      </section>
+      </FormSection>
 
-      {/* Recurrence */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Recurrence</h3>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Frequency">
-            <select className={inputCls} value={frequency} onChange={e => setFrequency(e.target.value as PmFrequency)}>
+      <FormSection title="How often" description="A work order is created on each due date.">
+        <FormGrid>
+          <Field label="Repeats">
+            <NativeSelect value={frequency} onChange={e => setFrequency(e.target.value as PmFrequency)}>
               {FREQUENCIES.map(f => <option key={f} value={f}>{FREQUENCY_LABELS[f]}</option>)}
-            </select>
+            </NativeSelect>
           </Field>
-          <Field label="Every (interval)">
-            <input type="number" min={1} max={52} className={inputCls} value={intervalValue}
+          <Field label="Every" help={intervalValue > 1 ? `Every ${intervalValue} periods (${unit})` : 'Every period'}>
+            <Input type="number" inputMode="numeric" min={1} max={52} value={intervalValue}
               onChange={e => setIntervalValue(Math.max(1, parseInt(e.target.value) || 1))} />
           </Field>
-        </div>
-        <Field label="Start date *">
-          <input type="date" className={inputCls} value={startDate} onChange={e => setStartDate(e.target.value)} />
-        </Field>
-        {startDate && (
-          <p className="text-xs text-text-secondary">
-            First work order due: <span className="font-medium text-text-primary">{previewNext}</span>
-            {' '}· Repeats every {intervalValue > 1 ? intervalValue + ' ' : ''}{FREQUENCY_LABELS[frequency].toLowerCase()}
-          </p>
-        )}
-      </section>
-
-      {/* Location */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Location</h3>
-        <Field label="Room (optional)">
-          <select className={inputCls} value={roomId} onChange={e => setRoomId(e.target.value)}>
-            <option value="">— Not room-specific —</option>
-            {rooms.map(r => (
-              <option key={r.id} value={r.id}>Room {r.room_number}{r.block ? ` (${r.block})` : ''}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Location note">
-          <input className={inputCls} value={locationNote} onChange={e => setLocationNote(e.target.value)} placeholder="e.g. Rooftop, Generator room" maxLength={200} />
-        </Field>
-      </section>
-
-      {/* Assignment & cost */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Assignment & Cost</h3>
-        <Field label="Default contractor">
-          <select className={inputCls} value={defaultContractorId} onChange={e => setDefaultContractorId(e.target.value)}>
-            <option value="">— Unassigned —</option>
-            {contractors.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Estimated cost (GH₵)">
-          <input type="number" min={0} step={0.01} className={inputCls} value={estimatedCostGhs}
-            onChange={e => setEstimatedCostGhs(e.target.value)} placeholder="0.00" />
-        </Field>
-      </section>
-
-      {/* Status & notes */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-text-primary">Status &amp; Notes</h3>
-        {isEdit && (
-          <Field label="Status">
-            <select className={inputCls} value={status} onChange={e => setStatus(e.target.value)}>
-              <option value="active">Active</option>
-              <option value="paused">Paused</option>
-              <option value="archived">Archived</option>
-            </select>
+          <Field label="Starts" required error={startError}>
+            <DatePicker value={startDate} onValueChange={setStartDate} />
           </Field>
+        </FormGrid>
+        {startDate && (
+          <div className="flex items-start gap-2.5 rounded-md bg-surface-sunken px-3 py-2.5 text-sm text-text-secondary">
+            <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+            <p>
+              First work order on <span className="font-medium text-text-primary">{formatDate(previewNext, 'weekday')}</span>,
+              then {intervalValue > 1 ? `every ${intervalValue} periods (${unit})` : unit}.
+            </p>
+          </div>
         )}
-        <Field label="Notes">
-          <textarea rows={2} className={inputCls} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Any additional context…" maxLength={500} />
-        </Field>
-      </section>
+      </FormSection>
 
-      <button
-        onClick={save}
-        disabled={saving}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
-      >
-        {saving
-          ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
-          : <><Save className="h-4 w-4" /> {isEdit ? 'Save changes' : 'Create schedule'}</>
-        }
-      </button>
-    </div>
+      <FormSection title="Where">
+        <FormGrid>
+          <Field label="Room" optional>
+            <NativeSelect value={roomId} onChange={e => setRoomId(e.target.value)}>
+              <option value="">Not a specific room</option>
+              {rooms.map(r => (
+                <option key={r.id} value={r.id}>Room {r.room_number}{r.block && !r.room_number.startsWith(r.block) ? `, Block ${r.block}` : ''}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Location note" optional>
+            <Input value={locationNote} onChange={e => setLocationNote(e.target.value)} placeholder="e.g. Rooftop, generator room" maxLength={200} />
+          </Field>
+        </FormGrid>
+      </FormSection>
+
+      <FormSection title="Who and cost">
+        <FormGrid>
+          <Field label="Contractor" optional>
+            <NativeSelect value={defaultContractorId} onChange={e => setDefaultContractorId(e.target.value)}>
+              <option value="">Unassigned</option>
+              {contractors.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Estimated cost each time" optional>
+            <MoneyInput value={estimatedCostGhs} onChange={e => setEstimatedCostGhs(e.target.value)} />
+          </Field>
+        </FormGrid>
+      </FormSection>
+
+      <FormSection title={isEdit ? 'Status and notes' : 'Notes'}>
+        {isEdit && (
+          <FormGrid>
+            <Field label="Status" help={status === 'paused' ? 'No work orders are created while paused.' : undefined}>
+              <NativeSelect value={status} onChange={e => setStatus(e.target.value)}>
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="archived">Archived</option>
+              </NativeSelect>
+            </Field>
+          </FormGrid>
+        )}
+        <Field label="Notes" optional>
+          <Textarea rows={2} autoGrow value={notes} onChange={e => setNotes(e.target.value)} placeholder="Anything else to remember" maxLength={500} />
+        </Field>
+      </FormSection>
+
+      {otherError && <Alert tone="danger" title="Couldn’t save the schedule">{otherError}</Alert>}
+
+      <FormFooter>
+        <Button type="button" variant="secondary" onClick={() => router.back()}>Cancel</Button>
+        <Button type="submit" loading={saving}>{isEdit ? 'Save changes' : 'Create schedule'}</Button>
+      </FormFooter>
+    </form>
   )
 }

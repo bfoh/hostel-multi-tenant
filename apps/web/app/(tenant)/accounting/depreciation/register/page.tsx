@@ -1,34 +1,32 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, MapPin } from 'lucide-react'
+import { Package } from 'lucide-react'
 
 import { getAssetRegister } from '@/lib/data/asset-reports'
-import { formatGHS } from '@/lib/utils'
+import { formatDate } from '@/lib/format'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
+import { Card } from '@/components/ui/card'
+import { Table, THead, TBody, TFoot, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { StatusBadge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Asset Register' }
+export const metadata: Metadata = { title: 'Asset register' }
 
-const STATUS_TONE: Record<string, string> = {
-  active:      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-  maintenance: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
-  disposed:    'bg-surface-raised text-text-tertiary line-through',
-  lost:        'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
-}
-const CONDITION_TONE: Record<string, string> = {
-  excellent: 'text-success',
-  good:      'text-text-primary',
-  fair:      'text-warning',
-  poor:      'text-danger',
-}
+const sentence = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : '')
 
 export default async function AssetRegisterPage() {
   const rows = await getAssetRegister()
 
   if (!rows) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-12 text-center">
-        <p className="text-sm text-text-secondary">No tenant context.</p>
-      </div>
+      <Card>
+        <EmptyState icon={<Package />} title="The register isn’t available" description="Sign in to a property to see its assets." />
+      </Card>
     )
   }
 
@@ -52,138 +50,106 @@ export default async function AssetRegisterPage() {
     r.condition,
   ])
 
+  const location = (r: (typeof rows)[number]) =>
+    r.room ? `${r.room.block ? `${r.room.block}, ` : ''}Room ${r.room.room_number}` : r.location_note || 'No location'
+
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href="/accounting/depreciation"
-          className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to Depreciation
-        </Link>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold text-text-primary">Asset Register</h1>
-            <p className="mt-1 text-sm text-text-secondary">
-              Full inventory of capitalized assets with financial position
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/accounting/depreciation/schedule"
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-            >
-              Depreciation schedule
-            </Link>
-            <ExportCsvButton
-              filename={`asset-register-${new Date().toISOString().slice(0, 10)}`}
-              headers={['QR code', 'Name', 'Category', 'Location', 'Purchase date', 'Cost (GHS)', 'Salvage (GHS)', 'Life (mo)', 'Method', 'Accum. dep. (GHS)', 'Net book (GHS)', 'Status', 'Condition']}
-              rows={csvRows}
-            />
-          </div>
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        breadcrumbs={[{ label: 'Depreciation', href: '/accounting/depreciation' }, { label: 'Register' }]}
+        title="Asset register"
+        description="Everything the business owns, with what it cost and what it is worth in the books"
+        actions={
+          <>
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/accounting/depreciation/schedule">Schedule</Link>
+            </Button>
+            {rows.length > 0 && (
+              <ExportCsvButton
+                filename={`asset-register-${new Date().toISOString().slice(0, 10)}`}
+                headers={['QR code', 'Name', 'Category', 'Location', 'Purchase date', 'Cost (GHS)', 'Salvage (GHS)', 'Life (mo)', 'Method', 'Accum. dep. (GHS)', 'Net book (GHS)', 'Status', 'Condition']}
+                rows={csvRows}
+              />
+            )}
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-3 gap-4">
-        <Kpi label="Total cost"           value={formatGHS(totalCost)}  sublabel={`${rows.length} assets`} />
-        <Kpi label="Accumulated dep."     value={formatGHS(totalAccum)} tone="danger" />
-        <Kpi label="Total net book value" value={formatGHS(totalNbv)}   tone="brand" />
-      </div>
+      {rows.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Package />}
+            title="No assets recorded"
+            description="Add beds, appliances and equipment to keep track of them and what they are worth."
+            action={<Button asChild><Link href="/assets/new">Add asset</Link></Button>}
+          />
+        </Card>
+      ) : (
+        <>
+          <StatStrip columns={3}>
+            <Stat label="Cost" value={<Money value={totalCost} />} hint={`${rows.length} asset${rows.length === 1 ? '' : 's'}`} />
+            <Stat label="Written off" value={<Money value={totalAccum} />} />
+            <Stat label="Book value" value={<Money value={totalNbv} />} />
+          </StatStrip>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-        {rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-text-tertiary">No assets recorded.</p>
-        ) : (
-          <table className="w-full min-w-[1200px]">
-            <thead className="bg-surface-raised">
-              <tr className="border-b border-border">
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-24">QR</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary">Asset</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-32">Location</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-28">Purchase</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-28">Cost</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Accum.</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Net book</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-24">Status</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-24">Condition</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40">
-              {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-surface-raised/50 transition-colors">
-                  <td className="px-4 py-2.5 font-mono text-[11px] text-text-tertiary">{r.qr_code}</td>
-                  <td className="px-4 py-2.5">
-                    <p className="text-sm text-text-primary">{r.name}</p>
-                    <p className="mt-0.5 text-[10px] text-text-tertiary capitalize">{r.category}</p>
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-text-secondary">
-                    {r.room ? (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {r.room.block ? `${r.room.block} · ` : ''}{r.room.room_number}
+          <Card className="hidden overflow-hidden md:block">
+            <Table caption="Asset register">
+              <THead>
+                <TR>
+                  <TH>Asset</TH>
+                  <TH>Bought</TH>
+                  <TH align="right">Cost</TH>
+                  <TH align="right">Written off</TH>
+                  <TH align="right">Book value</TH>
+                  <TH>Status</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {rows.map((r) => (
+                  <TR key={r.id} href={`/assets/${r.id}`}>
+                    <TD className="min-w-[14rem]">
+                      <RowLink href={`/assets/${r.id}`}>{r.name}</RowLink>
+                      <span className="block text-[13px] text-text-secondary">{location(r)}</span>
+                      <span className="block text-[13px] text-text-tertiary">
+                        {sentence(r.category)} · {sentence(r.condition)} condition · <span className="ref-number">{r.qr_code}</span>
                       </span>
-                    ) : r.location_note ? (
-                      <span className="text-text-tertiary">{r.location_note}</span>
-                    ) : (
-                      <span className="text-text-tertiary italic">unassigned</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-text-secondary">
-                    {r.purchase_date
-                      ? new Date(r.purchase_date).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: '2-digit' })
-                      : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-right text-sm tabular-nums currency-amount text-text-primary">
-                    {r.purchase_price ? formatGHS(r.purchase_price) : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-right text-sm tabular-nums currency-amount text-text-secondary">
-                    {r.accumulated_depreciation > 0 ? formatGHS(r.accumulated_depreciation) : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-right text-sm tabular-nums currency-amount font-medium text-text-primary">
-                    {r.purchase_price ? formatGHS(r.netBookValue) : '—'}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${STATUS_TONE[r.status] ?? ''}`}>
-                      {r.status}
-                    </span>
-                  </td>
-                  <td className={`px-4 py-2.5 text-xs capitalize ${CONDITION_TONE[r.condition] ?? ''}`}>
-                    {r.condition}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-border bg-surface-raised">
-                <td colSpan={4} className="px-4 py-3 text-sm font-semibold text-text-primary">Totals</td>
-                <td className="px-4 py-3 text-right text-sm font-bold currency-amount text-text-primary">{formatGHS(totalCost)}</td>
-                <td className="px-4 py-3 text-right text-sm font-bold currency-amount text-text-secondary">{formatGHS(totalAccum)}</td>
-                <td className="px-4 py-3 text-right text-sm font-bold currency-amount text-brand">{formatGHS(totalNbv)}</td>
-                <td colSpan={2}></td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
-      </div>
-    </div>
-  )
-}
+                    </TD>
+                    <TD muted className="num whitespace-nowrap">{r.purchase_date ? formatDate(r.purchase_date) : '—'}</TD>
+                    <TD align="right">{r.purchase_price ? <Money value={r.purchase_price} /> : '—'}</TD>
+                    <TD align="right" muted>{r.accumulated_depreciation > 0 ? <Money value={r.accumulated_depreciation} /> : '—'}</TD>
+                    <TD align="right" className="font-medium">{r.purchase_price ? <Money value={r.netBookValue} /> : '—'}</TD>
+                    <TD className="whitespace-nowrap"><StatusBadge status={r.status} domain="asset" /></TD>
+                  </TR>
+                ))}
+              </TBody>
+              <TFoot>
+                <TR>
+                  <TD colSpan={2}>Totals</TD>
+                  <TD align="right"><Money value={totalCost} /></TD>
+                  <TD align="right"><Money value={totalAccum} /></TD>
+                  <TD align="right"><Money value={totalNbv} /></TD>
+                  <TD />
+                </TR>
+              </TFoot>
+            </Table>
+          </Card>
 
-function Kpi({
-  label, value, sublabel, tone,
-}: {
-  label: string
-  value: string
-  sublabel?: string
-  tone?:    'danger' | 'brand'
-}) {
-  const color = tone === 'danger' ? 'text-danger' : tone === 'brand' ? 'text-brand' : 'text-text-primary'
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className={`mt-2 text-xl font-bold currency-amount ${color}`}>{value}</p>
-      {sublabel && <p className="mt-1 text-[11px] text-text-tertiary">{sublabel}</p>}
+          <div className="md:hidden">
+            <ListGroup>
+              {rows.map((r) => (
+                <ListRow
+                  key={r.id}
+                  href={`/assets/${r.id}`}
+                  title={r.name}
+                  subtitle={location(r)}
+                  trailing={r.purchase_price ? <Money value={r.netBookValue} /> : '—'}
+                  meta={<StatusBadge status={r.status} domain="asset" />}
+                />
+              ))}
+            </ListGroup>
+          </div>
+        </>
+      )}
     </div>
   )
 }

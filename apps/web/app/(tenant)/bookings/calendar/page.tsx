@@ -1,11 +1,18 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Plus, CalendarRange, LayoutGrid, List as ListIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, CalendarRange, LayoutGrid, List as ListIcon, BedDouble } from 'lucide-react'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { CalendarListView } from '@/components/bookings/calendar-list-view'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { LinkSegmentedControl } from '@/components/ui/segmented-control'
+import { EmptyState } from '@/components/ui/feedback'
+import { getStatus, type StatusTone } from '@/lib/status'
+import { formatDate, formatDateRange } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'Occupancy Calendar' }
+export const metadata: Metadata = { title: 'Occupancy calendar' }
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
@@ -19,8 +26,15 @@ function isoDate(d: Date) {
   return d.toISOString().split('T')[0]
 }
 
-function dayLabel(d: Date) {
-  return d.toLocaleDateString('en-GH', { weekday: 'short', day: 'numeric' })
+/** Day-of-week / day / month read from the ISO key, so labels match the data. */
+function isoParts(ds: string) {
+  const u = new Date(ds + 'T12:00:00Z')
+  return {
+    dow: u.getUTCDay(),
+    day: u.getUTCDate(),
+    weekday: u.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }),
+    month: u.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }).replace('Sept', 'Sep'),
+  }
 }
 
 function monthParam(d: Date) {
@@ -34,25 +48,35 @@ function parseMonthParam(s: string | undefined): Date {
   return new Date(Number(m[1]), Number(m[2]) - 1, 1)
 }
 
-/* ── Status colours ──────────────────────────────────────────────────────── */
+/* ── Status colours (from the shared status tones) ──────────────────────── */
 
-const STATUS_COLOR: Record<string, string> = {
-  confirmed:       'bg-brand/90 text-white',
-  pending_payment: 'bg-warning/80 text-white',
-  checked_in:      'bg-success/90 text-white',
-  checked_out:     'bg-border text-text-secondary',
-  cancelled:       'bg-danger/20 text-danger line-through',
-  no_show:         'bg-danger/20 text-danger',
+const BAR_TONE: Record<StatusTone, string> = {
+  success: 'bg-success-subtle text-success before:bg-success-solid',
+  info: 'bg-info-subtle text-info before:bg-info-solid',
+  warning: 'bg-warning-subtle text-warning before:bg-warning-solid',
+  danger: 'bg-danger-subtle text-danger before:bg-danger-solid',
+  neutral: 'bg-neutral-subtle text-neutral before:bg-neutral-solid',
+  brand: 'bg-brand-subtle text-brand before:bg-brand',
 }
 
-const STATUS_DOT: Record<string, string> = {
-  confirmed:       'bg-brand',
-  pending_payment: 'bg-warning',
-  checked_in:      'bg-success',
-  checked_out:     'bg-text-disabled',
-  cancelled:       'bg-danger',
-  no_show:         'bg-danger',
+const DOT_TONE: Record<StatusTone, string> = {
+  success: 'bg-success-solid',
+  info: 'bg-info-solid',
+  warning: 'bg-warning-solid',
+  danger: 'bg-danger-solid',
+  neutral: 'bg-neutral-solid',
+  brand: 'bg-brand',
 }
+
+function barTone(status: string) {
+  return BAR_TONE[getStatus(status).tone]
+}
+
+function dotTone(status: string) {
+  return DOT_TONE[getStatus(status).tone]
+}
+
+const LEGEND = ['pending_payment', 'confirmed', 'checked_in', 'checked_out'] as const
 
 /* ── Data ────────────────────────────────────────────────────────────────── */
 
@@ -232,313 +256,362 @@ export default async function OccupancyCalendarPage({
     return `/bookings/calendar?view=${v}&month=${monthParam(monthDate)}`
   }
 
+  const windowEndStr = isoDate(addDays(windowStart, windowDays - 1))
+  // Prev/next keep the phone's default agenda when no view was chosen.
+  const timelineHref = (f: string) => (rawView ? `/bookings/calendar?view=timeline&from=${f}` : `/bookings/calendar?from=${f}`)
+  const monthLabel = monthDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const rangeLabel = view === 'timeline' ? formatDateRange(isoDate(windowStart), windowEndStr) : monthLabel
+  const nav =
+    view === 'timeline'
+      ? { prev: timelineHref(prevFrom), today: timelineHref(todayStr), next: timelineHref(nextFrom) }
+      : {
+          prev: `/bookings/calendar?view=${view}&month=${prevMonth}`,
+          today: `/bookings/calendar?view=${view}&month=${thisMonth}`,
+          next: `/bookings/calendar?view=${view}&month=${nextMonth}`,
+        }
+  const showingToday = view === 'timeline' ? todayStr >= isoDate(windowStart) && todayStr <= windowEndStr : monthParam(monthDate) === thisMonth
+  // Phones open on the agenda unless a view was picked explicitly.
+  const phoneAgenda = view === 'timeline' && !rawView
+
+  const viewItems = (activeView: ViewMode) =>
+    ([
+      { key: 'timeline', label: 'Timeline', icon: CalendarRange },
+      { key: 'grid', label: 'Month', icon: LayoutGrid },
+      { key: 'list', label: 'List', icon: ListIcon },
+    ] as const).map((v) => ({
+      href: viewHref(v.key),
+      active: activeView === v.key,
+      label: (
+        <>
+          <v.icon className="size-4" aria-hidden="true" />
+          {v.label}
+        </>
+      ),
+    }))
+
+  const listBookings = (filterToMonth: boolean) =>
+    bars
+      .filter((b) => {
+        // Phone agenda: only stays that touch the 14 days in the header.
+        if (!filterToMonth) return b.check_in_date <= windowEndStr && b.check_out_date >= isoDate(windowStart)
+        // List view shows bookings whose stay overlaps the actual
+        // month, not the grid's padding days.
+        const monthStart = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1))
+        const monthEnd = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0))
+        return b.check_in_date <= monthEnd && b.check_out_date >= monthStart
+      })
+      .map((b) => ({
+        id: b.id,
+        bookingRef: b.booking_ref,
+        guest: b.guest,
+        status: b.status,
+        checkInDate: b.check_in_date,
+        checkOutDate: b.check_out_date,
+        roomNumber: b.room_number,
+      }))
+
+  const newBooking = (
+    <Button asChild leadingIcon={<Plus />}>
+      <Link href="/bookings/new">New booking</Link>
+    </Button>
+  )
+
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-2">
-          <Link href="/bookings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-            Bookings
-          </Link>
-          <span className="text-text-disabled">/</span>
-          <h1 className="text-xl font-bold text-text-primary">Occupancy Calendar</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* View switcher */}
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-surface-sunken p-1">
-            {([
-              { key: 'timeline', label: 'Timeline', icon: CalendarRange },
-              { key: 'grid',     label: 'Grid',     icon: LayoutGrid },
-              { key: 'list',     label: 'List',      icon: ListIcon },
-            ] as const).map((v) => (
-              <Link
-                key={v.key}
-                href={viewHref(v.key)}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  view === v.key ? 'bg-surface shadow-sm text-text-primary' : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <v.icon className="h-3.5 w-3.5" />
-                {v.label}
-              </Link>
-            ))}
+    <div>
+      <PageHeader
+        title="Occupancy calendar"
+        breadcrumbs={[{ label: 'Bookings', href: '/bookings' }, { label: 'Calendar' }]}
+        actions={newBooking}
+        toolbar={
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <LinkSegmentedControl aria-label="Calendar view" items={viewItems(view)} className={cn(phoneAgenda && 'hidden md:inline-flex')} />
+            {phoneAgenda && <LinkSegmentedControl aria-label="Calendar view" items={viewItems('list')} className="md:hidden" />}
+            <div className="flex items-center gap-2">
+              <Button asChild variant="secondary" size="icon-md">
+                <Link href={nav.prev} aria-label={view === 'timeline' ? 'Previous 14 days' : 'Previous month'}>
+                  <ChevronLeft aria-hidden="true" />
+                </Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href={nav.today} aria-current={showingToday ? 'date' : undefined}>
+                  Today
+                </Link>
+              </Button>
+              <Button asChild variant="secondary" size="icon-md">
+                <Link href={nav.next} aria-label={view === 'timeline' ? 'Next 14 days' : 'Next month'}>
+                  <ChevronRight aria-hidden="true" />
+                </Link>
+              </Button>
+              <p className="num ml-1 min-w-0 truncate text-sm font-medium text-text-primary" aria-live="polite">
+                {rangeLabel}
+              </p>
+            </div>
           </div>
+        }
+      />
 
-          {view === 'timeline' ? (
-            <>
-              <Link
-                href={`/bookings/calendar?view=timeline&from=${prevFrom}`}
-                className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-              >
-                <ChevronLeft className="h-4 w-4" /> Prev
-              </Link>
-              <Link
-                href={`/bookings/calendar?view=timeline&from=${isoDate(today)}`}
-                className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-              >
-                Today
-              </Link>
-              <Link
-                href={`/bookings/calendar?view=timeline&from=${nextFrom}`}
-                className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-              >
-                Next <ChevronRight className="h-4 w-4" />
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link
-                href={`/bookings/calendar?view=${view}&month=${prevMonth}`}
-                className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-              >
-                <ChevronLeft className="h-4 w-4" /> Prev
-              </Link>
-              <Link
-                href={`/bookings/calendar?view=${view}&month=${thisMonth}`}
-                className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-              >
-                Today
-              </Link>
-              <Link
-                href={`/bookings/calendar?view=${view}&month=${nextMonth}`}
-                className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-              >
-                Next <ChevronRight className="h-4 w-4" />
-              </Link>
-              <span className="px-2 text-sm font-medium text-text-primary">
-                {monthDate.toLocaleDateString('en-GH', { month: 'long', year: 'numeric' })}
-              </span>
-            </>
+      {view !== 'list' && (
+        <ul
+          aria-label="Legend"
+          className={cn('mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-text-secondary', phoneAgenda && 'hidden md:flex')}
+        >
+          {LEGEND.map((s) => (
+            <li key={s} className="flex items-center gap-2">
+              <span aria-hidden="true" className={cn('relative h-3 w-5 overflow-hidden rounded-[3px]', barTone(s), 'before:absolute before:inset-y-0 before:left-0 before:w-[3px]')} />
+              {getStatus(s).label}
+            </li>
+          ))}
+          {view === 'timeline' && (
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className="h-3 w-5 rounded-[3px] border border-dashed border-border-strong bg-surface-sunken" />
+              Booked on another site
+            </li>
           )}
-
-          <Link
-            href="/bookings/new"
-            className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
-          >
-            <Plus className="h-4 w-4" /> New booking
-          </Link>
-        </div>
-      </div>
-
-      {/* Legend */}
-      <div className="flex flex-wrap gap-3 text-xs">
-        {Object.entries({
-          confirmed:       'Confirmed',
-          checked_in:      'Checked in',
-          pending_payment: 'Pending payment',
-          checked_out:     'Checked out',
-        }).map(([s, label]) => (
-          <span key={s} className="flex items-center gap-1.5">
-            <span className={`h-2.5 w-2.5 rounded-full ${STATUS_DOT[s]}`} />
-            {label}
-          </span>
-        ))}
-      </div>
-
-      {view === 'timeline' && (
-        <TimelineView
-          rooms={rooms}
-          blocks={blocks}
-          barsByRoom={barsByRoom}
-          elsewhere={elsewhere}
-          dayDates={dayDates}
-          todayStr={todayStr}
-        />
-      )}
-
-      {view === 'grid' && (
-        <GridView
-          monthDate={monthDate}
-          dayDates={dayDates}
-          bars={bars}
-          todayStr={todayStr}
-        />
-      )}
-
-      {view === 'list' && (
-        <CalendarListView
-          bookings={bars
-            .filter((b) => {
-              // List view shows bookings whose stay overlaps the actual
-              // month, not the grid's padding days.
-              const monthStart = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1))
-              const monthEnd   = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0))
-              return b.check_in_date <= monthEnd && b.check_out_date >= monthStart
-            })
-            .map((b) => ({
-              id: b.id,
-              bookingRef: b.booking_ref,
-              guest: b.guest,
-              status: b.status,
-              checkInDate: b.check_in_date,
-              checkOutDate: b.check_out_date,
-              roomNumber: b.room_number,
-            }))}
-          todayStr={todayStr}
-        />
+        </ul>
       )}
 
       {view === 'timeline' && (
-        <p className="text-xs text-text-tertiary text-center">
-          Showing {TIMELINE_DAYS} days from {windowStart.toLocaleDateString('en-GH', { dateStyle: 'medium' })}.
-          Click any booking bar to open it. Click an empty cell to create a booking for that room and date.
-        </p>
+        <>
+          <div className={cn(phoneAgenda && 'hidden md:block')}>
+            <TimelineView
+              rooms={rooms}
+              blocks={blocks}
+              barsByRoom={barsByRoom}
+              elsewhere={elsewhere}
+              dayDates={dayDates}
+              todayStr={todayStr}
+              windowStartStr={isoDate(windowStart)}
+              windowEndStr={windowEndStr}
+            />
+            <p className="mt-3 text-[13px] text-text-tertiary">
+              Select a booking to open it, or an empty day to start a booking for that room and date.
+            </p>
+          </div>
+          {phoneAgenda && (
+            <CalendarListView className="md:hidden" bookings={listBookings(false)} todayStr={todayStr} emptyLabel="in these 14 days" />
+          )}
+        </>
       )}
+
+      {view === 'grid' && <GridView monthDate={monthDate} dayDates={dayDates} bars={bars} todayStr={todayStr} />}
+
+      {view === 'list' && <CalendarListView bookings={listBookings(true)} todayStr={todayStr} />}
     </div>
   )
 }
 
-/* ── Timeline view (existing Gantt-style table) ─────────────────────────── */
+/* ── Timeline view (tape chart) ──────────────────────────────────────────── */
 
-function TimelineView({ rooms, blocks, barsByRoom, elsewhere, dayDates, todayStr }: {
+const ROOM_COL = 168
+const DAY_MIN = 64
+
+function blockLabel(block: string) {
+  return block.length <= 3 ? `Block ${block}` : block
+}
+
+function TimelineView({ rooms, blocks, barsByRoom, elsewhere, dayDates, todayStr, windowStartStr, windowEndStr }: {
   rooms: RoomRow[]
   blocks: string[]
   barsByRoom: Map<string, BookingBar[]>
   elsewhere: Map<string, Map<string, string>>
   dayDates: Date[]
   todayStr: string
+  windowStartStr: string
+  windowEndStr: string
 }) {
+  if (rooms.length === 0) {
+    return (
+      <div className="rounded-lg border border-border bg-surface">
+        <EmptyState
+          icon={<BedDouble />}
+          title="No rooms to show"
+          description="Add rooms to see who is staying where, day by day."
+          action={
+            <Button asChild variant="secondary">
+              <Link href="/rooms">Go to rooms</Link>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+
+  const cols = `${ROOM_COL}px repeat(${dayDates.length}, minmax(${DAY_MIN}px, 1fr))`
+  const todayIdx = dayDates.findIndex((d) => isoDate(d) === todayStr)
+  const n = dayDates.length
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-      {rooms.length === 0 ? (
-        <div className="p-12 text-center">
-          <p className="text-sm text-text-secondary">No rooms found. Add rooms to see the calendar.</p>
+    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div className="min-w-max text-[13px]" style={{ minWidth: ROOM_COL + n * DAY_MIN }}>
+        {/* Day header */}
+        <div className="grid border-b border-border bg-surface-raised" style={{ gridTemplateColumns: cols }}>
+          <div className="sticky left-0 z-20 flex items-end border-r border-border bg-surface-raised px-4 pb-2 pt-3 text-xs font-medium text-text-secondary">
+            Room
+          </div>
+          {dayDates.map((d, i) => {
+            const ds = isoDate(d)
+            const p = isoParts(ds)
+            const isToday = ds === todayStr
+            const isWeekend = p.dow === 0 || p.dow === 6
+            const showMonth = i === 0 || p.day === 1
+            return (
+              <div
+                key={ds}
+                className={cn(
+                  'relative flex flex-col items-center justify-end gap-0.5 border-r border-border-muted pb-2 pt-2 last:border-r-0',
+                  isWeekend && 'bg-surface-sunken/60',
+                )}
+              >
+                <span className={cn('text-xs', isToday ? 'font-medium text-brand-text' : 'text-text-tertiary')}>
+                  {showMonth ? `${p.weekday} · ${p.month}` : p.weekday}
+                </span>
+                <span
+                  className={cn(
+                    'num flex size-7 items-center justify-center rounded-full text-sm font-semibold',
+                    isToday ? 'bg-brand text-brand-fg' : 'text-text-primary',
+                  )}
+                  aria-label={isToday ? `Today, ${formatDate(ds)}` : formatDate(ds)}
+                >
+                  {p.day}
+                </span>
+              </div>
+            )
+          })}
         </div>
-      ) : (
-        <table className="min-w-full border-collapse text-xs">
-          <thead>
-            <tr>
-              <th className="sticky left-0 z-20 min-w-[120px] border-b border-r border-border bg-surface-raised px-3 py-2 text-left text-xs font-semibold text-text-secondary">
-                Room
-              </th>
-              {dayDates.map(d => {
-                const ds     = isoDate(d)
-                const isToday = ds === todayStr
-                const isWeekend = d.getDay() === 0 || d.getDay() === 6
+
+        {blocks.map((block) => {
+          const blockRooms = rooms.filter((r) => (r.block ?? 'Main') === block)
+          const occupiedToday =
+            todayIdx >= 0
+              ? blockRooms.filter((r) =>
+                  (barsByRoom.get(r.id) ?? []).some((b) => b.check_in_date <= todayStr && b.check_out_date > todayStr && b.status !== 'checked_out'),
+                ).length
+              : null
+          return (
+            <section key={`block-${block}`} aria-label={blockLabel(block)}>
+              <div className="border-b border-border bg-surface-raised/70">
+                <div className="sticky left-0 inline-flex items-center gap-2 px-4 py-1.5">
+                  <h2 className="text-[13px] font-semibold text-text-primary">{blockLabel(block)}</h2>
+                  <span className="num text-xs text-text-tertiary">
+                    {occupiedToday !== null
+                      ? `${occupiedToday} of ${blockRooms.length} occupied today`
+                      : `${blockRooms.length} room${blockRooms.length === 1 ? '' : 's'}`}
+                  </span>
+                </div>
+              </div>
+
+              {blockRooms.map((room) => {
+                const roomBars = barsByRoom.get(room.id) ?? []
+                const roomElsewhere = elsewhere.get(room.id)
+                // Shared rooms hold several stays at once: give each
+                // overlapping stay its own lane instead of drawing them on
+                // top of one another.
+                const laneEnds: number[] = []
+                const placed = [...roomBars]
+                  .sort((a, b) => a.colStart - b.colStart)
+                  .map((bar) => {
+                    const endsIn = bar.check_out_date <= windowEndStr
+                    // A stay running past the window fills it to the last day.
+                    const span = endsIn ? bar.colSpan : Math.max(1, n - bar.colStart)
+                    let lane = laneEnds.findIndex((end) => end <= bar.colStart)
+                    if (lane === -1) lane = laneEnds.length
+                    laneEnds[lane] = bar.colStart + span
+                    return { bar, span, endsIn, lane }
+                  })
+                const lanes = Math.max(1, laneEnds.length)
+                const rowH = lanes === 1 ? 52 : 40
                 return (
-                  <th
-                    key={ds}
-                    className={`min-w-[80px] border-b border-r border-border px-1 py-2 text-center font-medium ${
-                      isToday
-                        ? 'bg-primary/10 text-primary'
-                        : isWeekend
-                          ? 'bg-surface-sunken text-text-tertiary'
-                          : 'bg-surface-raised text-text-secondary'
-                    }`}
+                  <div
+                    key={room.id}
+                    className={cn('group grid border-b border-border-muted last:border-b-0', lanes > 1 && 'py-1')}
+                    style={{ gridTemplateColumns: cols, gridTemplateRows: `repeat(${lanes}, ${rowH}px)` }}
                   >
-                    {dayLabel(d)}
-                  </th>
+                    <div
+                      className="sticky left-0 z-10 flex flex-col justify-center border-r border-border bg-surface px-4 transition-colors duration-fast group-hover:bg-surface-raised"
+                      style={{ gridColumn: 1, gridRow: '1 / -1', marginBlock: lanes > 1 ? -4 : 0 }}
+                    >
+                      <p className="font-medium leading-5 text-text-primary">{room.room_number}</p>
+                      <p className="truncate text-xs leading-4 text-text-tertiary">{room.category}</p>
+                    </div>
+
+                    {/* Day cells: weekend shade, "start a booking" target, other-site blocks */}
+                    {dayDates.map((d, i) => {
+                      const ds = isoDate(d)
+                      const dow = isoParts(ds).dow
+                      const isWeekend = dow === 0 || dow === 6
+                      const site = roomElsewhere?.get(ds)
+                      return (
+                        <div
+                          key={ds}
+                          className={cn('relative border-r border-border-muted last:border-r-0', isWeekend && 'bg-surface-sunken/60')}
+                          style={{ gridColumn: i + 2, gridRow: '1 / -1', marginBlock: lanes > 1 ? -4 : 0 }}
+                        >
+                          {site ? (
+                            <span
+                              className="absolute inset-x-0.5 inset-y-1.5 flex items-center justify-center truncate rounded-md border border-dashed border-border-strong bg-surface-sunken px-1 text-xs font-medium text-text-tertiary"
+                              title={`Booked on ${site} (Calendar sync)`}
+                            >
+                              <span className="truncate">{site}</span>
+                            </span>
+                          ) : (
+                            <Link
+                              href={`/bookings/new?room_id=${room.id}&check_in_date=${ds}`}
+                              aria-label={`New booking: room ${room.room_number}, ${formatDate(ds)}`}
+                              className="absolute inset-1 flex items-center justify-center rounded-md text-text-tertiary opacity-0 transition-opacity duration-fast hover:bg-brand-subtle hover:text-brand-text focus-visible:opacity-100 group-hover:opacity-100"
+                            >
+                              <Plus className="size-4" aria-hidden="true" />
+                            </Link>
+                          )}
+                        </div>
+                      )
+                    })}
+
+                    {/* Booking bars */}
+                    {placed.map(({ bar, span, endsIn, lane }) => {
+                      const startsIn = bar.check_in_date >= windowStartStr
+                      const status = getStatus(bar.status)
+                      return (
+                        <Link
+                          key={bar.id}
+                          href={`/bookings/${bar.id}`}
+                          aria-label={`${bar.guest}, ${bar.booking_ref}, ${formatDateRange(bar.check_in_date, bar.check_out_date)}, ${status.label}`}
+                          title={`${bar.guest} · ${bar.booking_ref} · ${formatDateRange(bar.check_in_date, bar.check_out_date)} · ${status.label}`}
+                          className={cn(
+                            'relative z-[2] flex min-w-0 flex-col justify-center overflow-hidden px-2.5 transition-[filter] duration-fast hover:brightness-[0.97]',
+                            lanes === 1 ? 'my-1.5' : 'my-0.5',
+                            barTone(bar.status),
+                            startsIn ? 'ml-1 rounded-l-md before:absolute before:inset-y-0 before:left-0 before:w-[3px]' : 'rounded-l-none',
+                            endsIn ? 'mr-1 rounded-r-md' : 'rounded-r-none',
+                            bar.status === 'checked_out' && 'opacity-80',
+                          )}
+                          style={{ gridColumn: `${bar.colStart + 2} / span ${span}`, gridRow: lane + 1 }}
+                        >
+                          <span className="truncate font-medium leading-4 text-text-primary">{bar.guest}</span>
+                          <span className="truncate font-mono text-xs leading-4 opacity-90">{bar.booking_ref}</span>
+                        </Link>
+                      )
+                    })}
+
+                    {/* Today line */}
+                    {todayIdx >= 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none relative z-[1] w-0.5 bg-brand/70"
+                        style={{ gridColumn: todayIdx + 2, gridRow: '1 / -1', justifySelf: 'center', marginBlock: lanes > 1 ? -4 : 0 }}
+                      />
+                    )}
+                  </div>
                 )
               })}
-            </tr>
-          </thead>
-          <tbody>
-            {blocks.map(block => {
-              const blockRooms = rooms.filter(r => (r.block ?? 'Main') === block)
-              return (
-                <>
-                  <tr key={`block-${block}`}>
-                    <td
-                      colSpan={dayDates.length + 1}
-                      className="border-b border-border bg-surface-sunken px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-text-tertiary"
-                    >
-                      {block}
-                    </td>
-                  </tr>
-
-                  {blockRooms.map(room => {
-                    const roomBars = barsByRoom.get(room.id) ?? []
-                    return (
-                      <tr key={room.id} className="group">
-                        <td className="sticky left-0 z-10 border-b border-r border-border bg-surface px-3 py-0 group-hover:bg-surface-raised transition-colors">
-                          <div className="py-2 leading-tight">
-                            <p className="font-semibold text-text-primary">{room.room_number}</p>
-                            <p className="text-[10px] text-text-tertiary truncate max-w-[100px]">{room.category}</p>
-                          </div>
-                        </td>
-
-                        {dayDates.map((d, colIdx) => {
-                          const ds      = isoDate(d)
-                          const isToday = ds === todayStr
-                          const isWeekend = d.getDay() === 0 || d.getDay() === 6
-
-                          const bar = roomBars.find(b => b.colStart === colIdx)
-                          const coveredByBar = roomBars.some(
-                            b => b.colStart < colIdx && b.colStart + b.colSpan > colIdx
-                          )
-
-                          if (coveredByBar) return null
-
-                          if (bar) {
-                            return (
-                              <td
-                                key={ds}
-                                colSpan={bar.colSpan}
-                                className="border-b border-r border-border px-0.5 py-0.5"
-                              >
-                                <Link
-                                  href={`/bookings/${bar.id}`}
-                                  className={`flex h-full min-h-[44px] flex-col justify-center rounded px-2 py-1 transition-opacity hover:opacity-80 ${STATUS_COLOR[bar.status] ?? 'bg-border text-text-secondary'}`}
-                                  title={`${bar.guest} · ${bar.booking_ref} · ${bar.check_in_date} → ${bar.check_out_date}`}
-                                >
-                                  <p className="font-semibold truncate leading-tight">{bar.guest.split(' ')[0]}</p>
-                                  <p className="text-[10px] opacity-80 truncate">{bar.booking_ref}</p>
-                                </Link>
-                              </td>
-                            )
-                          }
-
-                          const site = elsewhere.get(room.id)?.get(ds)
-                          if (site) {
-                            return (
-                              <td key={ds} className="border-b border-r border-border px-0.5 py-0.5">
-                                <span
-                                  className="flex h-full min-h-[44px] items-center justify-center rounded border border-dashed border-border bg-surface-sunken px-1 text-[10px] font-medium text-text-tertiary"
-                                  title={`Booked on ${site} (Calendar sync)`}
-                                >
-                                  <span className="truncate">{site}</span>
-                                </span>
-                              </td>
-                            )
-                          }
-
-                          return (
-                            <td
-                              key={ds}
-                              className={`border-b border-r border-border h-[44px] ${
-                                isToday
-                                  ? 'bg-primary/5'
-                                  : isWeekend
-                                    ? 'bg-surface-sunken/60'
-                                    : ''
-                              }`}
-                            >
-                              <Link
-                                href={`/bookings/new?room_id=${room.id}&check_in_date=${ds}`}
-                                className="block h-full w-full opacity-0 group-hover:opacity-100 transition-opacity"
-                                title="Create booking"
-                              >
-                                <span className="flex h-full items-center justify-center text-text-disabled hover:text-primary">
-                                  +
-                                </span>
-                              </Link>
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    )
-                  })}
-                </>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
+            </section>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-/* ── Grid view (month calendar, AMP Lodge-style day pills) ──────────────── */
+/* ── Month grid view ─────────────────────────────────────────────────────── */
 
 const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -553,43 +626,73 @@ function GridView({ monthDate, dayDates, bars, todayStr }: {
   for (let i = 0; i < dayDates.length; i += 7) weeks.push(dayDates.slice(i, i + 7))
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface">
+    <div className="overflow-hidden rounded-lg border border-border bg-surface">
       <div className="grid grid-cols-7 border-b border-border bg-surface-raised">
         {WEEKDAY_LABELS.map((w) => (
-          <div key={w} className="px-2 py-2 text-center text-xs font-semibold text-text-secondary">{w}</div>
+          <div key={w} className="px-2 py-2 text-center text-xs font-medium text-text-secondary">
+            {w}
+          </div>
         ))}
       </div>
-      <div className="divide-y divide-border">
+      <div className="divide-y divide-border-muted">
         {weeks.map((week, wi) => (
-          <div key={wi} className="grid grid-cols-7 divide-x divide-border">
+          <div key={wi} className="grid grid-cols-7 divide-x divide-border-muted">
             {week.map((d) => {
               const ds = isoDate(d)
+              const p = isoParts(ds)
               const isToday = ds === todayStr
-              const inMonth = d.getMonth() === month
+              const inMonth = new Date(ds + 'T12:00:00Z').getUTCMonth() === month
+              const isWeekend = p.dow === 0 || p.dow === 6
               const dayBars = bars.filter((b) => ds >= b.check_in_date && ds < b.check_out_date)
               return (
                 <div
                   key={ds}
-                  className={`min-h-[120px] p-1.5 ${inMonth ? '' : 'bg-surface-sunken/40'} ${isToday ? 'bg-primary/5' : ''}`}
+                  className={cn(
+                    'min-h-[72px] p-1.5 sm:min-h-[124px]',
+                    !inMonth && 'bg-surface-sunken/50',
+                    inMonth && isWeekend && 'bg-surface-raised/60',
+                  )}
                 >
-                  <p className={`mb-1 text-[11px] font-medium ${inMonth ? 'text-text-secondary' : 'text-text-disabled'} ${isToday ? 'text-primary font-bold' : ''}`}>
-                    {d.getDate()}
+                  <p className="mb-1 flex items-center justify-between">
+                    <span
+                      className={cn(
+                        'num flex size-6 items-center justify-center rounded-full text-xs font-medium',
+                        isToday ? 'bg-brand font-semibold text-brand-fg' : inMonth ? 'text-text-primary' : 'text-text-tertiary',
+                      )}
+                      aria-label={isToday ? `Today, ${formatDate(ds)}` : undefined}
+                    >
+                      {p.day}
+                    </span>
+                    {dayBars.length > 0 && (
+                      <span className="num text-xs text-text-tertiary sm:hidden" aria-label={`${dayBars.length} bookings`}>
+                        {dayBars.length}
+                      </span>
+                    )}
                   </p>
-                  <div className="space-y-1">
+                  <div className="hidden space-y-1 sm:block">
                     {dayBars.slice(0, 3).map((b) => (
                       <Link
                         key={b.id}
                         href={`/bookings/${b.id}`}
                         title={`${b.guest} · ${b.booking_ref} · Room ${b.room_number}`}
-                        className={`block truncate rounded px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-80 ${STATUS_COLOR[b.status] ?? 'bg-border text-text-secondary'}`}
+                        className={cn(
+                          'relative block truncate rounded px-1.5 py-0.5 pl-2 text-xs font-medium text-text-primary transition-[filter] duration-fast hover:brightness-[0.97]',
+                          barTone(b.status),
+                          'before:absolute before:inset-y-0 before:left-0 before:w-[3px]',
+                        )}
                       >
                         {b.guest.split(' ')[0]} · {b.room_number}
                       </Link>
                     ))}
-                    {dayBars.length > 3 && (
-                      <p className="px-1.5 text-[10px] text-text-tertiary">+{dayBars.length - 3} more</p>
-                    )}
+                    {dayBars.length > 3 && <p className="px-1.5 text-xs text-text-tertiary">+{dayBars.length - 3} more</p>}
                   </div>
+                  {dayBars.length > 0 && (
+                    <div className="flex flex-wrap gap-0.5 sm:hidden" aria-hidden="true">
+                      {dayBars.slice(0, 4).map((b) => (
+                        <span key={b.id} className={cn('h-1.5 w-1.5 rounded-full', dotTone(b.status))} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )
             })}

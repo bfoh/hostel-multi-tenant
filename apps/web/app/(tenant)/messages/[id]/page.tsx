@@ -2,12 +2,18 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
-import { resolvePeerDisplayNames } from '@/lib/messages/peers'
+import { listInbox } from '@/lib/messages/server'
+import { resolvePeerDisplayNames, type PeerMap } from '@/lib/messages/peers'
 import { ThreadView } from '@/components/messages/thread-view'
 import { ConversationMenu } from '@/components/messages/conversation-menu'
+import { InboxList, ConversationAvatar } from '@/components/messages/inbox-list'
+import { NewMessageButton } from '@/components/messages/new-message-button'
+import { MessagesSplit } from '@/components/messages/messages-split'
+import { withPeerFallbacks } from '@/components/messages/peer-fallback'
+import { Button } from '@/components/ui/button'
 
 export const metadata: Metadata = { title: 'Conversation' }
 export const dynamic = 'force-dynamic'
@@ -53,10 +59,17 @@ export default async function ThreadPage({ params }: PageProps) {
     .eq('conversation_id', id)
 
   const partRows = (parts ?? []) as any[]
-  const peerNames = await resolvePeerDisplayNames(
+
+  // The inbox shown beside the thread on wide screens (same data as /messages)
+  const inbox = await listInbox({ tenantId, userId: user.id })
+  const inboxPeerIds = inbox.map(i => i.peer_user_id).filter((x): x is string => !!x)
+
+  const resolved = await resolvePeerDisplayNames(
     tenantId,
-    partRows.map(p => p.user_id),
+    [...partRows.map(p => p.user_id), ...inboxPeerIds],
   )
+  // Anyone we can't name falls back to their role in the conversation
+  const peerNames: PeerMap = withPeerFallbacks(resolved, partRows)
 
   // Initial page of messages (most recent 50, ascending)
   const { data: msgs } = await admin
@@ -79,12 +92,12 @@ export default async function ThreadPage({ params }: PageProps) {
 
   const headerTitle = conv.title
     ?? (conv.type === 'broadcast' ? 'Announcements'
-        : peerUserId ? peerNames[peerUserId]?.display ?? 'Direct message'
+        : peerUserId ? peerNames[peerUserId]?.display ?? 'Guest'
         : 'Conversation')
   const headerSub = conv.type === 'direct' && peerUserId
     ? peerNames[peerUserId]?.subtitle ?? null
     : conv.type === 'broadcast' ? 'Hostel-wide announcements'
-    : conv.type === 'group' ? `${partRows.length} members`
+    : conv.type === 'group' ? groupSubtitle(partRows, peerNames, user.id)
     : null
 
   // Whether the current user is allowed to post (broadcast = staff only) —
@@ -108,34 +121,58 @@ export default async function ThreadPage({ params }: PageProps) {
     }
   }
 
-  return (
-    <div className="mx-auto flex h-[calc(100dvh-6rem)] max-w-3xl flex-col">
-      <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-3">
-        <Link href="/messages" className="rounded p-1.5 text-text-tertiary hover:bg-surface-raised">
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-text-primary">{headerTitle}</p>
-          {headerSub && <p className="truncate text-[11px] text-text-tertiary">{headerSub}</p>}
-        </div>
-        <ConversationMenu
-          conversationId={id}
-          state={{
-            muted_until: (me as any).muted_until ?? null,
-            archived_at: (me as any).archived_at ?? null,
-            pinned_at:   (me as any).pinned_at ?? null,
-          }}
-        />
-      </header>
+  const headerAvatarSrc = peerUserId ? peerNames[peerUserId]?.avatar_url ?? null : null
 
-      <ThreadView
-        conversationId={id}
-        conversationType={conv.type}
-        currentUserId={user.id}
-        canPost={canPost}
-        initialMessages={initialMessages}
-        peerNames={peerNames}
-      />
-    </div>
+  return (
+    <MessagesSplit
+      newMessage={<NewMessageButton basePath="/messages" />}
+      list={
+        <InboxList
+          currentUserId={user.id}
+          initial={inbox}
+          peerNames={peerNames}
+          activeId={id}
+          className="lg:h-full"
+        />
+      }
+      thread={
+        <>
+          <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-2 sm:px-4">
+            <Button asChild variant="ghost" size="sm" aria-label="Back to messages" className="-ml-1 w-11 px-0 lg:hidden">
+              <Link href="/messages"><ChevronLeft className="size-5" /></Link>
+            </Button>
+            <ConversationAvatar type={conv.type} name={headerTitle} src={headerAvatarSrc} />
+            <div className="ml-1 min-w-0 flex-1">
+              <h2 className="truncate text-[15px] font-semibold leading-5 text-text-primary">{headerTitle}</h2>
+              {headerSub && <p className="truncate text-[13px] leading-[18px] text-text-tertiary">{headerSub}</p>}
+            </div>
+            <ConversationMenu
+              conversationId={id}
+              state={{
+                muted_until: (me as any).muted_until ?? null,
+                archived_at: (me as any).archived_at ?? null,
+                pinned_at:   (me as any).pinned_at ?? null,
+              }}
+            />
+          </header>
+
+          <ThreadView
+            conversationId={id}
+            conversationType={conv.type}
+            currentUserId={user.id}
+            canPost={canPost}
+            initialMessages={initialMessages}
+            peerNames={peerNames}
+          />
+        </>
+      }
+    />
   )
+}
+
+function groupSubtitle(parts: any[], peers: PeerMap, me: string): string {
+  const others = parts.filter(p => p.user_id !== me).map(p => peers[p.user_id]?.display).filter(Boolean) as string[]
+  const shown = others.slice(0, 3).join(', ')
+  const rest = others.length - 3
+  return `${parts.length} members · You, ${shown}${rest > 0 ? ` and ${rest} more` : ''}`
 }

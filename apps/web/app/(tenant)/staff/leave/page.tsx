@@ -1,19 +1,21 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, ClipboardList } from 'lucide-react'
+import { Plane } from 'lucide-react'
 
 import { getLeaveRequests, getStaff } from '@/lib/data/staff'
-import { formatDate, initials } from '@/lib/utils'
+import { formatDateRange } from '@/lib/format'
 import { LeaveActions } from '@/components/staff/leave-actions'
+import { StaffNav } from '@/components/staff/staff-nav'
+import { humanize } from '@/components/staff/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { StatusBadge } from '@/components/ui/badge'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/feedback'
+import { filterChipClass } from '@/components/ui/filter-chip'
 
-export const metadata: Metadata = { title: 'Leave Requests' }
-
-const STATUS_STYLES: Record<string, string> = {
-  pending:   'bg-warning-subtle text-warning-fg border-warning/20',
-  approved:  'bg-success-subtle text-success border-success/20',
-  rejected:  'bg-danger-subtle text-danger border-danger/20',
-  cancelled: 'bg-surface-sunken text-text-secondary border-border',
-}
+export const metadata: Metadata = { title: 'Leave requests' }
 
 const LEAVE_STATUSES = [
   { value: 'all',       label: 'All' },
@@ -39,118 +41,112 @@ export default async function LeavePage({
   const pendingCount = requests.filter(r => r.status === 'pending').length
 
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link href="/staff" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-            <ChevronLeft className="h-4 w-4" /> Staff
-          </Link>
-          <span className="text-text-disabled">/</span>
-          <div>
-            <h1 className="text-xl font-bold text-text-primary">Leave requests</h1>
-            {pendingCount > 0 && (
-              <p className="text-sm text-warning-fg">{pendingCount} pending approval</p>
-            )}
-          </div>
-        </div>
-        <LeaveActions staff={allStaff} />
-      </div>
+    <div>
+      <PageHeader
+        title="Leave"
+        description={pendingCount > 0 ? `${pendingCount} request${pendingCount === 1 ? '' : 's'} waiting for your decision.` : 'Time off your team has asked for.'}
+        actions={<LeaveActions staff={allStaff} />}
+        toolbar={<StaffNav />}
+      />
 
-      {/* ── Status tabs ──────────────────────────────────────────── */}
-      <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1">
+      <nav aria-label="Filter by status" className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {LEAVE_STATUSES.map(s => (
           <Link
             key={s.value}
             href={s.value === 'all' ? '/staff/leave' : `/staff/leave?status=${s.value}`}
-            className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              activeStatus === s.value
-                ? 'bg-brand text-brand-fg shadow-sm'
-                : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
-            }`}
+            aria-current={activeStatus === s.value ? 'page' : undefined}
+            className={filterChipClass(activeStatus === s.value)}
           >
             {s.label}
           </Link>
         ))}
-      </div>
+      </nav>
 
-      {/* ── Table ────────────────────────────────────────────────── */}
-      {requests.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <ClipboardList className="h-10 w-10 text-text-disabled" />
-          <p className="font-medium text-text-primary">No leave requests found</p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Staff</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Type</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Period</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Days</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+      <TableCard>
+        {requests.length === 0 ? (
+          <EmptyState
+            icon={<Plane />}
+            title={activeStatus === 'all' ? 'No leave requests yet' : `No ${activeStatus} requests`}
+            description={activeStatus === 'all' ? 'Requests from your team, or ones you add for them, appear here.' : 'Try another status to see other requests.'}
+          />
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table caption="Leave requests">
+                <THead>
+                  <TR>
+                    <TH>Staff</TH>
+                    <TH>Type</TH>
+                    <TH>Dates</TH>
+                    <TH align="right">Days</TH>
+                    <TH>Status</TH>
+                    <TH><span className="sr-only">Decision</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {requests.map(req => {
+                    const s = Array.isArray(req.staff) ? req.staff[0] : req.staff
+                    const name = s ? `${s.first_name} ${s.last_name}` : 'Unknown'
+                    return (
+                      <TR key={req.id}>
+                        <TD>
+                          <Link href={`/staff/${req.staff_id}?tab=leave`} className="flex items-center gap-3">
+                            <Avatar name={name} src={s?.photo_url ?? undefined} size="md" />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-text-primary hover:underline underline-offset-4">{name}</span>
+                              {s?.job_title && <span className="block text-xs text-text-tertiary">{s.job_title}</span>}
+                            </span>
+                          </Link>
+                        </TD>
+                        <TD>{humanize(req.leave_type)}</TD>
+                        <TD muted className="whitespace-nowrap">{formatDateRange(req.start_date, req.end_date)}</TD>
+                        <TD align="right">{req.days ?? '—'}</TD>
+                        <TD><StatusBadge status={req.status} /></TD>
+                        <TD actions>{req.status === 'pending' && <LeaveApprovalButtons leaveId={req.id} />}</TD>
+                      </TR>
+                    )
+                  })}
+                </TBody>
+              </Table>
+            </div>
+            <ul role="list" className="divide-y divide-border-muted md:hidden">
               {requests.map(req => {
                 const s = Array.isArray(req.staff) ? req.staff[0] : req.staff
+                const name = s ? `${s.first_name} ${s.last_name}` : 'Unknown'
                 return (
-                  <tr key={req.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3">
-                      <Link href={`/staff/${req.staff_id}?tab=leave`} className="flex items-center gap-2">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-[10px] font-semibold text-brand">
-                          {s ? initials(`${s.first_name} ${s.last_name}`) : '?'}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-text-primary hover:text-brand transition-colors">
-                            {s ? `${s.first_name} ${s.last_name}` : 'Unknown'}
-                          </p>
-                          {s?.job_title && <p className="text-xs text-text-tertiary">{s.job_title}</p>}
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-primary capitalize">
-                      {req.leave_type.replace('_', ' ')}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">
-                      {formatDate(req.start_date)} – {formatDate(req.end_date)}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">{req.days ?? '—'}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${STATUS_STYLES[req.status] ?? 'bg-surface-sunken text-text-secondary border-border'}`}>
-                        {req.status}
+                  <li key={req.id} className="px-4 py-3">
+                    <Link href={`/staff/${req.staff_id}?tab=leave`} className="flex items-start justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] font-medium text-text-primary">{name}</span>
+                        <span className="block truncate text-[13px] text-text-tertiary">
+                          {humanize(req.leave_type)} · {formatDateRange(req.start_date, req.end_date)}{req.days ? ` · ${req.days} days` : ''}
+                        </span>
                       </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {req.status === 'pending' && (
-                        <LeaveApprovalButtons leaveId={req.id} />
-                      )}
-                    </td>
-                  </tr>
+                      <StatusBadge status={req.status} size="sm" />
+                    </Link>
+                    {req.status === 'pending' && <div className="mt-3"><LeaveApprovalButtons leaveId={req.id} block /></div>}
+                  </li>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </ul>
+          </>
+        )}
+      </TableCard>
     </div>
   )
 }
 
-function LeaveApprovalButtons({ leaveId }: { leaveId: string }) {
-  // These are client components wrapped in a server component — rendered via LeaveActions
+function LeaveApprovalButtons({ leaveId, block }: { leaveId: string; block?: boolean }) {
   return (
-    <div className="flex gap-1.5">
-      <ApproveButton leaveId={leaveId} action="approved" />
-      <ApproveButton leaveId={leaveId} action="rejected" />
+    <div className={block ? 'grid grid-cols-2 gap-2' : 'flex justify-end gap-2'}>
+      <ApproveButton leaveId={leaveId} action="rejected" block={block} />
+      <ApproveButton leaveId={leaveId} action="approved" block={block} />
     </div>
   )
 }
 
 // Small inline client-friendly form buttons
-function ApproveButton({ leaveId, action }: { leaveId: string; action: 'approved' | 'rejected' }) {
+function ApproveButton({ leaveId, action, block }: { leaveId: string; action: 'approved' | 'rejected'; block?: boolean }) {
   return (
     <form action={async () => {
       'use server'
@@ -172,16 +168,9 @@ function ApproveButton({ leaveId, action }: { leaveId: string; action: 'approved
 
       revalidatePath('/staff/leave')
     }}>
-      <button
-        type="submit"
-        className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
-          action === 'approved'
-            ? 'bg-success-subtle text-success hover:bg-success hover:text-white'
-            : 'bg-danger-subtle text-danger hover:bg-danger hover:text-white'
-        }`}
-      >
-        {action === 'approved' ? 'Approve' : 'Reject'}
-      </button>
+      <Button type="submit" size="sm" block={block} variant={action === 'approved' ? 'primary' : 'secondary'}>
+        {action === 'approved' ? 'Approve' : 'Decline'}
+      </Button>
     </form>
   )
 }

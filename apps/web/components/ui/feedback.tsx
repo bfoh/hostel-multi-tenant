@@ -197,7 +197,7 @@ export function Progress({
         aria-valuemin={0}
         aria-valuemax={max}
         aria-labelledby={label ? id : undefined}
-        className={cn('w-full overflow-hidden rounded-full bg-surface-sunken', size === 'sm' ? 'h-1.5' : 'h-2')}
+        className={cn('w-full overflow-hidden rounded-full bg-surface-sunken ring-1 ring-inset ring-border', size === 'sm' ? 'h-1.5' : 'h-2')}
       >
         <div className={cn('h-full rounded-full transition-[width] duration-slow ease-out', fill)} style={{ width: `${pct}%` }} />
       </div>

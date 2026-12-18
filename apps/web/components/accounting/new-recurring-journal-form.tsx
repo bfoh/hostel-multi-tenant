@@ -2,7 +2,18 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2, Loader2 } from 'lucide-react'
+import { Plus, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Combobox } from '@/components/ui/combobox'
+import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { Money } from '@/components/ui/money'
+import { toast } from '@/components/ui/toaster'
+import { formatMoney } from '@/lib/format'
 
 interface AccountOption {
   id:   string
@@ -27,9 +38,6 @@ function toPesewas(g: string) {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0
 }
 
-function fmt(p: number) {
-  return (p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
 
 export function NewRecurringJournalForm({ accounts }: { accounts: AccountOption[] }) {
   const router = useRouter()
@@ -63,13 +71,13 @@ export function NewRecurringJournalForm({ accounts }: { accounts: AccountOption[
     e.preventDefault()
     setError(null)
 
-    if (!name.trim() || !description.trim()) { setError('Name and description required'); return }
+    if (!name.trim() || !description.trim()) { setError('Add a name and a description'); return }
     if (!totals.balanced) {
-      setError(`Debits (${fmt(totals.d)}) must equal credits (${fmt(totals.c)})`); return
+      setError(`Debits (${formatMoney(totals.d)}) must equal credits (${formatMoney(totals.c)})`); return
     }
     for (const [i, l] of lines.entries()) {
-      if (!l.account_id) { setError(`Line ${i + 1}: select an account`); return }
-      if (toPesewas(l.amount) <= 0) { setError(`Line ${i + 1}: amount must be > 0`); return }
+      if (!l.account_id) { setError(`Line ${i + 1}: choose an account`); return }
+      if (toPesewas(l.amount) <= 0) { setError(`Line ${i + 1}: enter an amount above zero`); return }
     }
 
     setSubmitting(true)
@@ -93,6 +101,7 @@ export function NewRecurringJournalForm({ accounts }: { accounts: AccountOption[
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setSubmitting(false); return }
+      toast.success('Template created')
       router.push('/accounting/recurring')
       router.refresh()
     } catch (e) {
@@ -102,139 +111,111 @@ export function NewRecurringJournalForm({ accounts }: { accounts: AccountOption[
     }
   }
 
+  const accountOptions = accounts.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))
+  const empty = totals.d === 0 && totals.c === 0
+
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Template name *</label>
-            <input
-              type="text" value={name} onChange={(e) => setName(e.target.value)} required
-              placeholder="e.g. Monthly prepaid insurance amortization"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Entry description *</label>
-            <input
-              type="text" value={description} onChange={(e) => setDescription(e.target.value)} required
-              placeholder="Used on every generated entry"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            />
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Frequency</label>
-            <select
-              value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            >
+    <form onSubmit={submit} className="flex max-w-[56rem] flex-col gap-5">
+      <FormSection title="Template">
+        <FormGrid>
+          <Field label="Template name" required>
+            <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="For example, insurance spread monthly" />
+          </Field>
+          <Field label="Entry description" required help="Shown on every entry this template creates.">
+            <Input value={description} onChange={(e) => setDescription(e.target.value)} required />
+          </Field>
+        </FormGrid>
+        <FormGrid columns={3}>
+          <Field label="Repeats">
+            <NativeSelect value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}>
               <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
+              <option value="quarterly">Every 3 months</option>
               <option value="yearly">Yearly</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Day of month</label>
-            <input
-              type="number" min="1" max="31" value={dayOfMonth} onChange={(e) => setDayOfMonth(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">First run</label>
-            <input
-              type="date" value={nextRun} onChange={(e) => setNextRun(e.target.value)} required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
+            </NativeSelect>
+          </Field>
+          <Field label="Day of the month">
+            <Input type="number" min="1" max="31" inputMode="numeric" value={dayOfMonth} onChange={(e) => setDayOfMonth(e.target.value)} className="num text-right" />
+          </Field>
+          <Field label="First run" required>
+            <DatePicker value={nextRun} onValueChange={setNextRun} required />
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="border-b border-border bg-surface-raised px-4 py-2.5">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Lines</h2>
+      <section aria-labelledby="rj-lines" className="rounded-lg border border-border bg-surface [container-type:inline-size]">
+        <div className="border-b border-border-muted px-4 py-3.5 sm:px-5">
+          <h2 id="rj-lines" className="text-[15px] font-semibold text-text-primary">Lines</h2>
+          <p className="mt-0.5 text-[13px] text-text-tertiary">Fill either the debit or the credit on each line. Totals must match.</p>
         </div>
-        <div className="divide-y divide-border/40">
+        <div className="hidden gap-x-4 border-b border-border-muted bg-surface-raised px-5 py-2 text-xs font-medium text-text-secondary [@container(min-width:640px)]:grid [@container(min-width:640px)]:grid-cols-[minmax(0,1.6fr)_128px_128px_minmax(0,1fr)_36px]">
+          <span>Account</span>
+          <span className="text-right">Debit</span>
+          <span className="text-right">Credit</span>
+          <span>Memo</span>
+          <span className="sr-only">Remove</span>
+        </div>
+        <ol className="divide-y divide-border-muted">
           {lines.map((line, i) => (
-            <div key={i} className="grid grid-cols-12 gap-2 items-start p-3">
-              <select
-                value={line.account_id}
-                onChange={(e) => updateLine(i, { account_id: e.target.value })}
-                required
-                className="col-span-5 rounded-lg border border-border bg-surface px-2.5 py-2 text-sm focus:border-brand focus:outline-none"
-              >
-                <option value="">Select account…</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>{a.code} · {a.name}</option>
-                ))}
-              </select>
-              <div className="col-span-2 flex rounded-lg border border-border overflow-hidden text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => updateLine(i, { side: 'debit' })}
-                  className={`flex-1 py-2 transition-colors ${line.side === 'debit' ? 'bg-brand text-white' : 'bg-surface text-text-secondary hover:bg-surface-raised'}`}
-                >
-                  Debit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateLine(i, { side: 'credit' })}
-                  className={`flex-1 py-2 transition-colors ${line.side === 'credit' ? 'bg-brand text-white' : 'bg-surface text-text-secondary hover:bg-surface-raised'}`}
-                >
-                  Credit
-                </button>
+            <li key={i} className="grid grid-cols-2 gap-2 px-4 py-3 [@container(min-width:640px)]:grid-cols-[minmax(0,1.6fr)_128px_128px_minmax(0,1fr)_36px] [@container(min-width:640px)]:items-center [@container(min-width:640px)]:gap-x-4 [@container(min-width:640px)]:px-5">
+              <div className="col-span-2 [@container(min-width:640px)]:col-span-1">
+                <Combobox
+                  aria-label={`Line ${i + 1} account`}
+                  options={accountOptions}
+                  value={line.account_id}
+                  onValueChange={(v) => updateLine(i, { account_id: v })}
+                  placeholder="Choose an account"
+                  searchPlaceholder="Search by code or name"
+                  required
+                />
               </div>
-              <input
-                type="number" step="0.01" min="0" value={line.amount}
-                onChange={(e) => updateLine(i, { amount: e.target.value })}
-                placeholder="0.00" required
-                className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-              />
-              <input
-                type="text" value={line.description}
-                onChange={(e) => updateLine(i, { description: e.target.value })}
-                placeholder="Memo"
-                className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-sm focus:border-brand focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => removeLine(i)}
-                disabled={lines.length <= 2}
-                aria-label="Remove"
-                className="col-span-1 flex items-center justify-center rounded-lg border border-border bg-surface p-2 text-text-tertiary hover:bg-danger/10 hover:text-danger disabled:opacity-30 transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+              <div>
+                <span className="mb-1 block text-xs text-text-secondary [@container(min-width:640px)]:hidden">Debit</span>
+                <MoneyInput aria-label={`Line ${i + 1} debit`} value={line.side === 'debit' ? line.amount : ''} onChange={(e) => updateLine(i, { side: 'debit', amount: e.target.value })} />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs text-text-secondary [@container(min-width:640px)]:hidden">Credit</span>
+                <MoneyInput aria-label={`Line ${i + 1} credit`} value={line.side === 'credit' ? line.amount : ''} onChange={(e) => updateLine(i, { side: 'credit', amount: e.target.value })} />
+              </div>
+              <div className="col-span-2 flex items-center gap-2 [@container(min-width:640px)]:contents">
+                <Input aria-label={`Line ${i + 1} memo`} value={line.description} onChange={(e) => updateLine(i, { description: e.target.value })} placeholder="Memo" className="flex-1" />
+                <IconButton label={`Remove line ${i + 1}`} icon={<Trash2 />} size="sm" onClick={() => removeLine(i)} disabled={lines.length <= 2} />
+              </div>
+            </li>
           ))}
+        </ol>
+        <div className="border-t border-border-muted px-4 py-2.5 sm:px-5">
+          <Button type="button" variant="ghost" size="sm" leadingIcon={<Plus />} onClick={() => addLine(totals.d > totals.c ? 'credit' : 'debit')}>Add line</Button>
         </div>
-        <div className="border-t border-border bg-surface-raised px-3 py-2 flex flex-wrap gap-2">
-          <button type="button" onClick={() => addLine('debit')}  className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface hover:text-text-primary transition-colors"><Plus className="h-3 w-3" /> Add debit</button>
-          <button type="button" onClick={() => addLine('credit')} className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface hover:text-text-primary transition-colors"><Plus className="h-3 w-3" /> Add credit</button>
-        </div>
-        <div className="border-t border-border bg-surface px-4 py-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-          <div><p className="text-xs text-text-tertiary">Debits</p><p className="mt-1 font-semibold text-text-primary tabular-nums">GH₵ {fmt(totals.d)}</p></div>
-          <div><p className="text-xs text-text-tertiary">Credits</p><p className="mt-1 font-semibold text-text-primary tabular-nums">GH₵ {fmt(totals.c)}</p></div>
-          <div><p className="text-xs text-text-tertiary">Balanced</p><p className={`mt-1 font-semibold ${totals.balanced ? 'text-success' : 'text-danger'}`}>{totals.balanced ? 'Yes' : `Off by ${fmt(Math.abs(totals.d - totals.c))}`}</p></div>
-        </div>
-      </div>
+        <dl className="grid grid-cols-2 gap-3 rounded-b-[inherit] border-t border-border bg-surface-raised px-4 py-3 text-sm sm:grid-cols-3 sm:px-5">
+          <div>
+            <dt className="text-[13px] text-text-tertiary">Total debits</dt>
+            <dd className="mt-0.5 font-semibold text-text-primary"><Money value={totals.d} /></dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-text-tertiary">Total credits</dt>
+            <dd className="mt-0.5 font-semibold text-text-primary"><Money value={totals.c} /></dd>
+          </div>
+          <div className="col-span-2 sm:col-span-1">
+            <dt className="text-[13px] text-text-tertiary">Difference</dt>
+            <dd className="mt-0.5 font-medium" aria-live="polite">
+              {empty ? (
+                <span className="text-text-tertiary">Enter amounts to check the balance</span>
+              ) : totals.balanced ? (
+                <span className="inline-flex items-center gap-1 text-success"><CheckCircle2 className="size-4" aria-hidden="true" /> Balanced</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-warning"><AlertTriangle className="size-4" aria-hidden="true" /> Out by <Money value={Math.abs(totals.d - totals.c)} /></span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-      {error && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</div>
-      )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={submitting || !totals.balanced}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-        >
-          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Create template
-        </button>
-      </div>
+      <FormFooter start={totals.balanced ? undefined : 'Debits and credits must match before you can save.'}>
+        <Button type="button" variant="secondary" onClick={() => router.back()} disabled={submitting}>Cancel</Button>
+        <Button type="submit" loading={submitting} disabled={!totals.balanced}>Create template</Button>
+      </FormFooter>
     </form>
   )
 }

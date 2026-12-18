@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
-import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { GroupCreator } from '@/components/messages/group-creator'
@@ -36,19 +35,13 @@ export default async function NewGroupPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <Link href="/messages" className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary">
-        <ArrowLeft className="h-3 w-3" /> Back to messages
-      </Link>
-
-      <header>
-        <h1 className="text-2xl font-bold text-text-primary">New group</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Create a group with staff and/or occupants. Anyone in the group can post.
-        </p>
-      </header>
-
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: 'Messages', href: '/messages' }, { label: 'New group' }]}
+        title="New group"
+        description="Bring staff and residents into one conversation. Everyone in the group can post."
+      />
       <GroupCreator />
-    </div>
+    </>
   )
 }

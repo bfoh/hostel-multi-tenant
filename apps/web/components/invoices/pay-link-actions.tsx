@@ -1,7 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Link2, Copy, Mail, MessageSquare, ExternalLink, X } from 'lucide-react'
+import { Link2, Copy, Check, ExternalLink } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { CheckboxField } from '@/components/ui/checkbox'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { formatMoney } from '@/lib/format'
 
 interface Props {
   bookingId:       string
@@ -9,10 +16,8 @@ interface Props {
   occupantEmail:   string | null
   occupantPhone:   string | null
   paystackEnabled: boolean
-}
-
-function ghs(pesewas: number) {
-  return `GH₵ ${(pesewas / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
+  /** Full-width trigger (side panels, phone action bar) */
+  block?:          boolean
 }
 
 export function InvoicePayLinkActions({
@@ -21,6 +26,7 @@ export function InvoicePayLinkActions({
   occupantEmail,
   occupantPhone,
   paystackEnabled,
+  block,
 }: Props) {
   const [open, setOpen]       = useState(false)
   const [sendSms, setSendSms] = useState(!!occupantPhone)
@@ -74,139 +80,77 @@ export function InvoicePayLinkActions({
     setOpen(false); setResult(null); setError(null); setOverrideEmail('')
   }
 
+  const sentTo = [result?.smsSent && 'SMS sent', result?.emailSent && 'email sent'].filter(Boolean).join(' · ')
+
   return (
-    <div className="print:hidden">
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 rounded-md bg-success px-3 py-1.5 text-xs font-semibold text-success-fg hover:opacity-90 transition-opacity"
-      >
-        <Link2 className="h-3.5 w-3.5" />
-        Send pay link · {ghs(balance)}
-      </button>
+    <div className={block ? 'w-full print:hidden' : 'print:hidden'}>
+      <Button block={block} leadingIcon={<Link2 />} onClick={() => setOpen(true)}>
+        Send pay link
+      </Button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-text-primary">Send pay link</h3>
-                <p className="mt-0.5 text-xs text-text-tertiary">
-                  Balance due: {ghs(balance)} · Mobile Money · Card · Bank Transfer
-                </p>
-              </div>
-              <button onClick={reset} className="rounded p-1 text-text-tertiary hover:bg-surface-raised" aria-label="Close">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {!result && (
-              <div className="mt-4 space-y-3">
-                <label className="flex items-start gap-2 text-xs text-text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={sendSms}
-                    disabled={!occupantPhone}
-                    onChange={(e) => setSendSms(e.target.checked)}
-                    className="mt-0.5 h-3.5 w-3.5"
-                  />
-                  <span>
-                    <MessageSquare className="mr-1 inline h-3 w-3" />
-                    Send by SMS{' '}
-                    {occupantPhone
-                      ? <span className="text-text-tertiary">to {occupantPhone}</span>
-                      : <span className="text-text-tertiary">— no phone on file</span>}
-                  </span>
-                </label>
-
-                <label className="flex items-start gap-2 text-xs text-text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={sendEmail}
-                    onChange={(e) => setSendEmail(e.target.checked)}
-                    className="mt-0.5 h-3.5 w-3.5"
-                  />
-                  <span>
-                    <Mail className="mr-1 inline h-3 w-3" />
-                    Send by email{' '}
-                    {occupantEmail && !overrideEmail
-                      ? <span className="text-text-tertiary">to {occupantEmail}</span>
-                      : null}
-                  </span>
-                </label>
-
-                {sendEmail && (
-                  <input
+      <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : reset())}>
+        <DialogContent
+          size="sm"
+          title="Send pay link"
+          description={`The guest pays the ${formatMoney(balance)} balance by Mobile Money, card or bank transfer.`}
+        >
+          {!result ? (
+            <div className="flex flex-col gap-4">
+              <CheckboxField
+                checked={sendSms}
+                disabled={!occupantPhone}
+                onCheckedChange={(v) => setSendSms(v === true)}
+                label="Send by SMS"
+                description={occupantPhone ? `To ${occupantPhone}` : 'No phone number on file'}
+              />
+              <CheckboxField
+                checked={sendEmail}
+                onCheckedChange={(v) => setSendEmail(v === true)}
+                label="Send by email"
+                description={occupantEmail && !overrideEmail ? `To ${occupantEmail}` : undefined}
+              />
+              {sendEmail && (
+                <Field label={occupantEmail ? 'Send to a different email' : 'Recipient email'} optional={!!occupantEmail}>
+                  <Input
                     type="email"
                     value={overrideEmail}
                     onChange={(e) => setOverrideEmail(e.target.value)}
-                    placeholder={occupantEmail ? 'Override email (optional)' : 'Recipient email'}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+                    placeholder="name@example.com"
                   />
-                )}
-
-                {error && <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{error}</div>}
-
-                <button
-                  onClick={generate}
-                  disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-                >
-                  {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {loading ? 'Generating…' : `Generate pay link · ${ghs(balance)}`}
-                </button>
+                </Field>
+              )}
+              {error && <Alert tone="danger" title="Couldn’t create the link">{error}</Alert>}
+              <DialogFooter>
+                <Button variant="secondary" onClick={reset}>Cancel</Button>
+                <Button onClick={generate} loading={loading}>
+                  Create link
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <Alert tone="success" title="Pay link ready">
+                {sentTo ? `${sentTo.charAt(0).toUpperCase()}${sentTo.slice(1)}.` : 'Copy the link and share it with the guest.'}
+              </Alert>
+              <div className="flex gap-2">
+                <Input readOnly value={result.url} aria-label="Pay link" onFocus={(e) => e.currentTarget.select()} className="text-[13px]" />
+                <Button variant="secondary" onClick={copy} leadingIcon={copied ? <Check /> : <Copy />}>
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
               </div>
-            )}
-
-            {result && (
-              <div className="mt-4 space-y-3">
-                <div className="rounded-lg border border-success/30 bg-success-subtle px-3 py-2 text-xs text-success">
-                  Pay link ready
-                  {result.smsSent ? ' · SMS sent' : ''}
-                  {result.emailSent ? ' · Email sent' : ''}
-                </div>
-
-                <div className="flex gap-2">
-                  <input
-                    readOnly
-                    value={result.url}
-                    className="flex-1 rounded-md border border-border bg-surface-raised px-2 py-1.5 text-[11px] font-mono"
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                  <button
-                    onClick={copy}
-                    className="flex items-center gap-1 rounded-md border border-border bg-surface-raised px-2 py-1.5 text-xs font-medium"
-                  >
-                    <Copy className="h-3 w-3" />
-                    {copied ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-
-                <div className="flex gap-2">
-                  <a
-                    href={result.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-border bg-surface-raised px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-sunken transition-colors"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Open
-                  </a>
-                  <button
-                    onClick={reset}
-                    className="flex-1 rounded-md bg-brand px-3 py-2 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-                  >
-                    Done
-                  </button>
-                </div>
-
-                <p className="text-[11px] text-text-tertiary">
-                  Payment will record on this invoice automatically once paid. Refresh the page after the customer confirms.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              <p className="text-[13px] text-text-tertiary">
+                The payment is recorded on this invoice automatically. Refresh the page once the guest has paid.
+              </p>
+              <DialogFooter>
+                <Button asChild variant="secondary" leadingIcon={<ExternalLink />}>
+                  <a href={result.url} target="_blank" rel="noopener noreferrer">Open link</a>
+                </Button>
+                <Button onClick={reset}>Done</Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

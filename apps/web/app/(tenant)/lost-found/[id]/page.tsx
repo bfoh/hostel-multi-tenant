@@ -1,19 +1,14 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 import { getLfItemById } from '@/lib/data/lost-found'
 import { LfItemForm } from '@/components/lost-found/lf-item-form'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatusBadge } from '@/components/ui/badge'
+import { FormPage } from '@/components/ui/form-layout'
+import { formatDate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'Lost & Found Item' }
-
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  unclaimed: { label: 'Unclaimed', cls: 'bg-warning/10 text-warning' },
-  claimed:   { label: 'Claimed',   cls: 'bg-success/10 text-success' },
-  disposed:  { label: 'Disposed',  cls: 'bg-surface-raised text-text-tertiary' },
-  donated:   { label: 'Donated',   cls: 'bg-brand/10 text-brand' },
-}
+export const metadata: Metadata = { title: 'Lost and found item' }
 
 export default async function LfItemDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -27,40 +22,24 @@ export default async function LfItemDetailPage({ params }: { params: Promise<{ i
 
   if (!item) notFound()
 
-  const badge = STATUS_BADGE[item.status]
+  // The description is a sentence; use its first clause as the title.
+  const title = item.description.split(/[.,;\n]/)[0].trim().slice(0, 80) || 'Item'
+  const facts = [
+    item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : null,
+    item.found_date ? `Found ${formatDate(item.found_date)}` : null,
+    item.found_location,
+    item.occupant ? `Belongs to ${item.occupant.first_name} ${item.occupant.last_name}` : null,
+    item.claimed_by ? `Collected by ${item.claimed_by}${item.claimed_at ? ` on ${formatDate(item.claimed_at)}` : ''}` : null,
+  ].filter(Boolean).join(' · ')
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/lost-found" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Lost &amp; Found
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm text-text-primary truncate">{item.description.slice(0, 40)}{item.description.length > 40 ? '…' : ''}</span>
-      </div>
-
-      <div className="flex items-start gap-3">
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold text-text-primary line-clamp-2">{item.description}</h1>
-          <div className="mt-2 flex items-center gap-2 flex-wrap">
-            <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${badge.cls}`}>{badge.label}</span>
-            <span className="text-xs text-text-tertiary capitalize">{item.category}</span>
-            <span className="text-xs text-text-tertiary">Found {item.found_date}</span>
-            {item.found_location && <span className="text-xs text-text-tertiary">· {item.found_location}</span>}
-          </div>
-          {item.occupant && (
-            <p className="mt-1 text-sm text-text-secondary">
-              Linked to: <span className="font-medium text-text-primary">{item.occupant.first_name} {item.occupant.last_name}</span>
-            </p>
-          )}
-          {item.claimed_by && (
-            <p className="mt-1 text-sm text-text-secondary">
-              Claimed by: <span className="font-medium text-text-primary">{item.claimed_by}</span>
-              {item.claimed_at && <span className="text-text-tertiary"> on {item.claimed_at.slice(0, 10)}</span>}
-            </p>
-          )}
-        </div>
-      </div>
+    <FormPage>
+      <PageHeader
+        title={title}
+        meta={<StatusBadge status={item.status} />}
+        description={facts}
+        breadcrumbs={[{ label: 'Lost and found', href: '/lost-found' }, { label: title }]}
+      />
 
       <LfItemForm
         occupants={occupants ?? []}
@@ -78,6 +57,6 @@ export default async function LfItemDetailPage({ params }: { params: Promise<{ i
           notes:          item.notes,
         }}
       />
-    </div>
+    </FormPage>
   )
 }

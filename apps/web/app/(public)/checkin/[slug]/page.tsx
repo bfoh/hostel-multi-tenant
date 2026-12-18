@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SelfCheckinFlow } from '@/components/public/self-checkin-flow'
 import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
+import { BedDouble, Phone } from 'lucide-react'
+import { PropertyShell, PropertyCard } from '@/components/public/property-shell'
 
 export const dynamic = 'force-dynamic'
 
@@ -99,7 +101,7 @@ export default async function SelfCheckinPage({ params }: { params: Promise<{ sl
     arr.sort(
       (a, b) =>
         (a.block ?? '').localeCompare(b.block ?? '') ||
-        a.room_number.localeCompare(b.room_number, undefined, { numeric: true })
+        (a.room_number ?? '').localeCompare(b.room_number ?? '', undefined, { numeric: true })
     )
   }
 
@@ -118,45 +120,36 @@ export default async function SelfCheckinPage({ params }: { params: Promise<{ sl
     .filter((c) => c.available > 0)
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] px-4 py-6 sm:py-10">
-      <div className="mx-auto max-w-md">
-        <div className="mb-6 flex items-center gap-3">
-          {tenant.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={tenant.logo_url} alt="" className="h-12 w-12 rounded-full object-cover" />
-          ) : (
-            <div
-              className="h-12 w-12 rounded-full"
-              style={{ background: tenant.primary_color ?? '#7A3B2E' }}
-            />
-          )}
-          <div>
-            <h1 className="text-text-primary text-lg font-bold">{tenant.name}</h1>
-            <p className="text-text-secondary text-xs">Self check-in</p>
-          </div>
-        </div>
-
-        {categories.length === 0 ? (
-          <div className="border-border bg-surface rounded-xl border p-6 text-center">
-            <p className="text-text-primary font-medium">No rooms available right now</p>
-            <p className="text-text-secondary mt-1 text-sm">Please speak to the front desk.</p>
+    <PropertyShell
+      tenant={tenant}
+      title="Self check-in"
+      description="Four short steps: your details, your room, your Ghana Card, then payment."
+    >
+      {categories.length === 0 ? (
+        <PropertyCard>
+          <div className="py-4 text-center">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-prop-soft text-prop-text" aria-hidden="true">
+              <BedDouble className="h-6 w-6" />
+            </span>
+            <h2 className="mt-4 font-display text-[20px] font-bold text-bd-ink">No rooms free right now</h2>
+            <p className="mx-auto mt-1 max-w-sm text-[15px] leading-relaxed text-bd-slate">
+              Please speak to the front desk and they will help you.
+            </p>
             {tenant.contact_phone && (
-              <a
-                href={`tel:${tenant.contact_phone}`}
-                className="text-brand mt-3 inline-block text-sm font-medium"
-              >
+              <a href={`tel:${tenant.contact_phone}`} className="prop-btn prop-ring mt-5">
+                <Phone className="h-4 w-4" aria-hidden="true" />
                 Call {tenant.contact_phone}
               </a>
             )}
           </div>
-        ) : (
-          <SelfCheckinFlow
-            rateOverrides={rateOverrides}
-            tenant={{ slug: tenant.slug, name: tenant.name }}
-            categories={categories}
-          />
-        )}
-      </div>
-    </div>
+        </PropertyCard>
+      ) : (
+        <SelfCheckinFlow
+          rateOverrides={rateOverrides}
+          tenant={{ slug: tenant.slug, name: tenant.name }}
+          categories={categories}
+        />
+      )}
+    </PropertyShell>
   )
 }

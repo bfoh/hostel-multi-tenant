@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { brandShades, hslToRgb } from '@/lib/color/brand-tokens'
+import { Check } from 'lucide-react'
 
 // ── Color math ────────────────────────────────────────────────────────────────
 
@@ -43,19 +43,20 @@ function generateShades(h: number, s: number): string[] {
 
 // ── Preset palette ────────────────────────────────────────────────────────────
 
-const PRESETS = [
-  // Blues / navies
-  '#1B4F72', '#1A5276', '#1F618D', '#154360',
-  // Teals / greens
-  '#0E6B5E', '#1C6458', '#117A65', '#0E8D6F',
-  // Purples
-  '#7B2D8B', '#6C3483', '#76448A', '#5B2C6F',
-  // Reds / earthy
-  '#B8251A', '#922B21', '#C0392B', '#7B241C',
-  // Amber / gold
-  '#C47A1E', '#B7770D', '#D4AC0D', '#9A7D0A',
-  // Slate / dark
-  '#2E4057', '#2C3E50', '#1C2833', '#17202A',
+// Twelve clearly different hues, all dark enough for white text on buttons.
+const PRESETS: { hex: string; name: string }[] = [
+  { hex: '#173B42', name: 'Deep teal' },
+  { hex: '#0E6B5E', name: 'Teal' },
+  { hex: '#1E6B3A', name: 'Forest green' },
+  { hex: '#1F618D', name: 'Ocean blue' },
+  { hex: '#1B2A4E', name: 'Navy' },
+  { hex: '#3D3A9E', name: 'Indigo' },
+  { hex: '#6C3483', name: 'Plum' },
+  { hex: '#9B2257', name: 'Berry' },
+  { hex: '#B8251A', name: 'Brick red' },
+  { hex: '#A4471B', name: 'Rust' },
+  { hex: '#8A5A00', name: 'Amber' },
+  { hex: '#2C3E50', name: 'Charcoal' },
 ]
 
 // ── Slider component ──────────────────────────────────────────────────────────
@@ -140,126 +141,143 @@ export function ColorPickerField({ value, onChange }: ColorPickerFieldProps) {
   }
 
   const shades      = generateShades(hue, sat)
-  // What the app will actually do with this colour: the contrast guard picks
-  // white or dark text for buttons, so show that honestly in the preview.
-  const guard       = brandShades(value || hslToHex(hue, sat, lit))
-  const previewBg   = `rgb(${hslToRgb(guard.fill).join(' ')})`
-  const previewFg   = `rgb(${guard.fg.join(' ')})`
   const currentHex  = hslToHex(hue, sat, lit)
   const pureHue     = hslToHex(hue, 100, 50)
 
+  const [custom, setCustom] = useState(false)
+
   return (
-    <div className="space-y-5 rounded-lg border border-border bg-surface p-4">
+    <div className="space-y-4 rounded-lg border border-border bg-surface p-4">
 
-      {/* ── Sliders ─────────────────────────────────────────────── */}
-      <div className="space-y-3">
-        <ColorSlider
-          label="Hue"
-          value={hue} min={0} max={360}
-          background="linear-gradient(to right,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)"
-          thumbColor={pureHue}
-          pct={hue / 360 * 100}
-          onChange={h => { setHue(h); apply(h, sat, lit) }}
-        />
-        <ColorSlider
-          label="Saturation"
-          value={sat} min={0} max={100}
-          background={`linear-gradient(to right,${hslToHex(hue,0,lit)},${hslToHex(hue,100,lit)})`}
-          thumbColor={currentHex}
-          pct={sat}
-          onChange={s => { setSat(s); apply(hue, s, lit) }}
-        />
-        <ColorSlider
-          label="Lightness"
-          value={lit} min={5} max={92}
-          background={`linear-gradient(to right,#111,${pureHue},#fff)`}
-          thumbColor={currentHex}
-          pct={(lit - 5) / 87 * 100}
-          onChange={l => { setLit(l); apply(hue, sat, l) }}
-        />
-      </div>
-
-      {/* ── Monochromatic shades ─────────────────────────────────── */}
+      {/* ── Suggested colours (most owners stop here) ─────────────── */}
       <div>
-        <p className="mb-2 text-xs font-medium text-text-secondary" id="cp-shades">Shades</p>
-        <div className="grid grid-cols-9 gap-1.5" role="group" aria-labelledby="cp-shades">
-          {shades.map((shade, i) => {
-            const isActive = value.toLowerCase() === shade.toLowerCase()
-            return (
-              <button
-                key={i}
-                type="button"
-                title={shade}
-                onClick={() => {
-                  const hsl = hexToHsl(shade)
-                  if (hsl) { setHue(hsl[0]); setSat(hsl[1]); setLit(hsl[2]) }
-                  setHex(shade)
-                  onChange(shade)
-                }}
-                aria-label={`Use ${shade}`}
-                aria-pressed={isActive}
-                className={`aspect-square min-h-8 rounded-md ring-1 ring-inset ring-black/10 transition-shadow ${
-                  isActive ? 'outline outline-2 outline-offset-2 outline-text-primary' : 'hover:ring-black/30'
-                }`}
-                style={{ backgroundColor: shade }}
-              />
-            )
-          })}
-        </div>
-        <div className="mt-1.5 flex justify-between px-0.5" aria-hidden="true">
-          <span className="text-xs text-text-tertiary">Darker</span>
-          <span className="text-xs text-text-tertiary">Lighter</span>
-        </div>
-      </div>
-
-      {/* ── Suggested presets ────────────────────────────────────── */}
-      <div>
-        <p className="mb-2 text-xs font-medium text-text-secondary" id="cp-suggested">Suggested</p>
-        <div className="grid grid-cols-8 gap-1.5" role="group" aria-labelledby="cp-suggested">
-          {PRESETS.map((c) => {
+        <p className="mb-2 text-[13px] font-medium text-text-secondary" id="cp-suggested">Pick a colour</p>
+        <div className="grid grid-cols-6 gap-2 sm:grid-cols-12" role="group" aria-labelledby="cp-suggested">
+          {PRESETS.map(({ hex: c, name }) => {
             const isActive = value.toLowerCase() === c.toLowerCase()
             return (
               <button
                 key={c}
                 type="button"
-                title={c}
+                title={name}
                 onClick={() => onChange(c)}
-                aria-label={`Use ${c}`}
+                aria-label={name}
                 aria-pressed={isActive}
-                className={`aspect-square min-h-8 rounded-md ring-1 ring-inset ring-black/10 transition-shadow ${
-                  isActive ? 'outline outline-2 outline-offset-2 outline-text-primary' : 'hover:ring-black/30'
+                className={`flex aspect-square min-h-11 items-center justify-center rounded-md text-white ring-1 ring-inset ring-black/10 transition-shadow ${
+                  isActive ? 'outline outline-2 outline-offset-2 outline-text-primary' : 'hover:ring-black/40'
                 }`}
                 style={{ backgroundColor: c }}
-              />
+              >
+                {isActive && <Check className="size-5 drop-shadow" aria-hidden="true" />}
+              </button>
             )
           })}
         </div>
       </div>
 
-      {/* ── Hex input + preview ──────────────────────────────────── */}
-      <div className="flex items-center gap-2 border-t border-border-muted pt-4">
+      {/* ── Current colour + Custom toggle ───────────────────────── */}
+      <div className="flex items-center gap-3 border-t border-border-muted pt-4">
         <div
-          className="h-10 w-10 shrink-0 rounded-md ring-1 ring-inset ring-black/10"
-          style={{ backgroundColor: currentHex }}
+          className="size-10 shrink-0 rounded-md ring-1 ring-inset ring-black/10"
+          style={{ backgroundColor: value || currentHex }}
           aria-hidden="true"
         />
-        <input
-          aria-label="Hex colour code"
-          className="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 font-mono text-base text-text-primary placeholder:text-text-placeholder transition-[border-color,box-shadow] focus:border-brand-text focus:outline-none focus:ring-[3px] focus:ring-brand-text/20 md:text-sm"
-          value={hex}
-          onChange={e => handleHexInput(e.target.value)}
-          placeholder="#1B4F72"
-          maxLength={7}
-          spellCheck={false}
-        />
-        <div
-          className="flex h-10 shrink-0 items-center rounded-md px-3 text-[13px] font-semibold"
-          style={{ backgroundColor: previewBg, color: previewFg }}
-          aria-hidden="true"
-        >
-          Book now
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-text-secondary">
+            Your colour{PRESETS.find((p) => p.hex.toLowerCase() === (value || currentHex).toLowerCase()) ? `: ${PRESETS.find((p) => p.hex.toLowerCase() === (value || currentHex).toLowerCase())!.name}` : ''}
+          </p>
+          <p className="font-mono text-sm text-text-primary">{(value || currentHex).toUpperCase()}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setCustom((v) => !v)}
+          aria-expanded={custom}
+          aria-controls="cp-custom"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised md:min-h-9"
+        >
+          Custom colour
+          <svg className={`size-4 transition-transform ${custom ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
       </div>
+
+      {custom && (
+        <div id="cp-custom" className="space-y-5 border-t border-border-muted pt-4">
+          {/* ── Exact code ─────────────────────────────────────────── */}
+          <div>
+            <label htmlFor="cp-hex" className="mb-1.5 block text-[13px] font-medium text-text-secondary">Colour code</label>
+            <input
+              id="cp-hex"
+              className="h-11 w-full rounded-md border border-border-input bg-surface px-3 font-mono text-base text-text-primary placeholder:text-text-placeholder transition-[border-color,box-shadow] focus:border-brand-text focus:outline-none focus:ring-[3px] focus:ring-brand-text/20 md:h-9 md:text-sm"
+              value={hex}
+              onChange={e => handleHexInput(e.target.value)}
+              placeholder="e.g. #1B4F72"
+              maxLength={7}
+              spellCheck={false}
+            />
+          </div>
+
+          {/* ── Sliders ─────────────────────────────────────────────── */}
+          <div className="space-y-3">
+            <ColorSlider
+              label="Hue"
+              value={hue} min={0} max={360}
+              background="linear-gradient(to right,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)"
+              thumbColor={pureHue}
+              pct={hue / 360 * 100}
+              onChange={h => { setHue(h); apply(h, sat, lit) }}
+            />
+            <ColorSlider
+              label="Saturation"
+              value={sat} min={0} max={100}
+              background={`linear-gradient(to right,${hslToHex(hue,0,lit)},${hslToHex(hue,100,lit)})`}
+              thumbColor={currentHex}
+              pct={sat}
+              onChange={s => { setSat(s); apply(hue, s, lit) }}
+            />
+            <ColorSlider
+              label="Lightness"
+              value={lit} min={5} max={92}
+              background={`linear-gradient(to right,#111,${pureHue},#fff)`}
+              thumbColor={currentHex}
+              pct={(lit - 5) / 87 * 100}
+              onChange={l => { setLit(l); apply(hue, sat, l) }}
+            />
+          </div>
+
+          {/* ── Monochromatic shades ─────────────────────────────────── */}
+          <div>
+            <p className="mb-2 text-[13px] font-medium text-text-secondary" id="cp-shades">Shades of this colour</p>
+            <div className="grid grid-cols-9 gap-1.5" role="group" aria-labelledby="cp-shades">
+              {shades.map((shade, i) => {
+                const isActive = value.toLowerCase() === shade.toLowerCase()
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    title={shade}
+                    onClick={() => {
+                      const hsl = hexToHsl(shade)
+                      if (hsl) { setHue(hsl[0]); setSat(hsl[1]); setLit(hsl[2]) }
+                      setHex(shade)
+                      onChange(shade)
+                    }}
+                    aria-label={`Use ${shade}`}
+                    aria-pressed={isActive}
+                    className={`aspect-square min-h-8 rounded-md ring-1 ring-inset ring-black/10 transition-shadow ${
+                      isActive ? 'outline outline-2 outline-offset-2 outline-text-primary' : 'hover:ring-black/30'
+                    }`}
+                    style={{ backgroundColor: shade }}
+                  />
+                )
+              })}
+            </div>
+            <div className="mt-1.5 flex justify-between px-0.5" aria-hidden="true">
+              <span className="text-xs text-text-tertiary">Darker</span>
+              <span className="text-xs text-text-tertiary">Lighter</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -4,6 +4,8 @@ import { headers } from 'next/headers'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { CalendarSyncClient, type SyncRoom } from '@/components/settings/calendar-sync-client'
 import { exportUrl, FEED_COLUMNS } from '@/lib/ical/settings'
+import { PageHeader } from '@/components/ui/page-header'
+import { Alert } from '@/components/ui/feedback'
 
 export const metadata: Metadata = { title: 'Calendar sync' }
 
@@ -15,9 +17,9 @@ export default async function CalendarSyncPage() {
   const role = (await headers()).get('x-tenant-role')
   if (role !== 'owner' && role !== 'manager') {
     return (
-      <div className="max-w-3xl">
-        <h1 className="text-2xl font-bold text-text-primary">Calendar sync</h1>
-        <p className="mt-2 text-sm text-text-secondary">Only owners and managers can link other sites&apos; calendars.</p>
+      <div>
+        <PageHeader title="Calendar sync" description="Keep each room's calendar in step with Airbnb, Booking.com and other sites." />
+        <Alert tone="neutral">Only owners and managers can link other sites&apos; calendars.</Alert>
       </div>
     )
   }
@@ -31,32 +33,31 @@ export default async function CalendarSyncPage() {
   ])
 
   const header = (
-    <div>
-      <h1 className="text-2xl font-bold text-text-primary">Calendar sync</h1>
-      <p className="mt-0.5 text-sm text-text-secondary">
-        Listed on Airbnb, Booking.com or another site too? Link each room&apos;s calendars both ways, so a room booked on one site can&apos;t be booked on another.
-      </p>
-    </div>
+    <PageHeader
+      className="mb-0"
+      title="Calendar sync"
+      description="Listed on Airbnb, Booking.com or another site too? Link each room's calendars both ways, so a room booked on one site can't be booked on another."
+    />
   )
 
   if (connect.data?.inventory_source === 'external') {
     return (
-      <div className="space-y-6 max-w-3xl">
+      <div className="flex flex-col gap-6">
         {header}
-        <p className="rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm text-text-secondary">
+        <Alert tone="info" title="Your own system manages availability">
           {connect.data.system_name || 'Your own booking system'} decides which rooms are free on Beddilo (see{' '}
-          <Link href="/settings/integrations" className="font-medium text-brand hover:underline">Integrations</Link>
+          <Link href="/settings/integrations" className="font-medium text-brand-text underline underline-offset-4">Integrations</Link>
           ), so connect the other sites to it instead.
-        </p>
+        </Alert>
       </div>
     )
   }
 
   if (feeds.error || exportsRes.error) {
     return (
-      <div className="space-y-6 max-w-3xl">
+      <div className="flex flex-col gap-6">
         {header}
-        <p className="rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm text-text-secondary">Calendar sync is being set up. Try again shortly.</p>
+        <Alert tone="warning">Calendar sync is being set up. Try again shortly.</Alert>
       </div>
     )
   }
@@ -79,7 +80,7 @@ export default async function CalendarSyncPage() {
     .sort((a, b) => a.sort - b.sort || a.roomType.localeCompare(b.roomType) || a.label.localeCompare(b.label, undefined, { numeric: true }))
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="flex flex-col gap-6">
       {header}
       <CalendarSyncClient rooms={list} />
     </div>

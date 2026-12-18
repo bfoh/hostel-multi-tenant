@@ -1,40 +1,29 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft, HardHat, MapPin, Clock, Calendar, DollarSign, AlertTriangle } from 'lucide-react'
 
 import { getMaintenanceById, getContractors } from '@/lib/data/maintenance'
 import { getThread } from '@/lib/maintenance/messages'
-import { formatDate, formatGHS } from '@/lib/utils'
+import { formatDate, formatDateTime } from '@/lib/format'
 import { MaintenanceEditPanel } from '@/components/maintenance/maintenance-edit-panel'
 import { ConversationView } from '@/components/maintenance/conversation-view'
+import { PageHeader } from '@/components/ui/page-header'
+import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DescriptionList } from '@/components/ui/description-list'
+import { Money } from '@/components/ui/money'
+import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'Work Order' }
-
-const PRIORITY_STYLES: Record<string, string> = {
-  low:    'bg-surface-sunken text-text-secondary border-border',
-  medium: 'bg-brand-subtle text-brand border-brand/20',
-  high:   'bg-warning-subtle text-warning-fg border-warning/20',
-  urgent: 'bg-danger text-white border-danger',
-}
-
-const STATUS_STYLES: Record<string, string> = {
-  open:        'bg-warning-subtle text-warning-fg border-warning/20',
-  in_progress: 'bg-brand-subtle text-brand border-brand/20',
-  on_hold:     'bg-surface-sunken text-text-secondary border-border',
-  completed:   'bg-success-subtle text-success border-success/20',
-  cancelled:   'bg-danger-subtle text-danger border-danger/20',
-}
+export const metadata: Metadata = { title: 'Work order' }
 
 const CATEGORY_LABELS: Record<string, string> = {
   plumbing:     'Plumbing',
   electrical:   'Electrical',
-  hvac:         'HVAC / Ventilation',
+  hvac:         'Air conditioning and ventilation',
   structural:   'Structural',
   furniture:    'Furniture',
   appliance:    'Appliance',
   cleaning:     'Cleaning',
-  pest_control: 'Pest Control',
+  pest_control: 'Pest control',
   security:     'Security',
   other:        'Other',
 }
@@ -56,206 +45,130 @@ export default async function MaintenanceDetailPage({
 
   const room       = Array.isArray(req.room)       ? req.room[0]       : req.room
   const contractor = Array.isArray(req.contractor) ? req.contractor[0] : req.contractor
+  const roomLabel  = room
+    ? `Room ${room.room_number}${room.block && !String(room.room_number).startsWith(room.block) ? `, Block ${room.block}` : ''}`
+    : 'Common area'
+  const category   = CATEGORY_LABELS[req.category] ?? req.category ?? 'Other'
+  const overBy     = req.actual_cost != null && req.estimated_cost != null ? req.actual_cost - req.estimated_cost : null
+
+  // Every step shows, so the card reads as progress: done steps get a time,
+  // the rest stay hollow with "Not yet".
+  const timeline = [
+    { label: 'Reported', date: req.created_at as string | null },
+    { label: 'Contractor assigned', date: req.assigned_at as string | null },
+    { label: 'Resolved', date: req.resolved_at as string | null },
+  ]
 
   return (
-    <div className="space-y-6">
-      {/* ── Breadcrumb ───────────────────────────────────────────────── */}
-      <div className="flex items-center gap-3">
-        <Link
-          href="/maintenance"
-          className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" /> Maintenance
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm text-text-primary truncate">{req.title}</span>
-      </div>
-
-      {/* ── Header ───────────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-text-tertiary font-mono">{req.ref_number}</span>
-            {req.priority === 'urgent' && (
-              <AlertTriangle className="h-4 w-4 text-danger" />
-            )}
-            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${STATUS_STYLES[req.status] ?? ''}`}>
-              {req.status.replace('_', ' ')}
-            </span>
-            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${PRIORITY_STYLES[req.priority] ?? ''}`}>
-              {req.priority}
-            </span>
-          </div>
-          <h1 className="mt-2 text-2xl font-bold text-text-primary">{req.title}</h1>
-          {req.description && (
-            <p className="mt-1 text-sm text-text-secondary">{req.description}</p>
-          )}
-        </div>
-      </div>
-
-      {/* ── Conversation thread ──────────────────────────────────── */}
-      <ConversationView
-        requestId={req.id}
-        tenantId={req.tenant_id}
-        initialThread={thread}
-        initialStatus={req.status}
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Maintenance', href: '/maintenance' }, { label: req.ref_number }]}
+        title={req.title}
+        meta={
+          <>
+            <StatusBadge status={req.status} size="md" />
+            <PriorityIndicator level={req.priority} />
+          </>
+        }
+        description={
+          <>
+            <span className="font-mono text-[13px]">{req.ref_number}</span> · {roomLabel} · {category} · Reported {formatDate(req.created_at)}
+          </>
+        }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* ── Left — details ───────────────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-4">
-
-          {/* Info grid */}
-          <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-text-primary">Details</h2>
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <div>
-                <dt className="text-xs text-text-tertiary mb-0.5">Category</dt>
-                <dd className="font-medium text-text-primary">{CATEGORY_LABELS[req.category] ?? req.category}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-text-tertiary mb-0.5">Room</dt>
-                <dd className="font-medium text-text-primary flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-text-tertiary" />
-                  {room
-                    ? `Room ${room.room_number}${room.block ? `, Block ${room.block}` : ''}`
-                    : <span className="text-text-tertiary">Not specified</span>
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-text-tertiary mb-0.5">Contractor</dt>
-                <dd className="font-medium text-text-primary flex items-center gap-1">
-                  <HardHat className="h-3.5 w-3.5 text-text-tertiary" />
-                  {contractor
-                    ? <span>{contractor.name}{contractor.phone ? ` · ${contractor.phone}` : ''}</span>
-                    : <span className="text-text-tertiary">Unassigned</span>
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-text-tertiary mb-0.5">Scheduled</dt>
-                <dd className="font-medium text-text-primary flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5 text-text-tertiary" />
-                  {req.scheduled_date
-                    ? formatDate(req.scheduled_date)
-                    : <span className="text-text-tertiary">Not set</span>
-                  }
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* Cost */}
-          <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="text-sm font-semibold text-text-primary mb-4">Cost</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-lg bg-surface-sunken px-4 py-3">
-                <p className="text-xs text-text-tertiary">Estimated</p>
-                <p className="mt-1 text-lg font-bold text-text-primary currency-amount">
-                  {req.estimated_cost != null ? formatGHS(req.estimated_cost) : '—'}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-sunken px-4 py-3">
-                <p className="text-xs text-text-tertiary">Actual</p>
-                <p className={`mt-1 text-lg font-bold currency-amount ${req.actual_cost != null ? 'text-text-primary' : 'text-text-disabled'}`}>
-                  {req.actual_cost != null ? formatGHS(req.actual_cost) : '—'}
-                </p>
-              </div>
-            </div>
-            {req.actual_cost != null && req.estimated_cost != null && (
-              <p className={`mt-2 text-xs ${req.actual_cost > req.estimated_cost ? 'text-danger' : 'text-success'}`}>
-                {req.actual_cost > req.estimated_cost
-                  ? `Over budget by ${formatGHS(req.actual_cost - req.estimated_cost)}`
-                  : `Under budget by ${formatGHS(req.estimated_cost - req.actual_cost)}`
-                }
-              </p>
-            )}
-          </div>
-
-          {/* Notes */}
-          {req.notes && (
-            <div className="rounded-xl border border-border bg-surface p-5">
-              <h2 className="text-sm font-semibold text-text-primary mb-2">Notes</h2>
-              <p className="text-sm text-text-secondary whitespace-pre-line">{req.notes}</p>
-            </div>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {req.description && req.description.trim() !== `${req.title}.` && req.description.trim() !== req.title && (
+            <Card>
+              <CardHeader><CardTitle as="h2">What was reported</CardTitle></CardHeader>
+              <CardContent>
+                <p className="whitespace-pre-line text-sm leading-6 text-text-primary">{req.description}</p>
+              </CardContent>
+            </Card>
           )}
 
-          {/* Timeline */}
-          <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="text-sm font-semibold text-text-primary mb-4">Timeline</h2>
-            <ol className="space-y-3">
-              <TimelineItem
-                label="Reported"
-                date={req.created_at}
-                icon={<Clock className="h-3.5 w-3.5" />}
-                active
-              />
-              {req.assigned_at && (
-                <TimelineItem
-                  label="Assigned to contractor"
-                  date={req.assigned_at}
-                  icon={<HardHat className="h-3.5 w-3.5" />}
-                  active
-                />
-              )}
-              {req.resolved_at && (
-                <TimelineItem
-                  label="Resolved"
-                  date={req.resolved_at}
-                  icon={<DollarSign className="h-3.5 w-3.5" />}
-                  active
-                />
-              )}
-            </ol>
-          </div>
+          <ConversationView
+            requestId={req.id}
+            tenantId={req.tenant_id}
+            initialThread={thread}
+            initialStatus={req.status}
+          />
         </div>
 
-        {/* ── Right — edit panel ───────────────────────────────────── */}
-        <div>
-          <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="text-sm font-semibold text-text-primary mb-4">Update work order</h2>
-            <MaintenanceEditPanel
-              requestId={id}
-              currentStatus={req.status}
-              currentPriority={req.priority}
-              currentContractorId={req.contractor_id}
-              currentActualCost={req.actual_cost}
-              currentNotes={req.notes}
-              currentScheduled={req.scheduled_date}
-              contractors={contractors}
-            />
-          </div>
-        </div>
+        <aside className="flex min-w-0 flex-col gap-4" aria-label="Work order details">
+          {/* Read-only facts the form below doesn't hold, plus progress. */}
+          <Card>
+            <CardHeader><CardTitle as="h2">Summary</CardTitle></CardHeader>
+            <CardContent className="flex flex-col gap-5">
+              <DescriptionList
+                items={[
+                  { label: 'Where', value: roomLabel },
+                  { label: 'Category', value: category },
+                  { label: 'Estimate', value: req.estimated_cost != null ? <Money value={req.estimated_cost} /> : <span className="text-text-tertiary">None</span> },
+                  ...(overBy != null && overBy !== 0
+                    ? [{
+                        label: 'Against estimate',
+                        value: (
+                          <span className={cn('font-medium', overBy > 0 ? 'text-danger' : 'text-success')}>
+                            <Money value={Math.abs(overBy)} /> {overBy > 0 ? 'over' : 'under'}
+                          </span>
+                        ),
+                      }]
+                    : []),
+                  ...(contractor?.phone
+                    ? [{
+                        label: 'Contractor phone',
+                        value: <a href={`tel:${contractor.phone}`} className="font-medium text-brand-text underline-offset-4 hover:underline">{contractor.phone}</a>,
+                      }]
+                    : []),
+                ]}
+              />
+
+              <div className="border-t border-border pt-4">
+                <h3 className="mb-3 text-[13px] font-medium text-text-secondary">Progress</h3>
+                <ol className="flex flex-col">
+                  {timeline.map((t, i) => {
+                    const last = i === timeline.length - 1
+                    return (
+                      <li key={t.label} className="relative flex gap-3 pb-4 last:pb-0">
+                        {!last && <span className="absolute left-[4px] top-3 h-full w-px bg-border" aria-hidden="true" />}
+                        <span
+                          className={cn(
+                            'relative mt-1 size-[9px] shrink-0 rounded-full',
+                            t.date ? 'bg-brand' : 'border border-border-strong bg-surface',
+                          )}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className={cn('text-sm leading-5', t.date ? 'font-medium text-text-primary' : 'text-text-tertiary')}>{t.label}</p>
+                          <p className="text-[13px] leading-[18px] text-text-tertiary">{t.date ? formatDateTime(t.date) : 'Not yet'}</p>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle as="h2">Update</CardTitle></CardHeader>
+            <CardContent>
+              <MaintenanceEditPanel
+                requestId={id}
+                currentStatus={req.status}
+                currentPriority={req.priority}
+                currentContractorId={req.contractor_id}
+                currentActualCost={req.actual_cost}
+                currentNotes={req.notes}
+                currentScheduled={req.scheduled_date}
+                contractors={contractors}
+              />
+            </CardContent>
+          </Card>
+        </aside>
       </div>
     </div>
-  )
-}
-
-function TimelineItem({
-  label,
-  date,
-  icon,
-  active,
-}: {
-  label: string
-  date: string
-  icon: React.ReactNode
-  active?: boolean
-}) {
-  return (
-    <li className="flex items-start gap-3">
-      <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-        active
-          ? 'border-brand/20 bg-brand-subtle text-brand'
-          : 'border-border bg-surface-raised text-text-tertiary'
-      }`}>
-        {icon}
-      </span>
-      <div>
-        <p className="text-sm font-medium text-text-primary">{label}</p>
-        <p className="text-xs text-text-tertiary">{formatDate(date)}</p>
-      </div>
-    </li>
   )
 }

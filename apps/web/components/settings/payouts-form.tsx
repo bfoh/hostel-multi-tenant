@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, CheckCircle2, AlertTriangle, Landmark } from 'lucide-react'
+import { Loader2, CheckCircle2, Landmark } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { Badge } from '@/components/ui/badge'
+import { DescriptionList } from '@/components/ui/description-list'
+import { FormSection } from '@/components/ui/form-layout'
+import { toast } from '@/components/ui/toaster'
+import { formatDate } from '@/lib/format'
+import { SettingsCard } from './settings-card'
 
 import { PendingChangeNotice, type PendingChange } from './pending-change'
 
@@ -44,7 +54,7 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
 
   const [saving, setSaving]             = useState(false)
   const [saveError, setSaveError]       = useState<string | null>(null)
-  const [saveSuccess, setSaveSuccess]   = useState(false)
+  const [editing, setEditing]           = useState(false)
 
   // Load banks once
   useEffect(() => {
@@ -107,7 +117,6 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     setSaveError(null)
-    setSaveSuccess(false)
 
     if (!bankCode || !accountNumber || effectiveName.length < 2) {
       setSaveError('Select a bank, enter the account number, and provide the account holder name.')
@@ -129,7 +138,8 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
       })
       const json = await res.json()
       if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Save failed')
-      setSaveSuccess(!json.pending)
+      if (!json.pending) toast.success('Payout account saved', 'Online payments are live.')
+      setEditing(false)
       router.refresh()
     } catch (e: any) {
       setSaveError(e.message)
@@ -138,39 +148,12 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
     }
   }
 
+  const inactive = !!(initial.paystack_status && !initial.paystack_status.active)
+  const showForm = canEdit && !pending && (!initial.connected || editing)
+  const last4 = initial.account_number?.slice(-4)
+
   return (
-    <form onSubmit={handleSave} className="space-y-5">
-      {/* Current status */}
-      {initial.connected && (
-        <div className="flex items-start gap-3 rounded-xl border border-success/30 bg-success/5 p-4">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
-          <div className="text-sm">
-            <p className="font-medium text-text-primary">Payouts connected</p>
-            <p className="text-text-secondary">
-              {initial.settlement_bank} •••• {initial.account_number?.slice(-4)} — {initial.account_name}
-            </p>
-            {initial.paystack_status && !initial.paystack_status.active && (
-              <p className="mt-1 text-xs text-danger">
-                Paystack reports this subaccount is inactive. Update the details below.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {!initial.connected && (
-        <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
-          <div className="text-sm">
-            <p className="font-medium text-text-primary">Payouts not configured</p>
-            <p className="text-text-secondary">
-              Online guest payments are disabled until you connect a bank account.
-              Funds settle straight to the account below — the platform takes no cut of transactions.
-            </p>
-          </div>
-        </div>
-      )}
-
+    <div className="flex flex-col gap-6">
       {pending && (
         <PendingChangeNotice
           pending={pending}
@@ -183,105 +166,133 @@ export function PayoutsForm({ initial, canEdit }: { initial: PayoutsState; canEd
         />
       )}
 
-      {!canEdit && (
-        <p className="text-sm text-text-secondary">Only the owner can change the payout account.</p>
-      )}
-
-      {canEdit && !pending && (
-        <>
-      {/* Bank picker */}
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-text-primary">Bank</label>
-        <select
-          value={bankCode}
-          onChange={(e) => setBankCode(e.target.value)}
-          disabled={banksLoading}
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand disabled:opacity-60"
+      {initial.connected ? (
+        <SettingsCard
+          hint={!canEdit ? 'Only the owner can change the payout account.' : 'Paystack settles to this account the next working day.'}
+          footer={canEdit && !pending && !editing ? (
+            <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+              Change payout account
+            </Button>
+          ) : undefined}
         >
-          <option value="">{banksLoading ? 'Loading banks…' : 'Select a bank'}</option>
-          {banks.map((b) => (
-            <option key={b.code} value={b.code}>{b.name}</option>
-          ))}
-        </select>
-        {banksError && <p className="text-xs text-danger">{banksError}</p>}
-      </div>
-
-      {/* Account number */}
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-text-primary">Account number</label>
-        <input
-          type="text"
-          inputMode="numeric"
-          value={accountNumber}
-          onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ''))}
-          placeholder="e.g. 1234567890123"
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-
-        {/* Resolution feedback */}
-        {resolving && (
-          <p className="flex items-center gap-1.5 text-xs text-text-secondary">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Verifying account…
-          </p>
-        )}
-        {resolvedName && !resolving && (
-          <p className="flex items-center gap-1.5 text-xs text-success">
-            <CheckCircle2 className="h-3 w-3" />
-            <span className="font-medium">{resolvedName}</span>
-          </p>
-        )}
-        {resolveError && !resolving && (
-          <p className="text-xs text-text-secondary">
-            Couldn&apos;t auto-verify with the bank. Type the account holder name below and continue.
-          </p>
-        )}
-      </div>
-
-      {/* Manual account-name input — only shown when auto-resolution failed.
-          Paystack's /bank/resolve mostly covers Nigerian banks + Ghana MoMo;
-          for Ghanaian commercial bank accounts the user types the name. */}
-      {resolveError && !resolving && bankCode && accountNumber.length >= 8 && (
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-text-primary">
-            Account holder name
-          </label>
-          <input
-            type="text"
-            value={manualName}
-            onChange={(e) => setManualName(e.target.value)}
-            placeholder="As it appears on the bank statement"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-          />
-          <p className="text-xs text-text-tertiary">
-            Used for display only. Paystack will verify the account when funds are settled.
-          </p>
-        </div>
+          <FormSection layout="split" title="Payout account" description="Where online guest and occupant payments are sent.">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-text-secondary" aria-hidden="true">
+                <Landmark className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[15px] font-semibold text-text-primary">{initial.settlement_bank ?? 'Bank account'}</p>
+                  {inactive ? <Badge tone="danger" dot>Inactive</Badge> : <Badge tone="success" dot>Connected</Badge>}
+                </div>
+                <p className="num mt-0.5 text-sm text-text-secondary">•••• {last4}</p>
+              </div>
+            </div>
+            <DescriptionList
+              items={[
+                { label: 'Account holder', value: initial.account_name ?? '—' },
+                { label: 'Connected', value: initial.connected_at ? formatDate(initial.connected_at) : '—' },
+              ]}
+            />
+            {inactive && (
+              <Alert tone="danger">Paystack reports this account is inactive. Change the payout account to keep receiving payments.</Alert>
+            )}
+          </FormSection>
+        </SettingsCard>
+      ) : (
+        <Alert tone="warning" title="Payouts aren’t set up yet">
+          Online guest payments are off until you connect a bank account. Money settles straight to that account and Beddilo takes no cut.
+        </Alert>
       )}
 
-      {/* Submit */}
-      <div className="flex items-center justify-between pt-2">
-        <div className="text-xs text-text-secondary flex items-center gap-1.5">
-          <Landmark className="h-3.5 w-3.5" />
-          {initial.connected
-            ? 'A different account starts after 72 hours. We email you at once.'
-            : '100% of each guest payment settles to this account.'}
-        </div>
-        <button
-          type="submit"
-          disabled={saving || !bankCode || accountNumber.length < 8 || effectiveName.length < 2}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-        >
-          {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-          {initial.connected ? 'Change payout account' : 'Connect bank'}
-        </button>
-      </div>
-
-        </>
+      {!initial.connected && !canEdit && !pending && (
+        <p className="text-sm text-text-secondary">Only the owner can connect the payout account.</p>
       )}
 
-      {saveError   && <p className="text-sm text-danger">{saveError}</p>}
-      {saveSuccess && <p className="text-sm text-success">Saved. Online payments are live.</p>}
-    </form>
+      {showForm && (
+        <form onSubmit={handleSave} noValidate>
+          <SettingsCard
+            hint={
+              saveError ? <span role="alert" className="text-danger">{saveError}</span>
+              : initial.connected ? 'A different account starts after 72 hours. We email you at once.'
+              : '100% of each guest payment settles to this account.'
+            }
+            footer={
+              <>
+                {initial.connected && (
+                  <Button type="button" variant="secondary" onClick={() => setEditing(false)} disabled={saving}>
+                    Cancel
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  loading={saving}
+                  disabled={!bankCode || accountNumber.length < 8 || effectiveName.length < 2}
+                >
+                  {initial.connected ? 'Change payout account' : 'Connect bank account'}
+                </Button>
+              </>
+            }
+          >
+            <FormSection
+              layout="split"
+              title={initial.connected ? 'New payout account' : 'Bank account'}
+              description="We check the account with your bank where we can."
+            >
+              <Field label="Bank" error={banksError ?? undefined}>
+                <NativeSelect value={bankCode} onChange={(e) => setBankCode(e.target.value)} disabled={banksLoading}>
+                  <option value="">{banksLoading ? 'Loading banks…' : 'Choose a bank'}</option>
+                  {banks.map((b) => (
+                    <option key={b.code} value={b.code}>{b.name}</option>
+                  ))}
+                </NativeSelect>
+              </Field>
+
+              <Field label="Account number">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  className="num"
+                  value={accountNumber}
+                  onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ''))}
+                  placeholder="1234567890123"
+                />
+              </Field>
+              <div aria-live="polite" className="-mt-2 text-[13px] empty:hidden">
+                {resolving && (
+                  <span className="flex items-center gap-1.5 text-text-secondary">
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Checking the account…
+                  </span>
+                )}
+                {resolvedName && !resolving && (
+                  <span className="flex items-center gap-1.5 text-success">
+                    <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                    <span className="font-medium">{resolvedName}</span>
+                  </span>
+                )}
+                {resolveError && !resolving && (
+                  <span className="text-text-secondary">
+                    We couldn&apos;t check this account with the bank. Type the account holder&apos;s name below and continue.
+                  </span>
+                )}
+              </div>
+
+              {/* Paystack's /bank/resolve mostly covers Nigerian banks + Ghana MoMo;
+                  for Ghanaian commercial bank accounts the user types the name. */}
+              {resolveError && !resolving && bankCode && accountNumber.length >= 8 && (
+                <Field label="Account holder name" help="For display only. Paystack checks the account when money is settled.">
+                  <Input
+                    type="text"
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                    placeholder="As it appears on the bank statement"
+                  />
+                </Field>
+              )}
+            </FormSection>
+          </SettingsCard>
+        </form>
+      )}
+    </div>
   )
 }

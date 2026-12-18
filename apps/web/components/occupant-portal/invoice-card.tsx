@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
+import { StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { formatDate, formatDateRange } from '@/lib/format'
 
 interface RoomLite { room_number: string | null; block: string | null }
 
@@ -13,67 +16,53 @@ interface Props {
   checkInDate:    string | null
   checkOutDate:   string | null
   room:           RoomLite | null
-  color:          string
+  /** Kept for callers; the colour now comes from <PropertyTheme>. */
+  color?:         string
 }
 
-const STATUS = {
-  paid:      { label: 'Paid',      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  partial:   { label: 'Partial',   cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  unpaid:    { label: 'Unpaid',    cls: 'bg-red-50 text-red-700 border-red-200' },
-  cancelled: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
-} as const
-
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
-function date(d: string | null) {
-  if (!d) return '—'
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d))
-}
-
-function deriveStatus(status: string, final: number, paid: number): keyof typeof STATUS {
+function deriveStatus(status: string, final: number, paid: number): 'cancelled' | 'paid' | 'partial' | 'unpaid' {
   if (status === 'cancelled')  return 'cancelled'
   if (paid >= final)           return 'paid'
   if (paid > 0)                return 'partial'
   return 'unpaid'
 }
 
+/** One row in the receipts list. Render inside a <ul role="list">. */
 export function InvoiceCard({
   id, invoiceNumber, bookingRef, status, finalAmount, paidAmount,
-  checkInDate, checkOutDate, room, color,
+  checkInDate, checkOutDate, room,
 }: Props) {
-  const key  = deriveStatus(status, finalAmount, paidAmount)
-  const pill = STATUS[key]
-  const heading = invoiceNumber ?? bookingRef
+  const key = deriveStatus(status, finalAmount, paidAmount)
+  const left = Math.max(0, finalAmount - paidAmount)
+  const heading = invoiceNumber ? `Invoice ${invoiceNumber}` : `Booking ${bookingRef}`
+  const roomLabel = `Room ${room?.room_number ?? '—'}${room?.block && !String(room?.room_number ?? '').startsWith(room.block) ? ` · Block ${room.block}` : ''}`
+  const dates = checkInDate
+    ? (checkOutDate ? formatDateRange(checkInDate, checkOutDate) : `From ${formatDate(checkInDate)}`)
+    : null
 
   return (
-    <Link
-      href={`/occupant-portal/invoices/${id}`}
-      className="block overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:bg-slate-50"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-mono text-sm font-semibold text-slate-900">{heading}</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            Room {room?.room_number ?? '—'}{room?.block ? ` · ${room.block}` : ''} · {bookingRef}
-          </p>
-        </div>
-        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${pill.cls}`}>
-          {pill.label}
+    <li>
+      <Link
+        href={`/occupant-portal/invoices/${id}`}
+        className="flex min-h-[72px] items-center gap-3 px-4 py-3 transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken focus-visible:outline-offset-[-2px]"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center justify-between gap-3">
+            <span className="min-w-0 text-[15px] font-medium leading-5 text-text-primary">
+              {roomLabel}
+              <span className="font-normal text-text-tertiary"> · {heading.replace(/^(Invoice|Booking) /, '')}</span>
+            </span>
+            <StatusBadge status={key} label={key === 'unpaid' ? 'Not paid' : undefined} className="shrink-0" />
+          </span>
+          <span className="mt-0.5 block text-[13px] leading-[18px] text-text-secondary">
+            {left > 0 && key !== 'cancelled'
+              ? <><span className="font-medium text-text-primary"><Money value={left} /> left to pay</span> · <Money value={finalAmount} /> total</>
+              : <>Total <Money value={finalAmount} /></>}
+          </span>
+          {dates && <span className="block text-[13px] leading-[18px] text-text-tertiary">{dates}</span>}
         </span>
-      </div>
-
-      <p className="mt-2 text-[11px] text-slate-500">
-        {date(checkInDate)} — {date(checkOutDate)}
-      </p>
-
-      <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-3">
-        <span className="text-base font-bold text-slate-900">{ghs(finalAmount)}</span>
-        <span className="flex items-center gap-1 text-xs font-medium" style={{ color }}>
-          View <ChevronRight className="h-3.5 w-3.5" />
-        </span>
-      </div>
-    </Link>
+        <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
+      </Link>
+    </li>
   )
 }

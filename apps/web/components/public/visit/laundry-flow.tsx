@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { Shirt, Scale, Clock } from 'lucide-react'
+import { Clock } from 'lucide-react'
+import { formatMoney, formatDateTime } from '@/lib/format'
 import { WalkinPaymentActions } from './payment-actions'
+import { VisitPriceCard, VisitSection, VisitField, VisitorFields, VisitError, visitInputCls, visitorReason } from './visit-ui'
 
 interface Props {
   slug:            string
@@ -11,15 +13,12 @@ interface Props {
   ratePerKg:       number   // pesewas
   minCharge:       number   // pesewas
   turnaroundHours: number
-  brandColor:      string
 }
 
-function ghs(p: number) {
-  return `GH₵ ${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
-}
+const ghs = (p: number) => formatMoney(p)
 
 export function LaundryFlow({
-  slug, pointId, pointName, ratePerKg, minCharge, turnaroundHours, brandColor,
+  slug, pointId, ratePerKg, minCharge, turnaroundHours,
 }: Props) {
   const [weight, setWeight]       = useState('')
   const [firstName, setFirstName] = useState('')
@@ -43,7 +42,7 @@ export function LaundryFlow({
 
   const readyEstimate = useMemo(() => {
     const t = new Date(Date.now() + turnaroundHours * 3600_000)
-    return t.toLocaleString('en-GH', { dateStyle: 'medium', timeStyle: 'short' })
+    return formatDateTime(t)
   }, [turnaroundHours])
 
   const valid = weightOk
@@ -81,159 +80,73 @@ export function LaundryFlow({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Rate banner */}
-      <div
-        className="rounded-2xl p-5 text-white"
-        style={{ background: `linear-gradient(135deg, ${brandColor}, ${brandColor}CC)` }}
-      >
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider opacity-80">
-          <Shirt className="h-3.5 w-3.5" />
-          {pointName}
-        </div>
-        <p className="mt-2 text-3xl font-bold">{ghs(ratePerKg)}<span className="text-sm font-medium opacity-80"> / kg</span></p>
-        <p className="mt-1 text-xs opacity-80">
-          Minimum charge {ghs(minCharge)} · Ready in ~{turnaroundHours}h
-        </p>
-      </div>
+    <div className="space-y-4">
+      <VisitPriceCard
+        label="Washing, by weight"
+        price={ghs(ratePerKg)}
+        unit="kg"
+        facts={[`Minimum charge ${ghs(minCharge)}`, `Ready in about ${turnaroundHours} hours`]}
+      />
 
-      {/* Weight */}
-      <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          <Scale className="mr-1 inline h-3 w-3" />
-          Weight (kg) <span className="text-red-500">*</span>
-        </label>
-        <div className="relative">
-          <input
-            type="number"
-            inputMode="decimal"
-            min={0.1}
-            max={50}
-            step={0.1}
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            placeholder="3.5"
-            className="w-full rounded-lg border border-gray-300 pl-3 pr-12 py-3 text-lg font-mono focus:border-gray-400 focus:outline-none"
-          />
-          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gray-400">kg</span>
-        </div>
-        <p className="mt-1 text-[11px] text-gray-400">
-          Ask the attendant for your weight at the counter.
-        </p>
-      </div>
-
-      {/* Live price */}
-      {weightOk && (
-        <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 space-y-1">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-500">
-              {weightNum.toFixed(2)} kg × {ghs(ratePerKg)}/kg
-            </span>
-            <span className="font-mono">{ghs(Math.round(ratePerKg * weightNum))}</span>
+      <VisitSection title="Your laundry" description="The attendant weighs it at the counter and tells you the weight.">
+        <VisitField label="Weight" required>
+          <div className="relative">
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0.1}
+              max={50}
+              step={0.1}
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              placeholder="e.g. 3.5"
+              required
+              className={`${visitInputCls} bd-num pr-14 text-[18px]`}
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[15px] text-bd-slate">kg</span>
           </div>
-          {minChargeHit && (
-            <div className="flex items-center justify-between text-xs text-amber-700">
-              <span>Minimum charge applies</span>
-              <span className="font-mono">{ghs(minCharge)}</span>
+        </VisitField>
+
+        {weightOk && (
+          <dl className="mt-4 space-y-2 rounded-2xl bg-bd-lilac-50 p-4 text-[15px]">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="bd-num text-bd-slate">{weightNum.toFixed(1)} kg × {ghs(ratePerKg)}</dt>
+              <dd className="bd-num text-bd-ink">{ghs(Math.round(ratePerKg * weightNum))}</dd>
             </div>
-          )}
-          <div className="flex items-center justify-between border-t border-gray-200 pt-1.5 text-sm font-semibold">
-            <span className="text-gray-900">Total to pay</span>
-            <span className="font-mono">{ghs(amount)}</span>
-          </div>
-          <p className="flex items-center gap-1 pt-1 text-[11px] text-gray-500">
-            <Clock className="h-3 w-3" />
-            Pickup ready around {readyEstimate}
-          </p>
-        </div>
-      )}
+            {minChargeHit && (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-bd-slate">Minimum charge applies</dt>
+                <dd className="bd-num text-bd-ink">{ghs(minCharge)}</dd>
+              </div>
+            )}
+            <div className="flex items-center gap-2 border-t border-bd-ink/10 pt-2 text-[14px] text-bd-slate">
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Ready for pickup around {readyEstimate}
+            </div>
+          </dl>
+        )}
+      </VisitSection>
 
-      {/* Visitor */}
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              First name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={firstName}
-              maxLength={80}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="Kwame"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              Last name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={lastName}
-              maxLength={80}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="Mensah"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
-            />
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            Phone <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="tel"
-            value={phone}
-            maxLength={20}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="0244 000 000"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
-          />
-          <p className="mt-1 text-[11px] text-gray-400">
-            We&apos;ll text your pickup code here.
-          </p>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">
-            Email <span className="text-gray-400 font-normal">(optional)</span>
-          </label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
-          />
-        </div>
-      </div>
+      <VisitorFields
+        firstName={firstName} setFirstName={setFirstName}
+        lastName={lastName} setLastName={setLastName}
+        phone={phone} setPhone={setPhone}
+        email={email} setEmail={setEmail}
+        phoneHint="We'll text your pickup code here."
+      />
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-          {error}
-        </div>
-      )}
+      {error && <VisitError>{error}</VisitError>}
 
-      {weightOk ? (
-        <WalkinPaymentActions
-          amount={amount}
-          loading={loading}
-          disabled={!valid}
-          brandColor={brandColor}
-          method={method}
-          onMethodChange={setMethod}
-          onSubmit={pay}
-          cashLabel="Pay cash on pickup"
-        />
-      ) : (
-        <button
-          disabled
-          className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white opacity-40 cursor-not-allowed"
-          style={{ backgroundColor: brandColor }}
-        >
-          Enter weight to continue
-        </button>
-      )}
+      <WalkinPaymentActions
+        amount={amount}
+        loading={loading}
+        disabled={!valid}
+        method={method}
+        onMethodChange={setMethod}
+        onSubmit={pay}
+        cashLabel="Pay cash on pickup"
+        blockedReason={weightOk ? visitorReason(firstName, lastName, phone) : 'Enter the weight to continue.'}
+      />
     </div>
   )
 }

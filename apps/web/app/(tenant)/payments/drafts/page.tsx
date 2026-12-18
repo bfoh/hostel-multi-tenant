@@ -4,8 +4,9 @@ import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { DraftQueue } from '@/components/payments/draft-queue'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'Bank Drafts · Payments' }
+export const metadata: Metadata = { title: 'Bank drafts · Payments' }
 export const dynamic = 'force-dynamic'
 
 export default async function BankDraftsPage() {
@@ -57,13 +58,12 @@ export default async function BankDraftsPage() {
     .limit(50)
 
   return (
-    <div className="space-y-6 p-6">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900">Bank Drafts</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Drafts uploaded by residents awaiting your verification. Updates live.
-        </p>
-      </header>
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Payments', href: '/payments' }, { label: 'Bank drafts' }]}
+        title="Bank drafts"
+        description="Residents upload a bank draft when they pay at the bank. Check each one against your statement, then approve or reject it. This list updates live."
+      />
 
       <DraftQueue
         tenantId={tenantId}

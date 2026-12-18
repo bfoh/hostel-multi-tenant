@@ -2,6 +2,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { RegisterCrumbs } from './header-crumbs'
 
 /**
  * PageHeader — title, context and the page's main actions.
@@ -14,8 +15,9 @@ import { cn } from '@/lib/utils'
  *     actions={<><Button variant="secondary">Edit</Button><Button>Check in</Button></>}
  *   />
  *
- * Title: Lexend 24/32 (20/28 on phones). On phones the breadcrumb trail
- * collapses to a "‹ Parent" back link and actions wrap under the title;
+ * Title: Lexend 24/32 (20/28 on phones). One breadcrumb system: inside the
+ * app shell the trail shows in the top bar on desktop, in the page on
+ * tablets, and as a "‹ Parent" back link on phones. Actions wrap under the title;
  * pass `mobileActions` to show a shorter set there.
  * `toolbar` renders below (tabs, filters) inside the same header block.
  */
@@ -29,7 +31,8 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
   const parent = [...items].reverse().find((c) => c.href)
   return (
     <>
-      <nav aria-label="Breadcrumb" className={cn('hidden min-w-0 sm:block', className)}>
+      {/* Inside the app shell the top bar shows this trail from 1024 px, so hide it here then */}
+      <nav aria-label="Breadcrumb" className={cn('hidden min-w-0 sm:block lg:[[data-app-shell]_&]:hidden', className)}>
         <ol className="flex min-w-0 items-center gap-1 text-[13px] text-text-tertiary">
           {items.map((c, i) => {
             const last = i === items.length - 1
@@ -87,7 +90,12 @@ export function PageHeader({
 }) {
   return (
     <header className={cn('mb-6 flex flex-col gap-4', className)}>
-      {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} className="-mb-2" />}
+      {breadcrumbs && breadcrumbs.length > 0 && (
+        <>
+          <RegisterCrumbs items={breadcrumbs} />
+          <Breadcrumbs items={breadcrumbs} className="-mb-2" />
+        </>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -125,7 +133,7 @@ export function SectionHeader({
   className?: string
 }) {
   return (
-    <div className={cn('mb-3 flex items-end justify-between gap-4', className)}>
+    <div className={cn('mb-3 flex items-baseline justify-between gap-4', className)}>
       <div className="min-w-0">
         <Tag className="font-sans text-base font-semibold leading-6 text-text-primary">{title}</Tag>
         {description && <p className="mt-0.5 text-[13px] text-text-tertiary">{description}</p>}

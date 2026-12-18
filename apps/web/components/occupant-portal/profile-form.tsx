@@ -1,7 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, CheckCircle2, Pencil, X } from 'lucide-react'
+import { Loader2, Pencil } from 'lucide-react'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { toast } from '@/components/ui/toaster'
 
 interface ProfileData {
   first_name:  string
@@ -12,7 +15,7 @@ interface ProfileData {
   student_id:  string | null
 }
 
-export function ProfileForm({ initial, color, isHotel }: { initial: ProfileData; color: string; isHotel?: boolean }) {
+export function ProfileForm({ initial, isHotel }: { initial: ProfileData; color?: string; isHotel?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [data,    setData]    = useState(initial)
   const [draft,   setDraft]   = useState(initial)
@@ -54,6 +57,7 @@ export function ProfileForm({ initial, color, isHotel }: { initial: ProfileData;
       setData(draft)
       setEditing(false)
       setSaved(true)
+      toast({ type: 'success', title: 'Profile saved' })
       setTimeout(() => setSaved(false), 3000)
     } catch (e: any) {
       setError(e.message)
@@ -67,82 +71,74 @@ export function ProfileForm({ initial, color, isHotel }: { initial: ProfileData;
     { key: 'last_name',   label: 'Last name',   required: true },
     { key: 'phone',       label: 'Phone',       type: 'tel', required: true },
     ...(isHotel ? [] : [
-      { key: 'institution' as const, label: 'Institution / School' },
-      { key: 'programme'   as const, label: 'Programme / Course' },
+      { key: 'institution' as const, label: 'School' },
+      { key: 'programme'   as const, label: 'Programme' },
       { key: 'student_id'  as const, label: 'Student ID' },
     ]),
   ]
 
+  void saved
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-        <h2 className="text-sm font-semibold text-slate-800">Personal Information</h2>
-        {!editing ? (
+    <section aria-labelledby="personal-h" className="overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-border-muted pl-4 pr-2">
+        <h2 id="personal-h" className="font-sans text-[15px] font-semibold text-text-primary">Your details</h2>
+        {!editing && (
           <button
+            type="button"
             onClick={startEdit}
-            className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-prop-text transition-colors hover:bg-surface-sunken"
           >
-            <Pencil className="h-3 w-3" /> Edit
-          </button>
-        ) : (
-          <button onClick={cancel} className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors">
-            <X className="h-3.5 w-3.5" /> Cancel
+            <Pencil className="size-4" aria-hidden="true" /> Edit
           </button>
         )}
       </div>
 
-      {saved && (
-        <div className="flex items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-5 py-2.5">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          <p className="text-xs font-medium text-emerald-700">Profile updated successfully!</p>
-        </div>
-      )}
-
       {editing ? (
-        <form onSubmit={save} className="px-5 py-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={save} className="space-y-4 px-4 py-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {fields.map(f => (
-              <div key={f.key} className={f.key === 'phone' || f.key === 'student_id' ? 'col-span-2 sm:col-span-1' : ''}>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                  {f.label}
-                  {f.required && <span className="text-red-400"> *</span>}
-                </label>
-                <input
+              <Field key={f.key} label={f.label} required={f.required} optional={!f.required}>
+                <Input
+                  size="lg"
                   type={f.type ?? 'text'}
+                  autoComplete={f.key === 'first_name' ? 'given-name' : f.key === 'last_name' ? 'family-name' : f.key === 'phone' ? 'tel' : undefined}
                   value={(draft[f.key] as string) ?? ''}
                   onChange={e => setDraft(prev => ({ ...prev, [f.key]: e.target.value }))}
                   required={f.required}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none transition-colors focus:border-slate-400 focus:bg-white"
                 />
-              </div>
+              </Field>
             ))}
           </div>
 
-          {error && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">{error}</p>
-          )}
+          {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ backgroundColor: color }}
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save changes'}
-          </button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={cancel}
+              className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-6 text-[15px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} aria-busy={saving || undefined} className="prop-btn prop-ring">
+              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
         </form>
       ) : (
-        <div className="divide-y divide-slate-100">
+        <dl className="divide-y divide-border-muted">
           {fields.map(f => (
-            <div key={f.key} className="flex items-center justify-between px-5 py-3.5">
-              <p className="text-xs text-slate-400">{f.label}</p>
-              <p className="text-sm font-medium text-slate-800 text-right max-w-[60%]">
-                {(data[f.key] as string) || <span className="text-slate-300 italic">Not set</span>}
-              </p>
+            <div key={f.key} className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
+              <dt className="shrink-0 text-[13px] text-text-tertiary">{f.label}</dt>
+              <dd className="min-w-0 break-words text-right text-[15px] font-medium text-text-primary">
+                {(data[f.key] as string) || <span className="font-normal text-text-tertiary">Not added</span>}
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       )}
-    </div>
+    </section>
   )
 }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { RateManagementClient } from '@/components/settings/rate-management-client'
 
-export const metadata: Metadata = { title: 'Rate Management' }
+export const metadata: Metadata = { title: 'Seasonal rates' }
 
 export default async function RatesPage() {
   const supabase = await createTenantAdminClientFromHeaders()

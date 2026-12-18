@@ -59,7 +59,7 @@ const ROWS: CompareRow[] = [
   {
     capability: 'Pricing in Ghana cedis',
     gh: true,
-    detail: 'Hostel plans from GH₵ 800/month, billed in cedis.',
+    detail: 'Hostel plans from GH₵800/month, billed in cedis.',
   },
   {
     capability: 'Bank draft / deposit slip workflow',
@@ -115,7 +115,7 @@ const REASONS = [
   },
   {
     title: 'Cedis pricing',
-    body: 'Hostel plans are GH₵ 800 or GH₵ 1,000 a month, billed in cedis. We price for the market we serve.',
+    body: 'Hostel plans are GH₵800 or GH₵1,000 a month, billed in cedis. We price for the market we serve.',
   },
   {
     title: 'Built for how Ghana actually books',
@@ -134,7 +134,7 @@ const FAQS = [
   },
   {
     q: 'What does Beddilo cost?',
-    a: 'Hostel plans are a fixed monthly price in cedis: GH₵ 800/month for up to 50 rooms (Starter) and GH₵ 1,000/month with unlimited rooms (Growth). No per-occupant fees. Quarterly, 6-month and yearly billing are discounted.',
+    a: 'Hostel plans are a fixed monthly price in cedis: GH₵800/month for up to 50 rooms (Starter) and GH₵1,000/month with unlimited rooms (Growth). No per-occupant fees. Quarterly, 6-month and yearly billing are discounted.',
   },
   {
     q: 'Which payment methods does Beddilo take?',
@@ -170,7 +170,7 @@ export default function CloudbedsComparePage() {
       pageHeadline={
         <>
           A Cloudbeds alternative,
-          <span className="block text-white/80">
+          <span className="block">
             built in Ghana.
           </span>
         </>
@@ -218,7 +218,7 @@ export default function CloudbedsComparePage() {
       bottomLine={
         <>
           Try Beddilo.
-          <span className="block text-white/80">
+          <span className="block">
             Keep Cloudbeds if you still need it.
           </span>
         </>

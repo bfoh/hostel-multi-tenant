@@ -9,7 +9,7 @@ import { Money } from '@/components/ui/money'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/feedback'
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
-import { BarList, Legend, REPORTS_CRUMB, type BarTone } from '@/components/reports/report-ui'
+import { BarList, EMPTY, Legend, REPORTS_CRUMB, periodLabel, type BarTone } from '@/components/reports/report-ui'
 import { notFound } from 'next/navigation'
 import { PAYMENT_METHOD_LABEL as METHOD_LABEL } from '@/lib/payments/methods'
 import { getArchivePeriods, type ArchiveMode } from '@/lib/reports/period-archive'
@@ -89,15 +89,18 @@ export default async function StaffRevenuePage({
 
       <StatStrip columns={3}>
         <Stat label="Staff who took payments" value={staff.length} hint={`${grandCount} payment${grandCount === 1 ? "" : "s"} recorded`} />
+        {/* Full width on phones, so it doesn't sit beside an empty cell above the method bar. */}
         <Stat
-          label="Total collected"
+          className="max-sm:col-span-full"
+          label="Money received"
+          info={`Payments your team recorded, ${periodLabel(selectedPeriod, archiveMode, true)}: room payments plus extra charges.`}
           value={<Money value={grandTotal} />}
-          hint={<>{formatMoney(grandRoomRevenue)} room · {formatMoney(grandChargesTotal)} charges</>}
+          hint={<>{formatMoney(grandRoomRevenue)} rooms · {formatMoney(grandChargesTotal)} extras</>}
         />
         <div className="col-span-full bg-surface px-4 py-3.5 md:col-span-1 sm:px-5 sm:py-4">
           <p className="text-[13px] font-medium text-text-secondary">By method</p>
           {methodBars.length === 0 ? (
-            <p className="mt-1 text-xl font-semibold text-text-tertiary">—</p>
+            <p className="mt-1 text-xl font-semibold text-text-tertiary">{EMPTY}</p>
           ) : (
             <>
               <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
@@ -122,8 +125,8 @@ export default async function StaffRevenuePage({
         <Card>
           <EmptyState
             icon={<Users />}
-            title="No staff payments in this period"
-            description="Payments recorded by a team member show up here. Try another period."
+            title={`No payments recorded ${periodLabel(selectedPeriod, archiveMode, true).startsWith('this') ? periodLabel(selectedPeriod, archiveMode, true) : `in ${periodLabel(selectedPeriod, archiveMode, true)}`}`}
+            description="Payments a team member records show up here. Pick another period from the date button."
           />
         </Card>
       ) : (
@@ -131,8 +134,8 @@ export default async function StaffRevenuePage({
           <div className={`${ROW_GRID} border-b border-border bg-surface-raised px-4 py-2.5 text-xs font-medium text-text-secondary sm:px-5`}>
             <span>Staff member</span>
             <span className="hidden text-right md:block">Payments</span>
-            <span className="hidden text-right md:block">Room</span>
-            <span className="hidden text-right md:block">Charges</span>
+            <span className="hidden text-right md:block">Rooms</span>
+            <span className="hidden text-right md:block">Extras</span>
             <span className="text-right">Total</span>
             <span className="hidden text-right md:block">Share</span>
           </div>
@@ -153,10 +156,11 @@ export default async function StaffRevenuePage({
                     <span className="flex min-w-0 items-center gap-2">
                       <ChevronRight className="size-4 shrink-0 text-text-tertiary transition-transform duration-fast group-open:rotate-90" aria-hidden="true" />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-text-primary">{s.staffName}</span>
-                        <span className="block truncate text-xs text-text-tertiary">
-                          {s.staffEmail}
-                          <span className="md:hidden">{s.staffEmail ? ' · ' : ''}{s.paymentsCount} payments</span>
+                        {/* Phones: the name wraps and the payment count gets its own line; the email shows from tablet up. */}
+                        <span className="block text-sm font-medium text-text-primary md:truncate">{s.staffName}</span>
+                        {s.staffEmail && <span className="hidden truncate text-xs text-text-tertiary md:block">{s.staffEmail}</span>}
+                        <span className="block text-xs text-text-tertiary md:hidden">
+                          {s.paymentsCount} payment{s.paymentsCount === 1 ? '' : 's'}
                         </span>
                       </span>
                     </span>
@@ -221,10 +225,10 @@ export default async function StaffRevenuePage({
                             <TBody>
                               {charges.map((c) => (
                                 <TR key={c.id}>
-                                  <TD>{c.description ?? '—'}</TD>
-                                  <TD muted><span className="ref-number">{c.bookingRef}</span></TD>
-                                  <TD align="right"><Money value={c.amount} /></TD>
-                                  <TD muted className="hidden sm:table-cell">{methodLabel(c.method)}</TD>
+                                  <TD>{c.description ?? EMPTY}</TD>
+                                  <TD muted label="Booking"><span className="ref-number">{c.bookingRef}</span></TD>
+                                  <TD align="right" label="Amount"><Money value={c.amount} /></TD>
+                                  <TD muted className="hidden sm:table-cell" label="Payment">{methodLabel(c.method)}</TD>
                                 </TR>
                               ))}
                             </TBody>

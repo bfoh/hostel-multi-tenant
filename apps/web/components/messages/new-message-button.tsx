@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, X, Loader2, Search, Megaphone, User } from 'lucide-react'
+import { Plus, Loader2, SearchX, Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { Avatar } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
 
 interface SearchResult {
   user_id:  string
@@ -80,76 +88,80 @@ export function NewMessageButton({ basePath, staffOnly = false, label = 'New mes
 
   return (
     <>
-      <button
+      <Button
         onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
+        leadingIcon={<Plus />}
+        // 44 px everywhere; in the resident portal it matches prop-btn-sm (pill, 15 px).
+        className={cn('h-11', basePath.startsWith('/occupant-portal') && 'rounded-full px-4 text-[15px]')}
       >
-        <Plus className="h-3.5 w-3.5" />
         {label}
-      </button>
+      </Button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20">
-          <div className="w-full max-w-md rounded-2xl bg-surface p-5 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-text-primary">{label}</h3>
-              <button onClick={() => setOpen(false)} className="rounded p-1 text-text-tertiary hover:bg-surface-raised">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          title={label}
+          description={staffOnly ? 'Choose a member of staff to message.' : 'Choose a guest or a member of staff.'}
+          className="sm:top-[12vh] sm:translate-y-0"
+        >
+          <SearchInput
+            ref={inputRef}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onClear={() => setQ('')}
+            placeholder={staffOnly ? 'Search staff' : 'Search by name or phone'}
+            aria-label={staffOnly ? 'Search staff' : 'Search by name or phone'}
+          />
 
-            <div className="relative mt-3">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-tertiary" />
-              <input
-                ref={inputRef}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={staffOnly ? 'Search staff…' : 'Search by name or phone…'}
-                className="w-full rounded-lg border border-border bg-surface pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+          {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
+
+          <div className="-mx-2 mt-3 min-h-[200px] sm:max-h-80 sm:overflow-y-auto">
+            {loading && results.length === 0 ? (
+              <div className="flex flex-col gap-1 px-2" aria-busy="true" aria-label="Searching">
+                {[0, 1, 2, 3].map((k) => (
+                  <div key={k} className="flex h-14 items-center gap-3">
+                    <Skeleton className="size-10 rounded-full" />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <Skeleton className="h-3.5 w-1/2" />
+                      <Skeleton className="h-3 w-1/3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : results.length === 0 ? (
+              <EmptyState
+                size="sm"
+                icon={q ? <SearchX /> : <Users />}
+                title={q ? 'No one matches' : 'No one to message yet'}
+                description={q ? 'Check the spelling, or try a phone number.' : 'Guests with a portal account and staff will show here.'}
               />
-            </div>
-
-            {error && <p className="mt-2 text-[11px] text-danger">{error}</p>}
-
-            <div className="mt-3 max-h-72 overflow-y-auto">
-              {loading && (
-                <div className="flex items-center justify-center py-6 text-xs text-text-tertiary">
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Searching…
-                </div>
-              )}
-              {!loading && results.length === 0 && (
-                <p className="py-6 text-center text-xs text-text-tertiary">
-                  {q ? 'No matches' : 'Start typing to search'}
-                </p>
-              )}
-              <ul className="divide-y divide-border">
+            ) : (
+              <ul role="list" className="flex flex-col">
                 {results.map((r) => (
                   <li key={r.user_id}>
                     <button
+                      type="button"
                       onClick={() => start(r.user_id)}
                       disabled={!!creating}
-                      className="flex w-full items-center gap-3 px-2 py-2.5 text-left hover:bg-surface-raised transition-colors disabled:opacity-60"
+                      className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors duration-fast hover:bg-surface-raised disabled:opacity-60"
                     >
-                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                        r.kind === 'staff' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
-                      }`}>
-                        {r.kind === 'staff' ? <Megaphone className="h-4 w-4" /> : <User className="h-4 w-4" />}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-text-primary">{r.display}</p>
-                        {r.subtitle && (
-                          <p className="truncate text-[11px] text-text-tertiary">{r.subtitle}</p>
-                        )}
-                      </div>
-                      {creating === r.user_id && <Loader2 className="h-3.5 w-3.5 animate-spin text-text-tertiary" />}
+                      <Avatar name={r.display} size="lg" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-sm font-medium text-text-primary">{r.display}</span>
+                        {r.subtitle && <span className="truncate text-[13px] text-text-tertiary">{r.subtitle}</span>}
+                      </span>
+                      {creating === r.user_id ? (
+                        <Loader2 className="size-4 animate-spin text-text-tertiary motion-reduce:animate-none" aria-label="Starting conversation" />
+                      ) : (
+                        <Badge tone="neutral">{r.kind === 'staff' ? 'Staff' : 'Guest'}</Badge>
+                      )}
                     </button>
                   </li>
                 ))}
               </ul>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
-import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BroadcastComposer } from '@/components/messages/broadcast-composer'
@@ -52,22 +51,16 @@ export default async function BroadcastPage() {
     .not('user_id', 'is', null)
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <Link href="/messages" className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary">
-        <ArrowLeft className="h-3 w-3" /> Back to messages
-      </Link>
-
-      <header>
-        <h1 className="text-2xl font-bold text-text-primary">Broadcast announcement</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Send a message to every occupant or a filtered slice. Occupants can read but not reply in the broadcast channel.
-        </p>
-      </header>
-
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: 'Messages', href: '/messages' }, { label: 'Broadcast' }]}
+        title="Broadcast an announcement"
+        description="Send one message to every resident or to one block. Residents can read it but can't reply."
+      />
       <BroadcastComposer
         blocks={distinctBlocks}
         totalOccupants={totalOccupants ?? 0}
       />
-    </div>
+    </>
   )
 }

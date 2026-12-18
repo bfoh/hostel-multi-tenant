@@ -1,14 +1,27 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { headers } from 'next/headers'
-import { Plus, CalendarCheck, LayoutGrid, Upload, Search } from 'lucide-react'
+import { Plus, CalendarCheck, CalendarRange, Upload, Inbox, MoreHorizontal, RefreshCw, SearchX } from 'lucide-react'
 
 import { getBookingsPage } from '@/lib/data/bookings'
-import { BookingsBulkList } from '@/components/bookings/bookings-bulk-list'
+import { BookingsBulkList, BookingsDateFilter } from '@/components/bookings/bookings-bulk-list'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getServerTenantId } from '@/lib/auth/tenant'
-import { Inbox } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { LinkTabs } from '@/components/ui/tabs'
+import { FilterBar, SearchInput } from '@/components/ui/filter-bar'
+import { EmptyState } from '@/components/ui/feedback'
+import { CountBadge } from '@/components/ui/badge'
+import { ListPagination } from '@/components/ui/list-pagination'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu'
+import { toISODate } from '@/lib/format'
 
 const MANAGE_ROLES = ['owner', 'manager'] as const
 
@@ -16,10 +29,10 @@ export const metadata: Metadata = { title: 'Bookings' }
 
 const STATUSES = [
   { value: 'all', label: 'All' },
-  { value: 'pending_payment', label: 'Pending' },
+  { value: 'pending_payment', label: 'Awaiting payment' },
   { value: 'confirmed', label: 'Confirmed' },
-  { value: 'checked_in', label: 'Checked In' },
-  { value: 'checked_out', label: 'Checked Out' },
+  { value: 'checked_in', label: 'Checked in' },
+  { value: 'checked_out', label: 'Checked out' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
 
@@ -37,7 +50,6 @@ export default async function BookingsPage({
     to,
     page: Number.isFinite(requestedPage) ? requestedPage : 1,
   })
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const activeStatus = status ?? 'all'
 
@@ -120,7 +132,9 @@ export default async function BookingsPage({
       status: b.status,
       payment_status: b.payment_status,
       check_in_date: b.check_in_date,
+      check_out_date: b.check_out_date,
       final_amount: b.final_amount,
+      paid_amount: b.paid_amount,
       group_id: b.group_id,
       occupant: occupant
         ? {
@@ -138,184 +152,175 @@ export default async function BookingsPage({
     }
   })
 
-  return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-text-primary text-2xl font-bold">Bookings</h1>
-          <p className="text-text-secondary mt-0.5 text-sm">
-            {total} booking{total !== 1 ? 's' : ''}
-            {activeStatus !== 'all' ? ` · ${activeStatus.replace('_', ' ')}` : ''}
-            {search ? ` · matching "${search}"` : ''}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/bookings/self-checkins"
-            className="border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised relative flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
-          >
-            <Inbox className="h-4 w-4" />
-            Self check-ins
-            {pendingSelfCheckins > 0 && (
-              <span className="bg-brand ml-1 inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold text-white">
-                {pendingSelfCheckins}
-              </span>
-            )}
-          </Link>
-          <Link
-            href="/bookings/calendar"
-            className="border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
-          >
-            <LayoutGrid className="h-4 w-4" />
-            Calendar
-          </Link>
-          {!readOnly && (
-            <>
-              <Link
-                href="/bookings/bulk-import"
-                className="border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
-              >
-                <Upload className="h-4 w-4" />
-                Import
-              </Link>
-              <Link
-                href="/bookings/new"
-                className="bg-brand text-brand-fg hover:bg-brand-hover flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-semibold transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-                New booking
-              </Link>
-            </>
-          )}
-        </div>
-      </div>
+  const hasFilters = Boolean(search || from || to)
+  const statusLabel = STATUSES.find((s) => s.value === activeStatus)?.label
+  const pageParams = { status, search, from, to }
 
-      {/* ── Status filter tabs ───────────────────────────────────── */}
-      <div className="border-border bg-surface flex gap-1 overflow-x-auto rounded-lg border p-1">
-        {STATUSES.map((s) => (
-          <Link
-            key={s.value}
-            href={buildHref({ status: s.value === 'all' ? undefined : s.value, page: undefined })}
-            className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              activeStatus === s.value
-                ? 'bg-brand text-brand-fg shadow-sm'
-                : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
-            }`}
-          >
-            {s.label}
-          </Link>
-        ))}
-      </div>
+  // Quick ranges for the check-in filter (Accra dates, computed per request).
+  const today = new Date()
+  const addDays = (n: number) => toISODate(new Date(today.getTime() + n * 86_400_000))
+  const monthStart = toISODate(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)))
+  const monthEnd = toISODate(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)))
+  const presets = [
+    { label: 'Today', from: addDays(0), to: addDays(0) },
+    { label: 'Next 7 days', from: addDays(0), to: addDays(7) },
+    { label: 'Next 30 days', from: addDays(0), to: addDays(30) },
+    { label: 'This month', from: monthStart, to: monthEnd },
+    { label: 'Last 30 days', from: addDays(-30), to: addDays(0) },
+  ]
 
-      {/* ── Search + date-range filter ───────────────────────────── */}
-      <form action="/bookings" method="get" className="flex flex-wrap items-center gap-2">
-        {activeStatus !== 'all' && <input type="hidden" name="status" value={activeStatus} />}
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="text"
-            name="search"
-            defaultValue={search ?? ''}
-            placeholder="Search by name, phone, ref, or room…"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-md border py-2 pl-9 pr-3 text-sm focus:outline-none"
-          />
-        </div>
-        <input
-          type="date"
-          name="from"
-          defaultValue={from ?? ''}
-          aria-label="Check-in from"
-          className="border-border bg-surface text-text-primary focus:border-brand rounded-md border px-3 py-2 text-sm focus:outline-none"
-        />
-        <span className="text-text-secondary text-sm">to</span>
-        <input
-          type="date"
-          name="to"
-          defaultValue={to ?? ''}
-          aria-label="Check-in to"
-          className="border-border bg-surface text-text-primary focus:border-brand rounded-md border px-3 py-2 text-sm focus:outline-none"
-        />
-        <button
-          type="submit"
-          className="bg-brand text-brand-fg hover:bg-brand-hover rounded-md px-3 py-2 text-sm font-semibold transition-colors"
-        >
-          Filter
-        </button>
-        {(search || from || to) && (
-          <Link
-            href={activeStatus !== 'all' ? `/bookings?status=${activeStatus}` : '/bookings'}
-            className="text-text-secondary hover:text-text-primary text-sm underline"
-          >
-            Clear
+  const moreMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="More booking pages" icon={<MoreHorizontal />} variant="secondary" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem asChild>
+          <Link href="/bookings/self-checkins">
+            <Inbox />
+            <span className="flex-1">Self check-ins</span>
+            {pendingSelfCheckins > 0 && <CountBadge count={pendingSelfCheckins} />}
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/bookings/calendar">
+            <CalendarRange />
+            <span className="flex-1">Calendar</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/bookings/renewals">
+            <RefreshCw />
+            <span className="flex-1">Renewals</span>
+          </Link>
+        </DropdownMenuItem>
+        {!readOnly && (
+          <DropdownMenuItem asChild>
+            <Link href="/bookings/bulk-import">
+              <Upload />
+              <span className="flex-1">Import bookings</span>
+            </Link>
+          </DropdownMenuItem>
         )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  const newBooking = !readOnly && (
+    <Button asChild leadingIcon={<Plus />}>
+      <Link href="/bookings/new">New booking</Link>
+    </Button>
+  )
+
+  return (
+    <div>
+      <PageHeader
+        title="Bookings"
+        description={
+          <>
+            <span className="num">{total}</span> booking{total !== 1 ? 's' : ''}
+            {activeStatus !== 'all' && statusLabel ? ` · ${statusLabel.toLowerCase()}` : ''}
+            {search ? ` · matching “${search}”` : ''}
+            {readOnly ? ' · read-only while your trial is expired' : ''}
+          </>
+        }
+        actions={
+          <>
+            <Button asChild variant="secondary" leadingIcon={<Inbox />}>
+              <Link href="/bookings/self-checkins">
+                Self check-ins
+                {pendingSelfCheckins > 0 && <CountBadge count={pendingSelfCheckins} className="ml-0.5" />}
+              </Link>
+            </Button>
+            <Button asChild variant="secondary" leadingIcon={<CalendarRange />}>
+              <Link href="/bookings/calendar">Calendar</Link>
+            </Button>
+            {moreMenu}
+            {newBooking}
+          </>
+        }
+        mobileActions={
+          <>
+            {newBooking}
+            {moreMenu}
+          </>
+        }
+        toolbar={
+          <LinkTabs
+            aria-label="Booking status"
+            active={buildHref({ status: activeStatus === 'all' ? undefined : activeStatus, page: undefined })}
+            items={STATUSES.map((s) => ({
+              href: buildHref({ status: s.value === 'all' ? undefined : s.value, page: undefined }),
+              label: s.label,
+              count: s.value === activeStatus ? total : undefined,
+            }))}
+          />
+        }
+      />
+
+      {/* Search + check-in date range (GET form: same params as before) */}
+      <form action="/bookings" method="get" role="search" aria-label="Filter bookings">
+        {activeStatus !== 'all' && <input type="hidden" name="status" value={activeStatus} />}
+        <FilterBar
+          search={
+            <SearchInput
+              name="search"
+              defaultValue={search ?? ''}
+              placeholder="Search name, phone, ref or room"
+              aria-label="Search bookings"
+            />
+          }
+          filters={
+            <>
+              <BookingsDateFilter from={from} to={to} presets={presets} />
+              <Button type="submit" variant="secondary" className="hidden shrink-0 md:inline-flex">
+                Apply
+              </Button>
+              {hasFilters && (
+                <Button asChild variant="ghost" className="shrink-0">
+                  <Link href={activeStatus !== 'all' ? `/bookings?status=${activeStatus}` : '/bookings'}>Clear filters</Link>
+                </Button>
+              )}
+            </>
+          }
+        />
       </form>
 
-      {/* ── Bookings list ────────────────────────────────────────── */}
       {bookings.length === 0 ? (
-        <div className="border-border flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-16 text-center">
-          <CalendarCheck className="text-text-disabled h-10 w-10" />
-          <div>
-            <p className="text-text-primary font-medium">No bookings found</p>
-            <p className="text-text-secondary mt-0.5 text-sm">
-              {search || from || to || activeStatus !== 'all'
-                ? 'Try a different search or filter.'
-                : 'Create your first booking to get started.'}
-            </p>
-          </div>
-          {!readOnly && (
-            <Link
-              href="/bookings/new"
-              className="bg-brand text-brand-fg hover:bg-brand-hover mt-2 flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-semibold transition-colors"
-            >
-              <Plus className="h-4 w-4" />
-              New booking
-            </Link>
+        <div className="rounded-lg border border-border bg-surface">
+          {hasFilters || activeStatus !== 'all' ? (
+            <EmptyState
+              icon={<SearchX />}
+              title="No bookings match these filters"
+              description="Try another name, ref or date range, or clear the filters to see every booking."
+              action={
+                <Button asChild variant="secondary">
+                  <Link href="/bookings">Clear filters</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<CalendarCheck />}
+              title="No bookings yet"
+              description="Bookings you create, import or receive online will appear here."
+              action={newBooking || undefined}
+              secondaryAction={
+                !readOnly ? (
+                  <Button asChild variant="ghost" leadingIcon={<Upload />}>
+                    <Link href="/bookings/bulk-import">Import bookings</Link>
+                  </Button>
+                ) : undefined
+              }
+            />
           )}
         </div>
       ) : (
         <>
           <BookingsBulkList bookings={rows} canManage={canManage} canUpdate={canUpdate} />
-          {totalPages > 1 && (
-            <nav
-              aria-label="Bookings pagination"
-              className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4"
-            >
-              <p className="text-text-secondary text-sm">
-                Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
-              </p>
-              <div className="flex items-center gap-2">
-                {page > 1 ? (
-                  <Link
-                    href={buildHref({ page: page === 2 ? undefined : String(page - 1) })}
-                    className="border-border bg-surface text-text-secondary hover:text-text-primary hover:bg-surface-raised rounded-md border px-3 py-2 text-sm font-medium"
-                  >
-                    Previous
-                  </Link>
-                ) : (
-                  <span className="border-border text-text-disabled rounded-md border px-3 py-2 text-sm font-medium">
-                    Previous
-                  </span>
-                )}
-                <span className="text-text-secondary px-1 text-sm">
-                  Page {page} of {totalPages}
-                </span>
-                {page < totalPages ? (
-                  <Link
-                    href={buildHref({ page: String(page + 1) })}
-                    className="border-border bg-surface text-text-secondary hover:text-text-primary hover:bg-surface-raised rounded-md border px-3 py-2 text-sm font-medium"
-                  >
-                    Next
-                  </Link>
-                ) : (
-                  <span className="border-border text-text-disabled rounded-md border px-3 py-2 text-sm font-medium">
-                    Next
-                  </span>
-                )}
-              </div>
-            </nav>
-          )}
+          <div className="mt-4">
+            <ListPagination pathname="/bookings" page={page} pageSize={pageSize} total={total} params={pageParams} />
+          </div>
         </>
       )}
     </div>

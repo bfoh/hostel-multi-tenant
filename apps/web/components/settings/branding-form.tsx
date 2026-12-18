@@ -5,7 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useForm, Controller, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Upload, X, Loader2, Eye } from 'lucide-react'
+import { Upload, X, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { SwitchField } from '@/components/ui/switch'
+import { FormSection, FormGrid } from '@/components/ui/form-layout'
+import { toast } from '@/components/ui/toaster'
+import { SettingsCard } from './settings-card'
 import { extractDominantColor } from '@/lib/color/extract-dominant-color'
 
 const schema = z.object({
@@ -35,7 +42,6 @@ interface Props {
 
 export function BrandingForm({ tenant, isHotel }: Props) {
   const router = useRouter()
-  const [success, setSuccess] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
 
   // Logo upload state
@@ -44,7 +50,7 @@ export function BrandingForm({ tenant, isHotel }: Props) {
   const [logoError, setLogoError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const { control, register, handleSubmit, watch, setValue, formState: { errors, isSubmitting, isDirty } } = useForm<FormValues>({
+  const { control, register, handleSubmit, watch, setValue, formState: { isSubmitting, isDirty } } = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
       primary_color:             tenant.primary_color ?? '#159d82',
@@ -108,225 +114,164 @@ export function BrandingForm({ tenant, isHotel }: Props) {
       setServerError(d.error ?? 'Failed to save.')
       return
     }
-    setSuccess(true)
+    toast.success('Branding saved')
     router.refresh()
-    setTimeout(() => setSuccess(false), 3000)
+  }
+
+  const noun = isHotel ? 'hotel' : 'hostel'
+
+  // Plain function (not a component) so the inputs keep focus while typing.
+  function colourField(name: 'primary_color' | 'accent_color', label: string, fallback: string) {
+    return (
+      <Controller
+        control={control}
+        name={name}
+        render={({ field }) => (
+          <Field label={label}>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label={`${label} picker`}
+                value={field.value ?? fallback}
+                onChange={(e) => field.onChange(e.target.value)}
+                className="size-11 shrink-0 cursor-pointer rounded-md border border-border-input bg-surface p-1 md:size-9"
+              />
+              <Input
+                type="text"
+                value={field.value ?? ''}
+                onChange={(e) => field.onChange(e.target.value)}
+                placeholder={fallback}
+                className="font-mono text-[13px]"
+              />
+            </div>
+          </Field>
+        )}
+      />
+    )
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-
-      {/* Logo */}
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-text-primary">{isHotel ? 'Hotel' : 'Hostel'} logo</p>
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-sunken">
-            {logoUploading ? (
-              <Loader2 className="h-5 w-5 animate-spin text-text-tertiary" />
-            ) : logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={logoUrl} alt="Logo" className="h-full w-full object-contain p-1" />
-            ) : (
-              <span className="text-xl font-bold text-text-disabled">
-                {tenant.name.charAt(0).toUpperCase()}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={logoUploading}
-              className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-50"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {logoUrl ? 'Replace logo' : 'Upload logo'}
-            </button>
-            {logoUrl && (
-              <button
-                type="button"
-                onClick={removeLogo}
-                className="flex items-center gap-2 text-xs font-medium text-danger hover:underline"
-              >
-                <X className="h-3 w-3" />
-                Remove
-              </button>
-            )}
-            <p className="text-[11px] text-text-disabled">PNG or SVG · Max 2 MB · Shown on invoices & receipts</p>
-          </div>
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/svg+xml,image/webp"
-          className="hidden"
-          onChange={handleLogoChange}
-        />
-        {logoError && <p className="text-xs text-danger">{logoError}</p>}
-      </div>
-
-      {/* Brand colours */}
-      <div className="grid grid-cols-2 gap-4">
-        {/* Primary colour */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Primary colour</label>
-          <Controller
-            control={control}
-            name="primary_color"
-            render={({ field }) => (
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={field.value ?? '#159d82'}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  className="h-9 w-9 cursor-pointer rounded border border-border p-0.5"
-                />
-                <input
-                  type="text"
-                  value={field.value ?? ''}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  placeholder="#159d82"
-                  className="input-base flex-1 font-mono text-sm"
-                />
-              </div>
-            )}
-          />
-        </div>
-
-        {/* Accent colour */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Accent colour</label>
-          <Controller
-            control={control}
-            name="accent_color"
-            render={({ field }) => (
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={field.value ?? '#F39C12'}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  className="h-9 w-9 cursor-pointer rounded border border-border p-0.5"
-                />
-                <input
-                  type="text"
-                  value={field.value ?? ''}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  placeholder="#F39C12"
-                  className="input-base flex-1 font-mono text-sm"
-                />
-              </div>
-            )}
-          />
-        </div>
-      </div>
-
-      {/* Live preview */}
-      <div className="rounded-xl border border-border overflow-hidden">
-        <div className="flex items-center gap-2 border-b border-border bg-surface-sunken px-3 py-2">
-          <Eye className="h-3.5 w-3.5 text-text-tertiary" />
-          <span className="text-xs font-medium text-text-secondary">Live preview</span>
-        </div>
-        <div className="p-4" style={{ background: `linear-gradient(135deg, ${primaryColor} 0%, ${primaryColor}CC 100%)` }}>
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 text-base font-bold text-white"
-            >
-              {logoUrl
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <SettingsCard
+        hint={serverError ? <span className="text-danger">{serverError}</span> : isDirty ? 'You have unsaved changes.' : 'Applied to invoices, receipts and your booking page.'}
+        footer={<Button type="submit" loading={isSubmitting}>Save branding</Button>}
+      >
+        <FormSection layout="split" title="Logo" description="PNG, JPG, WebP or SVG, up to 2 MB. Shown on invoices and receipts.">
+          <div className="flex items-center gap-4">
+            <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-sunken">
+              {logoUploading ? (
+                <Loader2 className="size-5 animate-spin text-text-secondary" aria-label="Uploading" />
+              ) : logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={logoUrl} alt="" className="h-full w-full rounded-lg object-contain p-0.5" />
-                : tenant.name.charAt(0).toUpperCase()}
+                <img src={logoUrl} alt={`${tenant.name} logo`} className="size-full object-contain p-1" />
+              ) : (
+                <span className="text-xl font-semibold text-text-secondary" aria-hidden="true">
+                  {tenant.name.charAt(0).toUpperCase()}
+                </span>
+              )}
             </div>
-            <div>
-              <p className="text-sm font-bold text-white">{tenant.name}</p>
-              <p className="text-xs text-white/70">Book your room online</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Upload />}
+                onClick={() => fileRef.current?.click()}
+                disabled={logoUploading}
+              >
+                {logoUrl ? 'Replace logo' : 'Upload logo'}
+              </Button>
+              {logoUrl && (
+                <Button type="button" variant="danger-ghost" size="sm" leadingIcon={<X />} onClick={removeLogo}>
+                  Remove
+                </Button>
+              )}
             </div>
           </div>
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              style={{ backgroundColor: accentColor }}
-              className="rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-sm"
-            >
-              Book now
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white"
-            >
-              Learn more
-            </button>
-          </div>
-        </div>
-      </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/svg+xml,image/webp"
+            className="hidden"
+            onChange={handleLogoChange}
+          />
+          {logoError && <p role="alert" className="text-[13px] text-danger">{logoError}</p>}
+        </FormSection>
 
-      {/* Currency & Timezone */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <label htmlFor="currency" className="text-sm font-medium text-text-primary">Currency</label>
-          <select id="currency" {...register('currency')} className="input-base">
-            <option value="GHS">GHS — Ghana Cedi</option>
-            <option value="USD">USD — US Dollar</option>
-            <option value="EUR">EUR — Euro</option>
-            <option value="GBP">GBP — Pound Sterling</option>
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="timezone" className="text-sm font-medium text-text-primary">Timezone</label>
-          <select id="timezone" {...register('timezone')} className="input-base">
-            <option value="Africa/Accra">Africa/Accra (GMT+0)</option>
-            <option value="Africa/Lagos">Africa/Lagos (GMT+1)</option>
-            <option value="Europe/London">Europe/London</option>
-            <option value="America/New_York">America/New_York</option>
-          </select>
-        </div>
-      </div>
+        <FormSection layout="split" title="Colours" description="We pick a main colour from your logo. Adjust it here if you like.">
+          <FormGrid>
+            {colourField('primary_color', 'Main colour', '#159d82')}
+            {colourField('accent_color', 'Accent colour', '#F39C12')}
+          </FormGrid>
 
-      {/* Roommate Matching Toggle — a dorm/shared-room concept, not relevant to hotels */}
-      {!isHotel && (
-        <div className="border-t border-border pt-4">
-          <label className="flex cursor-pointer items-start gap-4 rounded-xl border border-border bg-surface-sunken p-4 hover:bg-surface-raised transition-colors">
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-text-primary">Roommate Compatibility Matching</p>
-              <p className="mt-1 text-xs text-text-secondary">
-                Enable compatibility-based roommate assignments. When enabled, occupants booking shared rooms (capacity &gt; 1) will fill out a lifestyle survey. The system will auto-assign rooms to maximize roommate harmony, and staff will gain access to the Roommate Matching Dashboard.
-              </p>
+          <div className="overflow-hidden rounded-lg border border-border">
+            <p className="border-b border-border-muted bg-surface-raised px-3 py-2 text-xs font-medium text-text-secondary">
+              Preview of your booking page
+            </p>
+            <div className="bg-surface p-4">
+              <div className="flex items-center gap-3 rounded-md px-3 py-3" style={{ backgroundColor: primaryColor }}>
+                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white/20 text-sm font-semibold text-white">
+                  {logoUrl
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={logoUrl} alt="" className="size-full object-contain p-0.5" />
+                    : tenant.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-white">{tenant.name}</p>
+                  <p className="text-xs text-white/80">Book your room online</p>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <span className="inline-flex h-9 items-center rounded-md px-4 text-sm font-medium text-white" style={{ backgroundColor: accentColor }}>
+                  Book now
+                </span>
+                <span className="inline-flex h-9 items-center rounded-md border border-border px-4 text-sm font-medium" style={{ color: primaryColor }}>
+                  See rooms
+                </span>
+              </div>
             </div>
+          </div>
+        </FormSection>
+
+        <FormSection layout="split" title="Region" description="Used for prices, dates and times.">
+          <FormGrid>
+            <Field label="Currency">
+              <NativeSelect {...register('currency')}>
+                <option value="GHS">GHS — Ghana cedi</option>
+                <option value="USD">USD — US dollar</option>
+                <option value="EUR">EUR — Euro</option>
+                <option value="GBP">GBP — Pound sterling</option>
+              </NativeSelect>
+            </Field>
+            <Field label="Time zone">
+              <NativeSelect {...register('timezone')}>
+                <option value="Africa/Accra">Africa/Accra (GMT+0)</option>
+                <option value="Africa/Lagos">Africa/Lagos (GMT+1)</option>
+                <option value="Europe/London">Europe/London</option>
+                <option value="America/New_York">America/New_York</option>
+              </NativeSelect>
+            </Field>
+          </FormGrid>
+        </FormSection>
+
+        {/* A dorm/shared-room concept, not relevant to hotels */}
+        {!isHotel && (
+          <FormSection layout="split" title="Roommates" description={`For shared rooms in your ${noun}.`}>
             <Controller
               control={control}
               name="roommate_matching_enabled"
               render={({ field }) => (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={field.value}
-                  onClick={() => field.onChange(!field.value)}
-                  className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200 focus:outline-none ${
-                    field.value ? 'bg-brand' : 'bg-border'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${
-                      field.value ? 'translate-x-4' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <SwitchField
+                  label="Roommate matching"
+                  description="Occupants booking a shared room fill in a short lifestyle survey, and rooms are assigned to keep roommates compatible. Staff get the roommate matching dashboard."
+                  checked={!!field.value}
+                  onCheckedChange={(v) => field.onChange(v)}
+                />
               )}
             />
-          </label>
-        </div>
-      )}
-
-      {serverError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">{serverError}</div>}
-      {success    && <div className="rounded-md bg-success-subtle px-3 py-2 text-sm text-success">Branding saved successfully.</div>}
-
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-      >
-        {isSubmitting ? 'Saving…' : 'Save branding'}
-      </button>
+          </FormSection>
+        )}
+      </SettingsCard>
     </form>
   )
 }

@@ -2,8 +2,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Undo2 } from 'lucide-react'
-import { formatGHS } from '@/lib/utils'
+import { Undo2 } from 'lucide-react'
+import { formatMoney } from '@/lib/format'
+import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 export function ReversePaymentButton({
   bookingId, paymentId, amount,
@@ -13,39 +16,47 @@ export function ReversePaymentButton({
   amount: number // pesewas
 }) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   async function reverse() {
-    if (!confirm(`Reverse this ${formatGHS(amount)} payment? This reduces the booking's recorded paid amount and cannot be undone.`)) return
-    setLoading(true); setError(null)
+    const ok = await confirm({
+      title: `Reverse this ${formatMoney(amount)} payment?`,
+      description: 'This reduces the booking’s recorded paid amount and can’t be undone.',
+      confirmLabel: 'Reverse payment',
+      cancelLabel: 'Keep payment',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setLoading(true)
     try {
       const res = await fetch(`/api/bookings/${bookingId}/payments/${paymentId}`, { method: 'PATCH' })
       if (!res.ok) {
         const d = await res.json().catch(() => ({}))
-        setError(typeof d.error === 'string' ? d.error : 'Failed to reverse payment')
+        toast.error('Couldn’t reverse the payment', typeof d.error === 'string' ? d.error : 'Failed to reverse payment')
         return
       }
+      toast.success('Payment reversed')
       router.refresh()
     } catch {
-      setError('Network error')
+      toast.error('Couldn’t reverse the payment', 'Network error')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="text-right">
-      <button
-        onClick={reverse}
-        disabled={loading}
-        title="Reverse this payment"
-        className="inline-flex items-center gap-1 text-[11px] font-medium text-text-tertiary hover:text-danger transition-colors disabled:opacity-50"
-      >
-        {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Undo2 className="h-3 w-3" />}
-        Reverse
-      </button>
-      {error && <p className="mt-0.5 text-[10px] text-danger">{error}</p>}
-    </div>
+    <Button
+      variant="ghost"
+      size="xs"
+      onClick={reverse}
+      loading={loading}
+      leadingIcon={<Undo2 aria-hidden="true" />}
+      className="hover:text-danger max-sm:size-11 max-sm:gap-0 max-sm:px-0"
+      title="Reverse this payment"
+      aria-label="Reverse this payment"
+    >
+      <span className="max-sm:sr-only">Reverse</span>
+    </Button>
   )
 }

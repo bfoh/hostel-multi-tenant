@@ -4,11 +4,19 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
-import {
-  ClipboardList, Wrench, CalendarCheck, BedDouble, ChevronRight,
-} from 'lucide-react'
+import { ArrowRight, Wrench } from 'lucide-react'
+import { getBookings } from '@/lib/data/bookings'
+import { AMOUNT_ROLES } from '@/components/mobile-portal/amount-roles'
+import { taskPriority, taskState, isTaskOverdue, roomLabel, dueLabel } from '@/components/mobile-portal/task-utils'
+import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import { ListRow } from '@/components/ui/list-row'
 import { getTenantToday, getDailyReport } from '@/lib/reports/daily'
 import { canSeeRevenue } from '@/lib/auth/revenue-access'
+import { Button } from '@/components/ui/button'
+import { Money } from '@/components/ui/money'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { formatDate, toISODate } from '@/lib/format'
+import { MobileGroup, MobilePageTitle } from '@/components/owner-mobile/mobile-shell'
 
 export const metadata: Metadata = { title: 'Staff Home' }
 export const dynamic = 'force-dynamic'
@@ -21,7 +29,6 @@ export default async function StaffMobileHomePage() {
   const h          = await headers()
   const tenantId   = h.get('x-tenant-id')
   const tenantRole = h.get('x-tenant-role') ?? ''
-  const color      = h.get('x-tenant-color') ?? '#173B42'
   const nounSingular = h.get('x-tenant-business-type') === 'hotel' ? 'hotel' : 'hostel'
   if (!tenantId) redirect('/login')
 
@@ -53,103 +60,226 @@ export default async function StaffMobileHomePage() {
       .in('status', ['open', 'in_progress']),
   ])
 
-  const dateLabel = new Date().toLocaleDateString('en-GH', { weekday: 'long', day: 'numeric', month: 'long' })
   const showMoney = canSeeRevenue(tenantRole)
+  const isHousekeeperRole = tenantRole === 'housekeeper'
 
-  const stats = [
-    { label: 'Occupancy',       value: report ? `${Math.round(report.occupancy_pct)}%` : '—', icon: BedDouble,     color: 'bg-blue-500' },
-    { label: 'Arrivals today',  value: report?.arrivals_today ?? 0,                             icon: CalendarCheck, color: 'bg-emerald-500' },
-    { label: 'Departures today',value: report?.departures_today ?? 0,                           icon: CalendarCheck, color: 'bg-purple-500' },
-    { label: 'My tasks',        value: myTaskCount ?? 0,                                        icon: ClipboardList, color: 'bg-amber-500' },
-  ]
+  // "Next up": read-only, mirroring the Tasks and Bookings tabs' own queries.
+  // Housekeepers get their first rooms; everyone else today's arrivals.
+  // Today's bookings are loaded for every role so "Arriving" means the same
+  // thing here as on the Bookings tab ("Arriving today").
+  const [{ data: nextTasksRaw }, todaysBookings] = await Promise.all([
+    isHousekeeperRole && staffProfile
+      ? admin
+          .from('housekeeping_tasks')
+          .select('id, status, priority, notes, due_by, rooms:rooms(room_number, block)')
+          .eq('tenant_id', tenantId)
+          .eq('assigned_to', staffProfile.id)
+          .neq('status', 'done')
+          .order('created_at', { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [] }),
+    getBookings({ from: today, to: today }),
+  ])
+
+  const RANK = { urgent: 0, high: 1, normal: 2, low: 3 } as const
+  const nextTasks = ((nextTasksRaw ?? []) as any[])
+    .map((t) => ({ ...t, due_date: t.due_by, rooms: Array.isArray(t.rooms) ? t.rooms[0] : t.rooms }))
+    .filter((t) => { const st = taskState(t.status); return st === 'pending' || st === 'in_progress' })
+    // Same order as the Tasks tab: urgent, overdue, priority, due date.
+    .sort((a, b) =>
+      Number(taskPriority(b.priority) === 'urgent') - Number(taskPriority(a.priority) === 'urgent')
+      || Number(isTaskOverdue(b)) - Number(isTaskOverdue(a))
+      || RANK[taskPriority(a.priority)] - RANK[taskPriority(b.priority)]
+      || String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999')))
+  // Same day split as the Tasks tab, so both screens give the same count.
+  const openHk = ((nextTasksRaw ?? []) as any[]).filter((t) => taskState(t.status) !== 'done')
+  const hkDay = (t: any) => (t.due_by ? toISODate(t.due_by) : null)
+  const tomorrowIso = toISODate(new Date(Date.now() + 86400000))
+  const hkToday = openHk.filter((t) => { const d = hkDay(t); return !d || d <= today }).length
+  const hkTomorrow = openHk.filter((t) => hkDay(t) === tomorrowIso).length
+  const toArrive = ((todaysBookings ?? []) as any[]).filter((b) =>
+    String(b.check_in_date ?? '').slice(0, 10) === today && ['enquiry', 'pending_payment', 'confirmed'].includes(b.status))
+  const showAmounts = AMOUNT_ROLES.includes(tenantRole)
+  // One definition of arrivals everywhere: checking in today, not yet in.
+  // "Not paid" = nothing paid yet on a booking that has a price.
+  const notPaid = toArrive.filter((b) => Number(b.final_amount ?? 0) > 0 && Number(b.paid_amount ?? 0) <= 0).length
+
+  const tasks       = myTaskCount ?? 0
+  const openMaint   = openMaintCount ?? 0
+  const arrivals    = toArrive.length
+  const departures  = report?.departures_today ?? 0
+  const isHousekeeper = tenantRole === 'housekeeper'
+  const isFrontDesk   = tenantRole === 'receptionist'
+
+  // One role-aware line about the shift, and the one place to go next.
+  const shift = isHousekeeper
+    ? {
+        line: tasks > 0
+          ? hkToday > 0 || hkTomorrow > 0
+            ? `${plural(hkToday, 'room')} to clean today${hkTomorrow > 0 ? `, ${hkTomorrow} tomorrow` : ''}.`
+            : `${plural(tasks, 'room')} to clean, assigned to you.`
+          : 'No rooms assigned to you right now.',
+        cta: { href: '/staff-mobile/tasks', label: tasks > 0 ? 'See my rooms' : 'Open my tasks' },
+      }
+    : isFrontDesk
+      ? {
+          line: arrivals + departures > 0
+            ? `Today: ${arrivals} arriving · ${departures} departing`
+            : 'No arrivals or departures expected today.',
+          cta: { href: '/staff-mobile/bookings', label: arrivals > 0 ? 'See today’s arrivals' : 'See bookings' },
+        }
+      : {
+          line: openMaint > 0
+            ? `${plural(openMaint, 'repair request')} still open across the ${nounSingular}.`
+            : `No open repair requests across the ${nounSingular}.`,
+          cta: { href: '/staff-mobile/tasks', label: 'See repairs' },
+        }
+
+  const role = (staffProfile?.job_title || tenantRole.replace(/_/g, ' ')) as string
 
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-sm text-slate-500">{dateLabel}</p>
-        <h1 className="mt-0.5 text-2xl font-bold text-slate-900">
-          {staffProfile ? `Hello, ${staffProfile.first_name} 👋` : 'Welcome back'}
-        </h1>
-        {staffProfile?.job_title && (
-          <p className="mt-0.5 text-sm capitalize text-slate-500">{staffProfile.job_title}</p>
+    <div className="flex flex-col gap-6">
+      <MobilePageTitle
+        className="mb-0"
+        title={staffProfile?.first_name ? `Hello, ${staffProfile.first_name}` : 'Welcome back'}
+        description={
+          <>
+            {formatDate(today)}
+            {role ? <span className="capitalize"> · {role}</span> : null}
+          </>
+        }
+      />
+
+      <section aria-labelledby="shift-title" className="rounded-lg border border-border bg-surface p-4">
+        <h2 id="shift-title" className="text-[13px] font-semibold text-text-secondary">Your shift</h2>
+        <p className="mt-1 text-[17px] font-medium leading-6 text-text-primary [text-wrap:pretty]">{shift.line}</p>
+        <Button asChild variant="primary" className="mt-4 min-h-11" block trailingIcon={<ArrowRight />}>
+          <Link href={shift.cta.href}>{shift.cta.label}</Link>
+        </Button>
+      </section>
+
+      <section aria-labelledby="today-title" className="flex flex-col gap-2">
+        <h2 id="today-title" className="text-[13px] font-semibold text-text-secondary">
+          Today at the {nounSingular}
+        </h2>
+        {isHousekeeper ? (
+          /* What a cleaner plans around: rooms turning over and repairs. */
+          <>
+            <StatStrip columns={2}>
+              <Stat label="Departing" value={departures} hint="Leaving today" href="/staff-mobile/bookings?show=today" />
+              <Stat label="Arriving" value={arrivals} hint="Checking in today" href="/staff-mobile/bookings?show=today" />
+            </StatStrip>
+            <ul role="list" className="overflow-hidden rounded-lg border border-border bg-surface">
+              <ListRow
+                href="/staff-mobile/tasks"
+                leading={<Wrench />}
+                title="Open repairs"
+                subtitle={openMaint === 1 ? '1 request not yet fixed' : `${openMaint} requests not yet fixed`}
+              />
+            </ul>
+          </>
+        ) : (
+          <StatStrip columns={2}>
+            <Stat
+              label="Occupancy"
+              value={report ? `${Math.round(report.occupancy_pct)}%` : '—'}
+              hint="Rooms occupied"
+              href="/staff-mobile/bookings?show=in_house"
+            />
+            <Stat
+              label="Arriving"
+              value={arrivals}
+              hint={showAmounts && notPaid > 0 ? `${notPaid} not paid` : 'Checking in today'}
+              href="/staff-mobile/bookings?show=today"
+            />
+            <Stat label="Departing" value={departures} hint="Checking out today" href="/staff-mobile/bookings?show=today" />
+            <Stat
+              label="Open repairs"
+              value={openMaint}
+              hint="Not yet fixed"
+              href="/staff-mobile/tasks"
+            />
+          </StatStrip>
         )}
-      </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className={`mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl ${s.color}`}>
-              <s.icon className="h-4 w-4 text-white" />
-            </div>
-            <p className="text-2xl font-bold text-slate-900">{s.value}</p>
-            <p className="mt-0.5 text-xs text-slate-500">{s.label}</p>
-          </div>
-        ))}
-      </div>
-
-      {showMoney && report && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-3.5">
-            <h2 className="text-sm font-semibold text-slate-800">Today&apos;s revenue</h2>
-          </div>
-          <div className="flex items-center justify-between px-5 py-3.5">
-            <p className="text-xs text-slate-400">Total collected</p>
-            <p className="text-lg font-bold text-slate-900">
-              GH₵ {(report.revenue_total / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
-            </p>
-          </div>
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5">
-            <p className="text-xs text-slate-400">Outstanding balance</p>
-            <p className="text-sm font-semibold text-red-600">
-              GH₵ {(report.outstanding_balance / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
-            </p>
-          </div>
-        </div>
+      {/* Next up: the first few things to do, so the shift starts without another tap */}
+      {isHousekeeperRole && nextTasks.length > 0 && (
+        <MobileGroup
+          title="Next up"
+          action={nextTasks.length > 3 ? <Link href="/staff-mobile/tasks" className="inline-flex min-h-11 items-center font-medium text-brand-text">See all {nextTasks.length}</Link> : undefined}
+        >
+          {nextTasks.slice(0, 3).map((t) => {
+            const overdue = isTaskOverdue(t)
+            return (
+              <ListRow
+                key={t.id}
+                href="/staff-mobile/tasks"
+                title={roomLabel(t.rooms)}
+                subtitle={
+                  <span className="inline-flex items-center gap-2">
+                    <PriorityIndicator level={t.priority} />
+                    {t.due_date && (
+                      <span className={overdue ? 'font-medium text-danger' : undefined}>
+                        {overdue ? 'Overdue' : dueLabel(t.due_date, false)}
+                      </span>
+                    )}
+                  </span>
+                }
+                meta={taskState(t.status) !== 'pending' ? <StatusBadge status={taskState(t.status)} size="sm" /> : undefined}
+              />
+            )
+          })}
+        </MobileGroup>
       )}
 
-      <div className="space-y-2.5">
-        <Link
-          href="/staff-mobile/tasks"
-          className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors active:bg-slate-50"
+      {!isHousekeeperRole && toArrive.length > 0 && (
+        <MobileGroup
+          title={showAmounts && notPaid > 0 ? `Arriving today · ${notPaid} not paid` : 'Arriving today'}
+          action={toArrive.length > 3 ? <Link href="/staff-mobile/bookings?show=today" className="inline-flex min-h-11 items-center font-medium text-brand-text">See all {toArrive.length}</Link> : undefined}
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}18` }}>
-            <ClipboardList className="h-4.5 w-4.5" style={{ color }} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800">My tasks</p>
-            <p className="text-xs text-slate-500">{myTaskCount ?? 0} pending housekeeping tasks</p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-        </Link>
+          {toArrive.slice(0, 3).map((b) => {
+            const occ  = Array.isArray(b.occupant) ? b.occupant[0] : b.occupant
+            const room = Array.isArray(b.room) ? b.room[0] : b.room
+            const name = occ ? [occ.first_name, occ.last_name].filter(Boolean).join(' ') || 'Guest' : 'Guest'
+            const due  = Math.max(0, Number(b.final_amount ?? 0) - Number(b.paid_amount ?? 0))
+            return (
+              <ListRow
+                key={b.id}
+                href={`/bookings/${b.id}`}
+                title={name}
+                subtitle={room?.room_number ? `Room ${room.room_number}` : 'No room yet'}
+                trailing={showAmounts && Number(b.final_amount ?? 0) > 0
+                  ? (due > 0
+                      ? <span className="whitespace-nowrap text-[13px] font-medium text-warning"><Money value={due} /> left to pay</span>
+                      : <StatusBadge status="paid" size="sm" />)
+                  : undefined}
+                meta={!showAmounts ? <StatusBadge status={b.status} domain="booking" size="sm" label={b.status === 'pending_payment' ? 'Not paid' : undefined} /> : undefined}
+              />
+            )
+          })}
+        </MobileGroup>
+      )}
 
-        <Link
-          href="/staff-mobile/tasks"
-          className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors active:bg-slate-50"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50">
-            <Wrench className="h-4.5 w-4.5 text-orange-500" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800">Open maintenance</p>
-            <p className="text-xs text-slate-500">{openMaintCount ?? 0} open requests across the {nounSingular}</p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-        </Link>
-
-        <Link
-          href="/staff-mobile/bookings"
-          className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors active:bg-slate-50"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle">
-            <BedDouble className="h-4.5 w-4.5 text-brand" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800">Bookings</p>
-            <p className="text-xs text-slate-500">View recent reservations</p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-        </Link>
-      </div>
+      {showMoney && report && (
+        <section aria-labelledby="revenue-title" className="flex flex-col gap-2">
+          <h2 id="revenue-title" className="text-[13px] font-semibold text-text-secondary">
+            Today&apos;s revenue
+          </h2>
+          <StatStrip columns={2}>
+            <Stat label="Collected" value={<Money value={report.revenue_total} />} />
+            <Stat
+              label="Outstanding"
+              value={<Money value={report.outstanding_balance} />}
+              tone={report.outstanding_balance > 0 ? 'warning' : 'default'}
+            />
+          </StatStrip>
+        </section>
+      )}
     </div>
   )
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
 }

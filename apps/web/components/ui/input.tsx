@@ -25,15 +25,16 @@ export const controlVariants = cva(
     'transition-[border-color,box-shadow] duration-fast ease-out',
     'placeholder:text-text-placeholder',
     'hover:border-text-tertiary',
-    'focus-visible:outline-none focus:outline-none focus:border-brand-text focus:ring-[3px] focus:ring-brand-text/20',
+    // One focus system: the same 2 px ring, 2 px out, as buttons and links (WCAG 2.4.13-strength)
+    'focus:border-brand-text focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[hsl(var(--color-brand-text))]',
     'disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-sunken disabled:text-text-disabled',
     '[&[readonly]]:bg-surface-raised',
-    'aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/20',
+    'aria-[invalid=true]:border-danger aria-[invalid=true]:focus:outline-[hsl(var(--color-danger))]',
   ],
   {
     variants: {
       size: {
-        sm: 'h-10 px-2.5 text-base md:h-8 md:text-sm',
+        sm: 'h-11 px-2.5 text-base md:h-8 md:text-sm',
         md: 'h-11 px-3 text-base md:h-9 md:text-sm',
         lg: 'h-11 px-3.5 text-base',
       },

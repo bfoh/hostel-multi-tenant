@@ -1,31 +1,31 @@
 'use client'
 
 import Link from 'next/link'
-import { CalendarDays, ChevronDown } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown } from 'lucide-react'
 import type { ArchiveMode, ArchivePeriod } from '@/lib/reports/period-archive'
-import { LinkSegmentedControl } from '@/components/ui/segmented-control'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { periodLabel } from './report-ui'
 
 const MODE_TABS: Array<{ value: ArchiveMode; label: string }> = [
-  { value: 'week',  label: 'Weekly' },
-  { value: 'month', label: 'Monthly' },
-  { value: 'year',  label: 'Yearly' },
+  { value: 'week', label: 'Weeks' },
+  { value: 'month', label: 'Months' },
+  { value: 'year', label: 'Years' },
 ]
 
 /**
- * Weekly/Monthly/Yearly tabs + a dropdown of every period in that mode's
- * fixed lookback (see lib/reports/period-archive.ts) — ported from AMP
- * Lodge's "Booking Breakdown Archive" picker so any past week/month/year's
- * numbers are one click away instead of only "this" vs. "last."
- * Server-rendered pages compute `periods` and pass them in; navigation is
- * plain query-param links so the page itself stays a Server Component.
+ * One period control: a button showing the chosen period ("This week",
+ * "Nov 2026"). Its menu switches between weeks, months and years and lists
+ * every period in that mode's lookback (see lib/reports/period-archive.ts).
+ * Navigation is plain query-param links, so pages stay Server Components.
  */
 export function PeriodArchivePicker({
   basePath,
@@ -41,6 +41,7 @@ export function PeriodArchivePicker({
   selectedIdx: number
 }) {
   const current = periods[selectedIdx] ?? periods[0]
+  const currentText = current ? periodLabel(current, mode) : '—'
 
   function hrefFor(nextMode: ArchiveMode, idx: number) {
     const params = new URLSearchParams(extraParams)
@@ -50,30 +51,63 @@ export function PeriodArchivePicker({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <LinkSegmentedControl
-        aria-label="Period length"
-        items={MODE_TABS.map((t) => ({ href: hrefFor(t.value, 0), label: t.label, active: mode === t.value }))}
-      />
-
+    <div className="flex">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="secondary" size="sm" leadingIcon={<CalendarDays />} trailingIcon={<ChevronDown />} aria-label={`Period: ${current?.label ?? 'none'}`}>
-            {current?.label ?? '—'}
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<CalendarDays />}
+            trailingIcon={<ChevronDown />}
+            aria-label={`Period: ${currentText}. Change period`}
+          >
+            {currentText}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-72 w-52 overflow-y-auto">
-          {periods.map((p) => (
-            <DropdownMenuItem key={p.idx} asChild>
-              <Link
-                href={hrefFor(mode, p.idx)}
-                aria-current={p.idx === selectedIdx ? 'true' : undefined}
-                className={cn(p.idx === selectedIdx && 'bg-brand-subtle font-medium text-brand')}
-              >
-                {p.label}
-              </Link>
-            </DropdownMenuItem>
-          ))}
+        <DropdownMenuContent align="start" className="w-60 p-1">
+          <div
+            role="group"
+            aria-label="Period length"
+            className="bg-surface-sunken grid grid-cols-3 gap-1 rounded-md p-1"
+          >
+            {MODE_TABS.map((t) => (
+              <DropdownMenuItem key={t.value} asChild>
+                <Link
+                  href={hrefFor(t.value, 0)}
+                  aria-current={mode === t.value ? 'true' : undefined}
+                  className={cn(
+                    'flex min-h-9 justify-center rounded-[6px] px-2 text-[13px] font-medium',
+                    mode === t.value
+                      ? 'bg-surface text-text-primary shadow-xs'
+                      : 'text-text-secondary'
+                  )}
+                >
+                  {t.label}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{MODE_TABS.find((t) => t.value === mode)?.label}</DropdownMenuLabel>
+          <div className="max-h-64 overflow-y-auto">
+            {periods.map((p) => (
+              <DropdownMenuItem key={p.idx} asChild>
+                <Link
+                  href={hrefFor(mode, p.idx)}
+                  aria-current={p.idx === selectedIdx ? 'true' : undefined}
+                  className={cn(
+                    'flex items-center justify-between gap-2',
+                    p.idx === selectedIdx && 'text-text-primary font-medium'
+                  )}
+                >
+                  {periodLabel(p, mode)}
+                  {p.idx === selectedIdx && (
+                    <Check className="text-brand-text size-4" aria-hidden="true" />
+                  )}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

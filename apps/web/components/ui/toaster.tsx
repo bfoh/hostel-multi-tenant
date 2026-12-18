@@ -102,7 +102,7 @@ export function Toaster() {
                 <ToastPrimitive.Action
                   altText={t.action.label}
                   onClick={t.action.onClick}
-                  className="mt-2 inline-flex h-8 items-center rounded-md border border-border-strong px-2.5 text-[13px] font-medium hover:bg-surface-sunken"
+                  className="mt-2 inline-flex h-11 items-center rounded-md border border-border-strong px-3 md:h-8 md:px-2.5 text-[13px] font-medium hover:bg-surface-sunken"
                 >
                   {t.action.label}
                 </ToastPrimitive.Action>

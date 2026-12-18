@@ -1,14 +1,15 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { headers } from 'next/headers'
-import { ChevronLeft, Store } from 'lucide-react'
+import { Lock } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Alert, EmptyState } from '@/components/ui/feedback'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId, getServerBusinessType } from '@/lib/auth/tenant'
 import { ListingSettingsForm } from '@/components/settings/listing-settings-form'
 import { ListingPhotosCard } from '@/components/settings/listing-photos-card'
 import { ListingCoverCard } from '@/components/settings/listing-cover-card'
 
-export const metadata: Metadata = { title: 'Public Listing' }
+export const metadata: Metadata = { title: 'Public listing' }
 
 export default async function ListingSettingsPage() {
   const tenantId = await getServerTenantId()
@@ -21,14 +22,14 @@ export default async function ListingSettingsPage() {
   const isOwner = callerRole === 'owner'
   if (!isOwner && callerRole !== 'manager') {
     return (
-      <div className="mx-auto max-w-2xl space-y-4">
-        <Link href="/settings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Settings
-        </Link>
-        <div className="rounded-xl border border-border bg-surface p-6 text-sm text-text-secondary">
-          Only the {nounSingular} owner can manage the public marketplace listing.
-        </div>
-      </div>
+      <>
+        <PageHeader title="Public listing" description={`How your ${nounSingular} appears on the Beddilo marketplace.`} />
+        <EmptyState
+          icon={<Lock />}
+          title="Only the owner can manage the listing"
+          description={`Ask the ${nounSingular} owner if something on your marketplace listing needs to change.`}
+        />
+      </>
     )
   }
 
@@ -47,51 +48,37 @@ export default async function ListingSettingsPage() {
     .order('sort_order')
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/settings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Settings
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm font-medium text-text-primary">Public Listing</span>
-      </div>
-
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10">
-          <Store className="h-5 w-5 text-brand" />
-        </div>
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Public Listing</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Control how your {nounSingular} appears on the Beddilo marketplace, and how guests pay.
-          </p>
-        </div>
-      </div>
-
-      {isOwner ? (
-        <ListingSettingsForm
-          slug={tenant?.slug ?? ''}
-          initialListed={tenant?.listed_publicly ?? true}
-          initialOnlineBookingEnabled={tenant?.online_booking_enabled ?? true}
-          initialPaymentMode={(tenant?.booking_payment_mode as 'online' | 'pay_at_hostel') ?? 'online'}
-          initialCity={tenant?.address_city ?? null}
-          initialRegion={tenant?.address_region ?? null}
-          hasPayoutAccount={!!tenant?.paystack_subaccount_code}
-          categories={categories ?? []}
-          isHotel={isHotel}
-        />
-      ) : (
-        <div className="rounded-xl border border-border bg-surface p-5 text-sm text-text-secondary">
-          You can update the listing&apos;s photos. Only the {nounSingular} owner can change its visibility, booking and payment settings.
-        </div>
-      )}
-
-      <ListingCoverCard initialUrl={tenant?.hero_image_url ?? null} propertyName={tenant?.name ?? 'your property'} />
-
-      <ListingPhotosCard
-        hasPropertyPhoto={!!tenant?.hero_image_url}
-        categories={(categories ?? []).map((c) => ({ id: c.id, name: c.name, photoCount: c.image_urls?.length ?? 0 }))}
+    <>
+      <PageHeader
+        title="Public listing"
+        description={`How your ${nounSingular} appears on the Beddilo marketplace, and how guests pay.`}
       />
-    </div>
+      <div className="flex flex-col gap-6">
+        {isOwner ? (
+          <ListingSettingsForm
+            slug={tenant?.slug ?? ''}
+            initialListed={tenant?.listed_publicly ?? true}
+            initialOnlineBookingEnabled={tenant?.online_booking_enabled ?? true}
+            initialPaymentMode={(tenant?.booking_payment_mode as 'online' | 'pay_at_hostel') ?? 'online'}
+            initialCity={tenant?.address_city ?? null}
+            initialRegion={tenant?.address_region ?? null}
+            hasPayoutAccount={!!tenant?.paystack_subaccount_code}
+            categories={categories ?? []}
+            isHotel={isHotel}
+          />
+        ) : (
+          <Alert tone="info">
+            You can update the listing&apos;s photos. Only the {nounSingular} owner can change its visibility, booking and payment settings.
+          </Alert>
+        )}
+
+        <ListingCoverCard initialUrl={tenant?.hero_image_url ?? null} propertyName={tenant?.name ?? 'your property'} />
+
+        <ListingPhotosCard
+          hasPropertyPhoto={!!tenant?.hero_image_url}
+          categories={(categories ?? []).map((c) => ({ id: c.id, name: c.name, photoCount: c.image_urls?.length ?? 0 }))}
+        />
+      </div>
+    </>
   )
 }

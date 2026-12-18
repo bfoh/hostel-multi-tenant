@@ -7,7 +7,7 @@ import { DigestCard } from '../_components/digest-card'
 import { PageHeader } from '@/components/ui/page-header'
 import { formatDate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'Digest' }
+export const metadata: Metadata = { title: 'Owner digest' }
 export const dynamic = 'force-dynamic'
 
 interface PageProps { params: Promise<{ date: string }> }
@@ -30,11 +30,11 @@ export default async function OwnerDigestDayPage({ params }: PageProps) {
   const prevReport = await getDailyReport(tenantId, isoMinus(date, 1))
 
   return (
-    <div className="mx-auto w-full max-w-reading">
+    <div className="w-full">
       <PageHeader
-        breadcrumbs={[{ label: 'Digest history', href: '/owner-digest/history' }, { label: formatDate(date) }]}
+        breadcrumbs={[{ label: 'Owner digest', href: '/owner-digest' }, { label: 'Past digests', href: '/owner-digest/history' }, { label: formatDate(date) }]}
         title={formatDate(date, 'long')}
-        description="Daily summary"
+        description="Owner digest"
       />
       <DigestCard report={report} yesterday={prevReport ?? null} />
     </div>

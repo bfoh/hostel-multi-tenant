@@ -11,7 +11,6 @@ import { CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 import { PasswordInput } from '@/components/ui/password-input'
 import {
   AuthAlert,
-  AuthDivider,
   AuthHeading,
   AuthStatusIcon,
   FieldError,
@@ -143,7 +142,7 @@ export default function SignupPage() {
   /* ── Success state ────────────────────────────────────────────── */
   if (success) {
     return (
-      <div className="space-y-5 text-center" role="status">
+      <div className="space-y-5" role="status">
         <AuthStatusIcon>
           <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -151,7 +150,7 @@ export default function SignupPage() {
         </AuthStatusIcon>
         <AuthHeading
           title="Check your email"
-          subtitle={<>We&apos;ve sent a confirmation link. Click it to activate your account and start setting up your {nounSingular}.</>}
+          subtitle={<>We’ve sent a confirmation link. Click it to activate your account and start setting up your {nounSingular}.</>}
         />
         <Link href="/login" className={`${authLinkClass} inline-flex min-h-[44px] items-center text-[15px]`}>
           ← Back to sign in
@@ -193,7 +192,7 @@ export default function SignupPage() {
             {...register('hostelName')}
             {...fieldA11y('hostelName', !!errors.hostelName)}
             className={authInputClass}
-            placeholder={isHotel ? 'Grand Plaza Hotel' : 'Acacia Hostel'}
+            placeholder={isHotel ? 'e.g. Grand Plaza Hotel' : 'e.g. Acacia Hostel'}
           />
           <FieldError id="hostelName" message={errors.hostelName?.message} />
 
@@ -238,7 +237,7 @@ export default function SignupPage() {
             {...register('email')}
             {...fieldA11y('email', !!errors.email)}
             className={authInputClass}
-            placeholder={isHotel ? 'kwame@grandplazahotel.com' : 'kwame@acaciahostel.com'}
+            placeholder={isHotel ? 'e.g. kwame@grandplazahotel.com' : 'e.g. kwame@acaciahostel.com'}
           />
           <FieldError id="email" message={errors.email?.message} />
         </div>
@@ -256,7 +255,6 @@ export default function SignupPage() {
             aria-invalid={!!errors.password || undefined}
             aria-describedby={errors.password ? 'password-error' : 'password-hint'}
             className={authInputClass}
-            placeholder="Create a password"
           />
           {errors.password ? (
             <FieldError id="password" message={errors.password.message} />
@@ -279,7 +277,6 @@ export default function SignupPage() {
             {...register('confirmPassword')}
             {...fieldA11y('confirmPassword', !!errors.confirmPassword)}
             className={authInputClass}
-            placeholder="Re-enter your password"
           />
           <FieldError id="confirmPassword" message={errors.confirmPassword?.message} />
         </div>
@@ -294,16 +291,19 @@ export default function SignupPage() {
           {isSubmitting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {isSubmitting ? 'Creating account\u2026' : 'Create account'}
         </button>
+        {slugStatus === 'taken' && (
+          <p className="-mt-2 text-[14px] leading-snug text-bd-danger" role="status">
+            That web address is taken. Change the property name above to pick another.
+          </p>
+        )}
 
         <p className="text-center text-[13px] leading-relaxed text-bd-slate">
           By signing up you agree to our{' '}
-          <Link href="/terms" className="bd-focus rounded font-medium text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-current">Terms</Link>
+          <Link href="/terms" className="bd-focus relative rounded font-medium text-bd-violet underline decoration-bd-violet/30 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:decoration-current">Terms</Link>
           {' '}and{' '}
-          <Link href="/privacy" className="bd-focus rounded font-medium text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-current">Privacy Policy</Link>.
+          <Link href="/privacy" className="bd-focus relative rounded font-medium text-bd-violet underline decoration-bd-violet/30 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:decoration-current">Privacy Policy</Link>.
         </p>
       </form>
-
-      <AuthDivider />
 
       <p className="text-center text-[15px] text-bd-slate">
         Already have an account?{' '}

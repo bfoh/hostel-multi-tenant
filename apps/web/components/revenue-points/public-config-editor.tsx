@@ -1,8 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus, Trash2, ExternalLink, Globe } from 'lucide-react'
+import { ExternalLink, Plus, Trash2 } from 'lucide-react'
+
+import { Button, IconButton } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field } from '@/components/ui/field'
+import { Input, InputGroup } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { CheckboxField } from '@/components/ui/checkbox'
+import { Alert } from '@/components/ui/feedback'
+import { formatTime } from '@/lib/format'
 
 type RevenuePointType =
   | 'gym' | 'sports' | 'laundry' | 'cafeteria' | 'restaurant'
@@ -61,88 +70,63 @@ export function PublicConfigEditor({
     }
   }
 
-  const visitUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/visit/${tenantSlug}/${pointId}`
-      : `/visit/${tenantSlug}/${pointId}`
+  // Absolute URL needs the browser's origin; set it after mount so the
+  // server and first client render match (this was a hydration warning).
+  const path = `/visit/${tenantSlug}/${pointId}`
+  const [visitUrl, setVisitUrl] = useState(path)
+  useEffect(() => { setVisitUrl(`${window.location.origin}${path}`) }, [path])
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
-            <Globe className="h-4 w-4" />
-            Walk-in QR portal
-          </h2>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            Public page customers reach by scanning the revenue-point QR code.
-          </p>
-        </div>
-        <label className="flex items-center gap-2 text-xs text-text-secondary">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-            className="h-4 w-4"
-          />
-          Enabled
-        </label>
-      </div>
-
-      {!paystackReady && (
-        <div className="rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2 text-xs text-warning-fg">
-          Connect a payout bank in Settings → Payouts before enabling walk-in payments.
-        </div>
-      )}
-
-      {/* Type-specific fields */}
-      <div className="space-y-4">
-        {type === 'gym' && <GymFields config={config} patch={patch} />}
-        {type === 'sports' && <SportsFields config={config} patch={patch} />}
-        {type === 'laundry' && <LaundryFields config={config} patch={patch} />}
-        {(type === 'restaurant' || type === 'cafeteria') && (
-          <RestaurantFields config={config} patch={patch} />
+    <Card>
+      <CardHeader
+        actions={
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-text-secondary">
+            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Walk-in page on" />
+            {enabled ? 'On' : 'Off'}
+          </label>
+        }
+      >
+        <CardTitle as="h2">Walk-in page</CardTitle>
+        <CardDescription>The page customers open by scanning this point’s QR code.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5">
+        {!paystackReady && (
+          <Alert tone="warning">Connect a payout bank in Settings, then Payouts, before taking walk-in payments.</Alert>
         )}
-        {!['gym','sports','laundry','restaurant','cafeteria'].includes(type) && (
-          <p className="text-xs text-text-tertiary">
-            Walk-in flow is not configured for this revenue-point type yet.
-          </p>
-        )}
-      </div>
 
-      {/* Live URL */}
-      <div className="space-y-1.5 rounded-lg border border-border bg-surface-raised px-3 py-2">
-        <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Public URL</p>
-        <div className="flex items-center gap-2">
-          <code className="flex-1 truncate text-xs text-text-secondary">{visitUrl}</code>
-          <a
-            href={visitUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-text-primary hover:bg-surface-sunken transition-colors"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open
-          </a>
+        <div className="flex flex-col gap-4">
+          {type === 'gym' && <GymFields config={config} patch={patch} />}
+          {type === 'sports' && <SportsFields config={config} patch={patch} />}
+          {type === 'laundry' && <LaundryFields config={config} patch={patch} />}
+          {(type === 'restaurant' || type === 'cafeteria') && (
+            <RestaurantFields config={config} patch={patch} />
+          )}
+          {!['gym','sports','laundry','restaurant','cafeteria'].includes(type) && (
+            <p className="text-sm text-text-tertiary">
+              Walk-in ordering isn’t available for this kind of revenue point yet.
+            </p>
+          )}
         </div>
-      </div>
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+        <Field label="Public link">
+          <div className="flex items-center gap-2">
+            <Input readOnly value={visitUrl} onFocus={(e) => e.currentTarget.select()} className="text-[13px] text-text-secondary" />
+            <Button variant="secondary" leadingIcon={<ExternalLink />} asChild>
+              <a href={visitUrl} target="_blank" rel="noopener noreferrer">Open</a>
+            </Button>
+          </div>
+        </Field>
 
-      <div className="flex items-center justify-between">
-        <p className="text-[11px] text-text-tertiary">
-          {savedAt ? `Saved ${new Date(savedAt).toLocaleTimeString()}` : 'Unsaved changes'}
-        </p>
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-2 rounded-md bg-brand px-4 py-1.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-        >
-          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save
-        </button>
-      </div>
-    </div>
+        {error && <Alert tone="danger">{error}</Alert>}
+
+        <div className="flex items-center justify-between gap-3 border-t border-border-muted pt-4">
+          <p className="text-[13px] text-text-tertiary">
+            {savedAt ? `Saved at ${formatTime(new Date(savedAt))}` : 'Changes aren’t saved until you press Save.'}
+          </p>
+          <Button loading={saving} onClick={save}>Save</Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -158,24 +142,21 @@ function NumberField({
   hint?: string
   prefix?: string
 }) {
+  const input = (
+    <Input
+      type="number"
+      inputMode="decimal"
+      step={step}
+      min={0}
+      value={value ?? ''}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="num"
+    />
+  )
   return (
-    <div>
-      <label className="mb-1 block text-xs font-medium text-text-secondary">{label}</label>
-      <div className="relative">
-        {prefix && (
-          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">{prefix}</span>
-        )}
-        <input
-          type="number"
-          step={step}
-          min={0}
-          value={value ?? ''}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className={`w-full rounded-lg border border-border bg-surface py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand ${prefix ? 'pl-10 pr-3' : 'px-3'}`}
-        />
-      </div>
-      {hint && <p className="mt-1 text-[11px] text-text-tertiary">{hint}</p>}
-    </div>
+    <Field label={label} help={hint}>
+      {prefix ? <InputGroup prefix={prefix}>{input}</InputGroup> : input}
+    </Field>
   )
 }
 
@@ -210,7 +191,7 @@ function LaundryFields({
   patch: (p: Record<string, any>) => void
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <NumberField
         label="Rate per kg"
         value={pesewasToGHS(config.rate_per_kg)}
@@ -224,13 +205,13 @@ function LaundryFields({
         onChange={(n) => patch({ min_charge: Math.round(n * 100) })}
         step="0.50"
         prefix="GH₵"
-        hint="Applied when weight × rate is lower."
+        hint="Charged when weight × rate comes to less."
       />
       <NumberField
         label="Turnaround (hours)"
         value={config.turnaround_hours}
         onChange={(n) => patch({ turnaround_hours: Math.round(n) })}
-        hint="Estimated pickup time shown to customer."
+        hint="The pickup time customers are told to expect."
       />
     </div>
   )
@@ -267,62 +248,51 @@ function SportsFields({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-4">
       <NumberField
-        label="Minimum booking duration (minutes)"
+        label="Shortest booking (minutes)"
         value={config.min_minutes ?? 60}
         onChange={(n) => patch({ min_minutes: Math.max(15, Math.round(n)) })}
         step="15"
       />
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <label className="text-xs font-medium text-text-secondary">Courts</label>
-          <button
-            type="button"
-            onClick={addCourt}
-            className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            <Plus className="h-3 w-3" />
-            Add court
-          </button>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium text-text-primary">Courts</p>
+          <Button size="sm" variant="secondary" className="max-md:h-11" leadingIcon={<Plus />} onClick={addCourt}>Add court</Button>
         </div>
         {courts.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-text-tertiary">
-            No courts yet. Add at least one before enabling.
+          <p className="rounded-md border border-dashed border-border-strong px-3 py-4 text-center text-sm text-text-tertiary">
+            No courts yet. Add at least one before turning the page on.
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             {courts.map((c, i) => (
               <div key={c.id} className="flex items-center gap-2">
-                <input
+                <Input
+                  aria-label="Court name"
                   value={c.name}
                   onChange={(e) => updateCourt(i, { name: e.target.value })}
                   placeholder="Court name"
-                  className="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
                 />
-                <div className="relative w-36">
-                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    value={c.hourly_rate / 100}
-                    onChange={(e) => updateCourt(i, { hourly_rate: Math.round(Number(e.target.value) * 100) })}
-                    className="w-full rounded-lg border border-border bg-surface pl-10 pr-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  />
+                <div className="w-36 shrink-0">
+                  <InputGroup prefix="GH₵">
+                    <Input
+                      aria-label={`Hourly rate for ${c.name}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step={0.5}
+                      value={c.hourly_rate / 100}
+                      onChange={(e) => updateCourt(i, { hourly_rate: Math.round(Number(e.target.value) * 100) })}
+                      className="num"
+                    />
+                  </InputGroup>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => removeCourt(i)}
-                  className="rounded p-1.5 text-text-tertiary hover:bg-danger/10 hover:text-danger transition-colors"
-                  aria-label="Remove court"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <IconButton label={`Remove ${c.name}`} icon={<Trash2 />} variant="danger-ghost" className="max-md:size-11" onClick={() => removeCourt(i)} />
               </div>
             ))}
-            <p className="text-[11px] text-text-tertiary">Hourly rate; billed by the half-hour.</p>
+            <p className="text-[13px] text-text-tertiary">Rate per hour, charged by the half-hour.</p>
           </div>
         )}
       </div>
@@ -342,10 +312,9 @@ function RestaurantFields({
   const csv = tables.join(', ')
 
   return (
-    <div className="space-y-3">
-      <div>
-        <label className="mb-1 block text-xs font-medium text-text-secondary">Tables (comma-separated)</label>
-        <input
+    <div className="flex flex-col gap-4">
+      <Field label="Tables" optional help="Separate with commas. Customers pick their table when they scan. Leave empty to skip the question.">
+        <Input
           value={csv}
           onChange={(e) =>
             patch({
@@ -355,23 +324,15 @@ function RestaurantFields({
                 .filter(Boolean),
             })
           }
-          placeholder="1, 2, 3, A1, A2, …"
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+          placeholder="1, 2, 3, A1, A2"
         />
-        <p className="mt-1 text-[11px] text-text-tertiary">
-          Customer selects their table when they scan. Leave blank to skip the prompt.
-        </p>
-      </div>
+      </Field>
 
-      <label className="flex items-center gap-2 text-xs text-text-secondary">
-        <input
-          type="checkbox"
-          checked={pickupAllowed}
-          onChange={(e) => patch({ pickup_allowed: e.target.checked })}
-          className="h-4 w-4"
-        />
-        Allow takeaway orders from the same QR
-      </label>
+      <CheckboxField
+        label="Allow takeaway orders from the same QR code"
+        checked={pickupAllowed}
+        onCheckedChange={(v) => patch({ pickup_allowed: v === true })}
+      />
     </div>
   )
 }

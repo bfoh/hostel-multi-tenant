@@ -104,6 +104,41 @@ export function AppSidebar({
     return badge ? <BadgeBoundary>{badge}</BadgeBoundary> : null
   }
 
+  // Fade the list edges when there's more to scroll, so no item looks cut off
+  const navRef = React.useRef<HTMLElement>(null)
+  const [fade, setFade] = React.useState({ top: false, bottom: false })
+  const updateFade = React.useCallback(() => {
+    const n = navRef.current
+    if (!n) return
+    const top = n.scrollTop > 2
+    const bottom = n.scrollTop + n.clientHeight < n.scrollHeight - 2
+    setFade((f) => (f.top === top && f.bottom === bottom ? f : { top, bottom }))
+  }, [])
+  React.useEffect(() => {
+    const n = navRef.current
+    if (!n) return
+    updateFade()
+    const ro = new ResizeObserver(updateFade)
+    ro.observe(n)
+    if (n.firstElementChild) ro.observe(n.firstElementChild)
+    return () => ro.disconnect()
+  }, [updateFade])
+  // Keep the current page in view when the list is long
+  React.useEffect(() => {
+    // Start the list at the active item's group heading, so no half-cut row sits at the top;
+    // fall back to keeping the item itself in view (scroll-padding gives it 48 px of air).
+    const n = navRef.current
+    const el = n?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!n || !el) return
+    const group = el.closest<HTMLElement>('[data-nav-group]')
+    const navTop = n.getBoundingClientRect().top
+    const elBox = el.getBoundingClientRect()
+    if (elBox.top >= navTop + 48 && elBox.bottom <= navTop + n.clientHeight - 48) return
+    const groupTop = group ? group.getBoundingClientRect().top - navTop + n.scrollTop - 12 : null
+    if (groupTop !== null && elBox.bottom - navTop + n.scrollTop - groupTop <= n.clientHeight - 48) n.scrollTop = groupTop
+    else el.scrollIntoView({ block: 'nearest' })
+  }, [active])
+
   return (
     <aside
       aria-label="Main"
@@ -129,21 +164,27 @@ export function AppSidebar({
         </div>
       )}
 
-      <nav aria-label="Main navigation" className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain py-3', isCollapsed ? 'px-2' : 'px-2.5')}>
+      <nav
+        ref={navRef}
+        onScroll={updateFade}
+        aria-label="Main navigation"
+        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain pb-12 pt-3 [scroll-padding-block:48px]', isCollapsed ? 'px-2' : 'px-2.5')}
+        style={fadeMask(fade)}
+      >
         <div className="flex flex-col gap-4">
           {groups.map((g) => {
             const hasActive = g.items.some((i) => i.href === active)
             const isFolded = Boolean(g.label) && !isCollapsed && folded[g.id] && !hasActive
             const listId = `nav-${g.id}`
             return (
-              <div key={g.id}>
+              <div key={g.id} data-nav-group>
                 {g.label && !isCollapsed && (
                   <button
                     type="button"
                     onClick={() => toggleGroup(g.id)}
                     aria-expanded={!isFolded}
                     aria-controls={listId}
-                    className="group/gl mb-0.5 flex h-7 w-full items-center justify-between rounded-md px-2 text-xs font-medium text-sidebar-muted transition-colors hover:text-sidebar-text"
+                    className="group/gl mb-0.5 flex h-11 w-full items-center lg:h-7 justify-between rounded-md px-2 text-xs font-medium text-sidebar-muted transition-colors hover:text-sidebar-text"
                   >
                     {g.label}
                     <ChevronDown
@@ -215,14 +256,16 @@ function SidebarLink({ item, active, collapsed, badge }: { item: NavItemDef; act
         // Phone sheet: comfortable 44 px rows
         'max-lg:h-11 max-lg:text-sm',
         collapsed && 'justify-center px-0',
+        // The left bar (plus white text) is the only "you are here" marker; hover tint only on hover-capable devices
         active
-          ? 'bg-sidebar-item-active font-medium text-white before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-on-dark'
+          ? 'font-medium text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-on-dark'
           : 'text-sidebar-text hover:bg-sidebar-item-hover hover:text-white',
-        // Badges from other areas: normalise size to the 11 px count style
-        '[&>span.ml-auto]:text-[11px] [&>span.ml-auto]:font-semibold',
-        // Collapsed rail: pin count badges to the corner so icons stay centred
+        // Count badges come from other areas: one token for all of them (11 px, danger fill)
+        !collapsed &&
+          '[&>span.ml-auto]:min-w-[20px] [&>span.ml-auto]:rounded-full [&>span.ml-auto]:bg-danger [&>span.ml-auto]:px-1.5 [&>span.ml-auto]:py-0 [&>span.ml-auto]:text-center [&>span.ml-auto]:text-xs [&>span.ml-auto]:font-semibold [&>span.ml-auto]:leading-5 [&>span.ml-auto]:text-white',
+        // Collapsed rail: a corner dot that never moves the icon (the count stays in the tooltip/label)
         collapsed &&
-          '[&>span.ml-auto]:absolute [&>span.ml-auto]:right-1 [&>span.ml-auto]:top-0 [&>span.ml-auto]:ml-0 [&>span.ml-auto]:px-1 [&>span.ml-auto]:py-0 [&>span.ml-auto]:leading-4',
+          '[&>span]:absolute [&>span]:right-2 [&>span]:top-1.5 [&>span]:ml-0 [&>span]:size-2 [&>span]:min-w-0 [&>span]:overflow-hidden [&>span]:rounded-full [&>span]:bg-danger [&>span]:p-0 [&>span]:text-[0px] [&>span]:ring-2 [&>span]:ring-sidebar-bg',
       )}
     >
       <Icon className={cn('size-4 shrink-0', active ? 'text-white' : 'text-sidebar-muted')} aria-hidden="true" />
@@ -240,9 +283,9 @@ function PropertyMark({ name, logo }: { name: string | null; logo: string | null
         // eslint-disable-next-line @next/next/no-img-element
         <img src={logo} alt="" className="size-7 object-cover" />
       ) : name ? (
-        <span className="text-[11px] font-semibold text-white">{initials(name)}</span>
+        <span className="text-xs font-semibold text-white">{initials(name)}</span>
       ) : (
-        <BeddiloMark tone="light" variant="small" title="" className="size-7" />
+        <BeddiloMark tone="paper" variant="small" title="" className="size-7" />
       )}
     </div>
   )
@@ -260,4 +303,12 @@ class BadgeBoundary extends React.Component<{ children: React.ReactNode }, { fai
   render() {
     return this.state.failed ? null : this.props.children
   }
+}
+
+function fadeMask(f: { top: boolean; bottom: boolean }): React.CSSProperties | undefined {
+  if (!f.top && !f.bottom) return undefined
+  // Short and light: the list's 32 px bottom padding takes most of it, and an
+  // item passing under it dims only slightly, so nothing reads as disabled.
+  const g = `linear-gradient(to bottom, ${f.top ? 'rgb(0 0 0 / 0.35) 0, #000 16px' : '#000 0'}, ${f.bottom ? '#000 calc(100% - 28px), rgb(0 0 0 / 0.35) 100%' : '#000 100%'})`
+  return { maskImage: g, WebkitMaskImage: g }
 }

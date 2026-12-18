@@ -1,6 +1,12 @@
 import type { Metadata } from 'next'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { canSeeRevenue } from '@/lib/auth/revenue-access'
 import { getBookingFinancialSummary } from '@/lib/data/booking-finance'
+import Link from 'next/link'
+import { PageHeader } from '@/components/ui/page-header'
+import { ErrorState } from '@/components/ui/error-state'
+import { Button } from '@/components/ui/button'
 import { PortfolioView, type PropertySummary } from './_components/portfolio-view'
 
 export const metadata: Metadata = { title: 'Portfolio' }
@@ -15,13 +21,16 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
     .eq('user_id', userId)
     .eq('is_active', true)
 
-  if (!memberships || memberships.length === 0) return []
+  // Takings are for owners and managers: leave out properties where this
+  // person is only staff.
+  const managed = (memberships ?? []).filter((m) => canSeeRevenue(m.role) && m.tenants)
+  if (managed.length === 0) return []
 
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
 
   const results = await Promise.all(
-    memberships.map(async (m) => {
+    managed.map(async (m) => {
       const tenant = m.tenants as any
       const tid    = tenant.id
 
@@ -67,12 +76,52 @@ async function getPortfolioData(userId: string): Promise<PropertySummary[]> {
 }
 
 export default async function PortfolioPage() {
-  const supabase = createAdminClient()
+  // The signed-in person comes from their own session. The service-role
+  // client has no session, so asking it always returned no user and the
+  // page was blank for everyone.
+  const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  if (!user) return null
+  // Never render a blank page: the layout normally redirects first, but if
+  // the session is gone show a way back instead of nothing.
+  if (!user) {
+    return (
+      <PortfolioFrame>
+        <ErrorState
+          title="Your session has ended"
+          description="Sign in again to see your properties."
+          retry={
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/login?next=/portfolio">Sign in</Link>
+            </Button>
+          }
+        />
+      </PortfolioFrame>
+    )
+  }
 
-  const properties = await getPortfolioData(user.id)
+  let properties: PropertySummary[]
+  try {
+    properties = await getPortfolioData(user.id)
+  } catch {
+    return (
+      <PortfolioFrame>
+        <ErrorState
+          title="Your properties didn’t load"
+          description="Reload the page. If it keeps happening, contact support."
+        />
+      </PortfolioFrame>
+    )
+  }
 
   return <PortfolioView properties={properties} />
+}
+
+function PortfolioFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="w-full">
+      <PageHeader title="Portfolio" description="Every property you manage, side by side." />
+      <div className="rounded-lg border border-border bg-surface">{children}</div>
+    </div>
+  )
 }

@@ -2,7 +2,16 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus, Trash2, Send, Save, PauseCircle, PlayCircle } from 'lucide-react'
+import { Plus, Trash2, Send, PauseCircle, PlayCircle } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { SwitchField } from '@/components/ui/switch'
+import { CheckboxField } from '@/components/ui/checkbox'
+import { Alert } from '@/components/ui/feedback'
+import { FormSection } from '@/components/ui/form-layout'
+import { formatDateTime, formatTime } from '@/lib/format'
+import { SettingsCard } from './settings-card'
 
 interface Recipient {
   name?:  string
@@ -29,6 +38,9 @@ interface Props {
   primary:  { phone: string | null; email: string | null }
   timezone: string
 }
+
+/** Send-time choices: the digest job runs every 30 minutes. */
+const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
 
 export function DigestSettingsForm({ initial, primary, timezone }: Props) {
   const router = useRouter()
@@ -151,226 +163,120 @@ export function DigestSettingsForm({ initial, primary, timezone }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Enabled */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <label className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-text-primary">Send digest automatically</p>
-            <p className="mt-0.5 text-xs text-text-secondary">
-              Fires every day at the configured local time.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-            className="mt-1 h-4 w-4"
-          />
-        </label>
-      </section>
+    <SettingsCard
+      hint={
+        error ? <span role="alert" className="text-danger">{error}</span>
+        : savedAt ? `Saved at ${formatTime(new Date(savedAt).toISOString())}`
+        : 'Changes aren’t saved until you press Save.'
+      }
+      footer={
+        <>
+          <Button type="button" variant="secondary" leadingIcon={<Send />} loading={testing} onClick={sendTest}>
+            Send a test now
+          </Button>
+          <Button type="button" loading={saving} onClick={save}>
+            Save digest
+          </Button>
+        </>
+      }
+    >
+      <FormSection layout="split" title="Schedule" description={`Sent every evening at your local time (${timezone}).`}>
+        <SwitchField
+          label="Send the digest automatically"
+          description="Goes out every day at the time below."
+          checked={enabled}
+          onCheckedChange={(v) => setEnabled(v)}
+        />
+        <Field label="Send time" help="We check every 30 minutes, so it can arrive up to half an hour later. The default is 19:00." className="max-w-[12rem]">
+          <NativeSelect value={time} onChange={(e) => setTime(e.target.value)}>
+            {(HALF_HOURS.includes(time) ? HALF_HOURS : [time, ...HALF_HOURS]).map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </FormSection>
 
-      {/* Pause */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Vacation pause</p>
+      <FormSection layout="split" title="Pause" description="Stop the digest for a while without losing your settings.">
         {isPaused ? (
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-subtle/40 px-3 py-2 text-xs">
-            <span className="flex items-center gap-2 text-warning-fg">
-              <PauseCircle className="h-3.5 w-3.5" />
-              Paused until {new Date(pausedUntil!).toLocaleString()}
-            </span>
-            <button
-              type="button"
-              onClick={resume}
-              disabled={pausing}
-              className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium hover:bg-surface-raised transition-colors disabled:opacity-60"
-            >
-              {pausing ? <Loader2 className="h-3 w-3 animate-spin" /> : <PlayCircle className="h-3 w-3" />}
-              Resume now
-            </button>
-          </div>
-        ) : (
-          <>
-            <p className="text-xs text-text-secondary">
-              Pause the digest temporarily without losing your settings.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {[3, 7, 14, 30].map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => pause(d)}
-                  disabled={pausing}
-                  className="flex items-center gap-1 rounded-md border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium hover:bg-surface-sunken transition-colors disabled:opacity-60"
-                >
-                  {pausing && <Loader2 className="h-3 w-3 animate-spin" />}
-                  Pause {d} days
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* Time + timezone */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Send time</p>
-        <div className="flex items-center gap-3">
-          <input
-            type="time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+          <Alert
+            tone="warning"
+            icon={<PauseCircle />}
+            title={`Paused until ${formatDateTime(pausedUntil!)}`}
+            action={
+              <Button type="button" variant="secondary" size="sm" leadingIcon={<PlayCircle />} loading={pausing} onClick={resume}>
+                Resume now
+              </Button>
+            }
           />
-          <span className="text-xs text-text-tertiary">Local time ({timezone})</span>
-        </div>
-        <p className="text-[11px] text-text-tertiary">
-          Default 19:00. The cron checks every 30 minutes — actual send may be up to half an hour later.
-        </p>
-      </section>
-
-      {/* Channels */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Channels</p>
-        <div className="space-y-2 text-sm">
-          <label className="flex items-center gap-2 text-text-secondary">
-            <input
-              type="checkbox"
-              checked={!!channels.sms}
-              onChange={(e) => setChannel('sms', e.target.checked)}
-              className="h-4 w-4"
-            />
-            SMS
-          </label>
-          <label className="flex items-center gap-2 text-text-secondary">
-            <input
-              type="checkbox"
-              checked={!!channels.email}
-              onChange={(e) => setChannel('email', e.target.checked)}
-              className="h-4 w-4"
-            />
-            Email
-          </label>
-          <label className="flex items-center gap-2 text-text-secondary">
-            <input
-              type="checkbox"
-              checked={!!channels.push}
-              onChange={(e) => setChannel('push', e.target.checked)}
-              className="h-4 w-4"
-            />
-            Web push (owners + managers with an active device)
-          </label>
-        </div>
-      </section>
-
-      {/* Primary owner */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-2">
-        <p className="text-sm font-semibold text-text-primary">Primary owner</p>
-        <p className="text-xs text-text-secondary">
-          Reads from your tenant contact details.
-        </p>
-        <div className="rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs text-text-secondary">
-          {primary.phone ?? <em>no phone</em>} · {primary.email ?? <em>no email</em>}
-        </div>
-      </section>
-
-      {/* Extra recipients */}
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-sm font-semibold text-text-primary">Additional recipients</p>
-          <button
-            type="button"
-            onClick={addRecipient}
-            className="shrink-0 flex items-center gap-1 rounded-md border border-border bg-surface-raised px-2 py-1 text-[11px] font-medium hover:bg-surface-sunken transition-colors"
-          >
-            <Plus className="h-3 w-3" />
-            Add
-          </button>
-        </div>
-        <p className="text-xs text-text-secondary">
-          CFO, accountants, partners. SMS goes to anyone with a phone; email to anyone with an email.
-        </p>
-
-        {recipients.length === 0 && (
-          <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-text-tertiary">
-            None yet. The primary owner still receives the digest.
-          </p>
-        )}
-
-        {recipients.map((r, i) => (
-          <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-            <input
-              value={r.name ?? ''}
-              onChange={(e) => updateRecipient(i, { name: e.target.value })}
-              placeholder="Name"
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-            />
-            <input
-              value={r.phone ?? ''}
-              onChange={(e) => updateRecipient(i, { phone: e.target.value })}
-              placeholder="Phone (optional)"
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-            />
-            <input
-              type="email"
-              value={r.email ?? ''}
-              onChange={(e) => updateRecipient(i, { email: e.target.value })}
-              placeholder="Email (optional)"
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-            />
-            <button
-              type="button"
-              onClick={() => removeRecipient(i)}
-              className="rounded-md p-2 text-text-tertiary hover:bg-danger/10 hover:text-danger transition-colors"
-              aria-label="Remove recipient"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {[3, 7, 14, 30].map((d) => (
+              <Button key={d} type="button" variant="secondary" size="sm" disabled={pausing} onClick={() => pause(d)}>
+                Pause {d} days
+              </Button>
+            ))}
           </div>
-        ))}
-      </section>
+        )}
+      </FormSection>
 
-      {error && (
-        <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{error}</div>
-      )}
-      {testResult && (
-        <div className="rounded-md bg-success-subtle px-3 py-2 text-xs text-success">{testResult}</div>
-      )}
-      {testErrors.length > 0 && (
-        <div className="rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-fg space-y-1">
-          <p className="font-semibold">Test issues</p>
-          <ul className="list-disc pl-5 space-y-0.5">
-            {testErrors.map((m, i) => <li key={i}>{m}</li>)}
-          </ul>
+      <FormSection layout="split" title="Channels" description="How the digest reaches people.">
+        <div className="flex flex-col gap-3">
+          <CheckboxField label="SMS" checked={!!channels.sms} onCheckedChange={(v) => setChannel('sms', v === true)} />
+          <CheckboxField label="Email" checked={!!channels.email} onCheckedChange={(v) => setChannel('email', v === true)} />
+          <CheckboxField
+            label="Web push"
+            description="Owners and managers with a device that has push turned on."
+            checked={!!channels.push}
+            onCheckedChange={(v) => setChannel('push', v === true)}
+          />
         </div>
-      )}
+      </FormSection>
 
-      {/* Actions */}
-      <div className="flex items-center justify-between border-t border-border pt-4">
-        <p className="text-[11px] text-text-tertiary">
-          {savedAt ? `Saved ${new Date(savedAt).toLocaleTimeString()}` : 'Unsaved changes'}
-        </p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={sendTest}
-            disabled={testing}
-            className="flex items-center gap-1.5 rounded-md border border-border bg-surface-raised px-3 py-2 text-xs font-medium hover:bg-surface-sunken transition-colors disabled:opacity-60"
-          >
-            {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            Send test now
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save
-          </button>
+      <FormSection layout="split" title="Recipients" description="SMS goes to anyone with a phone number, email to anyone with an email address.">
+        <div>
+          <p className="text-sm font-medium text-text-primary">Primary owner</p>
+          <p className="mt-0.5 text-[13px] text-text-secondary">
+            From your profile contact details: {primary.phone ?? 'no phone'} · {primary.email ?? 'no email'}
+          </p>
         </div>
-      </div>
-    </div>
+
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-text-primary">Also send to</p>
+          {recipients.length === 0 && (
+            <p className="rounded-md border border-dashed border-border px-4 py-4 text-center text-[13px] text-text-secondary">
+              No one else yet. Add an accountant or partner who should get it too.
+            </p>
+          )}
+          {recipients.map((r, i) => (
+            <div key={i} className="grid gap-2 rounded-md border border-border-muted p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end sm:border-0 sm:p-0">
+              <Field label="Name">
+                <Input value={r.name ?? ''} onChange={(e) => updateRecipient(i, { name: e.target.value })} placeholder="Name" />
+              </Field>
+              <Field label="Phone" optional>
+                <Input type="tel" value={r.phone ?? ''} onChange={(e) => updateRecipient(i, { phone: e.target.value })} placeholder="024 000 0000" />
+              </Field>
+              <Field label="Email" optional>
+                <Input type="email" value={r.email ?? ''} onChange={(e) => updateRecipient(i, { email: e.target.value })} placeholder="name@example.com" />
+              </Field>
+              <IconButton label="Remove recipient" icon={<Trash2 />} variant="ghost" onClick={() => removeRecipient(i)} />
+            </div>
+          ))}
+          <div>
+            <Button type="button" variant="secondary" size="sm" leadingIcon={<Plus />} onClick={addRecipient}>
+              Add recipient
+            </Button>
+          </div>
+        </div>
+
+        {testResult && <Alert tone="success">{testResult}</Alert>}
+        {testErrors.length > 0 && (
+          <Alert tone="warning" title="The test had problems">
+            <ul className="list-disc space-y-0.5 pl-5">
+              {testErrors.map((m, i) => <li key={i}>{m}</li>)}
+            </ul>
+          </Alert>
+        )}
+      </FormSection>
+    </SettingsCard>
   )
 }

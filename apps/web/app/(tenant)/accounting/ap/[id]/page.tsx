@@ -1,23 +1,23 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, FileText, Receipt } from 'lucide-react'
+import { Receipt } from 'lucide-react'
 import { notFound } from 'next/navigation'
 
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { formatGHS } from '@/lib/utils'
 import { BillActionsPanel } from '@/components/accounting/bill-actions-panel'
 import type { BillStatus } from '@/lib/data/ap'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DescriptionList } from '@/components/ui/description-list'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/feedback'
+import { formatDate } from '@/lib/format'
+import { enumLabel, methodLabel } from '@/components/accounting/ledger-labels'
 
-export const metadata: Metadata = { title: 'Supplier Bill' }
-
-const STATUS_BADGE: Record<BillStatus, string> = {
-  draft:     'bg-surface-raised text-text-secondary border-border',
-  approved:  'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200/40',
-  partial:   'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200/40',
-  paid:      'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300 border-green-200/40',
-  cancelled: 'bg-surface-raised text-text-tertiary line-through border-border',
-}
+export const metadata: Metadata = { title: 'Bill' }
 
 export default async function BillDetailPage({
   params,
@@ -49,124 +49,126 @@ export default async function BillDetailPage({
 
   const balance = Math.max(0, Number(bill.amount) - Number(bill.paid_amount))
   const expenseAccount = Array.isArray(bill.expense_account) ? bill.expense_account[0] : bill.expense_account
+  const pays = (payments ?? []) as any[]
+  const foreign = bill.currency_code && bill.currency_code !== 'GHS' && bill.original_amount
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href="/accounting/ap"
-          className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to Accounts Payable
-        </Link>
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Bills', href: '/accounting/ap' }, { label: bill.bill_number ? `Bill ${bill.bill_number}` : bill.vendor_name }]}
+        title={bill.vendor_name}
+        meta={<StatusBadge status={bill.status} />}
+        description={bill.description}
+      />
 
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold text-text-primary">{bill.vendor_name}</h1>
-            <p className="mt-1 text-sm text-text-secondary">{bill.description}</p>
-          </div>
-          <span className={`inline-block rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${STATUS_BADGE[bill.status as BillStatus]}`}>
-            {bill.status}
-          </span>
-        </div>
-      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <CardHeader><CardTitle as="h2">Bill details</CardTitle></CardHeader>
+            <CardContent>
+              <DescriptionList
+                layout="grid"
+                items={[
+                  { label: 'Bill number', value: bill.bill_number },
+                  { label: 'Category', value: enumLabel(bill.category) },
+                  { label: 'Bill date', value: formatDate(bill.bill_date) },
+                  { label: 'Due date', value: formatDate(bill.due_date) },
+                  { label: 'Supplier contact', value: bill.vendor_contact },
+                  { label: 'Expense account', value: expenseAccount ? `${expenseAccount.code} · ${expenseAccount.name}` : 'Usual account for the category' },
+                  ...(foreign
+                    ? [{
+                        label: 'Billed in',
+                        value: <>{bill.currency_code} {(Number(bill.original_amount) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })} <span className="text-text-tertiary">at {Number(bill.fx_rate_used).toFixed(4)}</span></>,
+                      }]
+                    : []),
+                  ...(bill.notes ? [{ label: 'Notes', value: bill.notes, full: true }] : []),
+                ]}
+              />
+            </CardContent>
+            <dl className="flex flex-col gap-2 rounded-b-[inherit] border-t border-border-muted bg-surface-raised px-4 py-3 sm:grid sm:grid-cols-3 sm:gap-6 sm:px-5">
+              <div className="flex items-baseline justify-between gap-4 sm:block">
+                <dt className="text-[13px] text-text-tertiary">Bill total</dt>
+                <dd className="font-semibold sm:mt-0.5 text-text-primary"><Money value={bill.amount} /></dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4 sm:block">
+                <dt className="text-[13px] text-text-tertiary">Paid</dt>
+                <dd className="font-semibold sm:mt-0.5 text-text-primary"><Money value={bill.paid_amount} /></dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4 sm:block">
+                <dt className="text-[13px] text-text-tertiary">Still owed</dt>
+                <dd className="font-semibold sm:mt-0.5 text-text-primary"><Money value={balance} /></dd>
+              </div>
+            </dl>
+          </Card>
 
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          {/* Summary */}
-          <div className="rounded-xl border border-border bg-surface overflow-hidden">
-            <div className="border-b border-border bg-surface-raised px-4 py-2.5">
-              <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Summary</h2>
-            </div>
-            <dl className="divide-y divide-border/40">
-              <Row label="Bill number" value={bill.bill_number ?? '—'} />
-              <Row label="Bill date"   value={new Date(bill.bill_date).toLocaleDateString('en-GH', { day: 'numeric', month: 'long', year: 'numeric' })} />
-              <Row label="Due date"    value={new Date(bill.due_date) .toLocaleDateString('en-GH', { day: 'numeric', month: 'long', year: 'numeric' })} />
-              <Row label="Category"    value={<span className="capitalize">{bill.category}</span>} />
-              <Row label="Vendor contact" value={bill.vendor_contact ?? '—'} />
-              <Row label="Expense account" value={expenseAccount ? `${expenseAccount.code} · ${expenseAccount.name}` : 'Default (5050)'} />
-              {bill.currency_code && bill.currency_code !== 'GHS' && bill.original_amount && (
-                <Row
-                  label="Foreign currency"
-                  value={
-                    <span className="text-text-primary">
-                      {bill.currency_code} {(Number(bill.original_amount) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
-                      <span className="ml-2 text-[11px] text-text-tertiary">@ rate {Number(bill.fx_rate_used).toFixed(4)}</span>
-                    </span>
+          <section aria-labelledby="payments-title">
+            <h2 id="payments-title" className="mb-3 text-base font-semibold text-text-primary">Payments</h2>
+            <TableCard>
+              {pays.length === 0 ? (
+                <EmptyState
+                  size="sm"
+                  icon={<Receipt />}
+                  title="No payments yet"
+                  description={
+                    bill.status === 'draft'
+                      ? 'Approve the bill first, then record payments here as you make them.'
+                      : 'Payments you record against this bill show here.'
                   }
                 />
-              )}
-              {bill.notes && <Row label="Notes" value={bill.notes} />}
-            </dl>
-            <div className="grid grid-cols-3 gap-4 border-t border-border bg-surface-raised px-4 py-3 text-sm">
-              <Money label="Bill amount" value={bill.amount} tone="text-text-primary" />
-              <Money label="Paid"        value={bill.paid_amount} tone="text-text-secondary" />
-              <Money label="Balance"     value={balance} tone={balance > 0 ? 'text-danger' : 'text-success'} />
-            </div>
-          </div>
-
-          {/* Payment history */}
-          <div className="rounded-xl border border-border bg-surface overflow-hidden">
-            <div className="border-b border-border bg-surface-raised px-4 py-2.5 flex items-center gap-2">
-              <Receipt className="h-3.5 w-3.5 text-text-tertiary" />
-              <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Payments</h2>
-            </div>
-            {(!payments || payments.length === 0) ? (
-              <p className="px-4 py-6 text-sm text-text-tertiary text-center">No payments recorded yet.</p>
-            ) : (
-              <div className="divide-y divide-border/40">
-                {(payments as any[]).map((p) => (
-                  <div key={p.id} className="px-4 py-3 flex items-center justify-between text-sm">
-                    <div>
-                      <p className="text-text-primary">
-                        {new Date(p.paid_at).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: '2-digit' })} · <span className="capitalize">{p.payment_method.replace('_', ' ')}</span>
-                      </p>
-                      {p.reference && <p className="mt-0.5 text-[11px] text-text-tertiary">Ref: {p.reference}</p>}
-                    </div>
-                    <p className="font-semibold currency-amount text-text-primary">{formatGHS(p.amount)}</p>
+              ) : (
+                <>
+                  <div className="hidden sm:block">
+                    <Table caption="Payments on this bill">
+                      <THead>
+                        <TR>
+                          <TH>Date</TH>
+                          <TH>Paid by</TH>
+                          <TH>Reference</TH>
+                          <TH align="right">Amount</TH>
+                        </TR>
+                      </THead>
+                      <TBody>
+                        {pays.map((p) => (
+                          <TR key={p.id}>
+                            <TD className="num whitespace-nowrap">{formatDate(p.paid_at)}</TD>
+                            <TD>{methodLabel(p.payment_method)}</TD>
+                            <TD muted>{p.reference ?? '—'}</TD>
+                            <TD align="right"><Money value={p.amount} /></TD>
+                          </TR>
+                        ))}
+                      </TBody>
+                    </Table>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <ul className="divide-y divide-border-muted sm:hidden">
+                    {pays.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-[15px] font-medium text-text-primary">{methodLabel(p.payment_method)}</p>
+                          <p className="truncate text-[13px] text-text-tertiary">{formatDate(p.paid_at)}{p.reference ? ` · ${p.reference}` : ''}</p>
+                        </div>
+                        <Money value={p.amount} className="shrink-0 text-sm font-medium" />
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </TableCard>
+          </section>
+
+          {bill.approval_entry_id && (
+            <p className="text-[13px] text-text-tertiary">
+              Approving this bill added it to your books.{' '}
+              <Link href="/accounting/journal" className="font-medium text-brand-text hover:underline">See the journal</Link>
+            </p>
+          )}
         </div>
 
-        {/* Actions */}
         <BillActionsPanel
           billId={bill.id}
           status={bill.status as BillStatus}
           outstanding={balance}
         />
       </div>
-
-      {bill.approval_entry_id && (
-        <div className="rounded-xl border border-border bg-surface-raised px-4 py-3 text-xs text-text-secondary inline-flex items-center gap-2">
-          <FileText className="h-3.5 w-3.5" />
-          Approval journal entry posted ·{' '}
-          <Link href={`/accounting/journal`} className="text-brand hover:opacity-80 transition-opacity">
-            view in journal
-          </Link>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-      <dt className="text-text-tertiary">{label}</dt>
-      <dd className="text-text-primary text-right">{value}</dd>
-    </div>
-  )
-}
-
-function Money({ label, value, tone }: { label: string; value: number; tone: string }) {
-  return (
-    <div>
-      <p className="text-[11px] text-text-tertiary">{label}</p>
-      <p className={`mt-0.5 font-bold currency-amount ${tone}`}>{formatGHS(value)}</p>
     </div>
   )
 }

@@ -2,38 +2,44 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { BedDouble } from 'lucide-react'
 import { getBookings } from '@/lib/data/bookings'
 import { BookingList } from '@/components/mobile-portal/booking-list'
+import { AMOUNT_ROLES } from '@/components/mobile-portal/amount-roles'
+import { MobilePageTitle } from '@/components/owner-mobile/mobile-shell'
 
 export const metadata: Metadata = { title: 'Bookings · Owner' }
 export const dynamic = 'force-dynamic'
 
-export default async function OwnerMobileBookingsPage() {
+const FILTERS = ['all', 'today', 'in_house', 'upcoming', 'owes', 'past'] as const
+
+export default async function OwnerMobileBookingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ show?: string }>
+}) {
+  // ?show=today etc. only picks the starting filter chip (links from Today).
+  const { show } = await searchParams
+  const requested = FILTERS.find((f) => f === show)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
   const h        = await headers()
   const tenantId = h.get('x-tenant-id')
-  const color    = h.get('x-tenant-color') ?? '#173B42'
   if (!tenantId) redirect('/login')
 
   const bookings = (await getBookings()) as any[]
+  // Guest prices and balances: front desk, money and admin roles only.
+  const role = h.get('x-tenant-role')
+  const showAmounts = !role || AMOUNT_ROLES.includes(role)
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-slate-800">Bookings</h1>
-          <p className="mt-0.5 text-xs text-slate-500">{bookings.length} most recent reservations</p>
-        </div>
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}18` }}>
-          <BedDouble className="h-4.5 w-4.5" style={{ color }} />
-        </div>
-      </div>
-
-      <BookingList bookings={bookings} />
-    </div>
+    <>
+      <MobilePageTitle
+        title="Bookings"
+        description={bookings.length === 1 ? '1 recent reservation' : `${bookings.length} recent reservations`}
+      />
+      <BookingList key={requested ?? 'all'} bookings={bookings} showAmounts={showAmounts} defaultFilter={requested ?? 'all'} />
+    </>
   )
 }

@@ -1,7 +1,12 @@
 'use client'
 
+import { useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { X } from 'lucide-react'
+import { NativeSelect } from '@/components/ui/input'
+import { Combobox } from '@/components/ui/combobox'
+import { DateRangePicker } from '@/components/ui/date-picker'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   accounts:      { id: string; code: string; name: string }[]
@@ -12,73 +17,75 @@ interface Props {
   activeAccount?:string
 }
 
+/** Journal filters. Same URL params as before: source, account, from, to. */
 export function JournalFilters({ accounts, sources, activeSource, activeFrom, activeTo, activeAccount }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams()
+  const [resetKey, setResetKey] = useState(0)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const update = (key: string, value: string | null) => {
+  const push = (patch: Record<string, string | null | undefined>) => {
     const next = new URLSearchParams(search.toString())
-    if (value) next.set(key, value)
-    else next.delete(key)
-    router.push(`${pathname}?${next.toString()}`)
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    const qs = next.toString()
+    router.push(qs ? `${pathname}?${qs}` : pathname)
   }
 
-  const reset = () => router.push(pathname)
+  const reset = () => {
+    setResetKey((k) => k + 1)
+    router.push(pathname)
+  }
   const hasFilters = Boolean(activeSource || activeFrom || activeTo || activeAccount)
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-3 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          value={activeSource ?? ''}
-          onChange={(e) => update('source', e.target.value || null)}
-          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:border-brand focus:outline-none"
-        >
-          <option value="">All sources</option>
-          {sources.map((s) => (
-            <option key={s.id} value={s.id}>{s.label}</option>
-          ))}
-        </select>
+    <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <NativeSelect
+        aria-label="Source"
+        value={activeSource ?? ''}
+        onChange={(e) => push({ source: e.target.value || null })}
+        className="sm:w-44"
+      >
+        <option value="">All sources</option>
+        {sources.map((s) => (
+          <option key={s.id} value={s.id}>{s.label}</option>
+        ))}
+      </NativeSelect>
 
-        <select
-          value={activeAccount ?? ''}
-          onChange={(e) => update('account', e.target.value || null)}
-          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:border-brand focus:outline-none max-w-xs"
-        >
-          <option value="">All accounts</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>{a.code} · {a.name}</option>
-          ))}
-        </select>
+      <Combobox
+        key={`acc-${resetKey}`}
+        aria-label="Account"
+        className="sm:w-64"
+        value={activeAccount ?? ''}
+        onValueChange={(v) => push({ account: v || null })}
+        placeholder="All accounts"
+        searchPlaceholder="Search accounts"
+        options={[
+          { value: '', label: 'All accounts' },
+          ...accounts.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` })),
+        ]}
+      />
 
-        <div className="flex items-center gap-1">
-          <input
-            type="date"
-            value={activeFrom ?? ''}
-            onChange={(e) => update('from', e.target.value || null)}
-            className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text-primary focus:border-brand focus:outline-none"
-          />
-          <span className="text-xs text-text-tertiary">to</span>
-          <input
-            type="date"
-            value={activeTo ?? ''}
-            onChange={(e) => update('to', e.target.value || null)}
-            className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text-primary focus:border-brand focus:outline-none"
-          />
-        </div>
+      <DateRangePicker
+        key={`range-${resetKey}`}
+        aria-label="Date range"
+        className="sm:w-60"
+        placeholder="Any date"
+        defaultValue={{ from: activeFrom, to: activeTo }}
+        onValueChange={(v) => {
+          if (timer.current) clearTimeout(timer.current)
+          timer.current = setTimeout(() => push({ from: v.from ?? null, to: v.to ?? null }), 350)
+        }}
+      />
 
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={reset}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-          >
-            <X className="h-3 w-3" />
-            Clear
-          </button>
-        )}
-      </div>
+      {hasFilters && (
+        <Button variant="ghost" size="sm" onClick={reset} leadingIcon={<X />}>
+          Clear filters
+        </Button>
+      )}
     </div>
   )
 }

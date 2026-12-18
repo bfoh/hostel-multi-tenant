@@ -80,7 +80,7 @@ export const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimi
         {bare ? children : <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>}
         {!hideClose && (
           <DialogPrimitive.Close
-            className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] flex size-10 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-sunken hover:text-text-primary md:size-9"
+            className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] flex size-11 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-surface-sunken hover:text-text-primary md:size-9"
             aria-label="Close"
           >
             <X className="size-4" aria-hidden="true" />

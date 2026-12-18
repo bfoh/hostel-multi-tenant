@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { AlertTriangle, Info, Loader2, ShoppingBag, UtensilsCrossed } from 'lucide-react'
+import { formatMoney } from '@/lib/format'
 
 interface CartLine { menu_item_id: string; quantity: number }
 interface ItemLite {
@@ -11,7 +12,6 @@ interface ItemLite {
 
 interface Props {
   slug:           string
-  color:          string
   onlineEnabled:  boolean
   items:          ItemLite[]                // today's menu (for line rendering)
   tables?:        string[]                  // restaurant table list from public_config
@@ -22,12 +22,10 @@ type Mode = 'dine_in' | 'takeaway' | 'online'
 
 const CART_KEY = (slug: string) => `food-cart:${slug}`
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
+const ghs = (pesewas: number) => formatMoney(pesewas)
 
 export function GuestCheckoutForm({
-  slug, color, onlineEnabled, items, tables = [], pickupAllowed = true,
+  slug, onlineEnabled, items, tables = [], pickupAllowed = true,
 }: Props) {
   const [cart, setCart]     = useState<CartLine[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -131,75 +129,84 @@ export function GuestCheckoutForm({
 
   if (cart.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
-        <p className="text-sm font-medium text-slate-500">Your cart is empty</p>
-        <a href={`/order/${slug}`} className="mt-2 inline-block text-xs underline" style={{ color }}>Back to menu</a>
+      <div className="rounded-[20px] bg-white px-6 py-12 text-center ring-1 ring-bd-ink/[0.08]">
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-prop-soft text-prop-text" aria-hidden="true">
+          <ShoppingBag className="h-6 w-6" />
+        </span>
+        <h2 className="mt-4 font-display text-[20px] font-bold text-bd-ink">Your order is empty</h2>
+        <p className="mt-1 text-[15px] text-bd-slate">Add something from today&apos;s menu first.</p>
+        <a href={`/order/${slug}`} className="prop-btn prop-ring mt-5">See the menu</a>
       </div>
     )
   }
 
+  const count = lines.filter((l: any) => l.available).reduce((n, l: any) => n + l.quantity, 0)
+
   return (
     <form onSubmit={submit} className="space-y-4">
       {/* Cart summary */}
-      <section className="space-y-2">
-        {lines.map((l: any) => (
-          <div key={l.menu_item_id} className={`flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 ${!l.available ? 'opacity-60' : ''}`}>
-            {l.photo_url
-              ? <img src={l.photo_url} alt="" className="h-14 w-14 rounded-lg object-cover" />
-              : <div className="h-14 w-14 rounded-lg bg-slate-100" />}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold">{l.name}</p>
-              <p className="text-xs text-slate-500">×{l.quantity} · {ghs(l.price_pesewas)} ea</p>
-              {!l.available && <p className="mt-0.5 text-[10px] text-red-600">Sold out — will be removed</p>}
-            </div>
-            <p className="font-mono text-sm font-bold">{ghs(l.subtotal)}</p>
-          </div>
-        ))}
-      </section>
-
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-        <div className="flex items-center justify-between text-base font-bold">
-          <span>Total</span>
-          <span className="font-mono">{ghs(total)}</span>
+      <Panel title="Items" aside={<span className="text-[14px] text-bd-slate">{count} {count === 1 ? 'item' : 'items'}</span>}>
+        <ul className="divide-y divide-bd-ink/[0.07]">
+          {lines.map((l: any) => (
+            <li key={l.menu_item_id} className={`flex items-center gap-3 py-3 first:pt-0 ${!l.available ? 'opacity-60' : ''}`}>
+              {l.photo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={l.photo_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-prop-soft text-prop-text" aria-hidden="true">
+                  <UtensilsCrossed className="h-5 w-5 opacity-70" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold text-bd-ink">{l.name}</p>
+                <p className="bd-num text-[14px] text-bd-slate">{l.quantity} × {ghs(l.price_pesewas)}</p>
+                {!l.available && <p className="mt-0.5 text-[13px] font-medium text-bd-danger">Sold out. It won&apos;t be charged.</p>}
+              </div>
+              <p className={`bd-num text-[15px] font-semibold ${l.available ? 'text-bd-ink' : 'text-bd-slate line-through'}`}>{ghs(l.subtotal)}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex items-baseline justify-between border-t border-bd-ink/10 pt-4">
+          <span className="text-[16px] font-semibold text-bd-ink">Total</span>
+          <span className="bd-num font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">{ghs(total)}</span>
         </div>
-      </div>
+        <a href={`/order/${slug}`} className="prop-ring mt-2 inline-flex h-11 items-center rounded-full text-[14px] font-semibold text-prop-text hover:underline">
+          Change items
+        </a>
+      </Panel>
 
       {/* Order mode */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
-        <h2 className="text-sm font-semibold text-slate-700">Order type</h2>
-
-        <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 cursor-pointer">
-          <input type="radio" checked={mode === 'dine_in'} onChange={() => setMode('dine_in')} className="mt-0.5" />
-          <div className="flex-1">
-            <p className="text-sm font-medium">Dine in</p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {tables.length > 0 ? 'Pick your table below.' : 'Eat at the restaurant.'}
-            </p>
-          </div>
-        </label>
-
-        {pickupAllowed && (
-          <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 cursor-pointer">
-            <input type="radio" checked={mode === 'takeaway'} onChange={() => setMode('takeaway')} className="mt-0.5" />
-            <div>
-              <p className="text-sm font-medium">Takeaway</p>
-              <p className="mt-0.5 text-xs text-slate-500">Pack it up — pick up at the counter.</p>
-            </div>
-          </label>
-        )}
-
-        <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 cursor-pointer">
-          <input type="radio" checked={mode === 'online'} onChange={() => setMode('online')} className="mt-0.5" />
-          <div>
-            <p className="text-sm font-medium">Order ahead (pay online)</p>
-            <p className="mt-0.5 text-xs text-slate-500">Pay online and pick up later. No on-site cash.</p>
-          </div>
-        </label>
+      <Panel title="How would you like it?">
+        <div role="radiogroup" aria-label="Order type" className="space-y-2.5">
+          <Choice
+            name="mode"
+            checked={mode === 'dine_in'}
+            onChange={() => setMode('dine_in')}
+            title="Dine in"
+            hint={tables.length > 0 ? 'Eat here. Pick your table below.' : 'Eat here at the restaurant.'}
+          />
+          {pickupAllowed && (
+            <Choice
+              name="mode"
+              checked={mode === 'takeaway'}
+              onChange={() => setMode('takeaway')}
+              title="Takeaway"
+              hint="We pack it, you collect it at the counter."
+            />
+          )}
+          <Choice
+            name="mode"
+            checked={mode === 'online'}
+            onChange={() => setMode('online')}
+            title="Order ahead"
+            hint="Pay online now and collect it later."
+          />
+        </div>
 
         {mode === 'dine_in' && tables.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <p className="text-xs font-medium text-slate-600">Your table</p>
-            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6">
+          <fieldset className="mt-5">
+            <legend className="mb-2 text-[14px] font-medium text-bd-ink">Your table</legend>
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
               {tables.map((t) => {
                 const active = t === tableLabel
                 return (
@@ -207,87 +214,170 @@ export function GuestCheckoutForm({
                     key={t}
                     type="button"
                     onClick={() => setTableLabel(t)}
-                    className={`rounded-lg border px-2 py-2 text-center text-xs font-semibold transition-colors ${
-                      active ? 'border-transparent text-white' : 'border-slate-200 text-slate-700 hover:border-slate-400'
+                    aria-pressed={active}
+                    className={`prop-ring h-11 rounded-xl px-2 text-center text-[14px] font-semibold transition-colors ${
+                      active ? 'prop-chip-on' : 'bg-white text-bd-ink ring-1 ring-inset ring-bd-ink/15 hover:ring-bd-ink/30'
                     }`}
-                    style={active ? { backgroundColor: color } : undefined}
                   >
                     {t}
                   </button>
                 )
               })}
             </div>
-          </div>
+          </fieldset>
         )}
 
         {mode === 'dine_in' && tables.length === 0 && (
-          <input
-            value={tableLabel}
-            onChange={(e) => setTableLabel(e.target.value)}
-            maxLength={40}
-            placeholder="Table or seat (optional, e.g. T5)"
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-          />
+          <label className="mt-5 block">
+            <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">
+              Table or seat <span className="font-normal text-bd-slate">(optional)</span>
+            </span>
+            <input
+              value={tableLabel}
+              onChange={(e) => setTableLabel(e.target.value)}
+              maxLength={40}
+              placeholder="e.g. T5"
+              className={inputCls}
+            />
+          </label>
         )}
-      </section>
+      </Panel>
 
       {/* Contact */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
-        <h2 className="text-sm font-semibold text-slate-700">Your contact</h2>
-        <div className="grid grid-cols-2 gap-2">
-          <input value={first} onChange={e => setFirst(e.target.value)} required maxLength={80}
-            placeholder="First name" className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-          <input value={last} onChange={e => setLast(e.target.value)} required maxLength={80}
-            placeholder="Last name" className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+      <Panel title="Your details" description="So the kitchen can call your name and reach you. Fields marked * are required.">
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField label="First name" required>
+              <input value={first} onChange={e => setFirst(e.target.value)} required maxLength={80}
+                autoComplete="given-name" className={inputCls} />
+            </TextField>
+            <TextField label="Last name" required>
+              <input value={last} onChange={e => setLast(e.target.value)} required maxLength={80}
+                autoComplete="family-name" className={inputCls} />
+            </TextField>
+          </div>
+          <TextField label="Phone number" required>
+            <input value={phone} onChange={e => setPhone(e.target.value)} required maxLength={30}
+              placeholder="e.g. 024 400 0000" inputMode="tel" autoComplete="tel" type="tel" className={inputCls} />
+          </TextField>
+          <TextField label="Email" optional>
+            <input value={email} onChange={e => setEmail(e.target.value)} maxLength={200}
+              type="email" autoComplete="email" className={inputCls} />
+          </TextField>
+          <TextField label="Note for the kitchen" optional>
+            <textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={280} rows={2}
+              placeholder="e.g. less pepper"
+              className={`${inputCls} resize-none`} />
+          </TextField>
         </div>
-        <input value={phone} onChange={e => setPhone(e.target.value)} required maxLength={30}
-          placeholder="Phone (e.g. 0244000000)" inputMode="tel"
-          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-        <input value={email} onChange={e => setEmail(e.target.value)} maxLength={200}
-          placeholder="Email (optional)" type="email"
-          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-        <textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={280} rows={2}
-          placeholder="Note for kitchen (optional)"
-          className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-      </section>
+      </Panel>
 
       {/* Payment */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
-        <h2 className="text-sm font-semibold text-slate-700">Payment</h2>
-        {channel === 'walk_in' && (
-          <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 cursor-pointer">
-            <input type="radio" checked={paymentMethod === 'cash_on_pickup'} onChange={() => setPaymentMethod('cash_on_pickup')} className="mt-0.5" />
-            <div>
-              <p className="text-sm font-medium">Pay on pickup (cash)</p>
-              <p className="mt-0.5 text-xs text-slate-500">Pay at the counter when you collect.</p>
-            </div>
-          </label>
-        )}
-        {onlineEnabled ? (
-          <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 cursor-pointer">
-            <input type="radio" checked={paymentMethod === 'online'} onChange={() => setPaymentMethod('online')} className="mt-0.5" />
-            <div>
-              <p className="text-sm font-medium">Pay online</p>
-              <p className="mt-0.5 text-xs text-slate-500">MoMo, card, or bank — via Paystack.</p>
-            </div>
-          </label>
-        ) : (
-          mode === 'online' && (
-            <p className="rounded bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              This restaurant has not enabled online payment. Choose Dine-in or Takeaway.
-            </p>
-          )
-        )}
-      </section>
+      <Panel title="Payment">
+        <div role="radiogroup" aria-label="Payment" className="space-y-2.5">
+          {channel === 'walk_in' && (
+            <Choice
+              name="payment"
+              checked={paymentMethod === 'cash_on_pickup'}
+              onChange={() => setPaymentMethod('cash_on_pickup')}
+              title="Pay when you collect"
+              hint="Cash at the counter."
+            />
+          )}
+          {onlineEnabled ? (
+            <Choice
+              name="payment"
+              checked={paymentMethod === 'online'}
+              onChange={() => setPaymentMethod('online')}
+              title="Pay online"
+              hint="Mobile Money, card or bank transfer, through Paystack."
+            />
+          ) : (
+            mode === 'online' && (
+              <p className="flex items-start gap-2.5 rounded-2xl bg-bd-peach-100 p-4 text-[14px] leading-relaxed text-bd-ink">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-bd-peach-700" aria-hidden="true" />
+                This restaurant doesn&apos;t take online payment yet. Choose dine in or takeaway.
+              </p>
+            )
+          )}
+        </div>
+      </Panel>
 
-      {err && <p className="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{err}</p>}
+      {err && (
+        <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-[#FDECEC] p-4 text-[15px] text-bd-danger">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {err}
+        </p>
+      )}
 
-      <button type="submit" disabled={busy || total === 0}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-50"
-        style={{ backgroundColor: color }}>
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        {paymentMethod === 'online' ? 'Pay & place order' : 'Place order'}
+      <button type="submit" disabled={busy || total === 0} className="prop-btn prop-ring w-full disabled:bg-bd-ink/10 disabled:text-bd-slate disabled:opacity-100">
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+        {paymentMethod === 'online' ? `Pay ${ghs(total)} and place order` : `Place order · ${ghs(total)}`}
       </button>
     </form>
+  )
+}
+
+const inputCls = 'bd-input focus:ring-prop'
+
+function Panel({ title, description, aside, children }: {
+  title: string
+  description?: string
+  aside?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="rounded-[20px] bg-white p-5 ring-1 ring-bd-ink/[0.08] sm:p-6">
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <div>
+          <h2 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">{title}</h2>
+          {description && <p className="mt-0.5 text-[14px] text-bd-slate">{description}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function TextField({ label, optional = false, required = false, children }: { label: string; optional?: boolean; required?: boolean; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[14px] font-medium text-bd-ink">
+        {label}
+        {required && <span className="text-bd-danger" aria-hidden="true"> *</span>}
+        {optional && <span className="font-normal text-bd-slate"> (optional)</span>}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+/** A radio as a whole tappable card, selected in the property's colour. */
+function Choice({ name, checked, onChange, title, hint }: {
+  name: string
+  checked: boolean
+  onChange: () => void
+  title: string
+  hint: string
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-3.5 rounded-2xl p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--prop-text))] ${
+        checked ? 'bg-prop-soft ring-2 ring-prop' : 'bg-white ring-1 ring-bd-ink/15 hover:ring-bd-ink/30'
+      }`}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${checked ? 'bg-prop' : 'ring-2 ring-inset ring-bd-ink/25'}`}
+      >
+        {checked && <span className="h-2 w-2 rounded-full bg-white" />}
+      </span>
+      <span>
+        <span className="block text-[15px] font-semibold text-bd-ink">{title}</span>
+        <span className="mt-0.5 block text-[14px] leading-snug text-bd-slate">{hint}</span>
+      </span>
+    </label>
   )
 }

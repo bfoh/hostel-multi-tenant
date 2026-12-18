@@ -2,7 +2,17 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Banknote } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Combobox } from '@/components/ui/combobox'
+import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { Money } from '@/components/ui/money'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, toISODate } from '@/lib/format'
 
 interface ExpenseAccount { id: string; code: string; name: string }
 interface FxRate { code: string; rate: number; asOf: string }
@@ -39,7 +49,7 @@ export function NewBillForm({
   preselectSupplierId?:string
 }) {
   const router = useRouter()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toISODate(new Date())
 
   const preselect = preselectSupplierId
     ? suppliers.find((s) => s.id === preselectSupplierId)
@@ -89,9 +99,9 @@ export function NewBillForm({
     e.preventDefault()
     setError(null)
 
-    if (!validAmount) { setError('Amount must be greater than 0'); return }
+    if (!validAmount) { setError('Enter an amount above zero'); return }
     if (currency !== 'GHS' && (!effectiveRate || effectiveRate <= 0)) {
-      setError(`No FX rate available for ${currency}. Capture one in FX Rates first or set an override.`)
+      setError(`There is no saved rate for ${currency}. Type a rate, or add one under Exchange rates.`)
       return
     }
 
@@ -126,6 +136,7 @@ export function NewBillForm({
         setSubmitting(false)
         return
       }
+      toast.success('Bill saved as a draft')
       router.push(`/accounting/ap/${data.id}`)
       router.refresh()
     } catch (err) {
@@ -135,222 +146,107 @@ export function NewBillForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
+    <form onSubmit={submit} className="flex max-w-form flex-col gap-5">
+      <FormSection title="Supplier">
         {suppliers.length > 0 && (
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Pick from suppliers (optional)</label>
-            <select
+          <Field label="Saved supplier" optional help="Choosing one fills in the contact, currency, expense account and due date from their terms.">
+            <Combobox
               value={supplierId}
-              onChange={(e) => onSupplierChange(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            >
-              <option value="">— Free-text vendor —</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}{s.default_currency !== 'GHS' ? ` (${s.default_currency})` : ''}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-[11px] text-text-tertiary">
-              Picking a supplier prefills contact, currency, expense account, and the due date based on their payment terms.
-            </p>
-          </div>
+              onValueChange={onSupplierChange}
+              placeholder="Not on your supplier list"
+              searchPlaceholder="Search suppliers"
+              options={[
+                { value: '', label: 'Not on your supplier list' },
+                ...suppliers.map((s) => ({ value: s.id, label: s.name, description: s.default_currency !== 'GHS' ? `Bills in ${s.default_currency}` : undefined })),
+              ]}
+            />
+          </Field>
         )}
+        <FormGrid>
+          <Field label="Supplier name" required>
+            <Input value={vendorName} onChange={(e) => setVendorName(e.target.value)} required />
+          </Field>
+          <Field label="Phone or email" optional>
+            <Input value={vendorContact} onChange={(e) => setVendorContact(e.target.value)} />
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Vendor name *</label>
-            <input
-              type="text"
-              value={vendorName}
-              onChange={(e) => setVendorName(e.target.value)}
-              required
-              placeholder="e.g. ECG"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Contact (phone / email)</label>
-            <input
-              type="text"
-              value={vendorContact}
-              onChange={(e) => setVendorContact(e.target.value)}
-              placeholder="optional"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Bill number</label>
-            <input
-              type="text"
-              value={billNumber}
-              onChange={(e) => setBillNumber(e.target.value)}
-              placeholder="optional"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Bill date *</label>
-            <input
-              type="date"
-              value={billDate}
-              max={today}
-              onChange={(e) => setBillDate(e.target.value)}
-              required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Due date *</label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Category *</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as typeof CATEGORIES[number])}
-              required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none capitalize"
-            >
+      <FormSection title="Bill">
+        <Field label="What is it for?" required>
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} required placeholder="For example, November electricity" />
+        </Field>
+        <FormGrid columns={3}>
+          <Field label="Bill number" optional>
+            <Input value={billNumber} onChange={(e) => setBillNumber(e.target.value)} />
+          </Field>
+          <Field label="Bill date" required>
+            <DatePicker value={billDate} onValueChange={setBillDate} max={today} required />
+          </Field>
+          <Field label="Due date" required>
+            <DatePicker value={dueDate} onValueChange={setDueDate} required />
+          </Field>
+        </FormGrid>
+        <FormGrid>
+          <Field label="Category" required>
+            <NativeSelect value={category} onChange={(e) => setCategory(e.target.value as typeof CATEGORIES[number])} required>
               {CATEGORIES.map((c) => (
-                <option key={c} value={c} className="capitalize">{c}</option>
+                <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Expense account (overrides default)</label>
-            <select
-              value={expenseAcct}
-              onChange={(e) => setExpenseAcct(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            >
-              <option value="">Use category default (5050)</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Expense account" help="Leave as is to use the usual account for the category.">
+            <NativeSelect value={expenseAcct} onChange={(e) => setExpenseAcct(e.target.value)}>
+              <option value="">Usual account for the category</option>
               {expenseAccounts.map((a) => (
                 <option key={a.id} value={a.id}>{a.code} · {a.name}</option>
               ))}
-            </select>
-          </div>
-        </div>
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Description *</label>
-          <input
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-            placeholder="What is being billed for?"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Currency + amount block */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <Banknote className="h-3.5 w-3.5 text-brand" />
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Amount</h2>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-[1fr_2fr_1fr]">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Currency</label>
-            <select
-              value={currency}
-              onChange={(e) => { setCurrency(e.target.value); setRateOverride('') }}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            >
-              <option value="GHS">GHS (base)</option>
+      <FormSection title="Amount">
+        <FormGrid columns={currency !== 'GHS' ? 3 : 2}>
+          <Field label="Currency">
+            <NativeSelect value={currency} onChange={(e) => { setCurrency(e.target.value); setRateOverride('') }}>
+              <option value="GHS">Ghana cedi (GHS)</option>
               {fxRates.map((r) => (
                 <option key={r.code} value={r.code}>{r.code}</option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">
-              Amount ({currency}) *
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              required
-              placeholder="0.00"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm text-text-primary tabular-nums focus:border-brand focus:outline-none"
-            />
-          </div>
+            </NativeSelect>
+          </Field>
+          <Field label={currency === 'GHS' ? 'Amount' : `Amount in ${currency}`} required>
+            <MoneyInput currencySymbol={currency === 'GHS' ? 'GH₵' : currency} value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          </Field>
           {currency !== 'GHS' && (
-            <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1">
-                Rate to GHS {fxRate && <span className="text-text-tertiary">(latest {fxRate.rate.toFixed(4)})</span>}
-              </label>
-              <input
-                type="number"
-                step="0.0001"
-                min="0.0001"
-                value={rateOverride}
-                onChange={(e) => setRateOverride(e.target.value)}
-                placeholder={fxRate ? fxRate.rate.toFixed(4) : 'Set FX rate first'}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-              />
-            </div>
+            <Field label="Rate to GHS" optional help={fxRate ? `Blank uses ${fxRate.rate.toFixed(4)}, saved ${formatDate(fxRate.asOf)}.` : undefined}>
+              <Input type="number" step="0.0001" min="0.0001" inputMode="decimal" value={rateOverride} onChange={(e) => setRateOverride(e.target.value)} className="num text-right" />
+            </Field>
           )}
-        </div>
+        </FormGrid>
 
         {currency !== 'GHS' && (
-          <div className="rounded-lg bg-surface-raised px-3 py-2 text-xs text-text-secondary flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {validAmount && effectiveRate > 0
-                ? <>= <strong className="text-text-primary tabular-nums">GH₵ {ghsAmount.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> at rate {effectiveRate.toFixed(4)}{fxRate ? ` (captured ${fxRate.asOf})` : ''}</>
-                : fxRate
-                ? `Will convert at ${fxRate.rate.toFixed(4)} ${currency} → 1 GHS (captured ${fxRate.asOf})`
-                : <span className="text-warning">No rate captured for {currency} — set an override above or add one under FX Rates.</span>}
-            </span>
-          </div>
+          validAmount && effectiveRate > 0 ? (
+            <p className="rounded-md bg-surface-raised px-3 py-2 text-sm text-text-secondary">
+              Recorded as <Money value={Math.round(ghsAmount * 100)} className="font-semibold text-text-primary" /> at {effectiveRate.toFixed(4)} to the cedi.
+            </p>
+          ) : !fxRate ? (
+            <Alert tone="warning">There is no saved rate for {currency}. Type a rate above, or add one under Exchange rates.</Alert>
+          ) : null
         )}
 
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Notes</label>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={2}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-          />
-        </div>
-      </div>
+        <Field label="Notes" optional>
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+        </Field>
+      </FormSection>
 
-      {error && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-          {error}
-        </div>
-      )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-        >
-          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save as draft
-        </button>
-      </div>
+      <FormFooter start="New bills are saved as drafts. Approve one to add it to your books.">
+        <Button type="button" variant="secondary" onClick={() => router.back()} disabled={submitting}>Cancel</Button>
+        <Button type="submit" loading={submitting}>Save as draft</Button>
+      </FormFooter>
     </form>
   )
 }

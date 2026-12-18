@@ -6,10 +6,11 @@ import { ArrowLeft, Lock, Mail, MapPin, MessageCircle, Phone } from 'lucide-reac
 import { createAdminClient } from '@/lib/supabase/admin'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
-import { PageHero } from '@/components/marketplace/page-hero'
+import { PropertyTheme } from '@/components/ui/property-theme'
+import { PropertyLogo } from '@/components/public/property-shell'
 import { BookingRooms } from '@/components/public/booking-rooms'
 import { getBookableCategories, whatsappHref } from '@/lib/booking/public-rooms'
-import { displayName, listingInitials, listingLocation, stayTypeLabel } from '@/lib/listing-display'
+import { displayName, listingLocation, stayTypeLabel } from '@/lib/listing-display'
 import { checkoutMode } from '@/lib/booking/checkout-mode'
 import { EmbedRoot } from '@/components/public/embed-bridge'
 
@@ -77,9 +78,9 @@ export default async function MarketplaceBookingPage({
   const stayType = stayTypeLabel(tenant.business_type, tenant.accommodation_type)
   const brandColor = tenant.primary_color ?? '#6240E3'
   const listingHref = `/listing/${encodeURIComponent(tenant.slug)}`
-  const heading = 'font-display text-[24px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[30px]'
+  const heading = 'font-display text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[32px]'
   const contactLink =
-    'bd-focus inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full px-1 text-[15px] font-medium text-bd-violet underline-offset-4 hover:underline'
+    'prop-ring inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full text-[15px] font-semibold text-prop-text underline-offset-4 hover:underline'
   const roomsTenant = {
     id: tenant.id,
     name,
@@ -97,8 +98,9 @@ export default async function MarketplaceBookingPage({
   // Which sites may frame it is set in middleware (frame-ancestors).
   if (embed === '1') {
     return (
+      <PropertyTheme color={tenant.primary_color}>
       <EmbedRoot className="bg-white px-4 pb-6 pt-5 text-bd-ink antialiased sm:px-6">
-        <p className="font-display text-[15px] font-bold tracking-[-0.01em] text-bd-ink">
+        <p className="font-display text-[16px] font-bold tracking-[-0.01em] text-bd-ink">
           Book {name}
           {location && <span className="font-sans font-normal text-bd-slate"> · {location}</span>}
         </p>
@@ -111,101 +113,104 @@ export default async function MarketplaceBookingPage({
             embedded
           />
         </div>
-        <p className="mt-8 flex items-center justify-center gap-1.5 text-[12px] text-bd-slate">
-          <Lock className="h-3 w-3" aria-hidden="true" />
+        <p className="mt-8 flex items-center justify-center gap-1.5 text-[13px] text-bd-slate">
+          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
           Secure booking by{' '}
-          <a href="https://gh-hostels.com" target="_blank" rel="noopener noreferrer" className="font-semibold text-bd-ink hover:underline">
+          <a href="https://gh-hostels.com" target="_blank" rel="noopener noreferrer" className="prop-ring rounded font-semibold text-bd-ink hover:underline">
             Beddilo
           </a>
         </p>
       </EmbedRoot>
+      </PropertyTheme>
     )
   }
 
+  // On Beddilo's own site the booking wears Beddilo violet, like the
+  // listing it comes from; the property's colour shows on its tile. (The
+  // widget on the property's own website above uses the property colour.)
   return (
-    <div className="relative min-h-screen bg-white text-bd-ink antialiased">
-      <MarketplaceNav />
+    <PropertyTheme color={null}>
+      <div className="relative min-h-screen bg-white text-bd-ink antialiased">
+        <MarketplaceNav />
 
-      <main className="pb-16 sm:pb-24">
-        <PageHero
-          id="book-heading"
-          size="compact"
-          title={<span className="[overflow-wrap:anywhere]">Book {name}</span>}
-          lead={[stayType, location].filter(Boolean).join(' · ') || undefined}
-        >
-          <div className="bd-card flex flex-col gap-4 p-4 shadow-[0_24px_48px_-30px_rgba(34,20,48,0.45)] sm:flex-row sm:items-center sm:p-5">
-            <div className="flex min-w-0 flex-1 items-center gap-4">
-              {tenant.hero_image_url || tenant.logo_url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- owner-uploaded image on our storage
-                <img
-                  src={(tenant.hero_image_url ?? tenant.logo_url)!}
-                  alt=""
-                  className={`h-16 w-16 shrink-0 rounded-2xl bg-bd-lilac ring-1 ring-bd-ink/10 ${
-                    tenant.hero_image_url ? 'object-cover' : 'bg-white object-contain p-1'
-                  }`}
-                />
-              ) : (
-                <div
-                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl font-display text-xl font-bold text-white"
-                  style={{ backgroundColor: brandColor }}
-                  aria-hidden="true"
-                >
-                  {listingInitials(tenant.name)}
-                </div>
+        <main className="pb-16 sm:pb-24">
+          {/* ── The property being booked: a quiet header, no band ── */}
+          <header className="border-b border-bd-ink/[0.07]">
+            <div className="mx-auto max-w-6xl px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-8">
+              {tenant.listed_publicly && (
+                <Link href={listingHref} className={`${contactLink} -ml-1 mb-3 px-1 text-[14px] text-bd-slate sm:mb-4`}>
+                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Back to {name}
+                </Link>
               )}
-              <div className="min-w-0">
-                <p className="truncate font-display text-[17px] font-bold tracking-[-0.02em] text-bd-ink">{name}</p>
-                {address && (
-                  <p className="mt-0.5 flex items-start gap-1.5 text-[14px] leading-snug text-bd-slate">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="[overflow-wrap:anywhere]">{address}</span>
-                  </p>
-                )}
-                {tenant.listed_publicly && (
-                  <Link href={listingHref} className={`${contactLink} mt-1 text-[14px]`}>
-                    <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    Back to property details
-                  </Link>
+              <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
+                  {tenant.hero_image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- owner-uploaded image on our storage
+                    <img
+                      src={tenant.hero_image_url}
+                      alt=""
+                      className="h-16 w-16 shrink-0 rounded-2xl bg-bd-lilac object-cover ring-1 ring-bd-ink/10 sm:h-[72px] sm:w-[72px]"
+                    />
+                  ) : (
+                    <PropertyTheme color={tenant.primary_color}>
+                      <PropertyLogo name={tenant.name} logoUrl={tenant.logo_url} />
+                    </PropertyTheme>
+                  )}
+                  <div className="min-w-0">
+                    <h1
+                      id="book-heading"
+                      className="font-display text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink [overflow-wrap:anywhere] sm:text-[34px]"
+                    >
+                      Book {name}
+                    </h1>
+                    {(stayType || address) && (
+                      <p className="mt-1 flex items-start gap-1.5 text-[15px] leading-snug text-bd-slate">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="[overflow-wrap:anywhere]">{[stayType, address].filter(Boolean).join(' · ')}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {(tenant.contact_phone || tenant.contact_email) && (
+                  <div className="flex flex-wrap gap-x-5 md:shrink-0">
+                    {tenant.contact_phone && (
+                      <a href={`tel:${tenant.contact_phone}`} className={contactLink}>
+                        <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Call
+                      </a>
+                    )}
+                    {tenant.contact_phone && (
+                      <a href={whatsappHref(tenant.contact_phone)} target="_blank" rel="noopener noreferrer" className={contactLink}>
+                        <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        WhatsApp
+                      </a>
+                    )}
+                    {tenant.contact_email && (
+                      <a href={`mailto:${tenant.contact_email}`} className={contactLink}>
+                        <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Email
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
+          </header>
 
-            {(tenant.contact_phone || tenant.contact_email) && (
-              <div className="flex flex-wrap gap-x-4 border-t border-bd-ink/[0.08] pt-2 sm:flex-col sm:gap-0 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-                {tenant.contact_phone && (
-                  <a href={`tel:${tenant.contact_phone}`} className={contactLink}>
-                    <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {tenant.contact_phone}
-                  </a>
-                )}
-                {tenant.contact_phone && (
-                  <a href={whatsappHref(tenant.contact_phone)} target="_blank" rel="noopener noreferrer" className={contactLink}>
-                    <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    WhatsApp
-                  </a>
-                )}
-                {tenant.contact_email && (
-                  <a href={`mailto:${tenant.contact_email}`} className={contactLink}>
-                    <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    Email
-                  </a>
-                )}
-              </div>
-            )}
+          <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
+            <BookingRooms
+              headingClassName={heading}
+              categories={categories}
+              initialCategoryId={room ?? null}
+              tenant={roomsTenant}
+            />
           </div>
-        </PageHero>
+        </main>
 
-        <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 sm:pt-14">
-          <BookingRooms
-            headingClassName={heading}
-            categories={categories}
-            initialCategoryId={room ?? null}
-            tenant={roomsTenant}
-          />
-        </div>
-      </main>
-
-      <MarketplaceFooter />
-    </div>
+        <MarketplaceFooter />
+      </div>
+    </PropertyTheme>
   )
 }

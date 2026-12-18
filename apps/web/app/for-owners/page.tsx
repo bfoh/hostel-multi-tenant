@@ -5,7 +5,7 @@ import Link from 'next/link'
 import {
   BedDouble, Shield, Check, ArrowRight, Minus,
   CreditCard, Users, Globe,
-  ChevronDown, BarChart3, Bot,
+  BarChart3, Bot,
   Wrench, ClipboardList,
 } from 'lucide-react'
 
@@ -85,53 +85,70 @@ export const metadata: Metadata = {
 
 /* ── Content ──────────────────────────────────────────────────── */
 
-type Feature = { icon: typeof BedDouble; title: string; desc: string }
+type FeatureGroup = 'run' | 'money' | 'yours'
+type Feature = { icon: typeof BedDouble; title: string; desc: string; group: FeatureGroup }
+
+/** The nine features in three groups, so the page reads as a story rather than a grid of identical cards. */
+const GROUPS: Array<{ id: FeatureGroup; title: string }> = [
+  { id: 'run', title: 'Run the property' },
+  { id: 'money', title: 'Get paid and stay compliant' },
+  { id: 'yours', title: 'Make it yours' },
+]
 
 const HOSTEL_FEATURES: Feature[] = [
   {
     icon: BedDouble,
     title: 'Room & booking engine',
     desc: 'Gantt calendar, drag-to-extend stays, split payments, walk-in kiosk mode. From single rooms to 500-bed dormitories.',
+    group: 'run',
   },
   {
     icon: CreditCard,
     title: 'MoMo & card payments',
     desc: 'Native Paystack integration. Accept MTN, Vodafone, AirtelTigo MoMo, cards, bank transfers — auto-reconciled to the ledger.',
+    group: 'money',
   },
   {
     icon: BarChart3,
     title: 'GRA-compliant accounting',
     desc: 'Double-entry ledger, chart of accounts, trial balance, P&L, VAT/NHIL/GETFund support. Audit-ready from day one.',
+    group: 'money',
   },
   {
     icon: Users,
     title: 'Staff payroll & shifts',
     desc: 'QR clock-in, shift scheduling, SSNIT / PAYE / Tier-2 deductions, automated payslip generation. SSNIT-ready exports.',
+    group: 'money',
   },
   {
     icon: Globe,
     title: 'Your brand, your domain',
     desc: 'Custom domain (app.yourhostel.com), your logo, your colours. Occupant and staff portals that feel like your own product.',
+    group: 'yours',
   },
   {
     icon: Bot,
     title: 'AI assistant in Twi & English',
     desc: '"How many rooms are free this weekend?" — Ask in plain English or Twi and get instant answers from your data.',
+    group: 'yours',
   },
   {
     icon: Wrench,
     title: 'Maintenance & housekeeping',
     desc: 'Work orders, preventive schedules, meter readings, photo evidence, housekeeping task board — track every issue to close.',
+    group: 'run',
   },
   {
     icon: ClipboardList,
     title: 'Occupant portal',
     desc: 'Residents see balance, upload deposit drafts, submit maintenance requests, view receipts. Less queue at the front desk.',
+    group: 'run',
   },
   {
     icon: Shield,
-    title: 'Row-level security',
-    desc: 'Every tenant fully isolated at the database level. Encrypted HTTPS connections. Hosted on Supabase + Vercel.',
+    title: 'Your data kept separate',
+    desc: 'Each property’s data is walled off from every other property’s, sent over encrypted connections and stored with established cloud providers (Supabase and Vercel).',
+    group: 'yours',
   },
 ]
 
@@ -140,46 +157,55 @@ const HOTEL_FEATURES: Feature[] = [
     icon: BedDouble,
     title: 'Reservations & front desk',
     desc: 'Calendar view, walk-in check-in, split payments, room holds. From boutique guesthouses to full-service hotels.',
+    group: 'run',
   },
   {
     icon: CreditCard,
     title: 'MoMo & card payments',
     desc: 'Native Paystack integration. Accept MTN, Vodafone, AirtelTigo MoMo, cards, bank transfers — auto-reconciled to the ledger.',
+    group: 'money',
   },
   {
     icon: BarChart3,
     title: 'GRA-compliant accounting',
     desc: 'Double-entry ledger, chart of accounts, trial balance, P&L, VAT/NHIL/GETFund support. Audit-ready from day one.',
+    group: 'money',
   },
   {
     icon: Users,
     title: 'Staff payroll & shifts',
     desc: 'QR clock-in, shift scheduling, SSNIT / PAYE / Tier-2 deductions, automated payslip generation. SSNIT-ready exports.',
+    group: 'money',
   },
   {
     icon: Globe,
     title: 'Your brand, your domain',
     desc: 'Custom domain (app.yourhotel.com), your logo, your colours. Guest and staff portals that feel like your own product.',
+    group: 'yours',
   },
   {
     icon: Bot,
     title: 'AI assistant in Twi & English',
     desc: '"How many rooms are free this weekend?" — Ask in plain English or Twi and get instant answers from your data.',
+    group: 'yours',
   },
   {
     icon: Wrench,
     title: 'Maintenance & housekeeping',
     desc: 'Work orders, preventive schedules, meter readings, photo evidence, housekeeping task board — track every issue to close.',
+    group: 'run',
   },
   {
     icon: ClipboardList,
     title: 'Guest self-service portal',
     desc: 'Guests see their balance, view receipts, and submit requests from their phone. Less queue at the front desk.',
+    group: 'run',
   },
   {
     icon: Shield,
-    title: 'Row-level security',
-    desc: 'Every tenant fully isolated at the database level. Encrypted HTTPS connections. Hosted on Supabase + Vercel.',
+    title: 'Your data kept separate',
+    desc: 'Each property’s data is walled off from every other property’s, sent over encrypted connections and stored with established cloud providers (Supabase and Vercel).',
+    group: 'yours',
   },
 ]
 
@@ -356,7 +382,7 @@ const HOSTEL_COMPARISON: Array<{ label: string; spreadsheet: CompareValue; tradi
   { label: 'Auto-generated invoices',   spreadsheet: false, traditional: 'manual', gh: true },
   { label: 'GRA-compliant accounting',  spreadsheet: false, traditional: 'partial', gh: true },
   { label: 'Occupant self-service',     spreadsheet: false, traditional: false, gh: true },
-  { label: 'Payroll w/ SSNIT/PAYE',     spreadsheet: 'manual', traditional: 'manual', gh: true },
+  { label: 'Payroll with SSNIT and PAYE',     spreadsheet: 'manual', traditional: 'manual', gh: true },
   { label: 'Multi-property portfolio',  spreadsheet: false, traditional: false, gh: true },
   { label: 'Works on phone',            spreadsheet: false, traditional: false, gh: true },
 ]
@@ -367,7 +393,7 @@ const HOTEL_COMPARISON: Array<{ label: string; spreadsheet: CompareValue; tradit
   { label: 'Auto-generated invoices',     spreadsheet: false, traditional: 'manual', gh: true },
   { label: 'GRA-compliant accounting',    spreadsheet: false, traditional: 'partial', gh: true },
   { label: 'Guest self-service',          spreadsheet: false, traditional: false, gh: true },
-  { label: 'Payroll w/ SSNIT/PAYE',       spreadsheet: 'manual', traditional: 'manual', gh: true },
+  { label: 'Payroll with SSNIT and PAYE', spreadsheet: 'manual', traditional: 'manual', gh: true },
   { label: 'Multi-property portfolio',    spreadsheet: false, traditional: false, gh: true },
   { label: 'Works on phone',              spreadsheet: false, traditional: false, gh: true },
 ]
@@ -461,34 +487,30 @@ export default async function ForOwnersPage({
         <PageHero
           id="owners-heading"
           title={<>{isHotel ? 'Hotel' : 'Hostel'} management software built for Ghana</>}
-        >
-          <div className="rounded-[24px] bg-white p-5 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-7 lg:grid lg:grid-cols-[1fr_auto] lg:items-center lg:gap-12">
-            <p className="max-w-2xl text-[17px] leading-relaxed text-bd-ink sm:text-[19px]">
-              Bookings, Mobile Money, accounting, payroll and the {guestNoun} portal in one
-              dashboard, set up for how {nounPlural} in Ghana get paid, taxed and staffed.
-            </p>
-            <div className="mt-6 lg:mt-0">
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Link href={signupHref} className="bd-btn-primary bd-focus">
+          lead={
+            <>
+              <p className="max-w-2xl">
+                Bookings, Mobile Money, accounting, payroll and the {guestNoun} portal in one
+                dashboard, set up for how {nounPlural} in Ghana get paid, taxed and staffed.
+              </p>
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <Link href={signupHref} className="bd-btn-peach bd-focus-on-dark">
                   Start 30-day free trial
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
-                <a href="#pricing" className="hide-in-app bd-btn-secondary bd-focus">
+                <a href="#pricing" className="hide-in-app bd-btn-on-dark bd-focus-on-dark">
                   See pricing
                 </a>
               </div>
-              <p className="mt-3 flex items-center justify-center gap-2 text-[14px] text-bd-slate sm:justify-start">
-                <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
-                Free for 30 days. No credit card needed.
-              </p>
-            </div>
-          </div>
-
+              <p className="mt-4 text-[14px] text-white/85">Free for 30 days. No credit card needed.</p>
+            </>
+          }
+        >
           {/* The real owner dashboard (sample data), framed like a photo
-              cover: lilac mat, 24 px corners, hairline ring. */}
-          <figure className="mt-8 sm:mt-12">
-            <div className="rounded-[28px] bg-bd-lilac p-1.5 ring-1 ring-bd-ink/[0.06] sm:p-3">
-              <div className="aspect-[1920/1040] overflow-hidden rounded-[20px] bg-white ring-1 ring-bd-ink/[0.08]">
+              cover and riding up over the band's slanted edge. */}
+          <figure>
+            <div className="bd-float rounded-[28px] bg-white p-1.5 ring-1 ring-bd-ink/[0.06] sm:p-2.5">
+              <div className="aspect-[1920/1040] overflow-hidden rounded-[22px] bg-bd-lilac ring-1 ring-bd-ink/[0.06]">
                 <Image
                   src="/owner-dashboard-3.jpg"
                   alt="Beddilo owner dashboard showing occupancy, monthly revenue, pending bookings and recent bookings, with sample data"
@@ -521,19 +543,26 @@ export default async function ForOwnersPage({
               Ghana&apos;s payment rails and tax rules built in.
             </p>
           </div>
-          <ul className="mt-8 grid gap-3 sm:mt-12 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="bd-card flex gap-4 p-5 sm:block sm:p-6">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-bd-ink">
-                  <f.icon className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
-                </span>
-                <div className="min-w-0 sm:mt-4">
-                  <h3 className="bd-h3 leading-snug">{f.title}</h3>
-                  <p className="mt-1 text-[15px] leading-relaxed text-bd-slate sm:mt-1.5">{f.desc}</p>
-                </div>
-              </li>
+          <div className="mt-10 grid gap-x-12 gap-y-12 sm:mt-14 lg:grid-cols-3">
+            {GROUPS.map((g) => (
+              <div key={g.id}>
+                <h3 className="border-b border-bd-ink/10 pb-3 font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">
+                  {g.title}
+                </h3>
+                <ul className="mt-6 space-y-6">
+                  {FEATURES.filter((f) => f.group === g.id).map((f) => (
+                    <li key={f.title}>
+                      <p className="flex items-center gap-2.5 text-[16px] font-semibold text-bd-ink">
+                        <f.icon className="h-[18px] w-[18px] shrink-0 text-bd-violet" strokeWidth={2} aria-hidden="true" />
+                        {f.title}
+                      </p>
+                      <p className="mt-1.5 text-[15px] leading-relaxed text-bd-slate">{f.desc}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         </section>
 
         {/* ── COMPARISON — the plum band with peach markers ──────── */}
@@ -553,33 +582,30 @@ export default async function ForOwnersPage({
             </div>
 
             <div
-              className="bd-focus-on-dark relative -mx-4 mt-10 overflow-x-auto px-4 sm:mx-0 sm:rounded-[24px] sm:px-0 lg:mt-0"
-              tabIndex={0}
-              role="region"
-              aria-labelledby="compare-heading"
+              className="relative mt-10 lg:mt-0"
             >
-              <div className="min-w-[500px] overflow-hidden rounded-[24px] ring-1 ring-white/15">
-                <table className="w-full text-left text-[15px]">
+              <div className="overflow-hidden rounded-[20px] ring-1 ring-white/15 sm:rounded-[24px]">
+                <table className="w-full text-left text-[14px] sm:text-[15px]">
                   <thead>
-                    <tr className="text-[14px]">
-                      <th scope="col" className="px-4 py-4 font-semibold text-white/70 sm:px-5">Feature</th>
-                      <th scope="col" className="bg-white/[0.08] px-3 py-4 text-center font-semibold text-white">
+                    <tr className="text-[13px] leading-tight sm:text-[14px]">
+                      <th scope="col" className="px-3.5 py-4 font-semibold text-white/70 sm:px-5">Feature</th>
+                      <th scope="col" className="w-[22%] bg-white/[0.08] px-2 py-4 text-center font-semibold text-white">
                         <span className="inline-flex items-center gap-2">
-                          <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
+                          <span className="hidden h-2 w-4 shrink-0 rounded-full bg-bd-peach sm:block" aria-hidden="true" />
                           Beddilo
                         </span>
                       </th>
-                      <th scope="col" className="px-3 py-4 text-center font-semibold text-white/70">Spreadsheets</th>
-                      <th scope="col" className="px-3 py-4 text-center font-semibold text-white/70">Older software</th>
+                      <th scope="col" className="w-[22%] px-2 py-4 text-center font-semibold text-white/70">Spreadsheets</th>
+                      <th scope="col" className="w-[22%] px-2 py-4 text-center font-semibold text-white/70">Older software</th>
                     </tr>
                   </thead>
                   <tbody>
                     {COMPARISON.map((row) => (
                       <tr key={row.label} className="border-t border-white/10">
-                        <th scope="row" className="px-4 py-3.5 font-normal text-white/90 sm:px-5">{row.label}</th>
-                        <td className="bg-white/[0.08] px-3 py-3.5 text-center"><CompareMark value={row.gh} highlight /></td>
-                        <td className="px-3 py-3.5 text-center"><CompareMark value={row.spreadsheet} /></td>
-                        <td className="px-3 py-3.5 text-center"><CompareMark value={row.traditional} /></td>
+                        <th scope="row" className="px-3.5 py-3.5 font-normal leading-snug text-white/90 sm:px-5">{row.label}</th>
+                        <td className="bg-white/[0.08] px-2 py-3.5 text-center"><CompareMark value={row.gh} highlight /></td>
+                        <td className="px-2 py-3.5 text-center"><CompareMark value={row.spreadsheet} /></td>
+                        <td className="px-2 py-3.5 text-center"><CompareMark value={row.traditional} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -648,19 +674,11 @@ export default async function ForOwnersPage({
                 .
               </p>
             </div>
-            <div className="bd-card mt-8 divide-y divide-bd-ink/[0.08] lg:mt-0">
+            <div className="mt-8 border-t border-bd-ink/10 lg:mt-0">
               {FAQS.map((faq) => (
-                <details key={faq.q} className="group">
-                  <summary className="bd-focus flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-4 rounded-[24px] px-5 py-4 text-[16px] font-semibold text-bd-ink sm:px-6 [&::-webkit-details-marker]:hidden">
-                    {faq.q}
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bd-lilac text-bd-ink transition-colors group-open:bg-bd-violet group-open:text-white">
-                      <ChevronDown
-                        className="h-4 w-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </summary>
-                  <p className="px-5 pb-5 pr-14 text-[15px] leading-relaxed text-bd-slate sm:px-6 sm:pr-16">{faq.a}</p>
+                <details key={faq.q} className="bd-accordion">
+                  <summary className="bd-focus rounded-md">{faq.q}</summary>
+                  <p className="bd-accordion-body pr-8">{faq.a}</p>
                 </details>
               ))}
             </div>
@@ -670,7 +688,6 @@ export default async function ForOwnersPage({
         {/* ── CLOSING CTA — the homepage's violet owners card ────── */}
         <section aria-labelledby="cta-heading" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
           <div className="relative overflow-hidden rounded-[28px] bg-bd-violet p-7 text-white sm:p-12 lg:flex lg:items-center lg:justify-between lg:gap-12">
-            <div aria-hidden="true" className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-[radial-gradient(circle,#FDC58A_0%,transparent_68%)] opacity-40" />
             <div className="relative max-w-xl">
               <h2 id="cta-heading" className="font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]">
                 Try Beddilo free for 30 days

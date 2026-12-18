@@ -9,7 +9,7 @@ import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
 // Guests first: the three kinds of stay. Owner pages sit on the right (and
 // at the end of the phone menu) so they don't compete with discovery.
 const NAV_LINKS: Array<{ label: string; href: string }> = [
-  { label: 'Student hostels', href: '/browse' },
+  { label: 'Hostels', href: '/browse' },
   { label: 'Hotels', href: '/browse?type=hotel' },
   { label: 'Apartments', href: '/browse?type=apartment' },
 ]
@@ -59,7 +59,7 @@ export function MarketplaceNav({ stayLinks = true }: {
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-10">
-          <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 rounded-md p-1 text-bd-plum">
+          <Link href="/" aria-label="Beddilo home" className="bd-focus -mx-1 inline-flex min-h-[44px] items-center rounded-md px-1 text-bd-plum">
             <BeddiloWordmark className="h-7 w-auto sm:h-8" title="" />
           </Link>
 
@@ -85,7 +85,7 @@ export function MarketplaceNav({ stayLinks = true }: {
           </Link>
           <Link
             href="/login"
-            className="bd-focus hidden min-h-[40px] items-center rounded-full px-5 text-[14px] font-semibold text-bd-ink ring-1 ring-inset ring-bd-ink/15 transition-colors hover:bg-bd-lilac hover:ring-bd-ink/25 lg:inline-flex"
+            className="bd-focus bd-btn-secondary bd-btn-xs hidden lg:inline-flex"
           >
             Log in
           </Link>

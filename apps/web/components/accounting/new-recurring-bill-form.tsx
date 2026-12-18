@@ -2,7 +2,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea, InputGroup } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Combobox } from '@/components/ui/combobox'
+import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
 
 interface SupplierOption { id: string; name: string; payment_terms_days: number; default_expense_account_id: string | null }
 interface ExpenseAccount { id: string; code: string; name: string }
@@ -52,11 +60,11 @@ export function NewRecurringBillForm({
     setError(null)
 
     const amtNum = parseFloat(amount)
-    if (!Number.isFinite(amtNum) || amtNum <= 0) { setError('Amount must be > 0'); return }
+    if (!Number.isFinite(amtNum) || amtNum <= 0) { setError('Enter an amount above zero'); return }
     const dayNum   = parseInt(dayOfMonth, 10)
     const dueNum   = parseInt(dueOffset, 10)
-    if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31) { setError('Day of month must be 1..31'); return }
-    if (!Number.isInteger(dueNum) || dueNum < 0) { setError('Due offset must be ≥ 0'); return }
+    if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31) { setError('Day of the month must be between 1 and 31'); return }
+    if (!Number.isInteger(dueNum) || dueNum < 0) { setError('Pay within must be 0 days or more'); return }
 
     setSubmitting(true)
     try {
@@ -79,6 +87,7 @@ export function NewRecurringBillForm({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setSubmitting(false); return }
+      toast.success('Template created')
       router.push('/accounting/recurring')
       router.refresh()
     } catch (err) {
@@ -89,128 +98,77 @@ export function NewRecurringBillForm({
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-border bg-surface p-5 space-y-4">
-      {suppliers.length > 0 && (
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Supplier (optional)</label>
-          <select
-            value={supplierId}
-            onChange={(e) => onSupplierChange(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          >
-            <option value="">— Free-text vendor —</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </div>
-      )}
+    <form onSubmit={submit} className="flex max-w-form flex-col gap-5">
+      <FormSection title="What is billed">
+        {suppliers.length > 0 && (
+          <Field label="Saved supplier" optional help="Fills in the name, payment terms and expense account.">
+            <Combobox
+              value={supplierId}
+              onValueChange={onSupplierChange}
+              placeholder="Not on your supplier list"
+              searchPlaceholder="Search suppliers"
+              options={[{ value: '', label: 'Not on your supplier list' }, ...suppliers.map((s) => ({ value: s.id, label: s.name }))]}
+            />
+          </Field>
+        )}
+        <FormGrid>
+          <Field label="Supplier name" required>
+            <Input value={vendor} onChange={(e) => setVendor(e.target.value)} required />
+          </Field>
+          <Field label="Category" required>
+            <NativeSelect value={category} onChange={(e) => setCategory(e.target.value as typeof CATEGORIES[number])}>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+        <Field label="Description" required>
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} required placeholder="For example, monthly electricity" />
+        </Field>
+        <FormGrid>
+          <Field label="Amount each time" required>
+            <MoneyInput value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          </Field>
+          <Field label="Expense account">
+            <NativeSelect value={expenseAcct} onChange={(e) => setExpenseAcct(e.target.value)}>
+              <option value="">Usual account for the category</option>
+              {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Vendor name *</label>
-          <input
-            type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} required
-            placeholder="e.g. ECG"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Category *</label>
-          <select
-            value={category} onChange={(e) => setCategory(e.target.value as typeof CATEGORIES[number])}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm capitalize focus:border-brand focus:outline-none"
-          >
-            {CATEGORIES.map((c) => <option key={c} value={c} className="capitalize">{c}</option>)}
-          </select>
-        </div>
-      </div>
+      <FormSection title="Schedule">
+        <FormGrid>
+          <Field label="Repeats">
+            <NativeSelect value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Every 3 months</option>
+              <option value="yearly">Yearly</option>
+            </NativeSelect>
+          </Field>
+          <Field label="First run" required>
+            <DatePicker value={nextRun} onValueChange={setNextRun} required />
+          </Field>
+          <Field label="Day of the month" help="1 to 31. Shorter months use their last day.">
+            <Input type="number" min="1" max="31" inputMode="numeric" value={dayOfMonth} onChange={(e) => setDayOfMonth(e.target.value)} className="num text-right" />
+          </Field>
+          <Field label="Pay within" help="Days after the bill is created.">
+            <InputGroup suffix="days">
+              <Input type="number" min="0" inputMode="numeric" value={dueOffset} onChange={(e) => setDueOffset(e.target.value)} className="num text-right" />
+            </InputGroup>
+          </Field>
+        </FormGrid>
+        <Field label="Notes" optional>
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+        </Field>
+      </FormSection>
 
-      <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1">Description *</label>
-        <input
-          type="text" value={description} onChange={(e) => setDescription(e.target.value)} required
-          placeholder="e.g. Monthly electricity"
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-        />
-      </div>
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Amount per period (GHS) *</label>
-          <input
-            type="number" step="0.01" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required
-            placeholder="0.00"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Expense account</label>
-          <select
-            value={expenseAcct} onChange={(e) => setExpenseAcct(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          >
-            <option value="">Default (5050)</option>
-            {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Frequency</label>
-          <select
-            value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          >
-            <option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option>
-            <option value="yearly">Yearly</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Day of month</label>
-          <input
-            type="number" min="1" max="31" value={dayOfMonth} onChange={(e) => setDayOfMonth(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Due offset (days)</label>
-          <input
-            type="number" min="0" value={dueOffset} onChange={(e) => setDueOffset(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm tabular-nums focus:border-brand focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">First run</label>
-          <input
-            type="date" value={nextRun} onChange={(e) => setNextRun(e.target.value)} required
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1">Notes</label>
-        <textarea
-          value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none"
-        />
-      </div>
-
-      {error && (
-        <div className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>
-      )}
-
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-        >
-          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Create template
-        </button>
-      </div>
+      <FormFooter>
+        <Button type="button" variant="secondary" onClick={() => router.back()} disabled={submitting}>Cancel</Button>
+        <Button type="submit" loading={submitting}>Create template</Button>
+      </FormFooter>
     </form>
   )
 }

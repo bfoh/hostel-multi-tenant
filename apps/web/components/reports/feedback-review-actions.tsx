@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, X, Star } from 'lucide-react'
+import { Check, X, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toaster'
 
@@ -39,6 +39,7 @@ export function FeedbackReviewActions({
         <Button
           variant="secondary"
           size="xs"
+          className="max-md:h-11 max-md:px-3.5 max-md:text-sm"
           leadingIcon={<Check />}
           loading={loading === 'approve'}
           disabled={loading !== null}
@@ -49,8 +50,9 @@ export function FeedbackReviewActions({
       )}
       {status !== 'rejected' && (
         <Button
-          variant="danger-ghost"
+          variant="secondary"
           size="xs"
+          className="max-md:h-11 max-md:px-3.5 max-md:text-sm"
           leadingIcon={<X />}
           loading={loading === 'reject'}
           disabled={loading !== null}
@@ -59,16 +61,17 @@ export function FeedbackReviewActions({
           Reject
         </Button>
       )}
+      {/* One toggle that says what it will do; the state shows in the label. */}
       <Button
-        variant={featured ? 'soft' : 'ghost'}
+        variant="secondary"
         size="xs"
-        aria-pressed={featured}
-        leadingIcon={<Star className={featured ? 'fill-current' : ''} />}
+          className="max-md:h-11 max-md:px-3.5 max-md:text-sm"
+        leadingIcon={featured ? <EyeOff /> : <Eye />}
         loading={loading === 'feature'}
         disabled={loading !== null}
         onClick={() => patch({ featured: !featured }, 'feature')}
       >
-        {featured ? 'Featured' : 'Feature'}
+        {featured ? 'Hide from page' : 'Show on page'}
       </Button>
     </div>
   )

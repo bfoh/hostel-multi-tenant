@@ -2,15 +2,25 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import {
   Store, Dumbbell, UtensilsCrossed, ShoppingCart, WashingMachine,
-  Printer, Car, Plus, ArrowUpRight, TrendingUp, Trophy, Search,
+  Printer, Car, Trophy, SearchX, Users,
 } from 'lucide-react'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { getRevenuePoints } from '@/lib/data/revenue-points'
-import { formatGHS } from '@/lib/utils'
+import { formatNumber } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Money } from '@/components/ui/money'
+import { EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { notFound } from 'next/navigation'
 import { AddRevenuePointForm } from './add-point-form'
 
-export const metadata: Metadata = { title: 'Revenue Points' }
+export const metadata: Metadata = { title: 'Revenue points' }
 
 const TYPE_ICON: Record<string, typeof Store> = {
   gym:        Dumbbell,
@@ -24,24 +34,12 @@ const TYPE_ICON: Record<string, typeof Store> = {
   other:      Store,
 }
 
-const TYPE_COLOR: Record<string, string> = {
-  gym:        'bg-purple-500/10 text-purple-600',
-  sports:     'bg-amber-500/10 text-amber-600',
-  cafeteria:  'bg-orange-500/10 text-orange-600',
-  restaurant: 'bg-orange-500/10 text-orange-600',
-  mini_mart:  'bg-blue-500/10 text-blue-600',
-  laundry:    'bg-cyan-500/10 text-cyan-600',
-  printing:   'bg-gray-500/10 text-gray-600',
-  parking:    'bg-green-500/10 text-green-600',
-  other:      'bg-brand/10 text-brand',
-}
-
 const TYPE_LABEL: Record<string, string> = {
   gym:        'Gym',
-  sports:     'Sports Centre',
+  sports:     'Sports centre',
   cafeteria:  'Cafeteria',
   restaurant: 'Restaurant',
-  mini_mart:  'Mini-Mart',
+  mini_mart:  'Mini-mart',
   laundry:    'Laundry',
   printing:   'Printing',
   parking:    'Parking',
@@ -64,137 +62,125 @@ export default async function RevenuePointsPage({ searchParams }: { searchParams
   const monthTotal = points.reduce((s, p) => s + p.monthSales, 0)
   const todayCount = points.reduce((s, p) => s + p.todayCount, 0)
 
+  const top = [...points].sort((a, b) => b.monthSales - a.monthSales)[0]
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Revenue Points</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Manage auxiliary revenue streams — gym, cafeteria, mini-mart, laundry, and more
-          </p>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Revenue points"
+        description="Money taken outside rooms: the gym, café, shop, laundry and more."
+        actions={
+          <>
+            <Button variant="secondary" leadingIcon={<Users />} asChild>
+              <Link href="/visitors">Walk-in visitors</Link>
+            </Button>
+            <AddRevenuePointForm />
+          </>
+        }
+      />
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-tertiary">Active Points</p>
-          <p className="mt-2 text-xl font-bold text-text-primary">{points.filter(p => p.is_active).length}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-tertiary">Today&apos;s Sales</p>
-          <p className="mt-2 font-mono text-xl font-bold text-text-primary">{formatGHS(todayTotal)}</p>
-          <p className="text-xs text-text-secondary">{todayCount} transaction{todayCount !== 1 ? 's' : ''}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-tertiary">Month-to-Date</p>
-          <p className="mt-2 font-mono text-xl font-bold text-success">{formatGHS(monthTotal)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-brand" />
-            <p className="text-xs text-text-tertiary">Top Point</p>
-          </div>
-          {points.length > 0 ? (
-            <>
-              <p className="mt-2 text-sm font-semibold text-text-primary">
-                {[...points].sort((a, b) => b.monthSales - a.monthSales)[0]?.name ?? '—'}
-              </p>
-              <p className="text-xs text-text-secondary font-mono">
-                {formatGHS([...points].sort((a, b) => b.monthSales - a.monthSales)[0]?.monthSales ?? 0)}
-              </p>
-            </>
-          ) : (
-            <p className="mt-2 text-sm text-text-tertiary">—</p>
-          )}
-        </div>
-      </div>
+      <StatStrip columns={4} className="mb-6">
+        <Stat
+          label="Active points"
+          value={formatNumber(points.filter(p => p.is_active).length)}
+          hint={points.some(p => !p.is_active) ? `${formatNumber(points.filter(p => !p.is_active).length)} inactive` : 'All taking payments'}
+        />
+        <Stat label="Sales today" value={<Money value={todayTotal} />} hint={`${todayCount} ${todayCount === 1 ? 'sale' : 'sales'}`} />
+        <Stat label="This month" value={<Money value={monthTotal} />} hint="Across all points" />
+        <Stat
+          label="Top this month"
+          value={top && top.monthSales > 0 ? <span className="text-xl">{top.name}</span> : '—'}
+          hint={top && top.monthSales > 0 ? <Money value={top.monthSales} /> : 'No sales yet'}
+        />
+      </StatStrip>
 
-      <form action="/revenue-points" className="flex flex-col gap-2 sm:flex-row">
-        <label className="relative flex-1">
-          <span className="sr-only">Search revenue points</span>
-          <Search className="text-text-tertiary pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search revenue point, type, or description"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-lg border py-2.5 pl-9 pr-3 text-sm outline-none"
-          />
-        </label>
-        <button type="submit" className="bg-brand text-brand-fg hover:bg-brand-hover rounded-lg px-5 py-2.5 text-sm font-semibold">Search</button>
-        {q && <Link href="/revenue-points" className="text-text-secondary hover:text-text-primary self-center px-2 text-sm">Clear</Link>}
+      <form action="/revenue-points" role="search" className="mb-4 w-full lg:max-w-sm">
+        <SearchInput name="q" defaultValue={q} placeholder="Search revenue points" aria-label="Search revenue points" />
       </form>
 
-      {/* Revenue point cards grid */}
       {visiblePoints.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visiblePoints.map((point) => {
-            const Icon = TYPE_ICON[point.type] ?? Store
-            const color = TYPE_COLOR[point.type] ?? TYPE_COLOR.other
-            return (
-              <Link
-                key={point.id}
-                href={`/revenue-points/${point.id}`}
-                className="group rounded-xl border border-border bg-surface p-5 transition-all hover:border-brand/30 hover:shadow-sm"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${color}`}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-text-primary group-hover:text-brand transition-colors">
-                        {point.name}
-                      </h3>
-                      <p className="text-xs text-text-tertiary">{TYPE_LABEL[point.type] ?? point.type}</p>
-                    </div>
-                  </div>
-                  <ArrowUpRight className="h-4 w-4 text-text-disabled group-hover:text-brand transition-colors" />
-                </div>
+        <>
+          <TableCard className="hidden md:block">
+            <Table caption="Revenue points">
+              <THead>
+                <TR>
+                  <TH>Point</TH>
+                  <TH align="right">Takings today</TH>
+                  <TH align="right">Sales today</TH>
+                  <TH align="right">This month</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {visiblePoints.map((point) => {
+                  const Icon = TYPE_ICON[point.type] ?? Store
+                  return (
+                    <TR key={point.id} href={`/revenue-points/${point.id}`}>
+                      <TD>
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-text-secondary">
+                            <Icon className="size-4" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Link href={`/revenue-points/${point.id}`} className="truncate font-medium text-text-primary hover:underline underline-offset-4 focus-visible:outline-offset-[-2px]">
+                                {point.name}
+                              </Link>
+                              {!point.is_active && <Badge tone="neutral" dot>Inactive</Badge>}
+                            </div>
+                            <span className="block text-[13px] text-text-tertiary">{TYPE_LABEL[point.type] ?? point.type}</span>
+                          </div>
+                        </div>
+                      </TD>
+                      <TD align="right"><Money value={point.todaySales} /></TD>
+                      <TD align="right" muted>{formatNumber(point.todayCount)}</TD>
+                      <TD align="right"><Money value={point.monthSales} /></TD>
+                    </TR>
+                  )
+                })}
+              </TBody>
+            </Table>
+          </TableCard>
 
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-[11px] text-text-tertiary">Today</p>
-                    <p className="font-mono text-sm font-semibold text-text-primary">
-                      {formatGHS(point.todaySales)}
-                    </p>
-                    <p className="text-[10px] text-text-disabled">
-                      {point.todayCount} sale{point.todayCount !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-text-tertiary">This Month</p>
-                    <p className="font-mono text-sm font-semibold text-success">
-                      {formatGHS(point.monthSales)}
-                    </p>
-                  </div>
-                </div>
-
-                {!point.is_active && (
-                  <div className="mt-3">
-                    <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-medium text-danger">
-                      Inactive
+          <ListGroup inset className="md:hidden">
+            {visiblePoints.map((point) => {
+              const Icon = TYPE_ICON[point.type] ?? Store
+              return (
+                <ListRow
+                  key={point.id}
+                  href={`/revenue-points/${point.id}`}
+                  leading={
+                    <span className="flex size-10 items-center justify-center rounded-md bg-surface-sunken text-text-secondary">
+                      <Icon className="size-4" aria-hidden="true" />
                     </span>
-                  </div>
-                )}
-              </Link>
-            )
-          })}
-        </div>
+                  }
+                  title={point.name}
+                  subtitle={`${TYPE_LABEL[point.type] ?? point.type} · ${formatNumber(point.todayCount)} ${point.todayCount === 1 ? 'sale' : 'sales'} today`}
+                  trailing={<Money value={point.todaySales} />}
+                  meta={!point.is_active ? <Badge tone="neutral" dot>Inactive</Badge> : undefined}
+                />
+              )
+            })}
+          </ListGroup>
+        </>
       ) : (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <Store className="h-8 w-8 text-text-disabled" />
-          <p className="font-medium text-text-primary">{terms.length > 0 ? 'No revenue points match your search' : 'No revenue points yet'}</p>
-          <p className="text-sm text-text-secondary">
-            {terms.length > 0 ? 'Try another name, type, or description.' : 'Add your first revenue point below — gym, cafeteria, mini-mart, laundry, etc.'}
-          </p>
-        </div>
+        <Card>
+          {terms.length > 0 ? (
+            <EmptyState
+              icon={<SearchX />}
+              title="No revenue points match your search"
+              description="Try another name or type."
+              action={<Button variant="secondary" asChild><Link href="/revenue-points">Clear search</Link></Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<Store />}
+              title="No revenue points yet"
+              description="Add the gym, café, shop or laundry to record their sales alongside your rooms."
+              action={<AddRevenuePointForm />}
+            />
+          )}
+        </Card>
       )}
-
-      {/* Add new revenue point */}
-      <AddRevenuePointForm />
     </div>
   )
 }

@@ -3,14 +3,14 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { MessageSquareHeart, Star } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
-import { Stat, StatStrip } from '@/components/ui/stat'
+import { Stat } from '@/components/ui/stat'
 import { Badge, StatusBadge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/feedback'
 import { formatDate } from '@/lib/format'
 import { REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 import { FeedbackReviewActions } from '@/components/reports/feedback-review-actions'
 
-export const metadata: Metadata = { title: 'Occupant Feedback' }
+export const metadata: Metadata = { title: 'Guest feedback' }
 
 function Stars({ rating, max = 5 }: { rating: number; max?: number }) {
   return (
@@ -44,10 +44,25 @@ export default async function FeedbackPage() {
   const cleanliness = avg('cleanliness_rating')
   const staff       = avg('staff_rating')
   const value       = avg('value_rating')
-  const recPct = feedback.length
-    ? Math.round((feedback.filter((f: any) => f.would_recommend).length / feedback.length) * 100)
-    : 0
+  // Only guests who answered the question count; no answers shows "—", not 0%.
+  const recAnswered = feedback.filter((f: any) => f.would_recommend != null)
+  const recPct = recAnswered.length
+    ? Math.round((recAnswered.filter((f: any) => f.would_recommend).length / recAnswered.length) * 100)
+    : null
+  const ratedCount = (key: string) => feedback.filter((f: any) => f[key]).length
   const pendingCount = feedback.filter((f: any) => f.status === 'pending').length
+  const subRatings = [
+    ratedCount('cleanliness_rating') ? { label: 'Cleanliness', value: `${cleanliness} / 5` } : null,
+    ratedCount('staff_rating') ? { label: 'Staff', value: `${staff} / 5` } : null,
+    ratedCount('value_rating') ? { label: 'Value', value: `${value} / 5` } : null,
+    recPct !== null ? { label: 'Would recommend', value: `${recPct}% of ${recAnswered.length}` } : null,
+  ].filter((r): r is { label: string; value: string } => r !== null)
+  const missingRatings = [
+    !ratedCount('cleanliness_rating') && 'Cleanliness',
+    !ratedCount('staff_rating') && 'staff',
+    !ratedCount('value_rating') && 'value',
+    recPct === null && 'would recommend',
+  ].filter((w): w is string => Boolean(w))
 
   return (
     <div className="flex flex-col gap-6">
@@ -61,13 +76,32 @@ export default async function FeedbackPage() {
         ) : undefined}
       />
 
-      <StatStrip columns={5}>
-        <Stat className="col-span-full md:col-span-1" label="Overall" value={overall} hint="Out of 5" />
-        <Stat label="Cleanliness" value={cleanliness} />
-        <Stat label="Staff" value={staff} />
-        <Stat label="Value" value={value} />
-        <Stat label="Would recommend" value={`${recPct}%`} />
-      </StatStrip>
+      {/* One headline stat; the other ratings read as one line, so no grid cell sits empty. */}
+      <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-8 sm:p-5">
+        <Stat
+          className="p-0 sm:w-56 sm:shrink-0 sm:p-0"
+          label="Overall"
+          info="Average overall rating across every review, out of 5."
+          value={overall}
+          hint={ratedCount('overall_rating') ? `Out of 5 · ${ratedCount('overall_rating')} rating${ratedCount('overall_rating') === 1 ? '' : 's'}` : 'No ratings yet'}
+        />
+        <div className="border-t border-border-muted pt-4 text-sm text-text-secondary sm:border-l sm:border-t-0 sm:pl-8 sm:pt-0">
+          {subRatings.length > 0 ? (
+            <p className="flex flex-wrap gap-x-5 gap-y-1">
+              {subRatings.map((r) => (
+                <span key={r.label}>
+                  {r.label} <span className="num font-medium text-text-primary">{r.value}</span>
+                </span>
+              ))}
+            </p>
+          ) : null}
+          {missingRatings.length > 0 && (
+            <p className={subRatings.length > 0 ? 'mt-1 text-xs text-text-tertiary' : undefined}>
+              {listWords(missingRatings)}: no ratings yet
+            </p>
+          )}
+        </div>
+      </Card>
 
       {feedback.length === 0 ? (
         <Card>
@@ -92,7 +126,6 @@ export default async function FeedbackPage() {
                           {occ ? `${occ.first_name} ${occ.last_name}` : 'Anonymous'}
                         </p>
                         <StatusBadge status={f.status} size="sm" />
-                        {f.featured && <Badge tone="brand" size="sm">Featured</Badge>}
                       </div>
                       <p className="mt-0.5 text-xs text-text-tertiary">
                         {formatDate(f.submitted_at)}
@@ -121,8 +154,8 @@ export default async function FeedbackPage() {
                         <span className="inline-flex items-center gap-1.5">Value <Stars rating={f.value_rating} /></span>
                       )}
                       {f.would_recommend != null && (
-                        <span className={f.would_recommend ? 'text-success' : 'text-danger'}>
-                          {f.would_recommend ? 'Would recommend' : 'Would not recommend'}
+                        <span className="text-text-secondary">
+                          {f.would_recommend ? 'Would recommend us' : 'Would not recommend us'}
                         </span>
                       )}
                     </div>
@@ -136,4 +169,10 @@ export default async function FeedbackPage() {
       )}
     </div>
   )
+}
+
+/** "a, b and c" — first word capitalised. */
+function listWords(words: string[]) {
+  const w = words.map((x, i) => (i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x.toLowerCase()))
+  return w.length <= 1 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`
 }

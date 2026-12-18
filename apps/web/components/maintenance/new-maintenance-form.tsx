@@ -3,10 +3,20 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { Combobox } from '@/components/ui/combobox'
+import { MoneyInput } from '@/components/ui/money-input'
+import { RadioGroup, RadioCard } from '@/components/ui/radio'
+import { FormFooter, FormGrid, FormSection } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/alert'
+import { toast } from '@/components/ui/toaster'
+
 const CATEGORIES = [
   { value: 'plumbing',     label: 'Plumbing' },
   { value: 'electrical',   label: 'Electrical' },
-  { value: 'hvac',         label: 'HVAC / Ventilation' },
+  { value: 'hvac',         label: 'Air conditioning and ventilation' },
   { value: 'structural',   label: 'Structural' },
   { value: 'furniture',    label: 'Furniture' },
   { value: 'appliance',    label: 'Appliance' },
@@ -15,6 +25,15 @@ const CATEGORIES = [
   { value: 'security',     label: 'Security' },
   { value: 'other',        label: 'Other' },
 ]
+
+const PRIORITIES = [
+  { value: 'low',    label: 'Low',    description: 'When there’s time' },
+  { value: 'medium', label: 'Medium', description: 'This week' },
+  { value: 'high',   label: 'High',   description: 'Within a day' },
+  { value: 'urgent', label: 'Urgent', description: 'Now: safety or no water' },
+]
+
+const NO_ROOM = '__none'
 
 interface Room { id: string; room_number: string; block?: string | null }
 interface Contractor { id: string; name: string; phone?: string | null }
@@ -60,6 +79,7 @@ export function NewMaintenanceForm({
       })
       const data = await res.json()
       if (!res.ok) throw new Error(JSON.stringify(data.error))
+      toast.success('Work order created')
       router.push('/maintenance')
       router.refresh()
     } catch (err) {
@@ -68,90 +88,84 @@ export function NewMaintenanceForm({
     }
   }
 
+  const roomOptions = [
+    { value: NO_ROOM, label: 'No specific room', description: 'Common area, compound or whole building' },
+    ...rooms.map(r => ({
+      value: r.id,
+      label: `Room ${r.room_number}`,
+      description: r.block && !r.room_number.startsWith(r.block) ? `Block ${r.block}` : undefined,
+    })),
+  ]
+
   return (
-    <form onSubmit={submit} className="rounded-xl border border-border bg-surface p-6 space-y-4">
-      <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1">Title *</label>
-        <input value={form.title} onChange={e => set('title', e.target.value)}
-          required className={inputCls} placeholder="e.g. Leaking tap in Room 12" />
-      </div>
+    <form onSubmit={submit} className="flex flex-col gap-6">
+      <FormSection title="The issue" description="What’s wrong, in a few words the contractor will understand.">
+        <Field label="Title" required>
+          <Input value={form.title} onChange={e => set('title', e.target.value)} required placeholder="e.g. Leaking tap in Room A-103" maxLength={200} />
+        </Field>
+        <Field label="Description" optional>
+          <Textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3} autoGrow placeholder="When it started, what you’ve tried, anything the contractor should know" />
+        </Field>
+        <FormGrid>
+          <Field label="Category" required>
+            <NativeSelect value={form.category} onChange={e => set('category', e.target.value)}>
+              {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+        <RadioGroup
+          name="priority"
+          legend="Priority"
+          required
+          layout="cards"
+          columns={4}
+          value={form.priority}
+          onValueChange={v => set('priority', v)}
+        >
+          {PRIORITIES.map(p => <RadioCard key={p.value} value={p.value} label={p.label} description={p.description} />)}
+        </RadioGroup>
+      </FormSection>
 
-      <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1">Description</label>
-        <textarea value={form.description} onChange={e => set('description', e.target.value)}
-          className={inputCls} rows={3} placeholder="Describe the issue in detail…" />
-      </div>
+      <FormSection title="Where and who">
+        <FormGrid>
+          <Field label="Room" optional>
+            <Combobox
+              options={roomOptions}
+              value={form.room_id || NO_ROOM}
+              onValueChange={v => set('room_id', v === NO_ROOM ? '' : v)}
+              placeholder="No specific room"
+              searchPlaceholder="Search rooms"
+              emptyText="No room with that number"
+            />
+          </Field>
+          <Field label="Contractor" optional help={contractors.length === 0 ? 'Add contractors to assign work.' : undefined}>
+            <NativeSelect value={form.contractor_id} onChange={e => set('contractor_id', e.target.value)}>
+              <option value="">Unassigned</option>
+              {contractors.map(c => (
+                <option key={c.id} value={c.id}>{c.name}{c.phone ? `, ${c.phone}` : ''}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </FormGrid>
+      </FormSection>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Category *</label>
-          <select value={form.category} onChange={e => set('category', e.target.value)} className={inputCls}>
-            {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Priority *</label>
-          <select value={form.priority} onChange={e => set('priority', e.target.value)} className={inputCls}>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="urgent">Urgent</option>
-          </select>
-        </div>
-      </div>
+      <FormSection title="Cost and notes">
+        <FormGrid>
+          <Field label="Estimated cost" optional help="Your best guess. Record the real cost when it’s done.">
+            <MoneyInput value={form.estimated_cost} onChange={e => set('estimated_cost', e.target.value)} />
+          </Field>
+        </FormGrid>
+        <Field label="Internal notes" optional help="Staff only. The resident doesn’t see these.">
+          <Textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={2} autoGrow placeholder="Access arrangements, parts to buy" />
+        </Field>
+      </FormSection>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Room</label>
-          <select value={form.room_id} onChange={e => set('room_id', e.target.value)} className={inputCls}>
-            <option value="">No specific room</option>
-            {rooms.map(r => (
-              <option key={r.id} value={r.id}>
-                Room {r.room_number}{r.block ? ` (Block ${r.block})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Assign contractor</label>
-          <select value={form.contractor_id} onChange={e => set('contractor_id', e.target.value)} className={inputCls}>
-            <option value="">Unassigned</option>
-            {contractors.map(c => (
-              <option key={c.id} value={c.id}>{c.name}{c.phone ? ` — ${c.phone}` : ''}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      {error && <Alert tone="danger" title="Couldn’t create the work order">{error}</Alert>}
 
-      <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1">Estimated cost (GH₵)</label>
-        <input type="number" step="0.01" min="0" value={form.estimated_cost}
-          onChange={e => set('estimated_cost', e.target.value)}
-          className={inputCls} placeholder="0.00" />
-      </div>
-
-      <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1">Internal notes</label>
-        <textarea value={form.notes} onChange={e => set('notes', e.target.value)}
-          className={inputCls} rows={2} placeholder="Any additional notes…" />
-      </div>
-
-      {error && (
-        <p className="rounded-md bg-danger-subtle border border-danger/20 px-3 py-2 text-sm text-danger">{error}</p>
-      )}
-
-      <div className="flex gap-2 justify-end pt-2">
-        <button type="button" onClick={() => router.back()}
-          className="rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors">
-          Cancel
-        </button>
-        <button type="submit" disabled={saving}
-          className="rounded-md bg-brand px-5 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors">
-          {saving ? 'Submitting…' : 'Submit request'}
-        </button>
-      </div>
+      <FormFooter>
+        <Button type="button" variant="secondary" onClick={() => router.back()}>Cancel</Button>
+        <Button type="submit" loading={saving}>Create work order</Button>
+      </FormFooter>
     </form>
   )
 }
-
-const inputCls = 'w-full rounded-md border border-border bg-surface-raised px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors'

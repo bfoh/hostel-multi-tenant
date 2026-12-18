@@ -233,7 +233,7 @@ function Foundations() {
           <Swatch name="Sunken" cssVar="--color-surface-sunken" hex="#F1F0EC" />
           <Swatch name="Border" cssVar="--color-border" hex="#E6E4DE" />
           <Swatch name="Input border" cssVar="--color-border-input" hex="#8C877C" note="3.6:1" dark />
-          <Swatch name="Text tertiary" cssVar="--color-text-tertiary" hex="#6F6C64" note="5.2:1" dark />
+          <Swatch name="Text tertiary" cssVar="--color-text-tertiary" hex="#67645C" note="5.9:1" dark />
           <Swatch name="Text secondary" cssVar="--color-text-secondary" hex="#57544D" note="7.6:1" dark />
           <Swatch name="Text primary" cssVar="--color-text-primary" hex="#1C1B18" note="17:1" dark />
         </div>
@@ -331,7 +331,7 @@ function Foundations() {
 
 function Buttons() {
   return (
-    <Section id="buttons" title="Buttons" description="sm 32 · md 36 · lg 44 on desktop; sm/md grow to 40/44 on phones. Loading keeps the width.">
+    <Section id="buttons" title="Buttons" description="sm 32 · md 36 · lg 44 on desktop; sm and md grow to 44 on phones (xs keeps a 44 px tap area). Loading keeps the width.">
       <Demo label="Variants">
         <Row>
           <Button>Save booking</Button>
@@ -542,7 +542,7 @@ function DataDisplay() {
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader actions={<Button variant="ghost" size="sm">View all</Button>}>
+          <CardHeader actions={<Button variant="link" size="sm">View all</Button>}>
             <CardTitle>Arriving today</CardTitle>
             <CardDescription>3 guests</CardDescription>
           </CardHeader>
@@ -746,18 +746,18 @@ function Tables() {
               {EXPENSES.slice(0, 3).map((e, i) => (
                 <TR key={e.id} href="#tables" selected={i === 1}>
                   <TD><RowLink href="#tables"><span className="ref-number">INV-00{i + 41}</span></RowLink></TD>
-                  <TD>{GUESTS[i].label}</TD>
-                  <TD muted>{formatDate(e.date)}</TD>
-                  <TD><StatusBadge status={e.status} /></TD>
-                  <TD align="right"><Money value={e.amount} /></TD>
+                  <TD label="Guest">{GUESTS[i].label}</TD>
+                  <TD label="Due" muted>{formatDate(e.date)}</TD>
+                  <TD label="Status"><StatusBadge status={e.status} /></TD>
+                  <TD label="Amount" align="right"><Money value={e.amount} /></TD>
                   <TD actions><RowMenu name={`INV-00${i + 41}`} /></TD>
                 </TR>
               ))}
             </TBody>
             <TFoot>
               <TR>
-                <TD colSpan={4}>Total</TD>
-                <TD align="right"><Money value={EXPENSES.slice(0, 3).reduce((s, e) => s + e.amount, 0)} /></TD>
+                <TD colSpan={4} className="max-sm:hidden">Total</TD>
+                <TD label="Total" align="right"><Money value={EXPENSES.slice(0, 3).reduce((s, e) => s + e.amount, 0)} /></TD>
                 <TD />
               </TR>
             </TFoot>

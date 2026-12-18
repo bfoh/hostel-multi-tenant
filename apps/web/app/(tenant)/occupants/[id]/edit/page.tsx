@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
 
 import { getOccupantById } from '@/lib/data/occupants'
 import { OccupantForm } from '@/components/occupants/occupant-form'
 import { getServerBusinessType } from '@/lib/auth/tenant'
+import { PageHeader } from '@/components/ui/page-header'
+import { FormPage } from '@/components/ui/form-layout'
 
-export const metadata: Metadata = { title: 'Edit Occupant' }
+export const metadata: Metadata = { title: 'Edit occupant' }
 
 export default async function EditOccupantPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -20,14 +20,11 @@ export default async function EditOccupantPage({ params }: { params: Promise<{ i
   const ec = o.emergency_contact as Record<string, string> | null
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <Link href={`/occupants/${id}`} className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" />
-          {o.first_name} {o.last_name}
-        </Link>
-        <h1 className="text-2xl font-bold text-text-primary">Edit Occupant</h1>
-      </div>
+    <FormPage>
+      <PageHeader
+        breadcrumbs={[{ label: 'Occupants', href: '/occupants' }, { label: `${o.first_name} ${o.last_name}`, href: `/occupants/${id}` }, { label: 'Edit' }]}
+        title={`Edit ${o.first_name} ${o.last_name}`}
+      />
       <OccupantForm
         occupantId={id}
         isHotel={isHotel}
@@ -56,6 +53,6 @@ export default async function EditOccupantPage({ params }: { params: Promise<{ i
           notes:              o.notes ?? undefined,
         }}
       />
-    </div>
+    </FormPage>
   )
 }

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
  * Card — a bordered surface. No shadow (only floating things get one).
  *
  *   <Card>
- *     <CardHeader actions={<Button size="sm" variant="ghost">View all</Button>}>
+ *     <CardHeader actions={<Button size="sm" variant="link">View all</Button>}>
  *       <CardTitle>Arrivals today</CardTitle>
  *       <CardDescription>3 guests</CardDescription>
  *     </CardHeader>
@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
  *
  * `interactive` adds a hover border for clickable cards (wrap in a Link).
  * `flush` drops CardContent padding (tables and lists inside a card).
+ * Padding is 16 px on phones and 20 px from 640 px, shared by the header,
+ * content, footer and the first/last table cells, so left edges line up.
  */
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }>(
   ({ className, interactive, ...props }, ref) => (
@@ -38,7 +40,8 @@ const CardHeader = React.forwardRef<
   actions ? (
     <div ref={ref} className={cn('flex items-start justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5', className)} {...props}>
       <div className="flex min-w-0 flex-col gap-0.5">{children}</div>
-      <div className="-my-1 flex shrink-0 items-center gap-1">{actions}</div>
+      {/* Sits on the title's line; use variant="link" for "View all" so its text meets the right edge */}
+      <div className="flex h-6 shrink-0 items-center gap-1">{actions}</div>
     </div>
   ) : (
     <div ref={ref} className={cn('flex flex-col gap-0.5 px-4 pt-4 sm:px-5 sm:pt-5', className)} {...props}>

@@ -22,7 +22,8 @@ interface Message {
 }
 
 // Sample requests; tapping one sends it.
-const SUGGESTIONS = ['Who is arriving today?', 'Is anything available this weekend?', 'Find the booking for room 12']
+// Each prompt maps to a real tool: availability, lookup by booking reference, check-in.
+const SUGGESTIONS = ['Is anything available this weekend?', 'Look up a booking by its reference', 'Check a guest in']
 
 const ACTION_LABEL: Record<string, string> = {
   create_booking: 'Create booking',
@@ -34,7 +35,7 @@ const ACTION_LABEL: Record<string, string> = {
 
 const INITIAL_MESSAGE: Message = {
   role: 'assistant',
-  content: "Hi! I can look up bookings, check availability, and — with your confirmation — create or cancel bookings, check guests in/out, and add folio charges. What do you need?",
+  content: "Hi! I can look up bookings and check availability. I can also create or cancel bookings, check guests in or out, and add extra charges to a guest's bill, but only after you confirm. What do you need?",
 }
 
 /**
@@ -170,7 +171,7 @@ export function StaffAssistantWidget() {
   const onlyIntro = messages.length === 1
 
   return (
-    <ChatFrame title="Staff assistant" subtitle="Nothing changes until you confirm it">
+    <ChatFrame title="Ask about bookings and rooms" subtitle="Nothing changes until you confirm it">
       <MessageList watch={messages}>
         {messages.map((msg, i) => (
           <MessageBubble
@@ -210,6 +211,7 @@ export function StaffAssistantWidget() {
         loading={loading}
         label="Message the staff assistant"
         placeholder="e.g. Is anything available this weekend?"
+        footnote="AI can make mistakes. Check details before you confirm."
       />
     </ChatFrame>
   )

@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation'
 import {
   Building2, Palette, BedDouble, CheckCircle2, Check,
   Loader2, ChevronRight, ChevronLeft, ArrowRight,
-  Globe, Upload, X, ImageIcon,
+  Globe, Upload, X, ImageIcon, AlertCircle, Copy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { brandShades, hslToRgb } from '@/lib/color/brand-tokens'
-import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
+import { AppLogo } from '@/components/auth/auth-ui'
 import { Button } from '@/components/ui/button'
 import { Field, useField } from '@/components/ui/field'
 import { Input, NativeSelect } from '@/components/ui/input'
@@ -170,8 +170,8 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   const nounCapitalized = isHotel ? 'Hotel'  : 'Hostel'
   const ROOM_TYPES = isHotel ? ROOM_TYPES_HOTEL : ROOM_TYPES_HOSTEL
   const RATE_UNITS = isHotel ? RATE_UNITS_HOTEL : RATE_UNITS_HOSTEL
-  const namePlaceholder = isHotel ? 'Grand Plaza Hotel' : 'Acacia Hostel'
-  const slugPlaceholder = isHotel ? 'grand-plaza-hotel' : 'acacia-hostel'
+  const namePlaceholder = isHotel ? 'e.g. Grand Plaza Hotel' : 'e.g. Acacia Hostel'
+  const slugPlaceholder = isHotel ? 'e.g. grand-plaza-hotel' : 'e.g. acacia-hostel'
   const appDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
     .replace(/^https?:\/\//, '')
     .replace(/\/+$/, '')
@@ -183,6 +183,9 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   const [finalSlug,      setFinalSlug]      = useState(initial.slug)
   const [finalPlan,      setFinalPlan]      = useState<'starter' | 'growth' | 'hotel_starter' | 'hotel_growth' | 'trial' | null>(null)
   const [finalInterval,  setFinalInterval]  = useState<string | null>(null)
+  // Buttons stay enabled; tapping with something missing shows why, inline.
+  const [tried1, setTried1] = useState(false)
+  const [tried3, setTried3] = useState(false)
 
   // Slug check state
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle')
@@ -256,8 +259,15 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        if (data.error === 'slug_taken') { setError('That URL is already taken — pick a different slug.'); return }
-        if (data.error === 'domain_taken') { setError('That custom domain is already registered to another hostel.'); return }
+        if (data.error === 'slug_taken') {
+          // Show it on the address field itself (with a suggestion); everything typed stays as it is
+          setTried1(true)
+          setSlugStatus('taken')
+          setError('That web address was just taken. Pick another below.')
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus())
+          return
+        }
+        if (data.error === 'domain_taken') { setError('That custom domain is already used by another property.'); return }
         throw new Error(typeof data.error === 'string' ? data.error : 'Could not save. Try again.')
       }
       next()
@@ -391,7 +401,11 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
       })
       const data = await res.json()
       if (!res.ok) {
-        if (data.error === 'slug_taken') { setError('That URL slug is already taken. Go back and choose a different one.'); return }
+        if (data.error === 'slug_taken') {
+          setSlugStatus('taken')
+          setError('That web address was just taken. Go back to step 1 and pick another; nothing you entered is lost.')
+          return
+        }
         throw new Error(typeof data.error === 'string' ? data.error : 'Setup failed')
       }
       setFinalSlug(data.slug ?? form.slug)
@@ -406,6 +420,51 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   }
 
   const isLocalhost = appDomain === 'localhost' || appDomain === '127.0.0.1'
+  // The web address is <slug>.<platform domain>. In local development the
+  // env domain is "localhost", so show the platform's own default instead
+  // of a dev address an owner would never use.
+  const displayDomain = isLocalhost ? 'gh-hostels.com' : appDomain
+
+  // If the availability check hasn't answered after ~3 s, say so instead of
+  // spinning forever. The save itself still rejects a taken address.
+  const [slowCheck, setSlowCheck] = useState(false)
+  useEffect(() => {
+    setSlowCheck(false)
+    if (slugStatus !== 'checking') return
+    const t = setTimeout(() => setSlowCheck(true), 3000)
+    return () => clearTimeout(t)
+  }, [slugStatus, form.slug])
+  const citySlug = toSlug(form.address_city)
+  const slugSuggestion = citySlug && !form.slug.endsWith(`-${citySlug}`) ? `${form.slug}-${citySlug}`.slice(0, 40) : `${form.slug}-2`
+
+  // Inline problems, shown after the owner taps Continue / Finish setup.
+  const nameError = !form.name.trim() ? `Enter your ${nounSingular}’s name.` : undefined
+  const slugError =
+    form.slug.length < 2
+      ? 'Enter a web address of at least 2 characters.'
+      : slugStatus === 'taken'
+        ? 'This address is already taken. Try a different one.'
+        : undefined
+  const categoryError = !form.category_name.trim() ? 'Enter a name for this kind of room, e.g. Standard single.' : undefined
+  const priceError =
+    !form.base_rate_ghs || !(parseFloat(form.base_rate_ghs) > 0) ? 'Enter the price, e.g. 1,200.00.' : undefined
+  const roomError = !form.room_number.trim() ? 'Enter the room number, e.g. 101.' : undefined
+
+  function tryIdentity() {
+    setTried1(true)
+    if (nameError || slugError) return
+    if (slugStatus === 'checking' && !slowCheck) {
+      setError('We’re still checking your web address. Try again in a moment.')
+      return
+    }
+    void saveIdentityAndContinue()
+  }
+
+  function tryFinish() {
+    setTried3(true)
+    if (categoryError || priceError || roomError) return
+    void submit()
+  }
   // The Capacitor mobile shell is locked to this single fixed host (no
   // subdomain-resolution capability — see lib/auth/mobile-context.ts) and
   // its WKWebView treats a redirect to a different origin as an external
@@ -441,6 +500,19 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
     return `https://${finalSlug}.${appDomain}${path}`
   }
 
+  // The address shown and copied on the done screen is always the one the
+  // owner chose in step 1 (<slug>.<platform domain>). In production that's
+  // exactly what getBookingUrl()/getDashboardUrl() return; only in local
+  // development do they fall back to relative paths, which stay as the href.
+  function publicAddress(path: string) {
+    return `https://${finalSlug}.${displayDomain}${path}`
+  }
+  /** In-app link for the next steps, on the same host the dashboard button uses. */
+  function appLink(path: string) {
+    if (isLocalhost || isFixedAppHost) return path
+    return `https://${finalSlug}.${appDomain}${path}`
+  }
+
   const steps = STEPS.filter((s) => s.key !== 'done')
   const isDone = currentStep.key === 'done'
   const currencySymbol = CURRENCY_SYMBOLS[form.currency] ?? form.currency
@@ -452,9 +524,12 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   return (
     <div className="app-ui min-h-[100dvh] bg-background">
       {/* Top bar */}
+      {/* The document scrolls; keep keyboard focus clear of the sticky
+          header (top) and the sticky footer (bottom). */}
+      <style>{`html{scroll-padding-top:calc(env(safe-area-inset-top) + 64px);scroll-padding-bottom:calc(var(--wizard-footer-h,80px) + env(safe-area-inset-bottom) + 8px)}`}</style>
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-surface/85">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <BeddiloWordmark className="h-6 w-auto text-text-primary" />
+          <AppLogo />
           {!isDone && (
             <p className="text-[13px] text-text-secondary">
               <span className="font-medium text-text-primary">Step <span className="num">{stepIdx + 1}</span> of <span className="num">{steps.length}</span></span>
@@ -469,9 +544,9 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
         )}
       </header>
 
-      <div className={cn('mx-auto w-full max-w-5xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10', !isDone && 'lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-14')}>
-        {/* Step list (desktop) */}
-        {!isDone && (
+      <div className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-10 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-14">
+        {/* Step list (desktop); on the done screen every step shows as done */}
+        {(
           <nav aria-label="Setup steps" className="hidden lg:block">
             <ol className="sticky top-24 flex flex-col">
               {steps.map((s, i) => {
@@ -505,7 +580,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
           </nav>
         )}
 
-        <main className={cn('min-w-0', isDone ? 'mx-auto max-w-[560px]' : 'max-w-[640px]')}>
+        <main className="min-w-0 max-w-form">
           {/* ── Step 1: Identity ─────────────────────────────────────── */}
           {currentStep.key === 'identity' && (
             <>
@@ -513,7 +588,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
 
               <div className="flex flex-col gap-5">
                 <FormSection title="Name and web address">
-                  <Field label={`${nounCapitalized} name`}>
+                  <Field label={`${nounCapitalized} name`} error={tried1 ? nameError : undefined}>
                     <Input
                       value={form.name}
                       onChange={(e) => handleNameChange(e.target.value)}
@@ -525,11 +600,30 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
 
                   <Field
                     label="Your web address"
-                    error={slugStatus === 'taken' ? 'This address is already taken. Try a different one.' : undefined}
+                    error={
+                      slugStatus === 'taken' ? (
+                        <>
+                          Taken: try{' '}
+                          <button
+                            type="button"
+                            onClick={() => handleSlugChange(slugSuggestion)}
+                            className="relative font-semibold underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3"
+                          >
+                            {slugSuggestion}
+                          </button>
+                        </>
+                      ) : tried1 ? slugError : undefined
+                    }
                     help={
                       slugStatus === 'available' ? (
                         <span className="inline-flex items-center gap-1 font-medium text-success">
-                          <Check className="size-3.5" aria-hidden="true" /> This address is available.
+                          <Check className="size-3.5" aria-hidden="true" /> Available
+                        </span>
+                      ) : slugStatus === 'checking' && slowCheck ? (
+                        'Couldn’t check right now; we’ll confirm when you save.'
+                      ) : slugStatus === 'checking' ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Checking it’s free…
                         </span>
                       ) : (
                         'Lowercase letters, numbers and hyphens only.'
@@ -537,7 +631,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                     }
                   >
                     <SlugInput
-                      prefix={isLocalhost ? 'localhost:3000/' : `${appDomain}/`}
+                      suffix={`.${displayDomain}`}
                       value={form.slug}
                       onChange={handleSlugChange}
                       placeholder={slugPlaceholder}
@@ -546,47 +640,47 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                   </Field>
 
                   <Field label="Tagline" optional help="One sentence for invoices and your booking page.">
-                    <Input value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="Modern rooms, fast WiFi, 24/7 security" maxLength={200} />
+                    <Input value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="e.g. Fast Wi‑Fi, 24/7 security" maxLength={200} />
                   </Field>
                 </FormSection>
 
                 <FormSection title="Contact and location" description="Guests see these on your booking page.">
                   <FormGrid>
                     <Field label="Contact phone" optional>
-                      <Input type="tel" value={form.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} placeholder="0244 000 000" maxLength={30} autoComplete="tel" />
+                      <Input type="tel" value={form.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} placeholder="e.g. 0244 000 000" maxLength={30} autoComplete="tel" />
                     </Field>
                     <Field label="Contact email" optional>
-                      <Input type="email" value={form.contact_email} onChange={(e) => set('contact_email', e.target.value)} placeholder={`info@${isHotel ? 'hotel' : 'hostel'}.com`} maxLength={120} autoComplete="email" />
+                      <Input type="email" value={form.contact_email} onChange={(e) => set('contact_email', e.target.value)} placeholder={`e.g. info@your${isHotel ? 'hotel' : 'hostel'}.com`} maxLength={120} autoComplete="email" />
                     </Field>
                     <Field label="City or town" optional>
-                      <Input value={form.address_city} onChange={(e) => set('address_city', e.target.value)} placeholder="Kumasi" maxLength={100} />
+                      <Input value={form.address_city} onChange={(e) => set('address_city', e.target.value)} placeholder="e.g. Kumasi" maxLength={100} />
                     </Field>
                     <Field label="Region" optional>
-                      <NativeSelect className={SELECT_FIX} value={form.address_region} onChange={(e) => set('address_region', e.target.value)}>
+                      <NativeSelect value={form.address_region} onChange={(e) => set('address_region', e.target.value)}>
                         <option value="">Select a region…</option>
                         {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
                       </NativeSelect>
                     </Field>
                     <Field label="Currency">
-                      <NativeSelect className={SELECT_FIX} value={form.currency} onChange={(e) => set('currency', e.target.value)}>
+                      <NativeSelect value={form.currency} onChange={(e) => set('currency', e.target.value)}>
                         {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                       </NativeSelect>
                     </Field>
                     <Field label="Time zone">
-                      <NativeSelect className={SELECT_FIX} value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                      <NativeSelect value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
                         {TIMEZONES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                       </NativeSelect>
                     </Field>
                   </FormGrid>
                 </FormSection>
 
-                <FormSection title="Your own domain" description="Use an address you already own. You can set up the DNS record later.">
-                  <Field label="Custom domain" optional help="Your app will live at this address, with no platform name in it. You’ll get DNS instructions when setup is done.">
+                <FormSection title="Your own domain" description="Optional. You can do this any time later in Settings.">
+                  <Field label="Custom domain" optional help="An address you already own, with no platform name in it. When setup is done we’ll show you the one setting to change where you bought it.">
                     <Input
                       className="font-mono"
                       value={form.custom_domain}
                       onChange={(e) => set('custom_domain', e.target.value.toLowerCase().replace(/\s/g, ''))}
-                      placeholder="admin.yourhostel.com"
+                      placeholder="e.g. book.yourhostel.com"
                       maxLength={253}
                       autoCapitalize="none"
                       spellCheck={false}
@@ -598,10 +692,10 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
               {error && <Alert tone="danger" className="mt-5">{error}</Alert>}
 
               <WizardFooter
-                onNext={saveIdentityAndContinue}
+                onNext={tryIdentity}
                 nextLabel={savingIdentity ? 'Saving…' : 'Continue'}
                 loading={savingIdentity}
-                nextDisabled={savingIdentity || !form.name.trim() || form.slug.length < 2 || slugStatus === 'taken' || slugStatus === 'checking'}
+                problem={tried1 && (nameError || slugError) ? 'Fix the highlighted fields to continue.' : undefined}
               />
             </>
           )}
@@ -722,20 +816,23 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
               <StepHeader title="Set up your first room" sub="One room is enough to take your first booking. You can add more after setup." />
 
               <div className="flex flex-col gap-5">
-                <FormSection title="Room type" description="A group of rooms that share a price, like “Standard single”.">
-                  <Field label="Name">
-                    <Input value={form.category_name} onChange={(e) => set('category_name', e.target.value)} placeholder="Standard Single" maxLength={80} />
-                  </Field>
+                <FormSection title="What kind of room is it?" description="Rooms of the same kind share a name and a price. You can add other kinds later.">
                   <FormGrid>
                     <Field label="Kind of room">
-                      <NativeSelect className={SELECT_FIX} value={form.category_type} onChange={(e) => set('category_type', e.target.value as FormData['category_type'])}>
+                      <NativeSelect value={form.category_type} onChange={(e) => set('category_type', e.target.value as FormData['category_type'])}>
                         {ROOM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                       </NativeSelect>
                     </Field>
                     <Field label="Sleeps" help="Number of people per room">
                       <Input type="number" inputMode="numeric" min={1} max={20} value={form.capacity} onChange={(e) => set('capacity', e.target.value)} />
                     </Field>
-                    <Field label="Price">
+                  </FormGrid>
+                  <Field label="Name guests see" error={tried3 ? categoryError : undefined}>
+                    <Input value={form.category_name} onChange={(e) => set('category_name', e.target.value)} placeholder="e.g. Standard single" maxLength={80} />
+                  </Field>
+                  {/* Price and how it's charged sit together, so no field is left alone in a row */}
+                  <FormGrid>
+                    <Field label="Price" help="For example 1,200.00" error={tried3 ? priceError : undefined}>
                       <MoneyInput
                         type="number"
                         min={0}
@@ -743,11 +840,10 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                         currencySymbol={currencySymbol}
                         value={form.base_rate_ghs}
                         onChange={(e) => set('base_rate_ghs', e.target.value)}
-                        placeholder="1200.00"
                       />
                     </Field>
                     <Field label="Charged">
-                      <NativeSelect className={SELECT_FIX} value={form.rate_unit} onChange={(e) => set('rate_unit', e.target.value as FormData['rate_unit'])}>
+                      <NativeSelect value={form.rate_unit} onChange={(e) => set('rate_unit', e.target.value as FormData['rate_unit'])}>
                         {RATE_UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                       </NativeSelect>
                     </Field>
@@ -760,15 +856,15 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                 </FormSection>
 
                 <FormSection title="First room">
-                  <Field label="Room number" help="For example 101, A1 or G-01">
-                    <Input value={form.room_number} onChange={(e) => set('room_number', e.target.value)} placeholder="101" maxLength={20} />
+                  <Field label="Room number" help="For example 101, A1 or G-01" error={tried3 ? roomError : undefined}>
+                    <Input value={form.room_number} onChange={(e) => set('room_number', e.target.value)} placeholder="e.g. 101" maxLength={20} />
                   </Field>
                   <FormGrid>
                     <Field label="Block or wing" optional>
-                      <Input value={form.block} onChange={(e) => set('block', e.target.value)} placeholder="Block A" maxLength={50} />
+                      <Input value={form.block} onChange={(e) => set('block', e.target.value)} placeholder="e.g. Block A" maxLength={50} />
                     </Field>
                     <Field label="Floor" optional help="0 is the ground floor">
-                      <Input type="number" inputMode="numeric" min={0} max={100} value={form.floor} onChange={(e) => set('floor', e.target.value)} placeholder="1" />
+                      <Input type="number" inputMode="numeric" min={0} max={100} value={form.floor} onChange={(e) => set('floor', e.target.value)} placeholder="e.g. 1" />
                     </Field>
                   </FormGrid>
                 </FormSection>
@@ -780,8 +876,8 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                 onBack={back}
                 nextLabel={submitting ? 'Setting up…' : 'Finish setup'}
                 loading={submitting}
-                onNext={submit}
-                nextDisabled={submitting || !form.category_name.trim() || !form.base_rate_ghs || parseFloat(form.base_rate_ghs) <= 0 || !form.room_number.trim()}
+                onNext={tryFinish}
+                problem={tried3 && (categoryError || priceError || roomError) ? 'Fix the highlighted fields to finish.' : undefined}
               />
             </>
           )}
@@ -789,110 +885,98 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
           {/* ── Step 4: Done ─────────────────────────────────────────── */}
           {currentStep.key === 'done' && (
             <div className="flex flex-col gap-5">
-              <div className="flex flex-col items-center gap-3 pt-2 text-center">
-                <div className="flex size-14 items-center justify-center rounded-full bg-success-subtle text-success" aria-hidden="true">
-                  <CheckCircle2 className="size-7" />
+              <div className="flex items-start gap-4">
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-success-subtle text-success" aria-hidden="true">
+                  <CheckCircle2 className="size-6" />
                 </div>
                 <div>
-                  <h1 className="font-display text-2xl font-semibold text-text-primary">You&apos;re all set</h1>
-                  <p className="mt-1.5 text-sm text-text-secondary">
-                    <span className="font-medium text-text-primary">{form.name}</span> is ready.
-                    {form.custom_domain ? ' One last thing: connect your domain.' : ''}
+                  <h1 className="font-display text-xl font-semibold leading-7 tracking-[-0.015em] text-text-primary sm:text-2xl sm:leading-8">You’re all set</h1>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    <span className="font-medium text-text-primary">{form.name}</span> is ready to take bookings. Here are your links.
                   </p>
                 </div>
               </div>
 
-              {form.custom_domain ? (
-                <section className="rounded-lg border border-border bg-surface">
-                  <div className="flex items-center gap-2 border-b border-border-muted px-4 py-3">
-                    <Globe className="size-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                    <h2 className="text-sm font-semibold text-text-primary">
-                      Connect <span className="font-mono">{form.custom_domain}</span>
-                    </h2>
-                  </div>
-                  <div className="flex flex-col gap-3 p-4">
-                    <p className="text-[13px] text-text-secondary">Add this DNS record where you bought your domain (GoDaddy, Namecheap, Cloudflare…):</p>
-                    <div className="overflow-x-auto rounded-md border border-border">
-                      <table className="w-full text-[13px]">
-                        <thead className="bg-surface-raised">
-                          <tr>
-                            {['Type', 'Name / host', 'Value / points to', 'TTL'].map((h) => (
-                              <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-text-secondary">{h}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="border-t border-border-muted">
-                            <td className="px-3 py-2.5 font-mono font-semibold text-text-primary">CNAME</td>
-                            <td className="px-3 py-2.5 font-mono text-text-primary">
-                              {form.custom_domain.split('.').length > 2 ? form.custom_domain.split('.')[0] : '@'}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-text-primary">cname.vercel-dns.com</td>
-                            <td className="num px-3 py-2.5 text-text-secondary">3600</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="text-[13px] text-text-tertiary">DNS changes can take 24–48 hours. Until then, use the temporary address below.</p>
-                  </div>
-                </section>
-              ) : (
-                <Alert tone="neutral" icon={<Globe />} title="No custom domain yet">
-                  Go to <span className="font-medium text-text-primary">Settings › Custom domain</span> to use your own address, with no platform name in it.
-                </Alert>
-              )}
-
               <ul className="divide-y divide-border-muted rounded-lg border border-border bg-surface">
-                <li className="flex items-start gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-text-tertiary">{form.custom_domain ? 'Your custom domain (once DNS is ready)' : 'Your booking page'}</p>
-                    <p className="mt-0.5 truncate font-mono text-[13px] text-text-primary">{form.custom_domain ? `https://${form.custom_domain}` : getBookingUrl()}</p>
-                  </div>
-                  <StatusBadge status={form.custom_domain ? 'pending' : 'active'} label={form.custom_domain ? 'Waiting for DNS' : 'Live'} />
-                </li>
-                <li className="flex items-start gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-text-tertiary">Temporary address (always works)</p>
-                    <a href={getDashboardUrl()} target="_blank" rel="noopener noreferrer" className="mt-0.5 block truncate font-mono text-[13px] text-brand-text underline-offset-4 hover:underline">
-                      {getDashboardUrl()}
-                    </a>
-                  </div>
-                  <StatusBadge status="active" label="Live" />
-                </li>
+                <LinkRow
+                  label="Your booking page (share this with guests)"
+                  href={getBookingUrl()}
+                  display={publicAddress('/book')}
+                />
+                <LinkRow
+                  label={isPaidPlan ? 'Your dashboard (finish your plan here)' : 'Your dashboard'}
+                  href={getDashboardUrl()}
+                  display={publicAddress('/dashboard')}
+                />
               </ul>
 
-              <section className="rounded-lg border border-border bg-surface p-4">
-                <h2 className="text-sm font-semibold text-text-primary">Suggested next steps</h2>
-                <ol className="mt-3 flex flex-col gap-2.5 text-[13px] text-text-secondary">
+              <section className="rounded-lg border border-border bg-surface">
+                <h2 className="border-b border-border-muted px-4 py-3 text-sm font-semibold text-text-primary">Suggested next steps</h2>
+                <ol className="divide-y divide-border-muted">
                   {[
-                    ['Add more rooms', 'Rooms › Add room'],
-                    ['Register your first occupant', 'Occupants'],
-                    ['Take your first booking', 'Bookings › New booking'],
-                    ['Upload your logo', 'Settings › Branding'],
-                    ['Invite your staff', 'Staff › Invite member'],
-                  ].map(([what, where], i) => (
-                    <li key={what} className="flex items-start gap-3">
-                      <span className="num flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-medium text-text-secondary">{i + 1}</span>
-                      <span>
-                        {what} <span className="text-text-tertiary">in</span> <span className="font-medium text-text-primary">{where}</span>
-                      </span>
+                    ['Add more rooms', '/rooms'],
+                    ['Add your first occupant', '/occupants'],
+                    ['Take your first booking', '/bookings/new'],
+                    ['Upload your logo', '/settings/branding'],
+                    ['Invite your staff', '/staff'],
+                  ].map(([what, path], i) => (
+                    <li key={what}>
+                      <a
+                        href={appLink(path)}
+                        className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm text-text-primary transition-colors hover:bg-surface-raised"
+                      >
+                        <span className="num flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-medium text-text-secondary" aria-hidden="true">{i + 1}</span>
+                        <span className="flex-1 font-medium">{what}</span>
+                        <ChevronRight className="size-4 text-text-tertiary" aria-hidden="true" />
+                      </a>
                     </li>
                   ))}
                 </ol>
               </section>
 
-              <Button
-                size="lg"
-                block
-                trailingIcon={<ArrowRight />}
-                onClick={() => {
+              {form.custom_domain ? (
+                <section className="rounded-lg border border-border bg-surface">
+                  <div className="flex items-center justify-between gap-3 border-b border-border-muted px-4 py-3">
+                    <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-text-primary">
+                      <Globe className="size-4 shrink-0 text-text-secondary" aria-hidden="true" />
+                      <span className="truncate">Connect <span className="font-mono">{form.custom_domain}</span></span>
+                    </h2>
+                    <StatusBadge status="pending" label="Not connected yet" />
+                  </div>
+                  <div className="flex flex-col gap-3 p-4">
+                    <p className="text-[13px] text-text-secondary">
+                      Sign in where you bought your domain (for example GoDaddy, Namecheap or Cloudflare) and add this one
+                      setting. If someone else manages your domain, send them this:
+                    </p>
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-md border border-border bg-surface-raised p-3 text-[13px]">
+                      <dt className="text-text-secondary">Type</dt>
+                      <dd className="font-mono text-text-primary">CNAME</dd>
+                      <dt className="text-text-secondary">Name</dt>
+                      <dd className="font-mono text-text-primary">{form.custom_domain.split('.').length > 2 ? form.custom_domain.split('.')[0] : '@'}</dd>
+                      <dt className="text-text-secondary">Points to</dt>
+                      <dd className="break-all font-mono text-text-primary">cname.vercel-dns.com</dd>
+                    </dl>
+                    <p className="text-[13px] text-text-tertiary">It can take up to 2 days to start working. Your links above work in the meantime.</p>
+                  </div>
+                </section>
+              ) : (
+                <Alert tone="neutral" icon={<Globe />} title="Want your own web address?">
+                  You can use an address you already own, with no platform name in it, any time from{' '}
+                  <a href={appLink('/settings/domain')} className="font-medium text-brand-text underline-offset-4 hover:underline">Settings › Custom domain</a>.
+                </Alert>
+              )}
+
+              {/* Same sticky footer as the steps, so the next action is always in view on a phone */}
+              <WizardFooter
+                hint="You can find these links again in Settings."
+                nextLabel={isPaidPlan ? `Subscribe to ${finalPlan}` : 'Go to dashboard'}
+                nextIcon={<ArrowRight />}
+                onNext={() => {
                   const url = getDashboardNavTarget()
                   if (isLocalhost || isFixedAppHost) router.push(url)
                   else window.location.href = url
                 }}
-              >
-                {isPaidPlan ? `Subscribe to ${finalPlan}` : 'Go to dashboard'}
-              </Button>
+              />
             </div>
           )}
         </main>
@@ -902,10 +986,6 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
 }
 
 /* ── Sub-components ─────────────────────────────────────────────────── */
-
-// controlVariants' read-only:bg-surface-raised also matches <select>
-// (selects are :read-only in CSS), which greys them out. Local fix.
-const SELECT_FIX = 'read-only:bg-surface'
 
 const CURRENCY_SYMBOLS: Record<string, string> = { GHS: 'GH₵', USD: '$', NGN: '₦', KES: 'KSh' }
 
@@ -919,13 +999,13 @@ function StepHeader({ title, sub }: { title: string; sub: string }) {
 }
 
 function SlugInput({
-  prefix,
+  suffix,
   value,
   onChange,
   placeholder,
   status,
 }: {
-  prefix: string
+  suffix: string
   value: string
   onChange: (v: string) => void
   placeholder: string
@@ -940,14 +1020,11 @@ function SlugInput({
         status === 'taken' ? 'border-danger focus-within:ring-danger/20' : 'border-border-input hover:border-text-tertiary',
       )}
     >
-      <span className="flex max-w-[45%] items-center truncate border-r border-border bg-surface-sunken px-3 text-[13px] text-text-secondary" aria-hidden="true">
-        {prefix}
-      </span>
       <input
         id={field?.id}
         aria-describedby={field?.describedBy}
         aria-invalid={status === 'taken' || undefined}
-        className="min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-text-primary outline-none placeholder:text-text-placeholder md:text-sm"
+        className="min-w-0 flex-1 bg-transparent px-3 text-base text-text-primary outline-none placeholder:text-text-placeholder md:text-sm"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -955,12 +1032,37 @@ function SlugInput({
         autoCapitalize="none"
         spellCheck={false}
       />
-      <span className="flex w-10 items-center justify-center" aria-live="polite">
-        {status === 'checking' && <Loader2 className="size-4 animate-spin text-text-tertiary" aria-label="Checking" />}
-        {status === 'available' && <Check className="size-4 text-success" aria-label="Available" />}
-        {status === 'taken' && <X className="size-4 text-danger" aria-label="Taken" />}
+      <span className="flex max-w-[50%] shrink-0 items-center truncate border-l border-border bg-surface-sunken px-3 text-[13px] text-text-secondary" aria-hidden="true">
+        {suffix}
       </span>
     </div>
+  )
+}
+
+/** A full address with Copy and Open. */
+function LinkRow({ label, href, display }: { label: string; href: string; display: string }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(display)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      /* clipboard blocked: the address is still selectable */
+    }
+  }
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] text-text-secondary">{label}</p>
+        <a href={href} target="_blank" rel="noopener noreferrer" className="mt-0.5 block text-sm font-medium text-brand-text underline-offset-4 [overflow-wrap:anywhere] hover:underline">
+          {display}
+        </a>
+      </div>
+      <Button variant="secondary" size="sm" leadingIcon={copied ? <Check /> : <Copy />} onClick={copy} className="self-start sm:self-auto">
+        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+      </Button>
+    </li>
   )
 }
 
@@ -986,26 +1088,30 @@ function UploadRow({
   status: React.ReactNode
 }) {
   return (
-    <div className="flex items-start gap-4">
-      <div className="relative shrink-0">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+      {/* Phones: image above the text. Wider: a fixed media column so every row's text starts at the same x */}
+      <div className="shrink-0 sm:w-24">
+        <div className="relative inline-block align-top">
         {preview}
         {onRemove && (
           <button
             type="button"
             onClick={onRemove}
             aria-label={removeLabel}
-            className="absolute -right-2 -top-2 flex size-7 items-center justify-center rounded-full border border-border bg-surface text-text-secondary shadow-sm transition-colors hover:text-danger"
+            className="absolute -top-2 -right-2 flex size-7 items-center after:absolute after:-inset-2 after:content-[''] justify-center rounded-full border border-border bg-surface text-text-secondary shadow-sm transition-colors hover:text-danger"
           >
             <X className="size-3.5" aria-hidden="true" />
           </button>
         )}
+        </div>
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-text-primary">
           {label} <span className="font-normal text-text-tertiary">(optional)</span>
         </p>
         <p className="mt-0.5 text-[13px] text-text-tertiary">{hint}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* Hint always under the button, so every row has the same layout */}
+        <div className="mt-3 flex flex-col items-start gap-2">
           <Button variant="secondary" size="sm" leadingIcon={<Upload />} loading={loading} onClick={onPick}>
             {buttonLabel}
           </Button>
@@ -1021,25 +1127,52 @@ function WizardFooter({
   onNext,
   nextLabel = 'Continue',
   loading = false,
-  nextDisabled = false,
+  problem,
+  hint,
+  nextIcon,
 }: {
   onBack?: () => void
   onNext?: () => void
   nextLabel?: string
   loading?: boolean
-  nextDisabled?: boolean
+  /** Why the step can't go on yet (shown after a tap, never by disabling) */
+  problem?: string
+  /** Quiet line beside the buttons (desktop) when there's no problem to show */
+  hint?: string
+  nextIcon?: React.ReactNode
 }) {
+  // Keep focused fields out from under the sticky footer (WCAG 2.4.11):
+  // publish the footer's height so the page's scroll padding can match it.
+  const nextRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const footer = nextRef.current?.parentElement?.parentElement
+    if (!footer || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const ro = new ResizeObserver(() => root.style.setProperty('--wizard-footer-h', `${footer.offsetHeight}px`))
+    ro.observe(footer)
+    return () => { ro.disconnect(); root.style.removeProperty('--wizard-footer-h') }
+  }, [])
   return (
     <FormFooter
-      start={onBack ? undefined : <span className="hidden sm:inline">You can change all of this later in Settings.</span>}
+      start={
+        problem ? (
+          <span role="alert" className="flex items-center gap-1.5 font-medium text-danger">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            {problem}
+          </span>
+        ) : onBack ? undefined : (
+          <span className="hidden sm:inline">{hint ?? 'You can change all of this later in Settings.'}</span>
+        )
+      }
     >
+      {/* DOM order = visual order: Back first (left, ⅓ on phones via FormFooter), main action last */}
       {onBack && (
         <Button variant="secondary" leadingIcon={<ChevronLeft />} onClick={onBack}>
           Back
         </Button>
       )}
       {onNext && (
-        <Button onClick={onNext} disabled={nextDisabled && !loading} loading={loading} trailingIcon={<ChevronRight />} className="sm:min-w-[9rem]">
+        <Button ref={nextRef} onClick={onNext} loading={loading} trailingIcon={nextIcon ?? <ChevronRight />} className="sm:min-w-[9rem]">
           {nextLabel}
         </Button>
       )}

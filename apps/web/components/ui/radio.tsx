@@ -74,7 +74,7 @@ export function RadioGroup({
         <div
           role="presentation"
           className={cn(
-            layout === 'stack' && 'flex flex-col gap-2.5',
+            layout === 'stack' && 'flex flex-col gap-2.5 max-md:gap-0',
             layout === 'inline' && 'flex flex-wrap gap-x-5 gap-y-2.5',
             layout === 'cards' && cn('grid grid-cols-1 gap-2', cols),
           )}
@@ -135,10 +135,10 @@ export function Radio({
   const input = useRadioInput(value, disabled)
   const id = React.useId().replace(/:/g, '')
   return (
-    <div className={cn('flex items-start gap-3 [&:has(:disabled)>div]:opacity-60', className)}>
+    <div className={cn('relative flex items-start gap-3 max-md:min-h-11 max-md:py-2.5 [&:has(:disabled)>div]:opacity-60', className)}>
       <input id={`r${id}`} className={cn(dot, 'mt-0.5')} aria-describedby={description ? `r${id}-d` : undefined} {...input} />
       <div className="flex flex-col gap-0.5">
-        <label htmlFor={`r${id}`} className="cursor-pointer text-sm font-medium leading-5 text-text-primary">
+        <label htmlFor={`r${id}`} className="cursor-pointer text-sm font-medium leading-5 text-text-primary after:absolute after:inset-0 after:content-['']">
           {label}
         </label>
         {description && (

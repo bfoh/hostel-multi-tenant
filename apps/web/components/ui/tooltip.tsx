@@ -13,7 +13,17 @@ import { cn } from '@/lib/utils'
  *
  * TooltipProvider is mounted in the app shell; a stand-alone Tooltip
  * creates its own provider if none is found.
+ *
+ * Safe to use from server pages (e.g. inside a TD actions cell): the server
+ * and the first client render output the bare child, and the Radix wrapper
+ * attaches after hydration, so the two never disagree. A tooltip can't open
+ * before hydration anyway.
  */
+const noop = () => () => {}
+function useHydrated() {
+  return React.useSyncExternalStore(noop, () => true, () => false)
+}
+
 export const TooltipProvider = TooltipPrimitive.Provider
 
 export function Tooltip({
@@ -31,7 +41,8 @@ export function Tooltip({
   children: React.ReactElement
   className?: string
 }) {
-  if (!content) return children
+  const hydrated = useHydrated()
+  if (!content || !hydrated) return children
   return (
     <TooltipPrimitive.Provider delayDuration={delay} skipDelayDuration={200}>
       <TooltipPrimitive.Root>

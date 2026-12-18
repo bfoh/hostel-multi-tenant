@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { pageLabelFor } from './nav-config'
+import { useHeaderCrumbs } from '@/components/ui/header-crumbs'
 
 interface AppHeaderProps {
   user: User
@@ -51,11 +52,10 @@ export function AppHeader({ user, tenantRole = 'staff', onMenuClick, menuOpen }:
   const pathname = usePathname() ?? ''
   const { tenantName } = useTenant()
   const page = pageLabelFor(pathname, tenantRole)
-
   return (
     <header
-      className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-border bg-surface/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-surface/85 sm:px-4 lg:px-6"
-      style={{ paddingTop: 'env(safe-area-inset-top)', height: 'calc(var(--header-h) + env(safe-area-inset-top))' }}
+      // Grows by the notch / status-bar inset in the store app and home-screen PWA (viewport-fit=cover)
+      className="sticky top-0 z-30 flex h-[calc(var(--header-h)+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-surface px-2 pt-[env(safe-area-inset-top)] sm:px-4 lg:px-6"
     >
       {onMenuClick && (
         <button
@@ -73,15 +73,7 @@ export function AppHeader({ user, tenantRole = 'staff', onMenuClick, menuOpen }:
       {/* Phone: property name. Desktop: group › page. */}
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold text-text-primary lg:hidden">{tenantName || page?.label || ''}</p>
-        <p className="hidden min-w-0 items-center gap-1.5 text-[13px] text-text-tertiary lg:flex">
-          {page?.group && (
-            <>
-              <span className="truncate">{page.group}</span>
-              <span aria-hidden="true" className="text-text-placeholder">/</span>
-            </>
-          )}
-          <span className="truncate font-medium text-text-secondary">{page?.label ?? ''}</span>
-        </p>
+        <HeaderTrail page={page} className="hidden lg:block" />
       </div>
 
       <UserMenu user={user} role={tenantRole} />
@@ -108,7 +100,7 @@ export function UserMenu({ user, role }: { user: User; role: string }) {
         <button
           type="button"
           aria-label="Account menu"
-          className="flex h-11 shrink-0 items-center gap-2 rounded-md pl-1 pr-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-sunken hover:text-text-primary data-[state=open]:bg-surface-sunken lg:h-9"
+          className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md pl-1 pr-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-sunken hover:text-text-primary data-[state=open]:bg-surface-sunken lg:h-9"
         >
           <Avatar name={name} size="md" className="lg:size-7" />
           <span className="hidden max-w-[12rem] truncate font-medium text-text-primary xl:inline">{name}</span>
@@ -143,5 +135,65 @@ export function UserMenu({ user, role }: { user: User; role: string }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * The desktop "you are here" trail: group / the page's registered
+ * breadcrumbs (from <PageHeader breadcrumbs>), or the section label until
+ * the page registers them. Used by the owner app and the admin shell.
+ */
+export function HeaderTrail({
+  page,
+  className,
+}: {
+  page: { label: string; group?: string; href?: string } | null
+  className?: string
+}) {
+  const crumbs = useHeaderCrumbs()
+  return (
+    <nav aria-label="Breadcrumb" className={cn('min-w-0', className)}>
+      <ol className="flex min-w-0 items-center gap-1.5 text-[13px] text-text-tertiary">
+        {page?.group && (
+          <li className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">{page.group}</span>
+            <span aria-hidden="true" className="text-text-placeholder">/</span>
+          </li>
+        )}
+        {crumbs && crumbs.length > 0 ? (
+          crumbs.map((c, i) => {
+            const last = i === crumbs.length - 1
+            return (
+              <li key={i} className="flex min-w-0 items-center gap-1.5">
+                {c.href && !last ? (
+                  <Link href={c.href} className="truncate rounded-sm hover:text-text-primary hover:underline underline-offset-4">
+                    {c.label}
+                  </Link>
+                ) : (
+                  <span aria-current={last ? 'page' : undefined} className={cn('truncate', last && 'font-medium text-text-secondary')}>
+                    {c.label}
+                  </span>
+                )}
+                {!last && <span aria-hidden="true" className="text-text-placeholder">/</span>}
+              </li>
+            )
+          })
+        ) : (
+          <li className="min-w-0">
+            {/* Before the page registers its trail (or if it has none): on a sub-page the
+                section name links back to the section; on the section itself it's the current page */}
+            {page?.href ? (
+              <Link href={page.href} className="truncate rounded-sm font-medium text-text-secondary hover:text-text-primary hover:underline underline-offset-4">
+                {page.label}
+              </Link>
+            ) : (
+              <span aria-current="page" className="truncate font-medium text-text-secondary">
+                {page?.label ?? ''}
+              </span>
+            )}
+          </li>
+        )}
+      </ol>
+    </nav>
   )
 }

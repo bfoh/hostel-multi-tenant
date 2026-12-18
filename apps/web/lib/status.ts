@@ -132,9 +132,39 @@ export const STATUS_MAP: Record<string, StatusDef> = {
   critical: s('danger', 'Critical'),
   ok: s('success', 'OK'),
 
+  // Assets, keys, lost property, laundry, deposits, security, approvals
+  issued: s('info', 'Issued'),
+  returned: s('success', 'Returned'),
+  damaged: s('danger', 'Damaged'),
+  flagged: s('warning', 'Flagged'),
+  submitted: s('info', 'Submitted'),
+  skipped: s('neutral', 'Skipped'),
+  banned: s('danger', 'Banned'),
+  investigating: s('warning', 'Investigating'),
+  notified: s('info', 'Notified'),
+  pending_pickup: s('warning', 'Awaiting pickup'),
+  washing: s('info', 'Washing'),
+  held: s('warning', 'Held'),
+  forfeited: s('danger', 'Forfeited'),
+  partial_refund: s('warning', 'Part refunded'),
+  waived: s('neutral', 'Waived'),
+
   // Domain-specific overrides
   'accounting:open': s('info', 'Open'),
+  'accounting:closed': s('success', 'Closed'),
   'period:open': s('info', 'Open'),
+  'period:closed': s('success', 'Closed'),
+  'period:locked': s('neutral', 'Locked'),
+
+  // Staff attendance (domain="attendance")
+  'attendance:present': s('success', 'Present'),
+  'attendance:absent': s('danger', 'Absent'),
+  'attendance:late': s('warning', 'Late'),
+  'attendance:half_day': s('warning', 'Half day'),
+  'attendance:leave': s('info', 'On leave'),
+  'attendance:on_leave': s('info', 'On leave'),
+  'attendance:sick': s('info', 'Sick'),
+  'attendance:holiday': s('neutral', 'Holiday'),
   'asset:maintenance': s('warning', 'In repair'),
   'asset:active': s('success', 'In use'),
 }
@@ -144,7 +174,8 @@ export type PriorityLevel = 'urgent' | 'high' | 'medium' | 'normal' | 'low'
 export const PRIORITY_MAP: Record<PriorityLevel, StatusDef & { bars: number }> = {
   urgent: { tone: 'danger', label: 'Urgent', bars: 3 },
   high: { tone: 'warning', label: 'High', bars: 3 },
-  medium: { tone: 'neutral', label: 'Medium', bars: 2 },
+  // Stored as 'medium' in places; people see one word for the middle level
+  medium: { tone: 'neutral', label: 'Normal', bars: 2 },
   normal: { tone: 'neutral', label: 'Normal', bars: 2 },
   low: { tone: 'neutral', label: 'Low', bars: 1 },
 }

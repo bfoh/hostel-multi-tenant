@@ -1,33 +1,52 @@
 'use client'
 
 import { useState } from 'react'
-import { ScrollText, Loader2 } from 'lucide-react'
+import { ScrollText } from 'lucide-react'
+import { Button, type ButtonProps } from '@/components/ui/button'
+import { toast } from '@/components/ui/toaster'
 
-export function LeasePdfButton({ bookingId }: { bookingId: string }) {
+/** Fetches the booking's lease PDF and opens it in a new tab. */
+export async function openLeasePdf(bookingId: string) {
+  const res = await fetch(`/api/bookings/${bookingId}/lease`)
+  if (!res.ok) throw new Error('Failed')
+  const blob = await res.blob()
+  window.open(URL.createObjectURL(blob), '_blank')
+}
+
+export function LeasePdfButton({
+  bookingId,
+  variant = 'secondary',
+  size = 'md',
+  className,
+}: {
+  bookingId: string
+  variant?: ButtonProps['variant']
+  size?: ButtonProps['size']
+  className?: string
+}) {
   const [loading, setLoading] = useState(false)
 
   async function open() {
     setLoading(true)
     try {
-      const res = await fetch(`/api/bookings/${bookingId}/lease`)
-      if (!res.ok) throw new Error('Failed')
-      const blob = await res.blob()
-      window.open(URL.createObjectURL(blob), '_blank')
+      await openLeasePdf(bookingId)
+    } catch {
+      toast.error('Couldn’t open the lease', 'Try again in a moment.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <button
+    <Button
+      variant={variant}
+      size={size}
       onClick={open}
-      disabled={loading}
-      className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-60"
+      loading={loading}
+      leadingIcon={<ScrollText aria-hidden="true" />}
+      className={className}
     >
-      {loading
-        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        : <ScrollText className="h-3.5 w-3.5" />}
-      Lease PDF
-    </button>
+      Lease
+    </Button>
   )
 }

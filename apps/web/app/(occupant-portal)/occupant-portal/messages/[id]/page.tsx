@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { resolvePeerDisplayNames } from '@/lib/messages/peers'
@@ -75,22 +75,36 @@ export default async function OccupantThreadPage({ params }: PageProps) {
         : 'Conversation')
   const headerSub = conv.type === 'direct' && peerUserId
     ? peerNames[peerUserId]?.subtitle ?? null
-    : conv.type === 'broadcast' ? 'Hostel-wide announcements'
+    : conv.type === 'broadcast' ? 'Announcements for every resident'
     : conv.type === 'group' ? `${partRows.length} members`
     : null
+
+  const peerIsStaff = !!peerUserId && peerNames[peerUserId]?.kind === 'staff'
+  const subRepeats  = !!headerSub && headerSub.trim().toLowerCase() === String(headerTitle).trim().toLowerCase()
+  // "Receptionist / Receptionist" says nothing: name who they are instead.
+  const headerSubShown = headerSub && !subRepeats ? headerSub : peerIsStaff ? 'Property team' : null
 
   // Occupants cannot post to broadcast
   const canPost = conv.type !== 'broadcast'
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-6rem)] max-w-3xl flex-col">
-      <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-3">
-        <Link href="/occupant-portal/messages" className="rounded p-1.5 text-text-tertiary hover:bg-surface-raised">
-          <ArrowLeft className="h-4 w-4" />
+    /* Phone: a full-screen layer (the property bar and tabs step aside), so
+       the composer sits flush on the bottom edge above the safe area.
+       Desktop: a bordered panel inside the 720 px reading column. */
+    <div
+      className="fixed inset-0 z-40 flex flex-col bg-surface pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:static lg:z-auto lg:-mb-4 lg:h-[calc(100dvh-3.5rem-4rem-env(safe-area-inset-top))] lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:p-0"
+    >
+      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-surface px-1 py-1.5 sm:px-2">
+        <Link
+          href="/occupant-portal/messages"
+          aria-label="Back to messages"
+          className="flex size-11 shrink-0 items-center justify-center rounded-md text-prop-text transition-colors hover:bg-surface-sunken"
+        >
+          <ChevronLeft className="size-6" aria-hidden="true" />
         </Link>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-text-primary">{headerTitle}</p>
-          {headerSub && <p className="truncate text-[11px] text-text-tertiary">{headerSub}</p>}
+          <h1 className="truncate font-sans text-[15px] font-semibold leading-5 text-text-primary">{headerTitle}</h1>
+          {headerSubShown && <p className="truncate text-[13px] leading-[18px] text-text-tertiary">{headerSubShown}</p>}
         </div>
         <ConversationMenu
           conversationId={id}

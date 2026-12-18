@@ -2,22 +2,33 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Minus, ShoppingCart, Loader2, CheckCircle, Trash2, Link2, Copy, X, PackagePlus } from 'lucide-react'
+import { Check, CheckCircle2, Copy, Link2, Minus, PackagePlus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import type { RevenuePointItem } from '@/lib/data/revenue-points'
+
+import { Button, IconButton } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { Money } from '@/components/ui/money'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/feedback'
+import { formatMoney } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 const PAYMENT_METHODS = [
   { value: 'cash',            label: 'Cash' },
-  { value: 'momo_mtn',       label: 'MTN MoMo (offline)' },
-  { value: 'momo_vodafone',  label: 'Vodafone Cash (offline)' },
-  { value: 'momo_airteltigo', label: 'AirtelTigo (offline)' },
-  { value: 'card',            label: 'Card (offline)' },
-  { value: 'on_account',      label: 'Charge to Room' },
+  { value: 'momo_mtn',       label: 'MTN MoMo, paid at the counter' },
+  { value: 'momo_vodafone',  label: 'Telecel Cash, paid at the counter' },
+  { value: 'momo_airteltigo', label: 'AirtelTigo Money, paid at the counter' },
+  { value: 'card',            label: 'Card, paid at the counter' },
+  { value: 'on_account',      label: 'Charge to room' },
 ]
 
 const ONLINE_METHODS = [
-  { value: 'mobile_money',  label: 'Online — Mobile Money' },
-  { value: 'card',          label: 'Online — Card' },
-  { value: 'bank_transfer', label: 'Online — Bank Transfer' },
+  { value: 'mobile_money',  label: 'Pay link: mobile money' },
+  { value: 'card',          label: 'Pay link: card' },
+  { value: 'bank_transfer', label: 'Pay link: bank transfer' },
 ]
 
 interface CartItem {
@@ -45,13 +56,15 @@ export function POSClient({
   const [busy, setBusy] = useState(false)
   const [success, setSuccess] = useState(false)
   const [restockingId, setRestockingId] = useState<string | null>(null)
+  const [restockItem, setRestockItem] = useState<RevenuePointItem | null>(null)
+  const [restockQty, setRestockQty] = useState('')
 
-  async function restock(item: RevenuePointItem, e: React.MouseEvent) {
-    e.stopPropagation()
-    const input = window.prompt(`Add how many "${item.name}" to stock?`, '')
+  async function restock(item: RevenuePointItem, input: string) {
     const quantity = Number(input)
     if (!input || !Number.isFinite(quantity) || quantity <= 0) return
 
+    setRestockItem(null)
+    setRestockQty('')
     setRestockingId(item.id)
     try {
       await fetch(`/api/revenue-points/items/${item.id}/restock`, {
@@ -207,254 +220,228 @@ export function POSClient({
     categories.get(cat)!.push(item)
   }
 
+  const itemCount = cart.reduce((n, c) => n + c.quantity, 0)
+  const checkoutLabel = success
+    ? 'Sale recorded'
+    : isOnline ? `Make pay link · ${formatMoney(total)}` : `Charge ${formatMoney(total)}`
+
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      {/* Left: Items grid */}
-      <div className="lg:col-span-2 space-y-4">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {/* Left: items */}
+      <div className="flex min-w-0 flex-col gap-6">
         {items.length > 0 ? (
           Array.from(categories.entries()).map(([category, catItems]) => (
-            <div key={category}>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-tertiary mb-2">{category}</h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+            <section key={category} aria-label={category}>
+              <h2 className="mb-2 text-sm font-semibold text-text-secondary">{category.charAt(0).toUpperCase() + category.slice(1)}</h2>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                 {catItems.map((item) => {
                   const tracked = item.stock_qty !== null
                   const lowStock = tracked && (item.stock_qty as number) <= item.reorder_point
+                  const inCart = cart.find((c) => c.itemId === item.id)?.quantity ?? 0
                   return (
-                  <button
-                    key={item.id}
-                    onClick={() => addToCart(item)}
-                    className="group relative rounded-lg border border-border bg-surface p-3 text-left transition-all hover:border-brand/30 hover:shadow-sm active:scale-95"
-                  >
-                    <span
-                      onClick={(e) => restock(item, e)}
-                      title="Restock"
-                      className="absolute right-1.5 top-1.5 rounded-md p-1 text-text-disabled opacity-0 transition-opacity hover:text-brand group-hover:opacity-100"
-                    >
-                      {restockingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PackagePlus className="h-3.5 w-3.5" />}
-                    </span>
-                    <p className="pr-5 text-sm font-medium text-text-primary truncate">{item.name}</p>
-                    <p className="mt-1 text-xs font-mono text-text-secondary">
-                      GH₵ {(item.unit_price / 100).toFixed(2)}
-                    </p>
-                    <p className="text-[10px] text-text-disabled">per {item.unit}</p>
-                    {tracked && (
-                      <p className={`mt-1 text-[10px] font-medium ${lowStock ? 'text-danger' : 'text-text-tertiary'}`}>
-                        {item.stock_qty} in stock{lowStock ? ' · Low' : ''}
-                      </p>
-                    )}
-                  </button>
+                    <div key={item.id} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => addToCart(item)}
+                        className={cn(
+                          'flex h-full min-h-24 w-full flex-col items-start rounded-lg border bg-surface p-3 pr-10 text-left transition-colors hover:border-border-strong hover:bg-surface-raised active:bg-surface-sunken',
+                          inCart ? 'border-brand ring-1 ring-brand' : 'border-border',
+                        )}
+                      >
+                        <span className="line-clamp-2 text-sm font-medium text-text-primary">{item.name}</span>
+                        <span className="mt-auto pt-2 text-[15px] font-semibold text-text-primary"><Money value={item.unit_price} /></span>
+                        <span className="text-[13px] text-text-tertiary">
+                          {item.unit && item.unit !== 'each' ? `per ${item.unit}` : 'each'}
+                          {tracked && <span className={lowStock ? 'text-danger' : undefined}> · {item.stock_qty} left{lowStock ? ', low' : ''}</span>}
+                        </span>
+                        {inCart > 0 && (
+                          <span className="num absolute bottom-3 right-3 flex size-6 items-center justify-center rounded-full bg-brand text-xs font-semibold text-brand-fg">
+                            {inCart}
+                          </span>
+                        )}
+                      </button>
+                      <IconButton
+                        label={`Restock ${item.name}`}
+                        title="Restock"
+                        icon={<PackagePlus />}
+                        size="sm"
+                        className="absolute right-1 top-1 text-text-tertiary max-md:size-11"
+                        loading={restockingId === item.id}
+                        onClick={() => { setRestockItem(item); setRestockQty('') }}
+                      />
+                    </div>
                   )
                 })}
               </div>
-            </div>
+            </section>
           ))
         ) : (
-          <div className="rounded-xl border border-dashed border-border p-8 text-center">
-            <p className="text-sm text-text-secondary">No items configured yet.</p>
-            <p className="text-xs text-text-tertiary mt-1">Use the custom item form below to record sales.</p>
-          </div>
+          <Card>
+            <EmptyState
+              size="sm"
+              icon={<ShoppingCart />}
+              title="No items set up yet"
+              description="Use “Something else” below to record a sale."
+            />
+          </Card>
         )}
 
-        {/* Custom item */}
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-tertiary mb-3">Custom Item</h3>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={customItemName}
-              onChange={(e) => setCustomItemName(e.target.value)}
-              placeholder="Item name"
-              className="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text-primary placeholder:text-text-disabled focus:border-brand focus:ring-1 focus:ring-brand"
-            />
-            <input
-              type="number"
-              step="0.01"
-              value={customItemPrice}
-              onChange={(e) => setCustomItemPrice(e.target.value)}
-              placeholder="GH₵"
-              className="w-24 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text-primary placeholder:text-text-disabled focus:border-brand focus:ring-1 focus:ring-brand"
-            />
-            <button
-              onClick={addCustomItem}
-              disabled={!customItemName || !customItemPrice}
-              className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        <Card className="p-4">
+          <h2 className="mb-3 text-sm font-semibold text-text-secondary">Something else</h2>
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(e) => { e.preventDefault(); addCustomItem() }}
+          >
+            <Field label="Item" className="flex-1">
+              <Input value={customItemName} onChange={(e) => setCustomItemName(e.target.value)} placeholder="e.g. Extra towel" />
+            </Field>
+            <Field label="Price" className="w-32">
+              <MoneyInput value={customItemPrice} onChange={(e) => setCustomItemPrice(e.target.value)} />
+            </Field>
+            <IconButton type="submit" label="Add to sale" icon={<Plus />} variant="secondary" disabled={!customItemName || !customItemPrice} />
+          </form>
+        </Card>
       </div>
 
-      {/* Right: Cart */}
-      <div className="space-y-4">
-        <div className="sticky top-4 rounded-xl border border-border bg-surface p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <ShoppingCart className="h-4 w-4 text-text-secondary" />
-            <h2 className="font-semibold text-text-primary">Cart ({cart.length})</h2>
+      {/* Right: sale */}
+      <div>
+        <Card className="flex flex-col gap-4 p-4 sm:p-5 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[15px] font-semibold text-text-primary">Current sale</h2>
+            {itemCount > 0 && <span className="text-[13px] text-text-tertiary">{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>}
           </div>
 
           {cart.length === 0 ? (
-            <p className="text-sm text-text-tertiary py-4 text-center">Tap items to add</p>
+            <p className="rounded-md border border-dashed border-border-strong py-6 text-center text-sm text-text-tertiary">Tap an item to add it.</p>
           ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+            <ul className="-mx-1 flex max-h-72 flex-col divide-y divide-border-muted overflow-y-auto">
               {cart.map((c) => (
-                <div key={c.itemId} className="flex items-center justify-between rounded-lg bg-surface-sunken p-2">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-text-primary truncate">{c.name}</p>
-                    <p className="text-xs font-mono text-text-secondary">
-                      GH₵ {(c.unitPrice / 100).toFixed(2)} × {c.quantity}
-                    </p>
+                <li key={c.itemId} className="flex items-center gap-2 px-1 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-text-primary">{c.name}</p>
+                    <p className="text-[13px] text-text-tertiary"><Money value={c.unitPrice} /> each</p>
                   </div>
-                  <div className="flex items-center gap-1 ml-2">
-                    <button
+                  <div className="flex items-center gap-0.5">
+                    <IconButton
+                      label={c.quantity === 1 ? `Remove ${c.name}` : `One less ${c.name}`}
+                      icon={c.quantity === 1 ? <Trash2 /> : <Minus />}
+                      size="sm"
+                      className="max-md:size-11"
                       onClick={() => updateQuantity(c.itemId, -1)}
-                      className="rounded p-1 hover:bg-danger/10 text-text-secondary hover:text-danger"
-                    >
-                      {c.quantity === 1 ? <Trash2 className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
-                    </button>
-                    <span className="w-6 text-center text-sm font-medium text-text-primary">{c.quantity}</span>
-                    <button
-                      onClick={() => updateQuantity(c.itemId, 1)}
-                      className="rounded p-1 hover:bg-brand/10 text-text-secondary hover:text-brand"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
+                    />
+                    <span className="num w-6 text-center text-sm font-semibold text-text-primary">{c.quantity}</span>
+                    <IconButton label={`One more ${c.name}`} icon={<Plus />} size="sm" className="max-md:size-11" onClick={() => updateQuantity(c.itemId, 1)} />
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
 
-          {/* Total */}
-          <div className="border-t border-border pt-3 flex justify-between items-center">
-            <span className="font-semibold text-text-primary">Total</span>
-            <span className="font-mono text-xl font-bold text-text-primary">
-              GH₵ {(total / 100).toFixed(2)}
-            </span>
+          <div className="flex items-baseline justify-between border-t border-border pt-3">
+            <span className="text-sm font-medium text-text-secondary">Total</span>
+            <Money value={total} className="text-2xl font-semibold text-text-primary" />
           </div>
 
-          {/* Payment method */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">Payment Method</label>
-            <select
-              value={method}
-              onChange={(e) => setMethod(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:ring-1 focus:ring-brand"
-            >
+          <Field label="Payment">
+            <NativeSelect value={method} onChange={(e) => setMethod(e.target.value)}>
               {PAYMENT_METHODS.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
               {paystackEnabled && (
-                <optgroup label="Pay online (Paystack)">
+                <optgroup label="Send a pay link (Paystack)">
                   <option value="mobile_money">{ONLINE_METHODS[0].label}</option>
                   <option value="online_card">{ONLINE_METHODS[1].label}</option>
                   <option value="bank_transfer">{ONLINE_METHODS[2].label}</option>
                 </optgroup>
               )}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
 
-          {/* Customer name */}
-          <input
-            type="text"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            placeholder="Customer name (optional)"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:border-brand focus:ring-1 focus:ring-brand"
-          />
+          <Field label="Customer" optional>
+            <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Name" />
+          </Field>
 
-          {/* Checkout */}
-          <button
+          <Button
+            size="lg"
+            block
+            loading={busy}
+            disabled={cart.length === 0}
+            leadingIcon={success ? <CheckCircle2 /> : isOnline ? <Link2 /> : undefined}
             onClick={handleCheckout}
-            disabled={busy || cart.length === 0}
-            className="w-full rounded-lg bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : success ? (
-              <CheckCircle className="h-4 w-4" />
-            ) : isOnline ? (
-              <Link2 className="h-4 w-4" />
-            ) : null}
-            {success ? 'Sale Recorded!' : isOnline ? `Generate pay link · GH₵ ${(total / 100).toFixed(2)}` : `Charge GH₵ ${(total / 100).toFixed(2)}`}
-          </button>
-        </div>
+            {checkoutLabel}
+          </Button>
+        </Card>
       </div>
 
-      {/* ── Online checkout modal ─────────────────────────────────────── */}
-      {online && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-text-primary">
-                  {online.status === 'completed' ? 'Payment received' : 'Waiting for payment'}
-                </h3>
-                <p className="mt-0.5 text-xs text-text-tertiary">
-                  GH₵ {(online.amount / 100).toFixed(2)} · {online.reference}
-                </p>
-              </div>
-              <button
-                onClick={() => setOnline(null)}
-                className="rounded p-1 text-text-tertiary hover:bg-surface-raised"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      {/* ── Restock ───────────────────────────────────────────────────── */}
+      <Dialog open={!!restockItem} onOpenChange={(o) => { if (!o) setRestockItem(null) }}>
+        {restockItem && (
+          <DialogContent title={`Restock ${restockItem.name}`} size="sm">
+            <form
+              className="flex flex-col gap-4"
+              onSubmit={(e) => { e.preventDefault(); restock(restockItem, restockQty) }}
+            >
+              <Field label="How many to add" help={restockItem.stock_qty !== null ? `${restockItem.stock_qty} in stock now.` : undefined}>
+                <Input type="number" inputMode="numeric" min={1} value={restockQty} onChange={(e) => setRestockQty(e.target.value)} autoFocus className="num" />
+              </Field>
+              <DialogFooter>
+                <Button variant="secondary" onClick={() => setRestockItem(null)}>Cancel</Button>
+                <Button type="submit" disabled={!restockQty || Number(restockQty) <= 0}>Add to stock</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
 
+      {/* ── Online checkout ───────────────────────────────────────────── */}
+      <Dialog open={!!online} onOpenChange={(o) => { if (!o) setOnline(null) }}>
+        {online && (
+          <DialogContent
+            title={online.status === 'completed' ? 'Payment received' : 'Waiting for payment'}
+            description={<><Money value={online.amount} /> · <span className="ref-number">{online.reference}</span></>}
+          >
             {online.status === 'pending' && (
-              <div className="mt-4 space-y-4">
+              <div className="flex flex-col gap-4">
                 <p className="text-sm text-text-secondary">
-                  Share this link with the customer. They can scan the QR or open it on their phone to pay with Mobile Money, Card or Bank Transfer.
+                  Ask the customer to scan the code or open the link on their phone. They can pay by mobile money, card or bank transfer.
                 </p>
-
                 {/* QR code via public service — no external dep */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(online.url)}`}
-                  alt="Payment QR code"
-                  className="mx-auto h-56 w-56 rounded-lg border border-border bg-white p-2"
+                  alt="QR code for the payment link"
+                  className="mx-auto size-56 rounded-lg border border-border bg-white p-2"
                 />
-
                 <div className="flex gap-2">
-                  <input
-                    readOnly
-                    value={online.url}
-                    className="flex-1 rounded-md border border-border bg-surface-raised px-2 py-1.5 text-[11px] font-mono"
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                  <button
-                    onClick={copyOnlineUrl}
-                    className="flex items-center gap-1 rounded-md border border-border bg-surface-raised px-2 py-1.5 text-xs font-medium"
-                  >
-                    <Copy className="h-3 w-3" />
+                  <Input readOnly value={online.url} onFocus={(e) => e.currentTarget.select()} className="text-[13px]" aria-label="Payment link" />
+                  <Button variant="secondary" leadingIcon={copied ? <Check /> : <Copy />} onClick={copyOnlineUrl}>
                     {copied ? 'Copied' : 'Copy'}
-                  </button>
+                  </Button>
                 </div>
-
-                <div className="flex items-center justify-center gap-2 text-xs text-text-tertiary">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Waiting for confirmation…
-                </div>
+                <p className="flex items-center justify-center gap-2 text-[13px] text-text-tertiary" role="status">
+                  <span className="size-2 animate-pulse rounded-full bg-warning-solid motion-reduce:animate-none" aria-hidden="true" />
+                  Waiting for the payment to come through…
+                </p>
               </div>
             )}
 
             {online.status === 'completed' && (
-              <div className="mt-6 flex flex-col items-center gap-3 py-2 text-center">
-                <CheckCircle className="h-10 w-10 text-success" />
-                <p className="font-semibold text-success">Sale recorded</p>
-                <p className="text-xs text-text-secondary">Receipt has been logged. You can close this window.</p>
-                <button
-                  onClick={() => setOnline(null)}
-                  className="mt-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"
-                >
-                  Done
-                </button>
+              <div className="flex flex-col items-center gap-2 py-4 text-center" role="status">
+                <CheckCircle2 className="size-10 text-success" aria-hidden="true" />
+                <p className="text-[15px] font-semibold text-text-primary">Sale recorded</p>
+                <p className="text-sm text-text-secondary">The receipt has been logged. You can close this.</p>
               </div>
             )}
-          </div>
-        </div>
-      )}
+
+            {online.status === 'completed' && (
+              <DialogFooter>
+                <Button onClick={() => setOnline(null)}>Done</Button>
+              </DialogFooter>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { PageHeader } from '@/components/ui/page-header'
 import { DigestSettingsForm } from '@/components/settings/digest-settings-form'
 
 export const metadata: Metadata = { title: 'Daily digest' }
@@ -21,15 +22,11 @@ export default async function DigestSettingsPage() {
   const t = data as any
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-text-primary">Daily digest</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Owners get a one-screen summary of every revenue stream, occupancy,
-          cash variance, and open issues. Sent automatically each evening.
-        </p>
-      </header>
-
+    <>
+      <PageHeader
+        title="Daily digest"
+        description="A one-screen evening summary for owners: income, occupancy, cash differences and open issues."
+      />
       <DigestSettingsForm
         initial={{
           enabled:       t?.daily_digest_enabled ?? true,
@@ -44,6 +41,6 @@ export default async function DigestSettingsPage() {
         }}
         timezone={t?.timezone ?? 'Africa/Accra'}
       />
-    </div>
+    </>
   )
 }

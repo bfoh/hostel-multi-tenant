@@ -4,7 +4,7 @@ import { Download, SlidersHorizontal } from 'lucide-react'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getBookingRevenueReport } from '@/lib/data/booking-finance'
-import { formatDateRange, formatNumber } from '@/lib/format'
+import { formatDate, formatDateRange, formatNumber } from '@/lib/format'
 import { getStatus } from '@/lib/status'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
@@ -15,9 +15,9 @@ import { DateRangePicker } from '@/components/ui/date-picker'
 import { Money } from '@/components/ui/money'
 import { EmptyState } from '@/components/ui/feedback'
 import { Table, THead, TBody, TFoot, TR, TH, TD } from '@/components/ui/table'
-import { InlineBar, REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
+import { EMPTY, InlineBar, REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 
-export const metadata: Metadata = { title: 'Custom Report Builder' }
+export const metadata: Metadata = { title: 'Custom report' }
 
 const SOURCE_LABEL: Record<string, string> = {
   walk_in: 'Walk-in', phone: 'Phone', website: 'Website', widget: 'Booking widget',
@@ -27,9 +27,9 @@ const SOURCE_LABEL: Record<string, string> = {
 // ── Report config ─────────────────────────────────────────────────────────
 
 const METRICS = [
-  { value: 'revenue',   label: 'Recognized booking revenue' },
-  { value: 'bookings',  label: 'Bookings (by count)' },
-  { value: 'occupancy', label: 'Occupancy (room-nights booked)' },
+  { value: 'revenue',   label: 'Earned from bookings' },
+  { value: 'bookings',  label: 'Number of bookings' },
+  { value: 'occupancy', label: 'Room-nights booked' },
 ] as const
 
 const GROUP_BY_OPTIONS: Record<string, { label: string; groups: { value: string; label: string }[] }> = {
@@ -73,9 +73,10 @@ function truncDate(iso: string, groupBy: string): string {
     const day   = d.getDay()
     const diff  = d.getDate() - day + (day === 0 ? -6 : 1)
     const mon   = new Date(d.setDate(diff))
-    return 'W/e ' + mon.toLocaleDateString('en-GH', { month: 'short', day: 'numeric' })
+    // Grouping key is the Monday the week starts on.
+    return 'Week of ' + formatDate(mon, 'dayMonth')
   }
-  if (groupBy === 'month') return d.toLocaleDateString('en-GH', { month: 'short', year: 'numeric' })
+  if (groupBy === 'month') return formatDate(d, 'month')
   return iso
 }
 
@@ -197,25 +198,25 @@ export default async function CustomReportPage({
   const hasAmount   = rows.some(r => r.amount !== undefined)
 
   const isOccupancy = metric === 'occupancy'
-  const amountLabel = isOccupancy ? 'Occupancy rate' : 'Amount'
+  const amountLabel = isOccupancy ? 'Occupancy' : 'Earned'
+  const countLabel = metric === 'bookings' ? 'Bookings' : metric === 'occupancy' ? 'Room-nights' : 'Entries'
   const rowLabel = (label: string) =>
-    groupBy === 'status' ? getStatus(label).label : groupBy === 'source' ? (SOURCE_LABEL[label] ?? label) : label
+    groupBy === 'status' ? getStatus(label).label
+      : groupBy === 'source' ? (SOURCE_LABEL[label] ?? label)
+      : groupBy === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(label) ? formatDate(label, 'weekday')
+      : label
+  // No choices in the address yet means the person hasn't pressed Run report.
+  const hasRun = Boolean(params.metric || params.groupby || params.from || params.to)
+  const metricLabel = METRICS.find((m) => m.value === metric)?.label
+  const groupLabel = groups.find((g) => g.value === groupBy)?.label ?? groupBy
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         className="mb-0"
-        breadcrumbs={[REPORTS_CRUMB, { label: 'Custom builder' }]}
-        title="Custom report builder"
-        description="Pick a measure, a date range and how to group it."
-        actions={
-          <Button variant="secondary" asChild>
-            <Link href={`/reports/custom/export?metric=${metric}&from=${from}&to=${to}&groupby=${groupBy}`}>
-              <Download aria-hidden="true" />
-              Export CSV
-            </Link>
-          </Button>
-        }
+        breadcrumbs={[REPORTS_CRUMB, { label: 'Custom report' }]}
+        title="Custom report"
+        description="Choose what to measure, the dates and how to group it, then run the report."
       />
 
       <Card>
@@ -239,29 +240,46 @@ export default async function CustomReportPage({
               </NativeSelect>
             </Field>
           </div>
-          <Button type="submit" className="lg:mb-px">Run report</Button>
+          <Button type="submit" className="lg:mb-px lg:w-auto">Run report</Button>
         </form>
       </Card>
 
       {rows.length === 0 ? (
         <Card>
-          <EmptyState
-            icon={<SlidersHorizontal />}
-            title="No data for this period"
-            description="Try a different measure, date range or grouping."
-          />
+          {hasRun ? (
+            <EmptyState
+              icon={<SlidersHorizontal />}
+              title="Nothing to show for these dates"
+              description="Try other dates, another measure or a different grouping."
+            />
+          ) : (
+            <EmptyState
+              icon={<SlidersHorizontal />}
+              title="Run a report to see results"
+              description="Results show here as a table, ready to download as a CSV file."
+            />
+          )}
         </Card>
       ) : (
         <ReportCard
-          title={METRICS.find((m) => m.value === metric)?.label}
+          title={`${metricLabel}, by ${groupLabel.toLowerCase()}`}
           description={`${formatDateRange(from, to)} · ${rows.length} row${rows.length !== 1 ? 's' : ''}`}
+          actions={
+            // Export appears with the results it exports, after Run report.
+            <Button variant="secondary" size="sm" asChild>
+              <Link href={`/reports/custom/export?metric=${metric}&from=${from}&to=${to}&groupby=${groupBy}`}>
+                <Download aria-hidden="true" />
+                Export CSV
+              </Link>
+            </Button>
+          }
           flush
         >
-          <Table caption={`${METRICS.find((m) => m.value === metric)?.label} by ${groups.find((g) => g.value === groupBy)?.label.toLowerCase()}`}>
+          <Table caption={`${metricLabel} by ${groupLabel.toLowerCase()}`}>
             <THead>
               <TR>
-                <TH>{groups.find((g) => g.value === groupBy)?.label ?? groupBy}</TH>
-                <TH align="right">{metric === 'bookings' ? 'Bookings' : metric === 'occupancy' ? 'Room-nights' : 'Transactions'}</TH>
+                <TH>{groupLabel}</TH>
+                <TH align="right">{countLabel}</TH>
                 {hasAmount && <TH align="right">{amountLabel}</TH>}
                 <TH align="right">Share of total</TH>
               </TR>
@@ -272,13 +290,13 @@ export default async function CustomReportPage({
                 return (
                   <TR key={i}>
                     <TD className="font-medium">{rowLabel(row.label)}</TD>
-                    <TD align="right">{formatNumber(row.count)}</TD>
+                    <TD align="right" label={countLabel}>{formatNumber(row.count)}</TD>
                     {hasAmount && (
-                      <TD align="right" className="font-medium">
+                      <TD align="right" className="font-medium" label={amountLabel}>
                         {isOccupancy ? `${row.amount}%` : <Money value={row.amount ?? 0} />}
                       </TD>
                     )}
-                    <TD align="right">
+                    <TD align="right" label="Share of total">
                       <span className="inline-flex items-center justify-end gap-2">
                         <InlineBar pct={pct} className="hidden w-16 sm:block" />
                         <span className="num w-12 text-right text-text-secondary">{pct.toFixed(1)}%</span>
@@ -291,11 +309,11 @@ export default async function CustomReportPage({
             <TFoot>
               <TR>
                 <TD>Total</TD>
-                <TD align="right">{formatNumber(totalCount)}</TD>
+                <TD align="right" label={countLabel}>{formatNumber(totalCount)}</TD>
                 {hasAmount && (
-                  <TD align="right">{isOccupancy ? '—' : <Money value={totalAmount} />}</TD>
+                  <TD align="right" label={amountLabel}>{isOccupancy ? EMPTY : <Money value={totalAmount} />}</TD>
                 )}
-                <TD align="right" muted>100%</TD>
+                <TD align="right" muted label="Share of total">100%</TD>
               </TR>
             </TFoot>
           </Table>

@@ -1,8 +1,19 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, Search, X, Users, Megaphone, User } from 'lucide-react'
+import { X, Users, Plus, SearchX } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Alert } from '@/components/ui/alert'
+import { FormPage, FormSection, FormFooter } from '@/components/ui/form-layout'
 
 interface SearchResult {
   user_id:  string
@@ -78,98 +89,107 @@ export function GroupCreator() {
   }
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border border-border bg-surface p-4 space-y-3">
-        <p className="text-sm font-semibold text-text-primary">Group name</p>
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={120}
-          placeholder="Maintenance team · Block A residents · …"
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-      </section>
+    <FormPage>
+      <div className="flex flex-col gap-6">
+        <FormSection title="Group details">
+          <Field label="Group name" required help="Members see this name in their inbox.">
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={120}
+              placeholder="e.g. Block A residents"
+            />
+          </Field>
+        </FormSection>
 
-      <section className="rounded-2xl border border-border bg-surface p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-text-primary">Members</p>
-          <p className="text-[11px] text-text-tertiary">{picked.length} selected</p>
-        </div>
+        <FormSection
+          title="Members"
+          description="Search for staff or residents and add them."
+          actions={picked.length > 0 ? <Badge tone="brand">{picked.length} added</Badge> : undefined}
+        >
+          {picked.length > 0 && (
+            <ul role="list" aria-label="Added members" className="flex flex-wrap gap-2">
+              {picked.map((p) => (
+                <li key={p.user_id} className="flex items-center gap-2 rounded-full border border-border bg-surface-raised py-0.5 pl-0.5 pr-0.5">
+                  <Avatar name={p.display} size="sm" />
+                  <span className="text-[13px] font-medium text-text-primary">{p.display}</span>
+                  <IconButton label={`Remove ${p.display}`} icon={<X />} size="xs" className="rounded-full" onClick={() => unpick(p.user_id)} />
+                </li>
+              ))}
+            </ul>
+          )}
 
-        {picked.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {picked.map((p) => (
-              <span key={p.user_id} className="flex items-center gap-1 rounded-full border border-border bg-surface-raised px-2 py-1 text-[11px]">
-                {p.kind === 'staff' ? <Megaphone className="h-3 w-3 text-blue-700" /> : <User className="h-3 w-3 text-emerald-700" />}
-                {p.display}
-                <button onClick={() => unpick(p.user_id)} className="text-text-tertiary hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-tertiary" />
-          <input
+          <SearchInput
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search staff or occupants…"
-            className="w-full rounded-lg border border-border bg-surface pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+            onClear={() => setQ('')}
+            placeholder="Search staff or residents"
+            aria-label="Search staff or residents"
           />
-        </div>
 
-        {loading && (
-          <div className="flex items-center justify-center py-4 text-xs text-text-tertiary">
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Searching…
+          <div className="overflow-hidden rounded-lg border border-border">
+            {loading && results.length === 0 ? (
+              <div className="flex flex-col divide-y divide-border-muted" aria-busy="true" aria-label="Loading people">
+                {[0, 1, 2].map((k) => (
+                  <div key={k} className="flex h-14 items-center gap-3 px-3">
+                    <Skeleton className="size-8 rounded-full" />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <Skeleton className="h-3.5 w-2/5" />
+                      <Skeleton className="h-3 w-1/4" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : results.length === 0 ? (
+              <EmptyState
+                size="sm"
+                icon={q ? <SearchX /> : <Users />}
+                title={q ? 'No one matches' : picked.length > 0 ? 'Everyone has been added' : 'No one to add yet'}
+                description={q ? 'Check the spelling, or try a phone number.' : 'Staff and residents with a portal account show here.'}
+              />
+            ) : (
+              <ul role="list" className="max-h-72 divide-y divide-border-muted overflow-y-auto">
+                {results.map((r) => (
+                  <li key={r.user_id}>
+                    <button
+                      type="button"
+                      onClick={() => pick(r)}
+                      className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left transition-colors duration-fast hover:bg-surface-raised focus-visible:outline-offset-[-2px]"
+                    >
+                      <Avatar name={r.display} size="md" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-sm font-medium text-text-primary">{r.display}</span>
+                        {r.subtitle && <span className="truncate text-[13px] text-text-tertiary">{r.subtitle}</span>}
+                      </span>
+                      <Badge tone="neutral">{r.kind === 'staff' ? 'Staff' : 'Resident'}</Badge>
+                      <span className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-text">
+                        <Plus className="size-4" aria-hidden="true" /> Add
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        )}
+        </FormSection>
 
-        {!loading && results.length > 0 && (
-          <ul className="max-h-60 overflow-y-auto divide-y divide-border rounded-lg border border-border">
-            {results.map((r) => (
-              <li key={r.user_id}>
-                <button
-                  onClick={() => pick(r)}
-                  className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-raised transition-colors"
-                >
-                  <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                    r.kind === 'staff' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
-                  }`}>
-                    {r.kind === 'staff' ? <Megaphone className="h-3 w-3" /> : <User className="h-3 w-3" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-text-primary">{r.display}</p>
-                    {r.subtitle && <p className="truncate text-[11px] text-text-tertiary">{r.subtitle}</p>}
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {error && (
-        <div className="rounded-md bg-danger-subtle px-3 py-2 text-xs text-danger">{error}</div>
-      )}
-
-      <div className="flex items-center justify-end gap-2">
-        <a
-          href="/messages"
-          className="rounded-md border border-border px-3 py-2 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors"
-        >
-          Cancel
-        </a>
-        <button
-          onClick={create}
-          disabled={busy || !title.trim() || picked.length === 0}
-          className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />}
-          Create group
-        </button>
+        {error && <Alert tone="danger">{error}</Alert>}
       </div>
-    </div>
+
+      <FormFooter
+        start={
+          !title.trim() ? 'Name the group to continue'
+          : picked.length === 0 ? 'Add at least one member'
+          : `${picked.length} member${picked.length === 1 ? '' : 's'} and you`
+        }
+      >
+        <Button asChild variant="secondary">
+          <Link href="/messages">Cancel</Link>
+        </Button>
+        <Button onClick={create} loading={busy} disabled={!title.trim() || picked.length === 0} leadingIcon={<Users />}>
+          Create group
+        </Button>
+      </FormFooter>
+    </FormPage>
   )
 }

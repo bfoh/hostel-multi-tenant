@@ -127,7 +127,7 @@ const BOOKING_FACTS = [
   },
   {
     title: 'Paid to the property',
-    body: 'MoMo or card through Paystack goes straight to the property. Some also let you pay when you arrive.',
+    body: 'Mobile Money, card or bank transfer through Paystack goes straight to the property. Some also let you pay when you arrive.',
   },
   {
     title: 'Rooms as they really are',
@@ -143,7 +143,7 @@ const BOOKING_FACTS = [
    MoMo and card payments, and a listing that stays up after the trial. */
 const OWNER_POINTS = [
   'Free for 30 days, no card needed',
-  'MoMo and card payments through Paystack',
+  'Mobile Money, card or bank transfer payments through Paystack',
   'Bookings, rooms and payments in one dashboard',
   'Your listing stays up after the trial',
 ] as const
@@ -203,12 +203,21 @@ export default async function LandingPage({
       </PageHero>
 
       {/* ── LISTINGS ───────────────────────────────────────────── */}
-      <section aria-labelledby="listings-heading" className="mx-auto max-w-6xl px-4 pt-7 sm:px-6 sm:pt-14">
+      <section aria-labelledby="listings-heading" className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-14">
         <div className="flex items-baseline justify-between gap-4 px-1 sm:px-0">
-          <h2 id="listings-heading" className={total > 0 ? 'font-sans text-[14px] font-semibold text-bd-slate' : 'sr-only'}>
-            {total > 0
-              ? `${total} ${total === 1 ? noun.one : noun.many}${towns.length > 0 ? ` in ${towns.length} town${towns.length === 1 ? '' : 's'}` : ''}`
-              : `No ${noun.many} yet`}
+          <h2 id="listings-heading" className={total > 0 ? 'font-display text-[20px] font-bold tracking-[-0.02em] text-bd-ink sm:text-[24px]' : 'sr-only'}>
+            {total > 0 ? (
+              <>
+                {total} {total === 1 ? noun.one : noun.many}
+                {towns.length > 0 && (
+                  <span className="font-sans text-[15px] font-medium tracking-normal text-bd-slate sm:text-[16px]">
+                    {' '}in {towns.length} town{towns.length === 1 ? '' : 's'}
+                  </span>
+                )}
+              </>
+            ) : (
+              `No ${noun.many} yet`
+            )}
           </h2>
           {total > featured.length && (
             <Link href={browseAllHref} className="bd-focus group inline-flex shrink-0 items-center gap-1 rounded-md text-[14px] font-semibold text-bd-violet">
@@ -219,7 +228,7 @@ export default async function LandingPage({
 
         {featured.length > 0 ? (
           <>
-            <ul className={`mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:gap-5 lg:grid-cols-3 ${featured.length % 4 === 0 ? 'xl:grid-cols-4' : ''}`}>
+            <ul className={`mt-4 grid grid-cols-1 gap-x-3 min-[380px]:grid-cols-2 gap-y-6 sm:mt-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-3 ${featured.length % 4 === 0 ? 'xl:grid-cols-4' : ''}`}>
               {featured.map((l, i) => (
                 <li key={l.slug}>
                   <StayCard listing={l} priority={i < 2} />
@@ -229,7 +238,7 @@ export default async function LandingPage({
             <div className="mt-8 flex justify-center sm:mt-10">
               <Link
                 href={browseAllHref}
-                className="bd-focus inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-bd-lilac px-7 text-[15px] font-semibold text-bd-violet transition-colors hover:bg-bd-violet-100 sm:w-auto"
+                className="bd-focus bd-btn-soft w-full sm:w-auto"
               >
                 {total > featured.length ? `See all ${total} ${noun.many}` : `Search ${noun.many} by town or price`}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -237,7 +246,7 @@ export default async function LandingPage({
             </div>
           </>
         ) : (
-          <div className="mt-4 rounded-[24px] bg-bd-lilac px-6 py-12 text-center">
+          <div className="bd-panel mt-4 px-6 py-12 text-center">
             <p className="text-[17px] font-semibold">No {noun.many} listed yet</p>
             <p className="mx-auto mt-1 max-w-sm text-[15px] text-bd-slate">
               {stay === 'all'
@@ -246,11 +255,11 @@ export default async function LandingPage({
             </p>
             <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
               {stay !== 'all' && (
-                <Link href="/" scroll={false} className="bd-focus inline-flex min-h-[44px] items-center rounded-full bg-white px-5 text-[15px] font-semibold text-bd-ink ring-1 ring-inset ring-bd-ink/15 hover:ring-bd-ink/30">
+                <Link href="/" scroll={false} className="bd-focus bd-btn-secondary bd-btn-sm">
                   See all places to stay
                 </Link>
               )}
-              <Link href="/list-your-property" className="bd-focus inline-flex min-h-[44px] items-center gap-2 rounded-full bg-bd-violet px-5 text-[15px] font-semibold text-white transition-colors hover:bg-bd-violet-700">
+              <Link href="/list-your-property" className="bd-focus bd-btn-primary bd-btn-sm">
                 List your property <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
@@ -261,12 +270,12 @@ export default async function LandingPage({
       {/* ── REVIEWS — only real, featured ones, and only enough of them ── */}
       {reviews.length >= MIN_REVIEWS && (
         <section aria-labelledby="reviews-heading" className="mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
-          <h2 id="reviews-heading" className="font-display text-[24px] font-bold tracking-[-0.03em] text-bd-ink sm:text-[32px]">
+          <h2 id="reviews-heading" className="bd-h2">
             What guests say
           </h2>
           <ul className="mt-6 grid gap-4 md:grid-cols-3">
             {reviews.slice(0, 3).map((r, i) => (
-              <li key={i} className="rounded-[24px] p-6 ring-1 ring-bd-ink/[0.08]">
+              <li key={i} className="bd-card p-6">
                 <figure>
                   {r.rating != null && (
                     <p className="flex gap-0.5 text-bd-peach-700" aria-label={`Rated ${r.rating} out of 5`}>
@@ -291,23 +300,23 @@ export default async function LandingPage({
 
       {/* ── HOW BOOKING WORKS — only what the platform actually does ── */}
       <section aria-labelledby="booking-heading" className="mt-16 bg-bd-plum text-white sm:mt-24">
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-          <div>
+        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-6 sm:py-20">
+          <div className="max-w-2xl">
             <h2 id="booking-heading" className="font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]">
               Book straight with the property.
             </h2>
-            <p className="mt-3 max-w-md text-[16px] leading-relaxed text-white/70">
-              Beddilo shows the rooms each property has free and sends your booking to them. They confirm it, and you pay them.
+            <p className="mt-3 max-w-lg text-[16px] leading-relaxed text-white/75 sm:text-[17px]">
+              Beddilo shows the rooms each property has free. You book with the property itself and pay it directly: online, or on arrival where the property allows it.
             </p>
           </div>
-          <dl className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
+          <dl className="mt-10 grid gap-x-8 gap-y-8 border-t border-white/15 pt-8 sm:grid-cols-2 sm:mt-12 lg:grid-cols-4">
             {BOOKING_FACTS.map((f) => (
               <div key={f.title}>
                 <dt className="flex items-center gap-2.5 text-[17px] font-semibold text-bd-peach">
                   <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
                   {f.title}
                 </dt>
-                <dd className="mt-1.5 text-[15px] leading-relaxed text-white/75">{f.body}</dd>
+                <dd className="mt-2 text-[15px] leading-relaxed text-white/75">{f.body}</dd>
               </div>
             ))}
           </dl>
@@ -316,8 +325,7 @@ export default async function LandingPage({
 
       {/* ── OWNERS — routes into the existing onboarding flow ─────── */}
       <section aria-labelledby="owners-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-        <div className="relative grid gap-8 overflow-hidden rounded-[28px] bg-bd-violet p-7 text-white sm:p-12 lg:grid-cols-[1.2fr_1fr] lg:items-center lg:gap-14">
-          <div aria-hidden="true" className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-[radial-gradient(circle,#FDC58A_0%,transparent_68%)] opacity-40" />
+        <div className="relative grid gap-8 overflow-hidden rounded-[28px] bg-bd-violet px-6 py-8 text-white sm:p-12 lg:grid-cols-[1.2fr_1fr] lg:items-center lg:gap-14">
           <div className="relative">
             <h2 id="owners-heading" className="font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]">
               Run a hostel, hotel or apartment?
@@ -328,19 +336,19 @@ export default async function LandingPage({
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/list-your-property"
-                className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-bd-peach px-7 text-[15px] font-semibold text-bd-ink transition-colors hover:bg-bd-peach-600"
+                className="bd-focus-on-dark bd-btn-peach"
               >
                 List your property <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 href="/for-owners"
-                className="bd-focus-on-dark inline-flex min-h-[48px] items-center justify-center rounded-full px-6 text-[15px] font-semibold text-white ring-1 ring-inset ring-white/35 transition-colors hover:bg-white/10"
+                className="bd-focus-on-dark bd-btn-on-dark"
               >
                 See how it works
               </Link>
             </div>
           </div>
-          <ul className="relative grid gap-3.5">
+          <ul className="relative grid gap-4 border-t border-white/20 pt-7 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0">
             {OWNER_POINTS.map((point) => (
               <li key={point} className="flex gap-3 text-[15px] leading-snug text-white/90">
                 <Check className="mt-0.5 h-5 w-5 shrink-0 text-bd-peach" strokeWidth={2.2} aria-hidden="true" />

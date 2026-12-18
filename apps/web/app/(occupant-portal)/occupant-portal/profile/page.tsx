@@ -1,33 +1,18 @@
 import { DeleteAccountLink } from '@/components/account/delete-account-link'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getOccupantSession } from '@/lib/auth/occupant-session'
 import { redirect } from 'next/navigation'
-import { BedDouble, Shield, Settings } from 'lucide-react'
+import { LogOut, ChevronRight } from 'lucide-react'
 import { ProfileForm } from '@/components/occupant-portal/profile-form'
 import { SettingsActions } from '@/components/occupant-portal/settings-actions'
+import { PortalSection, portalListCls } from '@/components/occupant-portal/page-header'
 import { getServerBusinessType } from '@/lib/auth/tenant'
+import { StatusBadge } from '@/components/ui/badge'
+import { formatDate, formatDateRange } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Profile · My Portal' }
-
-function date(d: string) {
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d))
-}
-
-const STATUS_CLS: Record<string, string> = {
-  pending_payment: 'text-amber-600',
-  confirmed:       'text-blue-600',
-  checked_in:      'text-emerald-600',
-  checked_out:     'text-slate-500',
-  cancelled:       'text-red-500',
-}
-const STATUS_LABEL: Record<string, string> = {
-  pending_payment: 'Pending payment',
-  confirmed:       'Confirmed',
-  checked_in:      'Checked in',
-  checked_out:     'Checked out',
-  cancelled:       'Cancelled',
-}
 
 export default async function ProfilePage() {
   const session = await getOccupantSession()
@@ -61,27 +46,26 @@ export default async function ProfilePage() {
 
   const bookings = bookingsRaw ?? []
 
+  const initials = `${occupant.first_name?.[0] ?? ''}${occupant.last_name?.[0] ?? ''}`.toUpperCase()
+
   return (
-    <div className="space-y-4">
-
-      {/* ── Avatar + name header ─────────────────────────────────── */}
-      <div className="flex flex-col items-center gap-3 py-5">
-        <div
-          className="flex h-[84px] w-[84px] items-center justify-center rounded-3xl text-2xl font-bold text-white shadow-[0_10px_24px_-10px_rgba(16,24,40,0.5)] ring-4 ring-white"
-          style={{ background: `linear-gradient(150deg, ${color} 0%, ${color}cc 100%)` }}
-        >
-          {occupant.first_name[0]?.toUpperCase()}{occupant.last_name[0]?.toUpperCase()}
+    <div className="space-y-6">
+      {/* ── Identity ─────────────────────────────────────────── */}
+      <header className="flex items-center gap-4 pt-1">
+        <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-full bg-prop-soft text-xl font-semibold text-prop-text">
+          {initials}
+        </span>
+        <div className="min-w-0">
+          <h1 className="truncate font-sans text-[22px] font-semibold leading-7 tracking-[-0.01em] text-text-primary">
+            {occupant.first_name} {occupant.last_name}
+          </h1>
+          <p className="truncate text-sm text-text-secondary">{occupant.email}</p>
+          <p className="mt-0.5 text-[13px] text-text-tertiary">
+            {!isHotel && occupant.student_id ? `${occupant.student_id} · ` : ''}Resident since {formatDate(occupant.created_at, 'month')}
+          </p>
         </div>
-        <div className="text-center">
-          <h1 className="text-[20px] font-bold tracking-tight text-slate-900">{occupant.first_name} {occupant.last_name}</h1>
-          <p className="text-[13px] text-slate-500">{occupant.email}</p>
-          {!isHotel && occupant.student_id && (
-            <p className="mt-0.5 font-mono text-[12px] text-slate-400">{occupant.student_id}</p>
-          )}
-        </div>
-      </div>
+      </header>
 
-      {/* ── Profile form (editable) ──────────────────────────────── */}
       <ProfileForm
         initial={{
           first_name:  occupant.first_name,
@@ -95,87 +79,66 @@ export default async function ProfilePage() {
         isHotel={isHotel}
       />
 
-      {/* ── Booking history ──────────────────────────────────────── */}
+      {/* ── Stays ────────────────────────────────────────────── */}
       {bookings.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-18px_rgba(16,24,40,0.20)]">
-          <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">
-            <BedDouble className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-800">Booking History</h2>
-          </div>
-          <div className="divide-y divide-slate-100">
+        <PortalSection title="Your stays">
+          <ul role="list" className={portalListCls}>
             {bookings.map(b => {
               const room = (Array.isArray(b.rooms) ? b.rooms[0] : b.rooms) as any
+              const when = b.check_in_date
+                ? (b.check_out_date ? formatDateRange(b.check_in_date, b.check_out_date) : `From ${formatDate(b.check_in_date)}`)
+                : null
               return (
-                <div key={b.id} className="flex items-start justify-between px-5 py-3.5">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">
-                      Room {room?.room_number ?? '—'}{room?.block ? ` · ${room.block}` : ''}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-400">{b.booking_ref}</p>
-                    {b.check_in_date && (
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {date(b.check_in_date)}
-                        {b.check_out_date ? ` → ${date(b.check_out_date)}` : ' → ongoing'}
-                      </p>
-                    )}
-                  </div>
-                  <span className={`text-xs font-semibold ${STATUS_CLS[b.status] ?? 'text-slate-500'}`}>
-                    {STATUS_LABEL[b.status] ?? b.status}
-                  </span>
-                </div>
+                <li key={b.id}>
+                  <Link
+                    href={`/occupant-portal/invoices/${b.id}`}
+                    className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken focus-visible:outline-offset-[-2px]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 text-[15px] font-medium leading-5 text-text-primary">
+                          Room {room?.room_number ?? '—'}{room?.block && !String(room?.room_number ?? '').startsWith(room.block) ? ` · Block ${room.block}` : ''}
+                        </span>
+                        <StatusBadge status={b.status} className="shrink-0" />
+                      </span>
+                      <span className="mt-0.5 block text-[13px] leading-[18px] text-text-tertiary">
+                        {[when, b.booking_ref].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-text-placeholder" aria-hidden="true" />
+                  </Link>
+                </li>
               )
             })}
-          </div>
-        </section>
+          </ul>
+        </PortalSection>
       )}
-
-      {/* ── Account info ─────────────────────────────────────────── */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-18px_rgba(16,24,40,0.20)]">
-        <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">
-          <Shield className="h-4 w-4 text-slate-400" />
-          <h2 className="text-sm font-semibold text-slate-800">Account</h2>
-        </div>
-        <div className="divide-y divide-slate-100">
-          <div className="flex items-center justify-between px-5 py-3.5">
-            <p className="text-xs text-slate-400">Email</p>
-            <p className="text-sm font-medium text-slate-800">{occupant.email}</p>
-          </div>
-          <div className="flex items-center justify-between px-5 py-3.5">
-            <p className="text-xs text-slate-400">Member since</p>
-            <p className="text-sm font-medium text-slate-800">{date(occupant.created_at)}</p>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Settings ─────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 pt-1">
-        <Settings className="h-4 w-4 text-slate-400" />
-        <h2 className="text-sm font-semibold text-slate-600">Settings</h2>
-      </div>
 
       <SettingsActions
         color={color}
         supportPhone={tenant?.contact_phone ?? null}
         supportEmail={tenant?.contact_email ?? null}
-        hostelName={tenant?.name ?? 'My Hostel'}
+        hostelName={tenant?.name ?? 'the property'}
       />
 
-      {/* ── Sign out ─────────────────────────────────────────────── */}
-      <form action="/api/auth/signout" method="POST">
-        <button
-          type="submit"
-          className="w-full rounded-2xl border border-red-200 bg-red-50 py-3.5 text-[14px] font-semibold text-red-600 transition-all hover:bg-red-100 active:scale-[0.99]"
-        >
-          Sign out
-        </button>
-      </form>
+      {/* ── Account ──────────────────────────────────────────── */}
+      {/* Light footer actions: sign out, and the rarely used delete. */}
+      <section aria-label="Account" className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <form action="/api/auth/signout" method="POST">
+          <button
+            type="submit"
+            className="prop-ring -ml-3 flex min-h-11 items-center gap-2 rounded-md px-3 text-[15px] font-medium text-text-primary transition-colors duration-fast hover:bg-surface-sunken"
+          >
+            <LogOut className="size-5 text-text-secondary" aria-hidden="true" />
+            Sign out
+          </button>
+        </form>
+        <div className="-mr-3 [&>*]:mx-0">
+          <DeleteAccountLink />
+        </div>
+      </section>
 
-      <DeleteAccountLink />
-
-      <p className="pb-2 text-center text-xs text-slate-400">
-        Powered by Beddilo
-      </p>
-
+      <p className="pb-2 text-center text-xs text-text-tertiary">Powered by Beddilo</p>
     </div>
   )
 }

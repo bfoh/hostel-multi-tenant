@@ -1,26 +1,37 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { headers } from 'next/headers'
-import { FileText, Search } from 'lucide-react'
+import { FileText, SearchX } from 'lucide-react'
 import { getInvoicesPage } from '@/lib/data/invoices'
 import { calculateInvoiceFinancials, getBookingFinancialSummary } from '@/lib/data/booking-finance'
-import { formatGHS, formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/format'
 import { ListPagination } from '@/components/ui/list-pagination'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
+import { StatusBadge } from '@/components/ui/badge'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { RevealProvider, RevealItems, RevealMore } from '@/components/payments/reveal-rows'
+import { LinkTabs } from '@/components/ui/tabs'
+import { EmptyState } from '@/components/ui/feedback'
+import { Button } from '@/components/ui/button'
+import { SearchInput } from '@/components/ui/filter-bar'
 
 export const metadata: Metadata = { title: 'Invoices' }
 
 const FILTERS = [
-  { value: 'all',             label: 'All' },
-  { value: 'unpaid',          label: 'Unpaid' },
-  { value: 'partial',         label: 'Partial' },
-  { value: 'paid',            label: 'Paid' },
+  { value: 'all',     label: 'All' },
+  { value: 'unpaid',  label: 'Unpaid' },
+  { value: 'partial', label: 'Part paid' },
+  { value: 'paid',    label: 'Paid' },
 ]
 
-const PAYMENT_BADGE: Record<string, string> = {
-  unpaid:   'bg-danger-subtle text-danger border-danger/20',
-  partial:  'bg-warning-subtle text-warning-fg border-warning/20',
-  paid:     'bg-success-subtle text-success border-success/20',
-  refunded: 'bg-surface-sunken text-text-secondary border-border',
+function filterHref(value: string, q: string) {
+  const params = new URLSearchParams()
+  if (value !== 'all') params.set('status', value)
+  if (q) params.set('q', q)
+  const qs = params.toString()
+  return qs ? `/invoices?${qs}` : '/invoices'
 }
 
 export default async function InvoicesPage({
@@ -30,155 +41,153 @@ export default async function InvoicesPage({
 }) {
   const { status = 'all', q = '', page: pageParam } = await searchParams
   const headersList = await headers()
-  const tenantName = headersList.get('x-tenant-name') ?? 'Your Property'
+  const tenantName = headersList.get('x-tenant-name') ?? 'your property'
 
   const [result, summary] = await Promise.all([
     getInvoicesPage({ payment_status: status, search: q, page: Number.parseInt(pageParam ?? '1', 10) }),
     getBookingFinancialSummary(),
   ])
   const { rows: invoices, total, page, pageSize } = result
+  const filtered = status !== 'all' || q !== ''
+
+  const rows = invoices.map((inv) => {
+    const occupant = Array.isArray(inv.occupant) ? inv.occupant[0] : inv.occupant
+    const room     = Array.isArray(inv.room)     ? inv.room[0]     : inv.room
+    const cat      = Array.isArray(room?.category) ? room?.category[0] : room?.category
+    const financials = calculateInvoiceFinancials(inv)
+    const name = [occupant?.first_name, occupant?.last_name].filter(Boolean).join(' ') || 'Guest'
+    const roomLabel = room?.room_number
+      ? `Room ${room.room_number}${cat ? ` · ${cat.name}` : ''}`
+      : cat?.name ?? '—'
+    return { inv, name, studentId: occupant?.student_id as string | undefined, roomLabel, financials }
+  })
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Invoices</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Billing records for {tenantName}</p>
-        </div>
+    <div>
+      <PageHeader
+        title="Invoices"
+        description={`Every booking at ${tenantName} creates an invoice. Track what has been billed and what is still owed.`}
+      />
+
+      <StatStrip columns={4} className="mb-6">
+        <Stat label="Invoiced · all time" value={<Money value={summary.total_invoiced} />} hint="Every booking except cancelled ones" />
+        <Stat label="Received · all time" value={<Money value={summary.invoice_received} />} hint="Payments applied to these invoices" />
+        <Stat
+          label="Outstanding"
+          value={<Money value={summary.outstanding} />}
+          tone={summary.outstanding > 0 ? 'warning' : 'default'}
+          hint={summary.outstanding > 0 ? 'Still owed by guests' : 'Nothing owed'}
+          href={summary.outstanding > 0 ? '/invoices?status=unpaid' : undefined}
+        />
+        <Stat
+          label="Unapplied credit"
+          value={<Money value={summary.unapplied_receipts} />}
+          hint="Paid but not yet matched to an invoice"
+        />
+      </StatStrip>
+
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <LinkTabs
+          className="[&_nav>a]:min-w-11 [&_nav>a]:justify-center"
+          aria-label="Payment status"
+          active={filterHref(status, q)}
+          items={FILTERS.map((f) => ({ href: filterHref(f.value, q), label: f.label }))}
+        />
+        <form method="get" role="search" className="w-full lg:max-w-xs">
+          {status !== 'all' && <input type="hidden" name="status" value={status} />}
+          <SearchInput name="q" defaultValue={q} placeholder="Search guest, invoice, room or phone" aria-label="Search invoices" />
+        </form>
       </div>
 
-      <form method="get" className="flex max-w-lg gap-2">
-        {status !== 'all' && <input type="hidden" name="status" value={status} />}
-        <div className="relative flex-1">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search occupant, invoice, room, phone, or ID…"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-md border py-2 pl-9 pr-3 text-sm focus:outline-none"
-          />
-        </div>
-        <button className="bg-brand text-brand-fg hover:bg-brand-hover rounded-md px-3 py-2 text-sm font-semibold">Search</button>
-      </form>
-
-      {/* Summary bar */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
-        {[
-          { label: 'Total invoiced', value: summary.total_invoiced, color: 'text-text-primary' },
-          { label: 'Applied receipts', value: summary.invoice_received, color: 'text-success' },
-          { label: 'Outstanding', value: summary.outstanding, color: summary.outstanding > 0 ? 'text-danger' : 'text-text-primary' },
-          { label: 'Unapplied / credit', value: summary.unapplied_receipts, color: summary.unapplied_receipts > 0 ? 'text-warning-fg' : 'text-text-primary' },
-        ].map((s) => (
-          <div key={s.label} className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-xs text-text-tertiary">{s.label}</p>
-            <p className={`mt-1 text-lg font-bold font-mono ${s.color}`}>{formatGHS(s.value)}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <Link
-            key={f.value}
-            href={`${f.value === 'all' ? '/invoices' : `/invoices?status=${f.value}`}${q ? `${f.value === 'all' ? '?' : '&'}q=${encodeURIComponent(q)}` : ''}`}
-            className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${
-              status === f.value || (f.value === 'all' && status === 'all')
-                ? 'bg-brand text-brand-fg'
-                : 'bg-surface-raised text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {f.label}
-          </Link>
-        ))}
-      </div>
-
-      {/* Table */}
-      {invoices.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <FileText className="h-8 w-8 text-text-disabled" />
-          <p className="font-medium text-text-primary">No invoices yet</p>
-          <p className="text-sm text-text-secondary">Invoices are generated automatically from bookings.</p>
-          <Link
-            href="/bookings/new"
-            className="mt-1 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-          >
-            Create booking
-          </Link>
-        </div>
+      {rows.length === 0 ? (
+        <TableCard>
+          {filtered ? (
+            <EmptyState
+              icon={<SearchX />}
+              title="No invoices match"
+              description={q ? `Nothing matches “${q}”. Check the spelling or clear the search.` : 'No invoices have this status right now.'}
+              action={<Button asChild variant="secondary"><Link href="/invoices">Show all invoices</Link></Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<FileText />}
+              title="No invoices yet"
+              description="Invoices are created automatically when you add a booking."
+              action={<Button asChild><Link href="/bookings/new">New booking</Link></Button>}
+            />
+          )}
+        </TableCard>
       ) : (
-        <>
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-sm">
-            <thead className="border-b border-border bg-surface-sunken">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-text-tertiary uppercase tracking-wide">Invoice #</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-text-tertiary uppercase tracking-wide">Occupant</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-text-tertiary uppercase tracking-wide hidden md:table-cell">Room</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-text-tertiary uppercase tracking-wide hidden lg:table-cell">Date</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-text-tertiary uppercase tracking-wide">Amount</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-text-tertiary uppercase tracking-wide hidden sm:table-cell">Balance</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-text-tertiary uppercase tracking-wide">Status</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {invoices.map((inv) => {
-                const occupant = Array.isArray(inv.occupant) ? inv.occupant[0] : inv.occupant
-                const room     = Array.isArray(inv.room)     ? inv.room[0]     : inv.room
-                const cat      = Array.isArray(room?.category) ? room?.category[0] : room?.category
-                const financials = calculateInvoiceFinancials(inv)
-
-                return (
-                  <tr key={inv.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3 font-mono text-xs text-text-secondary">{inv.booking_ref}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-text-primary">
-                        {occupant?.first_name} {occupant?.last_name}
-                      </p>
-                      {occupant?.student_id && (
-                        <p className="text-xs text-text-tertiary">{occupant.student_id}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell text-text-secondary">
-                      Room {room?.room_number}
-                      {room?.block ? ` · Block ${room.block}` : ''}
-                      {cat ? ` · ${cat.name}` : ''}
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell text-text-secondary text-xs">
-                      {formatDate(inv.created_at)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-medium text-text-primary">
-                      {formatGHS(financials.invoiceTotal)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono hidden sm:table-cell">
-                      <span className={financials.outstanding > 0 ? 'text-danger font-semibold' : 'text-success'}>
-                        {formatGHS(financials.outstanding)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${PAYMENT_BADGE[financials.paymentStatus] ?? 'bg-surface-sunken text-text-secondary border-border'}`}>
-                        {financials.paymentStatus}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/invoices/${inv.id}`}
-                        className="text-xs font-medium text-brand hover:text-brand-hover transition-colors"
-                      >
-                        View
+        <RevealProvider total={rows.length} step={20}>
+          <TableCard footer={total > pageSize ? <ListPagination pathname="/invoices" page={page} pageSize={pageSize} total={total} params={{ status: status === 'all' ? undefined : status, q }} bare /> : undefined}>
+            <div className="hidden md:block">
+              <Table caption="Invoices">
+                <THead>
+                  <TR>
+                    <TH>Guest</TH>
+                    <TH>Booking</TH>
+                    <TH className="hidden lg:table-cell">Room</TH>
+                    <TH className="hidden xl:table-cell">Issued</TH>
+                    <TH align="right">Total</TH>
+                    <TH align="right">Balance</TH>
+                    <TH>Status</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  <RevealItems
+                    items={rows.map(({ inv, name, studentId, roomLabel, financials }) => (
+                      <TR key={inv.id} href={`/invoices/${inv.id}`}>
+                        <TD>
+                          <RowLink href={`/invoices/${inv.id}`}>{name}</RowLink>
+                          {studentId && <p className="whitespace-nowrap text-xs text-text-tertiary">ID {studentId}</p>}
+                        </TD>
+                        <TD muted className="whitespace-nowrap"><span className="ref-number">{inv.booking_ref}</span></TD>
+                        <TD muted className="hidden lg:table-cell">{roomLabel}</TD>
+                        <TD muted className="hidden whitespace-nowrap xl:table-cell">{formatDate(inv.created_at)}</TD>
+                        <TD align="right"><Money value={financials.invoiceTotal} /></TD>
+                        <TD align="right">
+                          {financials.outstanding > 0 ? (
+                            <Money value={financials.outstanding} className="font-medium" />
+                          ) : (
+                            <span className="text-text-tertiary" aria-label="Nothing owed">—</span>
+                          )}
+                        </TD>
+                        <TD><StatusBadge status={financials.paymentStatus} /></TD>
+                      </TR>
+                    ))}
+                  />
+                </TBody>
+              </Table>
+            </div>
+            <ul role="list" className="divide-y divide-border-muted md:hidden">
+              <RevealItems
+                items={rows.map(({ inv, name, roomLabel, financials }) => {
+                  const owes = financials.outstanding > 0
+                  return (
+                    <li key={inv.id}>
+                      <Link href={`/invoices/${inv.id}`} className="flex min-h-16 items-center gap-3 px-4 py-2.5 active:bg-surface-sunken">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-medium text-text-primary">{name}</span>
+                          <span className="block truncate text-[13px] text-text-tertiary">
+                            <span className="ref-number whitespace-nowrap">{inv.booking_ref}</span> · {roomLabel}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="flex items-baseline gap-1.5">
+                            <span className="text-[13px] text-text-tertiary">{owes ? 'Owes' : 'Total'}</span>
+                            <Money value={owes ? financials.outstanding : financials.invoiceTotal} className="text-[15px] font-medium text-text-primary" />
+                          </span>
+                          <StatusBadge status={financials.paymentStatus} size="sm" />
+                        </span>
                       </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-            </table>
-          </div>
-          <ListPagination pathname="/invoices" page={page} pageSize={pageSize} total={total} params={{ status: status === 'all' ? undefined : status, q }} />
-        </>
+                    </li>
+                  )
+                })}
+              />
+            </ul>
+            <RevealMore noun="invoices" />
+          </TableCard>
+        </RevealProvider>
       )}
     </div>
   )

@@ -1,7 +1,23 @@
 'use client'
 
 import { useState } from 'react'
-import { Key, Plus, Loader2, RotateCcw, AlertTriangle, Trash2, Search } from 'lucide-react'
+import { KeyRound, MoreHorizontal, Plus, RotateCcw, SearchX, Trash2, TriangleAlert } from 'lucide-react'
+
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatDate } from '@/lib/format'
 
 interface RoomKey {
   id: string
@@ -18,20 +34,25 @@ interface RoomKey {
 
 interface Room { id: string; room_number: string; block?: string | null }
 
-const STATUS_STYLES: Record<string, string> = {
-  available: 'bg-success-subtle text-success border-success/20',
-  issued:    'bg-brand-subtle text-brand border-brand/20',
-  lost:      'bg-danger-subtle text-danger border-danger/20',
-  damaged:   'bg-warning-subtle text-warning-fg border-warning/20',
-  retired:   'bg-surface-sunken text-text-tertiary border-border',
+// Wording and tone for key statuses (lib/status has no "issued"/"damaged").
+const KEY_STATUS: Record<string, { status: string; label: string }> = {
+  available: { status: 'available', label: 'Available' },
+  issued:    { status: 'occupied',  label: 'Issued' },
+  lost:      { status: 'lost',      label: 'Lost' },
+  damaged:   { status: 'maintenance', label: 'Damaged' },
+  retired:   { status: 'archived',  label: 'Retired' },
 }
+const keyStatus = (s: string) => KEY_STATUS[s] ?? { status: s, label: s.charAt(0).toUpperCase() + s.slice(1) }
+const TYPE_LABEL: Record<string, string> = { physical: 'Physical key', card: 'Key card', fob: 'Fob' }
+const OVERDUE_MS = 90 * 86400000
 
 export function KeysClient({ initialKeys, rooms }: { initialKeys: RoomKey[]; rooms: Room[] }) {
+  const confirm = useConfirm()
   const [keys, setKeys] = useState(initialKeys)
   const [filter, setFilter] = useState('all')
   const [saving, setSaving] = useState<string | null>(null)
-  const [error, setError]   = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [now] = useState(() => Date.now())
 
   // Add key form
   const [showAdd, setShowAdd]     = useState(false)
@@ -42,6 +63,7 @@ export function KeysClient({ initialKeys, rooms }: { initialKeys: RoomKey[]; roo
   const [adding, setAdding]       = useState(false)
   const [addError, setAddError]   = useState<string | null>(null)
 
+  const count = (s: string) => keys.filter((k) => k.status === s).length
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const displayed = keys.filter((key) => {
     if (filter !== 'all' && key.status !== filter) return false
@@ -60,37 +82,61 @@ export function KeysClient({ initialKeys, rooms }: { initialKeys: RoomKey[]; roo
     return terms.every((term) => haystack.includes(term))
   })
 
-  async function action(keyId: string, actionName: string) {
-    setSaving(keyId); setError(null)
+  const isOverdue = (k: RoomKey) => k.status === 'issued' && !!k.issued_at && now - new Date(k.issued_at).getTime() > OVERDUE_MS
+  const overdueCount = keys.filter(isOverdue).length
+
+  const DONE: Record<string, string> = { issue: 'Key issued', return: 'Key returned', mark_lost: 'Key marked as lost' }
+
+  async function action(key: RoomKey, actionName: string) {
+    if (actionName === 'mark_lost') {
+      const ok = await confirm({
+        title: `Mark ${key.key_label} as lost?`,
+        description: 'It can’t be issued again until it’s replaced.',
+        confirmLabel: 'Mark as lost',
+        tone: 'danger',
+      })
+      if (!ok) return
+    }
+    setSaving(key.id)
     try {
-      const res = await fetch(`/api/keys/${keyId}`, {
+      const res = await fetch(`/api/keys/${key.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: actionName }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Failed')
-      setKeys((prev) => prev.map((k) => k.id === keyId ? data : k))
+      if (!res.ok) throw new Error(data.error ?? 'Try again in a moment')
+      setKeys((prev) => prev.map((k) => k.id === key.id ? data : k))
+      toast.success(DONE[actionName] ?? 'Key updated', key.key_label)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed')
+      toast.error('Couldn’t update the key', err instanceof Error ? err.message : undefined)
     } finally {
       setSaving(null)
     }
   }
 
-  async function remove(keyId: string) {
-    setSaving(keyId); setError(null)
+  async function remove(key: RoomKey) {
+    const ok = await confirm({
+      title: `Delete ${key.key_label}?`,
+      description: 'The key and its history are removed. This can’t be undone.',
+      confirmLabel: 'Delete key',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setSaving(key.id)
     try {
-      await fetch(`/api/keys/${keyId}`, { method: 'DELETE' })
-      setKeys((prev) => prev.filter((k) => k.id !== keyId))
+      await fetch(`/api/keys/${key.id}`, { method: 'DELETE' })
+      setKeys((prev) => prev.filter((k) => k.id !== key.id))
+      toast.success('Key deleted', key.key_label)
     } finally {
       setSaving(null)
     }
   }
 
-  async function addKey() {
-    if (!roomId) { setAddError('Select a room'); return }
-    if (!keyLabel.trim()) { setAddError('Key label required'); return }
+  async function addKey(e: React.FormEvent) {
+    e.preventDefault()
+    if (!roomId) { setAddError('Choose a room.'); return }
+    if (!keyLabel.trim()) { setAddError('Give the key a label.'); return }
     setAdding(true); setAddError(null)
     try {
       const res = await fetch(`/api/rooms/${roomId}/keys`, {
@@ -99,218 +145,207 @@ export function KeysClient({ initialKeys, rooms }: { initialKeys: RoomKey[]; roo
         body: JSON.stringify({ key_label: keyLabel.trim(), key_type: keyType, notes: addNotes || undefined }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Failed')
+      if (!res.ok) throw new Error(data.error ?? 'Try again in a moment')
       setKeys((prev) => [data, ...prev])
       setShowAdd(false)
+      toast.success('Key added', keyLabel.trim())
       setKeyLabel('Key A'); setKeyType('physical'); setAddNotes('')
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : 'Failed')
+      setAddError(err instanceof Error ? err.message : 'Couldn’t add the key.')
     } finally {
       setAdding(false)
     }
   }
 
-  const overdueCount = keys.filter((k) => k.status === 'issued' && k.issued_at && (Date.now() - new Date(k.issued_at).getTime()) > 90 * 86400000).length
+  const roomText = (k: RoomKey) => (k.rooms ? `Room ${k.rooms.room_number}${k.rooms.block ? ` · Block ${k.rooms.block}` : ''}` : 'No room')
+  const holderText = (k: RoomKey) => (k.occupants ? `${k.occupants.first_name} ${k.occupants.last_name}` : k.bookings ? k.bookings.booking_ref : null)
+
+  function rowActions(k: RoomKey) {
+    const canDelete = ['available', 'damaged', 'lost'].includes(k.status)
+    const busy = saving === k.id
+    return (
+      <div className="flex items-center justify-end gap-1">
+        {k.status === 'available' && (
+          <Button size="sm" variant="secondary" className="max-md:h-11" loading={busy} onClick={() => action(k, 'issue')}>Issue</Button>
+        )}
+        {k.status === 'issued' && (
+          <Button size="sm" variant="secondary" className="max-md:h-11" leadingIcon={<RotateCcw />} loading={busy} onClick={() => action(k, 'return')}>Return</Button>
+        )}
+        {(k.status === 'issued' || canDelete) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label={`More actions for ${k.key_label}`} icon={<MoreHorizontal />} size="sm" className="max-md:size-11" disabled={busy} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {k.status === 'issued' && (
+                <DropdownMenuItem icon={<TriangleAlert />} tone="danger" onSelect={() => action(k, 'mark_lost')}>Mark as lost</DropdownMenuItem>
+              )}
+              {canDelete && (
+                <DropdownMenuItem icon={<Trash2 />} tone="danger" onSelect={() => remove(k)}>Delete key</DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    )
+  }
 
   return (
-    <div className="space-y-4">
+    <>
+      <PageHeader
+        title="Keys"
+        breadcrumbs={[{ label: 'Security', href: '/security' }, { label: 'Keys' }]}
+        description={`${count('issued')} issued · ${count('available')} available · ${count('lost')} lost`}
+        actions={
+          <Button leadingIcon={<Plus />} onClick={() => { setShowAdd(true); setAddError(null) }}>
+            Add key
+          </Button>
+        }
+      />
+
       {overdueCount > 0 && (
-        <div className="flex items-center gap-3 rounded-xl border border-warning/20 bg-warning-subtle px-4 py-3">
-          <AlertTriangle className="h-5 w-5 text-warning shrink-0" />
-          <p className="text-sm text-warning-fg font-medium">
-            {overdueCount} key{overdueCount > 1 ? 's' : ''} issued for over 90 days — follow up on return
-          </p>
-        </div>
+        <Alert tone="warning" className="mb-4" title={`${overdueCount} ${overdueCount === 1 ? 'key has' : 'keys have'} been out for over 90 days`}>
+          Check with the holder and ask for it back.
+        </Alert>
       )}
 
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
+      <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="w-full lg:max-w-sm">
+          <SearchInput
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search key, room, booking, or occupant…"
-            className="border-border bg-surface w-full rounded-lg border py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+            onClear={() => setSearch('')}
+            placeholder="Search key, room, booking or resident"
+            aria-label="Search keys"
           />
         </div>
-        <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface-sunken p-1">
-          {['all', 'available', 'issued', 'lost', 'damaged'].map((s) => (
-            <button
-              key={s}
-              onClick={() => setFilter(s)}
-              className={`shrink-0 rounded-md px-3 py-1 text-xs font-medium transition-colors capitalize ${filter === s ? 'bg-surface shadow-sm text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        <button
-          onClick={() => setShowAdd((p) => !p)}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors"
-        >
-          <Plus className="h-4 w-4" /> Add key
-        </button>
+        <SegmentedControl
+          aria-label="Filter by status"
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'available', label: 'Available', count: count('available') },
+            { value: 'issued', label: 'Issued', count: count('issued') },
+            { value: 'lost', label: 'Lost', count: count('lost') },
+            { value: 'damaged', label: 'Damaged', count: count('damaged') },
+          ]}
+        />
       </div>
 
-      {/* Add form */}
-      {showAdd && (
-        <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-          <p className="text-sm font-medium text-text-primary">Add new key</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs text-text-tertiary">Room</label>
-              <select
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                {rooms.map((r) => <option key={r.id} value={r.id}>Room {r.room_number}{r.block ? ` · Blk ${r.block}` : ''}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Label</label>
-              <input
-                value={keyLabel}
-                onChange={(e) => setKeyLabel(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Type</label>
-              <select
-                value={keyType}
-                onChange={(e) => setKeyType(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                <option value="physical">Physical</option>
-                <option value="card">Card</option>
-                <option value="fob">Fob</option>
-              </select>
-            </div>
-          </div>
-          <input
-            value={addNotes}
-            onChange={(e) => setAddNotes(e.target.value)}
-            placeholder="Notes (optional)"
-            className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-          />
-          {addError && <p className="text-xs text-danger">{addError}</p>}
-          <div className="flex gap-2">
-            <button
-              onClick={addKey}
-              disabled={adding}
-              className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover disabled:opacity-60 transition-colors"
-            >
-              {adding && <Loader2 className="h-4 w-4 animate-spin" />}
-              Add key
-            </button>
-            <button onClick={() => setShowAdd(false)} className="rounded-lg border border-border px-4 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors">
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {error && <p className="text-sm text-danger">{error}</p>}
-
-      {/* Keys table */}
       {displayed.length === 0 ? (
-        <p className="py-16 text-center text-sm text-text-tertiary">No keys {filter !== 'all' ? `with status "${filter}"` : ''}</p>
+        <Card>
+          {keys.length === 0 ? (
+            <EmptyState
+              icon={<KeyRound />}
+              title="No keys yet"
+              description="Add each room’s keys and cards so you can see who holds them."
+              action={<Button leadingIcon={<Plus />} onClick={() => setShowAdd(true)}>Add key</Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<SearchX />}
+              title="No keys match"
+              description="Try another search or status."
+              action={<Button variant="secondary" onClick={() => { setSearch(''); setFilter('all') }}>Clear filters</Button>}
+            />
+          )}
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border bg-surface-raised">
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Key</th>
-                <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary sm:table-cell">Room</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Status</th>
-                <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary md:table-cell">Holder</th>
-                <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary lg:table-cell">Issued</th>
-                <th className="px-4 py-3 text-right text-xs font-medium text-text-tertiary">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {displayed.map((key) => {
-                const room = key.rooms
-                const occ  = key.occupants
-                const booking = key.bookings
-                const isOverdue = key.status === 'issued' && key.issued_at && (Date.now() - new Date(key.issued_at).getTime()) > 90 * 86400000
-                return (
-                  <tr key={key.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Key className="h-4 w-4 text-text-disabled shrink-0" />
-                        <div>
-                          <p className="text-sm font-medium text-text-primary">{key.key_label}</p>
-                          <p className="text-xs text-text-tertiary capitalize">{key.key_type}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="hidden px-4 py-3 sm:table-cell text-sm text-text-secondary">
-                      {room ? `Room ${room.room_number}${room.block ? ` · Blk ${room.block}` : ''}` : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${STATUS_STYLES[key.status] ?? ''}`}>
-                        {key.status}
-                        {isOverdue && ' ⚠'}
-                      </span>
-                    </td>
-                    <td className="hidden px-4 py-3 md:table-cell text-sm text-text-secondary">
-                      {occ ? `${occ.first_name} ${occ.last_name}` : booking ? booking.booking_ref : '—'}
-                    </td>
-                    <td className="hidden px-4 py-3 lg:table-cell text-xs text-text-tertiary">
-                      {key.issued_at ? new Date(key.issued_at).toLocaleDateString() : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        {saving === key.id && <Loader2 className="h-4 w-4 animate-spin text-text-tertiary" />}
-                        {key.status === 'available' && (
-                          <button
-                            onClick={() => action(key.id, 'issue')}
-                            disabled={saving === key.id}
-                            className="rounded px-2 py-1 text-xs text-brand hover:bg-brand-subtle transition-colors disabled:opacity-60"
-                          >
-                            Issue
-                          </button>
-                        )}
-                        {key.status === 'issued' && (
-                          <>
-                            <button
-                              onClick={() => action(key.id, 'return')}
-                              disabled={saving === key.id}
-                              className="rounded px-2 py-1 text-xs text-success hover:bg-success-subtle transition-colors disabled:opacity-60"
-                            >
-                              <RotateCcw className="inline h-3 w-3 mr-0.5" />Return
-                            </button>
-                            <button
-                              onClick={() => action(key.id, 'mark_lost')}
-                              disabled={saving === key.id}
-                              className="rounded px-2 py-1 text-xs text-danger hover:bg-danger-subtle transition-colors disabled:opacity-60"
-                            >
-                              Lost
-                            </button>
-                          </>
-                        )}
-                        {['available', 'damaged', 'lost'].includes(key.status) && (
-                          <button
-                            onClick={() => remove(key.id)}
-                            disabled={saving === key.id}
-                            className="rounded p-1 text-text-tertiary hover:text-danger transition-colors disabled:opacity-60"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <TableCard className="hidden md:block">
+            <Table caption="Room keys">
+              <THead>
+                <TR>
+                  <TH>Key</TH>
+                  <TH>Room</TH>
+                  <TH>Status</TH>
+                  <TH>Holder</TH>
+                  <TH className="hidden lg:table-cell">Issued</TH>
+                  <TH align="right"><span className="sr-only">Actions</span></TH>
+                </TR>
+              </THead>
+              <TBody>
+                {displayed.map((k) => {
+                  const st = keyStatus(k.status)
+                  const overdue = isOverdue(k)
+                  return (
+                    <TR key={k.id}>
+                      <TD>
+                        <span className="block font-medium text-text-primary">{k.key_label}</span>
+                        <span className="block text-[13px] text-text-tertiary">{TYPE_LABEL[k.key_type] ?? k.key_type}</span>
+                      </TD>
+                      <TD muted>{roomText(k)}</TD>
+                      <TD>
+                        <StatusBadge status={st.status} label={st.label} />
+                        {overdue && <span className="mt-1 block text-[13px] text-warning">Out over 90 days</span>}
+                        {k.notes && !overdue && <span className="mt-1 block max-w-[16rem] truncate text-[13px] text-text-tertiary">{k.notes}</span>}
+                      </TD>
+                      <TD muted>{holderText(k) ?? '—'}</TD>
+                      <TD muted className="hidden whitespace-nowrap lg:table-cell">{k.issued_at ? formatDate(k.issued_at) : '—'}</TD>
+                      <TD actions>{rowActions(k)}</TD>
+                    </TR>
+                  )
+                })}
+              </TBody>
+            </Table>
+          </TableCard>
+
+          <ul className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface md:hidden">
+            {displayed.map((k) => {
+              const st = keyStatus(k.status)
+              const overdue = isOverdue(k)
+              return (
+                <li key={k.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[15px] font-medium text-text-primary">{k.key_label}</p>
+                      <StatusBadge status={st.status} label={st.label} />
+                    </div>
+                    <p className="truncate text-[13px] text-text-tertiary">
+                      {[roomText(k), holderText(k), overdue ? 'Out over 90 days' : null].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  {rowActions(k)}
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
-    </div>
+
+      <Dialog open={showAdd} onOpenChange={setShowAdd}>
+        <DialogContent title="Add a key" description="Only rooms that are currently available are listed.">
+          <form onSubmit={addKey} className="flex flex-col gap-4">
+            <Field label="Room" required>
+              <NativeSelect value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                {rooms.length === 0 && <option value="">No available rooms</option>}
+                {rooms.map((r) => <option key={r.id} value={r.id}>Room {r.room_number}{r.block ? ` · Block ${r.block}` : ''}</option>)}
+              </NativeSelect>
+            </Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Label" required>
+                <Input value={keyLabel} onChange={(e) => setKeyLabel(e.target.value)} />
+              </Field>
+              <Field label="Type">
+                <NativeSelect value={keyType} onChange={(e) => setKeyType(e.target.value)}>
+                  <option value="physical">Physical key</option>
+                  <option value="card">Key card</option>
+                  <option value="fob">Fob</option>
+                </NativeSelect>
+              </Field>
+            </div>
+            <Field label="Notes" optional>
+              <Input value={addNotes} onChange={(e) => setAddNotes(e.target.value)} placeholder="e.g. Spare kept in the office safe" />
+            </Field>
+            {addError && <Alert tone="danger">{addError}</Alert>}
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setShowAdd(false)}>Cancel</Button>
+              <Button type="submit" loading={adding}>Add key</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

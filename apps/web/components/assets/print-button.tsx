@@ -1,12 +1,12 @@
 'use client'
 
-export function PrintButton() {
+import { Printer } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+
+export function PrintButton({ block, variant = 'secondary' }: { block?: boolean; variant?: 'primary' | 'secondary' }) {
   return (
-    <button
-      onClick={() => window.print()}
-      className="flex-1 rounded-xl border border-border bg-surface py-2.5 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-    >
+    <Button variant={variant} block={block} leadingIcon={<Printer />} onClick={() => window.print()}>
       Print label
-    </button>
+    </Button>
   )
 }

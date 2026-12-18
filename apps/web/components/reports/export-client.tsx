@@ -83,7 +83,7 @@ export function ExportClient() {
                 onClick={() => download(e.value)}
                 aria-label={`Download ${e.label} as CSV`}
               >
-                CSV
+                Download
               </Button>
             </li>
           ))}

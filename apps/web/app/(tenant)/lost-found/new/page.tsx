@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { LfItemForm } from '@/components/lost-found/lf-item-form'
+import { PageHeader } from '@/components/ui/page-header'
+import { FormPage } from '@/components/ui/form-layout'
 
-export const metadata: Metadata = { title: 'Log Found Item' }
+export const metadata: Metadata = { title: 'Log an item' }
 
 export default async function NewLfItemPage() {
   const supabase = await createTenantAdminClientFromHeaders()
@@ -14,19 +14,13 @@ export default async function NewLfItemPage() {
   ])
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/lost-found" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Lost &amp; Found
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm font-medium text-text-primary">Log item</span>
-      </div>
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Log Found Item</h1>
-        <p className="mt-1 text-sm text-text-secondary">Record a found item so occupants can claim it.</p>
-      </div>
+    <FormPage>
+      <PageHeader
+        title="Log an item"
+        description="Record something that was handed in so its owner can claim it."
+        breadcrumbs={[{ label: 'Lost and found', href: '/lost-found' }, { label: 'Log an item' }]}
+      />
       <LfItemForm occupants={occupants ?? []} rooms={rooms ?? []} />
-    </div>
+    </FormPage>
   )
 }

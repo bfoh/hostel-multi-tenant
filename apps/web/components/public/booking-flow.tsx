@@ -1,12 +1,18 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Check, Users, Share2, Phone, Clock, UsersRound, CreditCard, Wallet } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import {
+  AlertCircle, Check, ChevronLeft, ChevronRight, Clock, Copy, CreditCard, GraduationCap, IdCard, Info, Lock,
+  MessageCircle, MessageSquareText, Phone, Users, UsersRound, Wallet,
+} from 'lucide-react'
+import { formatDate, formatDateRange, formatMoney } from '@/lib/format'
+import { DatePicker } from '@/components/ui/date-picker'
 import { amenityLabel } from '@/lib/amenity-icons'
 import { Price, DealTag } from '@/components/public/price'
 import { offerOn, quoteStay, todayISO, type RateOverride, type RoomOffer } from '@/lib/pricing/rate-overrides'
 import { calendarPrice, stayAvailability, stayDates, unavailableMessage, type CalendarDay, type RoomCalendar } from '@/lib/connect/calendar'
-import { roomTypeAvailability, type AvailabilityStatus } from '@/lib/listing-display'
+import { capacityLabel, roomTypeAvailability, type AvailabilityStatus } from '@/lib/listing-display'
+import { GuestStepper } from '@/components/public/guest-stepper'
 import { trackMarketplaceEvent } from '@/lib/analytics/track'
 import { postToWidget } from '@/components/public/embed-bridge'
 
@@ -99,15 +105,15 @@ function dayAfter(isoDate: string) {
   return d.toISOString().split('T')[0]
 }
 
-function formatGHS(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
 const RATE_LABEL: Record<string, string> = {
   night:    '/ night',
   week:     '/ week',
   month:    '/ month',
   semester: '/ semester',
+}
+
+function rateLabel(rateUnit: string) {
+  return RATE_LABEL[rateUnit] ?? `/ ${rateUnit}`
 }
 
 /** "3 nights", "1 semester" */
@@ -116,11 +122,45 @@ function unitCount(units: number, rateUnit: string) {
 }
 
 const TYPE_LABEL: Record<string, string> = {
-  single:  'Single Room',
-  double:  'Double Room',
-  triple:  'Triple Room',
+  single:  'Single room',
+  double:  'Double room',
+  triple:  'Triple room',
   suite:   'Suite',
   dormitory: 'Dormitory',
+}
+
+/* What the room is, said once: "Single room", "Double room · Sleeps up to 2",
+   "Dormitory · 4 per room". The kind of room leads; the capacity follows
+   only when it adds something (never "1 per room · Single room"). Hostels
+   count beds per room, hotels and apartments say who it sleeps
+   (capacityLabel, shared with the property page). */
+function roomMetaFor(cat: { type: string; capacity: number }, businessType: string): string {
+  const typeLabel = cat.type ? (TYPE_LABEL[cat.type] ?? null) : null
+  const cap = capacityLabel(cat.capacity, businessType)
+  const parts: string[] = []
+  if (typeLabel) parts.push(typeLabel)
+  if (cap && cap !== typeLabel && !(cat.capacity === 1 && typeLabel)) parts.push(cap)
+  return parts.join(' · ')
+}
+
+/* Hobby values are saved as they always were ("Gaming 🎮"); only the
+   label on screen drops the emoji. */
+function hobbyLabel(hobby: string) {
+  return hobby.replace(/\s*\p{Extended_Pictographic}[\p{Extended_Pictographic}\u{FE0F}\u{200D}]*\s*$/u, '').trim()
+}
+
+/* Actions follow the property's colour (<PropertyTheme>, decision 16). */
+/* Disabled: a neutral fill with readable text (not a faded brand colour). */
+const PRIMARY = 'prop-btn prop-ring disabled:bg-bd-ink/10 disabled:text-bd-slate disabled:opacity-100'
+const SECONDARY = 'bd-btn-secondary prop-ring'
+
+function Spinner() {
+  return (
+    <svg className="h-4 w-4 animate-spin motion-reduce:animate-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+    </svg>
+  )
 }
 
 /* ── Availability ──────────────────────────────────────────────────────── */
@@ -131,7 +171,7 @@ const TYPE_LABEL: Record<string, string> = {
 function FreeBeds({ status }: { status: AvailabilityStatus | null }) {
   if (!status || status.tone === 'full') return null
   return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-bd-success">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-bd-success">
       <span className="h-1.5 w-1.5 rounded-full bg-bd-success" aria-hidden="true" />
       {status.label}
     </span>
@@ -150,16 +190,16 @@ function RoomPicker({
   onSelect: (cat: Category) => void
 }) {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+    <ul className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
       {categories.map(cat => {
         const status = roomTypeAvailability(cat, businessType)
         // Same rule as preselectedCategory: no free beds or rooms, no booking.
         const sold = status?.tone === 'full'
-        const typeLabel = cat.type ? (TYPE_LABEL[cat.type] ?? null) : null
-        const meta = [`${cat.capacity} per room`, typeLabel].filter(Boolean).join(' · ')
+        const meta = roomMetaFor(cat, businessType)
         // A room without photos is a compact card instead of an empty
         // picture box, so a phone shows several rooms per screen.
         const hasPhoto = cat.image_urls.length > 0
+        const offer = cardOffer(cat)
 
         return (
           <li key={cat.id} className="bd-card flex flex-col overflow-hidden">
@@ -181,46 +221,46 @@ function RoomPicker({
               </div>
             )}
 
-            <div className="flex flex-1 flex-col p-5">
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                <h3 className={`font-display text-[18px] font-bold leading-snug tracking-[-0.02em] ${sold ? 'text-bd-slate' : 'text-bd-ink'}`}>{cat.name}</h3>
-                <span className="shrink-0 pt-1"><FreeBeds status={status} /></span>
-              </div>
-              <p className="mt-1 flex items-center gap-1.5 text-[14px] text-bd-slate">
-                <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {meta}
-                {!hasPhoto && <span> · No photos yet</span>}
+            <div className="flex flex-1 flex-col p-5 sm:p-6">
+              <h3 className={`font-display text-[19px] font-bold leading-snug tracking-[-0.02em] ${sold ? 'text-bd-slate' : 'text-bd-ink'}`}>
+                {cat.name}
+              </h3>
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] text-bd-slate">
+                {meta && <><Users className="h-4 w-4 shrink-0" aria-hidden="true" /> <span>{meta}</span></>}
+                {meta && !sold && status && <span aria-hidden="true">·</span>}
+                {!sold && <FreeBeds status={status} />}
               </p>
               {cat.description && (
-                <p className="mt-2.5 line-clamp-2 text-[14px] leading-relaxed text-bd-slate">{cat.description}</p>
+                <p className="mt-3 line-clamp-2 text-[14px] leading-relaxed text-bd-slate">{cat.description}</p>
               )}
               {cat.amenities.length > 0 && (
-                <p className="mt-2.5 text-[14px] text-bd-ink/80">
+                <p className="mt-3 text-[14px] leading-relaxed text-bd-ink/80">
                   {cat.amenities.slice(0, 4).map(amenityLabel).join(' · ')}
                   {cat.amenities.length > 4 && <span className="text-bd-slate"> · +{cat.amenities.length - 4} more</span>}
                 </p>
               )}
 
               <div className="mt-auto pt-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-bd-ink/[0.08] pt-4">
-                <div className="min-w-0">
-                  <Price amount={cardOffer(cat).price} was={cardOffer(cat).was} unit={cat.rate_unit} size="lg" />
-                  {cardOffer(cat).deal && <DealTag deal={cardOffer(cat).deal!} className="mt-1.5" />}
+                <div className="flex items-center justify-between gap-3 border-t border-bd-ink/[0.08] pt-4">
+                  <div className="min-w-0">
+                    <Price amount={offer.price} was={offer.was} unit={cat.rate_unit} size="lg" />
+                    {offer.deal && <DealTag deal={offer.deal} className="mt-1.5" />}
+                  </div>
+                  {sold ? (
+                    <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-bd-lilac px-4 text-[14px] font-semibold text-bd-slate">
+                      <Clock className="h-4 w-4" aria-hidden="true" /> Fully booked
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelect(cat)}
+                      aria-label={`Book ${cat.name}`}
+                      className={`${PRIMARY} shrink-0 px-6`}
+                    >
+                      Book
+                    </button>
+                  )}
                 </div>
-                {sold ? (
-                  <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-bd-lilac px-4 text-[14px] font-semibold text-bd-slate">
-                    <Clock className="h-4 w-4" aria-hidden="true" /> Fully booked
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onSelect(cat)}
-                    aria-label={`Book ${cat.name}`}
-                    className="bd-btn-primary bd-focus shrink-0 px-5"
-                  >
-                    Book <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
               </div>
             </div>
           </li>
@@ -248,44 +288,105 @@ interface FormData {
   notes: string
 }
 
-/* Shared field styles: 16 px text so phones don't zoom (DESIGN.md §7). */
-const FIELD = 'bd-input min-h-[48px]'
+/* Shared field styles: 16 px text so phones don't zoom (DESIGN.md §7);
+   the focus ring follows the property's colour. */
+const FIELD = 'bd-input min-h-[48px] focus:ring-prop-text'
+const SELECT = 'bd-select focus:ring-prop-text'
+/* The calendar date field, sized and coloured like the other public fields;
+   dates read "18 Dec 2026" whatever the phone's language. */
+const DATE_FIELD =
+  'h-12 md:h-12 rounded-2xl border-bd-ink/25 px-4 text-[16px] md:text-[16px] text-bd-ink hover:border-bd-ink/40 focus:border-prop-text focus:ring-prop-text/20'
+
+/* The browser's own required/min check for a calendar field, exactly as the
+   date input it replaces had: an invisible date input carrying the value. */
+function DateRule({ value, min }: { value: string; min: string }) {
+  return (
+    <input
+      type="date"
+      required
+      min={min}
+      value={value}
+      onChange={() => {}}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+    />
+  )
+}
 const LABEL = 'mb-1.5 block text-[14px] font-semibold text-bd-ink'
 const OPTIONAL = <span className="font-normal text-bd-slate">(optional)</span>
 const REQUIRED = <span className="text-bd-danger" aria-hidden="true">*</span>
 
-/* A framed card section with its legend as the card's heading. The legend
-   floats so it sits inside the card's padding rather than on its edge. */
+/* A part of the form: a heading and its fields, divided by a hairline. */
 function Section({
-  legend,
+  title,
+  description,
   children,
-  className = '',
 }: {
-  legend: React.ReactNode
+  title: React.ReactNode
+  description?: React.ReactNode
   children: React.ReactNode
-  className?: string
 }) {
   return (
-    <fieldset className={`bd-card min-w-0 p-5 sm:p-6 ${className}`}>
-      <legend className="float-left w-full font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">
-        {legend}
+    <fieldset className="min-w-0">
+      <legend className="float-left w-full">
+        <span className="block font-display text-[19px] font-bold tracking-[-0.02em] text-bd-ink">{title}</span>
+        {description && <span className="mt-1 block text-[14px] leading-relaxed text-bd-slate">{description}</span>}
       </legend>
       <div className="clear-both pt-4">{children}</div>
     </fieldset>
   )
 }
 
+/* An optional part of the form, folded away so the required fields come
+   first (the fields keep their values when folded). */
+function OptionalPart({
+  title,
+  hint,
+  icon: Icon,
+  defaultOpen = false,
+  children,
+}: {
+  title: string
+  hint: string
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+  defaultOpen?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <details className="bd-accordion" open={defaultOpen || undefined}>
+      <summary className="prop-ring rounded-lg">
+        <span className="flex min-w-0 items-start gap-3">
+          <Icon className="mt-0.5 h-5 w-5 shrink-0 text-bd-slate" aria-hidden />
+          <span className="min-w-0">
+            <span className="block">
+              {title} <span className="font-normal text-bd-slate">(optional)</span>
+            </span>
+            <span className="mt-0.5 block text-[14px] font-normal leading-snug text-bd-slate">{hint}</span>
+          </span>
+        </span>
+      </summary>
+      <div className="pb-6 pt-1">{children}</div>
+    </details>
+  )
+}
+
+/* One question of the roommate survey: answers as selectable rows.
+   Choosing the selected answer again clears it, as before. */
 function CardSelector<T extends string | number>({
+  labelId,
   options,
   value,
   onChange,
 }: {
-  options: { value: T; label: string; desc?: string; icon: string }[]
+  labelId: string
+  options: { value: T; label: string; desc?: string }[]
   value: T | null
   onChange: (val: T) => void
 }) {
+  const cols = options.length === 3 ? 'sm:grid-cols-3' : ''
   return (
-    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+    <div role="group" aria-labelledby={labelId} className={`grid gap-2 ${cols}`}>
       {options.map(opt => {
         const isSelected = value === opt.value
         return (
@@ -294,20 +395,24 @@ function CardSelector<T extends string | number>({
             type="button"
             aria-pressed={isSelected}
             onClick={() => onChange(opt.value === value ? null as any : opt.value)}
-            className={`bd-focus flex min-h-[48px] flex-col rounded-2xl p-3.5 text-left transition-colors motion-reduce:transition-none ${
+            className={`prop-ring flex min-h-[48px] items-start gap-3 rounded-2xl px-4 py-3 text-left transition-colors motion-reduce:transition-none ${
               isSelected
-                ? 'bg-bd-violet-50 ring-2 ring-inset ring-bd-violet'
-                : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'
+                ? 'bg-prop-soft ring-2 ring-inset ring-prop-text'
+                : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac/60'
             }`}
           >
-            <span className="flex items-center gap-2">
-              <span className="text-xl" aria-hidden="true">{opt.icon}</span>
-              <span className="text-[15px] font-semibold text-bd-ink">{opt.label}</span>
-              {isSelected && <Check className="ml-auto h-4 w-4 shrink-0 text-bd-violet" aria-hidden="true" />}
+            <span
+              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                isSelected ? 'bg-prop text-prop-ink' : 'ring-1 ring-inset ring-bd-ink/25'
+              }`}
+              aria-hidden="true"
+            >
+              {isSelected && <Check className="h-3 w-3" strokeWidth={3} />}
             </span>
-            {opt.desc && (
-              <span className="mt-1 text-[13px] leading-snug text-bd-slate">{opt.desc}</span>
-            )}
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold leading-snug text-bd-ink">{opt.label}</span>
+              {opt.desc && <span className="mt-0.5 block text-[13px] leading-snug text-bd-slate">{opt.desc}</span>}
+            </span>
           </button>
         )
       })}
@@ -315,17 +420,22 @@ function CardSelector<T extends string | number>({
   )
 }
 
+const CHIP = 'bd-chip prop-ring h-11 px-4'
+const CHIP_ON = '!bg-prop !text-prop-ink'
+
 function CompactSelector<T extends string | number>({
+  labelId,
   options,
   value,
   onChange,
 }: {
-  options: { value: T; label: string; icon: string }[]
+  labelId: string
+  options: { value: T; label: string }[]
   value: T | null
   onChange: (val: T) => void
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-2">
       {options.map(opt => {
         const isSelected = value === opt.value
         return (
@@ -334,17 +444,22 @@ function CompactSelector<T extends string | number>({
             type="button"
             aria-pressed={isSelected}
             onClick={() => onChange(opt.value === value ? null as any : opt.value)}
-            className={`bd-focus inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-left transition-colors motion-reduce:transition-none ${
-              isSelected
-                ? 'bg-bd-violet-50 ring-2 ring-inset ring-bd-violet'
-                : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'
-            }`}
+            className={`${CHIP} ${isSelected ? CHIP_ON : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'}`}
           >
-            <span className="text-lg" aria-hidden="true">{opt.icon}</span>
-            <span className="text-[14px] font-semibold text-bd-ink">{opt.label}</span>
+            {isSelected && <Check className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />}
+            {opt.label}
           </button>
         )
       })}
+    </div>
+  )
+}
+
+function Question({ id, label, children, divided = false }: { id: string; label: string; children: React.ReactNode; divided?: boolean }) {
+  return (
+    <div className={`space-y-2.5 ${divided ? 'border-t border-bd-ink/[0.08] pt-6' : ''}`}>
+      <p id={id} className="text-[15px] font-semibold text-bd-ink">{label}</p>
+      {children}
     </div>
   )
 }
@@ -353,6 +468,9 @@ function DetailsForm({
   category,
   roommate_matching_enabled,
   checkoutMode,
+  businessType,
+  embedded,
+  error,
   onBack,
   onSubmit,
   loading,
@@ -362,6 +480,9 @@ function DetailsForm({
   slug: string
   roommate_matching_enabled: boolean
   checkoutMode: 'online' | 'pay_at_property'
+  businessType: string
+  embedded: boolean
+  error: string | null
   onBack: () => void
   onSubmit: (data: FormData & { matching_profile: OccupantMatchingProfile | null }) => void
   loading: boolean
@@ -397,69 +518,69 @@ function DetailsForm({
   })
 
   const cleanlinessOptions = [
-    { value: 1, label: 'Casual', desc: 'Relaxed about tidy spaces', icon: '🛋️' },
-    { value: 2, label: 'Moderate', desc: 'Tidy but not obsessed', icon: '🧸' },
-    { value: 3, label: 'Clean', desc: 'Keep things organized', icon: '🧼' },
-    { value: 4, label: 'Very neat', desc: 'Regular cleaning schedule', icon: '✨' },
-    { value: 5, label: 'Spotless', desc: 'Highly organized/meticulous', icon: '🧹' },
+    { value: 1, label: 'Casual', desc: 'Relaxed about tidy spaces' },
+    { value: 2, label: 'Moderate', desc: 'Tidy but not obsessed' },
+    { value: 3, label: 'Clean', desc: 'Keep things organized' },
+    { value: 4, label: 'Very neat', desc: 'Regular cleaning schedule' },
+    { value: 5, label: 'Spotless', desc: 'Highly organized/meticulous' },
   ]
 
   const sleepOptions = [
-    { value: 'early_bird', label: 'Early bird', desc: 'Sleep early, wake up early', icon: '🌅' },
-    { value: 'night_owl', label: 'Night owl', desc: 'Sleep late, wake up late', icon: '🦉' },
-    { value: 'flexible', label: 'Flexible', desc: 'Varies day-to-day', icon: '🔄' },
+    { value: 'early_bird', label: 'Early bird', desc: 'Sleep early, wake up early' },
+    { value: 'night_owl', label: 'Night owl', desc: 'Sleep late, wake up late' },
+    { value: 'flexible', label: 'Flexible', desc: 'Varies day-to-day' },
   ]
 
   const studyOptions = [
-    { value: 'in_room_quiet', label: 'Quiet room', desc: 'Need silence in room', icon: '🤫' },
-    { value: 'in_room_background_noise', label: 'BG noise', desc: 'Fine with normal noise', icon: '🎧' },
-    { value: 'library', label: 'Library/desk', desc: 'Usually study elsewhere', icon: '🏫' },
+    { value: 'in_room_quiet', label: 'Quiet room', desc: 'Need silence in room' },
+    { value: 'in_room_background_noise', label: 'Some noise is fine', desc: 'Fine with normal noise' },
+    { value: 'library', label: 'Library or desk', desc: 'Usually study elsewhere' },
   ]
 
   const guestOptions = [
-    { value: 'none', label: 'No guests', desc: 'Prefer a guest-free room', icon: '🚫' },
-    { value: 'rare', label: 'Occasional', desc: 'Rare/short visits only', icon: '👥' },
-    { value: 'frequent', label: 'Frequent', desc: 'Host friends/study groups', icon: '🎉' },
+    { value: 'none', label: 'No guests', desc: 'Prefer a guest-free room' },
+    { value: 'rare', label: 'Occasional', desc: 'Rare/short visits only' },
+    { value: 'frequent', label: 'Frequent', desc: 'Host friends/study groups' },
   ]
 
   const noiseOptions = [
-    { value: 1, label: 'Silent', desc: 'Need absolute quiet to rest', icon: '🔇' },
-    { value: 2, label: 'Low noise', desc: 'Can handle quiet talk', icon: '🔉' },
-    { value: 3, label: 'Moderate', desc: 'Average noise levels', icon: '🔊' },
-    { value: 4, label: 'Loud', desc: 'Can handle active room', icon: '⚡' },
-    { value: 5, label: 'Heavy', desc: 'Can sleep through anything', icon: '🎸' },
+    { value: 1, label: 'Silent', desc: 'Need absolute quiet to rest' },
+    { value: 2, label: 'Low noise', desc: 'Can handle quiet talk' },
+    { value: 3, label: 'Moderate', desc: 'Average noise levels' },
+    { value: 4, label: 'Loud', desc: 'Can handle active room' },
+    { value: 5, label: 'Heavy', desc: 'Can sleep through anything' },
   ]
 
   const acOptions = [
-    { value: 'ac_cold', label: 'Cold AC', desc: 'AC running cold preferred', icon: '❄️' },
-    { value: 'fan_only', label: 'Fan only', desc: 'Prefer fan or natural breeze', icon: '🌀' },
-    { value: 'no_preference', label: 'No preference', desc: 'Either is perfectly fine', icon: '🍃' },
+    { value: 'ac_cold', label: 'Cold AC', desc: 'AC running cold preferred' },
+    { value: 'fan_only', label: 'Fan only', desc: 'Prefer fan or natural breeze' },
+    { value: 'no_preference', label: 'No preference', desc: 'Either is perfectly fine' },
   ]
 
   const religionOptions = [
-    { value: 'christian', label: 'Christian', icon: '⛪' },
-    { value: 'muslim', label: 'Muslim', icon: '🕌' },
-    { value: 'traditional', label: 'Traditional', icon: '⛩️' },
-    { value: 'other', label: 'Other', icon: '🕊️' },
-    { value: 'none', label: 'None', icon: '🤷' },
-    { value: 'prefer_not_to_say', label: 'Skip/private', icon: '🤐' },
+    { value: 'christian', label: 'Christian' },
+    { value: 'muslim', label: 'Muslim' },
+    { value: 'traditional', label: 'Traditional' },
+    { value: 'other', label: 'Other' },
+    { value: 'none', label: 'None' },
+    { value: 'prefer_not_to_say', label: 'Prefer not to say' },
   ]
 
   const religiosityOptions = [
-    { value: 'devout', label: 'Devout', desc: 'Faith shapes my daily routine', icon: '🔥' },
-    { value: 'moderate', label: 'Moderate', desc: 'Observe core habits/holidays', icon: '⚖️' },
-    { value: 'not_religious', label: 'Not religious', desc: 'Values are secular/non-practicing', icon: '🌊' },
+    { value: 'devout', label: 'Devout', desc: 'Faith shapes my daily routine' },
+    { value: 'moderate', label: 'Moderate', desc: 'Observe core habits/holidays' },
+    { value: 'not_religious', label: 'Not religious', desc: 'Values are secular/non-practicing' },
   ]
 
   const relationshipOptions = [
-    { value: 'single', label: 'Single', icon: '👤' },
-    { value: 'in_relationship', label: 'Relationship', icon: '💖' },
-    { value: 'married', label: 'Married', icon: '💍' },
+    { value: 'single', label: 'Single' },
+    { value: 'in_relationship', label: 'In a relationship' },
+    { value: 'married', label: 'Married' },
   ]
 
   const hobbyOptions = [
-    'Gaming 🎮', 'Reading 📚', 'Fitness 🏋️', 'Cooking 🍳', 'Football ⚽', 
-    'Music 🎵', 'Coding 💻', 'Art 🎨', 'Movies 🎬', 'Travel ✈️', 
+    'Gaming 🎮', 'Reading 📚', 'Fitness 🏋️', 'Cooking 🍳', 'Football ⚽',
+    'Music 🎵', 'Coding 💻', 'Art 🎨', 'Movies 🎬', 'Travel ✈️',
     'Photography 📷', 'Writing ✍️', 'Dancing 💃', 'Anime ⛩️'
   ]
 
@@ -487,7 +608,12 @@ function DetailsForm({
     })
   }
 
-  const surveyLabel = 'block text-[14px] font-semibold text-bd-ink'
+  // A failed booking is said next to the button that was pressed.
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [error])
+
   const datesChosen = !!form.check_in_date && form.check_out_date > form.check_in_date
   // The same quote the server charges (lib/pricing/rate-overrides.ts):
   // seasonal prices and discounts for the chosen dates.
@@ -541,458 +667,546 @@ function DetailsForm({
   const startDate = form.check_in_date || todayISO()
   const startOffer = offerOn(calendarPrice(calendar, startDate) ?? category.base_rate, category.id, startDate, overrides)
 
-  /* Phones: room, then the form, then the price summary and the button.
-     Wide screens: the form on the left; the room and a summary that stays
-     in view on the right. */
+  const roomMeta = roomMetaFor(category, businessType)
+  // A semester is billed as one unit whatever the check-out date
+  // (lib/bookings/stay-pricing.ts billableUnits), so its total is known
+  // as soon as the check-in date is.
+  const isSemester = category.rate_unit === 'semester'
+  const submitLabel = checkoutMode === 'online' ? 'Continue to payment' : 'Reserve room'
+  const loadingLabel = checkoutMode === 'online' ? 'Opening payment…' : 'Reserving…'
+  const showSurvey = roommate_matching_enabled && category.capacity > 1
+  const isHostel = businessType === 'hostel'
+
+  const submitContent = loading ? (
+    <><Spinner />{loadingLabel}</>
+  ) : (
+    <>{submitLabel}<ChevronRight className="h-4 w-4" aria-hidden="true" /></>
+  )
+
+  /* The usual price for the room, with today's offer. */
+  const roomPrice = (
+    <p className="text-[15px] text-bd-slate">
+      {startOffer.was !== null && (
+        <><s className="bd-num"><span className="sr-only">usually </span>{formatMoney(startOffer.was)}</s>{' '}</>
+      )}
+      <span className="bd-num font-semibold text-bd-ink">{formatMoney(startOffer.price)}</span>{' '}
+      {rateLabel(category.rate_unit)}
+    </p>
+  )
+
+  /* Phones: the room, the form, then the price summary; the total and the
+     button stay in a bar at the bottom of the screen. Wide screens: the
+     form on the left; the room, the summary and the button stay in view
+     on the right. */
   return (
     <form
       onSubmit={handleSubmit}
-      className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-10 lg:gap-y-5"
+      className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12"
     >
-      {/* Selected room summary */}
-      <div className="bd-panel p-5 lg:col-start-2 lg:row-start-1">
-        <p className="text-[13px] font-semibold text-bd-slate">Selected room</p>
-        <p className="mt-1 font-display text-[20px] font-bold leading-snug tracking-[-0.02em] text-bd-ink">{category.name}</p>
-        <p className="mt-0.5 text-[15px] tabular-nums text-bd-slate">
-          {startOffer.was !== null && (
-            <><s><span className="sr-only">usually </span>{formatGHS(startOffer.was)}</s>{' '}</>
-          )}
-          <span className="font-semibold text-bd-ink">{formatGHS(startOffer.price)}</span>{' '}
-          {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}
-        </p>
-        {startOffer.deal && <DealTag deal={startOffer.deal} className="mt-2" />}
-      </div>
-
-      <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-        {/* Stay dates */}
-        <Section legend="Stay dates">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="bk-check-in" className={LABEL}>Check-in date {REQUIRED}</label>
-              <input
-                id="bk-check-in"
-                type="date"
-                required
-                min={today}
-                value={form.check_in_date}
-                onChange={e => set('check_in_date', e.target.value)}
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label htmlFor="bk-check-out" className={LABEL}>Check-out date {REQUIRED}</label>
-              <input
-                id="bk-check-out"
-                type="date"
-                required
-                min={dayAfter(form.check_in_date || today)}
-                value={form.check_out_date}
-                onChange={e => set('check_out_date', e.target.value)}
-                className={FIELD}
-              />
-            </div>
+      <div className="min-w-0">
+        {/* The room, on phones (on wide screens it heads the summary) */}
+        <div className="mb-8 flex items-center justify-between gap-4 rounded-[20px] bg-bd-lilac px-4 py-3.5 lg:hidden">
+          <div className="min-w-0">
+            <p className="truncate font-display text-[17px] font-bold tracking-[-0.015em] text-bd-ink">{category.name}</p>
+            {roomPrice}
           </div>
-        </Section>
+          <button type="button" onClick={onBack} className="bd-btn-secondary bd-btn-sm prop-ring shrink-0">
+            Change
+          </button>
+        </div>
 
-        {/* Personal info */}
-        <Section legend="Your details">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="bk-first-name" className={LABEL}>First name {REQUIRED}</label>
-              <input
-                id="bk-first-name"
-                type="text"
-                required
-                maxLength={100}
-                autoComplete="given-name"
-                value={form.first_name}
-                onChange={e => set('first_name', e.target.value)}
-                placeholder="Kwame"
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label htmlFor="bk-last-name" className={LABEL}>Last name {REQUIRED}</label>
-              <input
-                id="bk-last-name"
-                type="text"
-                required
-                maxLength={100}
-                autoComplete="family-name"
-                value={form.last_name}
-                onChange={e => set('last_name', e.target.value)}
-                placeholder="Mensah"
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label htmlFor="bk-phone" className={LABEL}>Phone number {REQUIRED}</label>
-              <input
-                id="bk-phone"
-                type="tel"
-                required
-                minLength={9}
-                maxLength={20}
-                autoComplete="tel"
-                value={form.phone}
-                onChange={e => set('phone', e.target.value)}
-                placeholder="0244000000"
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label htmlFor="bk-email" className={LABEL}>Email address {OPTIONAL}</label>
-              <input
-                id="bk-email"
-                type="email"
-                maxLength={200}
-                autoComplete="email"
-                value={form.email}
-                onChange={e => set('email', e.target.value)}
-                placeholder="kwame@example.com"
-                className={FIELD}
-              />
-            </div>
-          </div>
-        </Section>
-
-        {/* Student info */}
-        <Section legend={<>Student info <span className="font-sans text-[14px] font-normal tracking-normal text-bd-slate">(optional)</span></>}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="bk-institution" className={LABEL}>Institution / University</label>
-              <input
-                id="bk-institution"
-                type="text"
-                maxLength={200}
-                value={form.institution}
-                onChange={e => set('institution', e.target.value)}
-                placeholder="University of Ghana"
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label htmlFor="bk-student-id" className={LABEL}>Student ID</label>
-              <input
-                id="bk-student-id"
-                type="text"
-                maxLength={50}
-                value={form.student_id}
-                onChange={e => set('student_id', e.target.value)}
-                placeholder="10123456"
-                className={FIELD}
-              />
-            </div>
-          </div>
-        </Section>
-
-        {/* Identification */}
-        <Section legend={<>Identification <span className="font-sans text-[14px] font-normal tracking-normal text-bd-slate">(optional)</span></>}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="bk-gender" className={LABEL}>Gender</label>
-              <select
-                id="bk-gender"
-                value={form.gender}
-                onChange={e => set('gender', e.target.value)}
-                className={FIELD}
-              >
-                <option value="">Select...</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="bk-dob" className={LABEL}>Date of birth</label>
-              <input
-                id="bk-dob"
-                type="date"
-                value={form.date_of_birth}
-                onChange={e => set('date_of_birth', e.target.value)}
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label htmlFor="bk-id-type" className={LABEL}>ID type</label>
-              <select
-                id="bk-id-type"
-                value={form.national_id_type}
-                onChange={e => set('national_id_type', e.target.value)}
-                className={FIELD}
-              >
-                <option value="">Select...</option>
-                <option value="ghana_card">Ghana Card</option>
-                <option value="passport">Passport</option>
-                <option value="voters_id">Voter&apos;s ID</option>
-                <option value="nhis">NHIS</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="bk-id-number" className={LABEL}>ID number</label>
-              <input
-                id="bk-id-number"
-                type="text"
-                maxLength={50}
-                value={form.national_id_number}
-                onChange={e => set('national_id_number', e.target.value)}
-                placeholder="GHA-XXXXXXXXX-X"
-                className={FIELD}
-              />
-            </div>
-          </div>
-        </Section>
-
-        {/* Roommate Matching Questionnaire (Optional) */}
-        {roommate_matching_enabled && category.capacity > 1 && (
-          <Section
-            legend={
-              <span className="flex items-start gap-2">
-                <UsersRound className="mt-0.5 h-5 w-5 shrink-0 text-bd-ink" aria-hidden="true" />
-                <span>
-                  Roommate matching survey{' '}
-                  <span className="font-sans text-[14px] font-normal tracking-normal text-bd-slate">(optional)</span>
-                </span>
-              </span>
-            }
-          >
-            <p className="text-[14px] leading-relaxed text-bd-slate">
-              Answer these optional lifestyle questions to help us place you in a room with compatible roommates.
-            </p>
-
-            <div className="mt-6 space-y-6">
-              {/* Cleanliness */}
-              <div className="space-y-2.5">
-                <label className={surveyLabel}>Cleanliness &amp; tidiness</label>
-                <CardSelector
-                  options={cleanlinessOptions}
-                  value={matchingProfile.cleanliness}
-                  onChange={val => setMatchingProfile(p => ({ ...p, cleanliness: val }))}
-                />
-              </div>
-
-              {/* Sleep Schedule */}
-              <div className="space-y-2.5">
-                <label className={surveyLabel}>Sleep schedule</label>
-                <CardSelector
-                  options={sleepOptions}
-                  value={matchingProfile.sleep_schedule}
-                  onChange={val => setMatchingProfile(p => ({ ...p, sleep_schedule: val as any }))}
-                />
-              </div>
-
-              {/* Study Preference */}
-              <div className="space-y-2.5">
-                <label className={surveyLabel}>Study preference</label>
-                <CardSelector
-                  options={studyOptions}
-                  value={matchingProfile.study_preference}
-                  onChange={val => setMatchingProfile(p => ({ ...p, study_preference: val as any }))}
-                />
-              </div>
-
-              {/* Guest Frequency */}
-              <div className="space-y-2.5">
-                <label className={surveyLabel}>Guest frequency</label>
-                <CardSelector
-                  options={guestOptions}
-                  value={matchingProfile.guest_frequency}
-                  onChange={val => setMatchingProfile(p => ({ ...p, guest_frequency: val as any }))}
-                />
-              </div>
-
-              {/* Noise Tolerance */}
-              <div className="space-y-2.5">
-                <label className={surveyLabel}>Noise tolerance</label>
-                <CardSelector
-                  options={noiseOptions}
-                  value={matchingProfile.noise_tolerance}
-                  onChange={val => setMatchingProfile(p => ({ ...p, noise_tolerance: val }))}
-                />
-              </div>
-
-              {/* AC & Air Preference */}
-              <div className="space-y-2.5">
-                <label className={surveyLabel}>Air conditioning preference</label>
-                <CardSelector
-                  options={acOptions}
-                  value={matchingProfile.ac_preference}
-                  onChange={val => setMatchingProfile(p => ({ ...p, ac_preference: val as any }))}
-                />
-              </div>
-
-              <div className="grid gap-6 border-t border-bd-ink/[0.08] pt-6 sm:grid-cols-2">
-                {/* Religion */}
-                <div className="space-y-2.5">
-                  <label className={surveyLabel}>Religion</label>
-                  <CompactSelector
-                    options={religionOptions}
-                    value={matchingProfile.religion}
-                    onChange={val => setMatchingProfile(p => ({ ...p, religion: val as any }))}
+        <p className="mb-6 text-[14px] text-bd-slate">Fields marked <span className="text-bd-danger" aria-hidden="true">*</span><span className="sr-only">with an asterisk</span> are required.</p>
+        <div className="space-y-8">
+          <Section title="Your stay">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <div className="min-w-0">
+                <label htmlFor="bk-check-in" className={LABEL}>Check-in {REQUIRED}</label>
+                <div className="relative">
+                  <DatePicker
+                    id="bk-check-in"
+                    required
+                    min={today}
+                    value={form.check_in_date}
+                    onValueChange={v => set('check_in_date', v)}
+                    placeholder="Add date"
+                    className={DATE_FIELD}
                   />
-                </div>
-
-                {/* Relationship Status */}
-                <div className="space-y-2.5">
-                  <label className={surveyLabel}>Relationship/marital status</label>
-                  <CompactSelector
-                    options={relationshipOptions}
-                    value={matchingProfile.relationship_status}
-                    onChange={val => setMatchingProfile(p => ({ ...p, relationship_status: val as any }))}
-                  />
+                  <DateRule value={form.check_in_date} min={today} />
                 </div>
               </div>
-
-              {/* Religiosity Level */}
-              {matchingProfile.religion && matchingProfile.religion !== 'none' && matchingProfile.religion !== 'prefer_not_to_say' && (
-                <div className="space-y-2.5 border-t border-bd-ink/[0.08] pt-6">
-                  <label className={surveyLabel}>Level of religiosity</label>
-                  <CardSelector
-                    options={religiosityOptions}
-                    value={matchingProfile.religiosity_level}
-                    onChange={val => setMatchingProfile(p => ({ ...p, religiosity_level: val as any }))}
+              <div className="min-w-0">
+                <label htmlFor="bk-check-out" className={LABEL}>Check-out {REQUIRED}</label>
+                <div className="relative">
+                  <DatePicker
+                    id="bk-check-out"
+                    required
+                    min={dayAfter(form.check_in_date || today)}
+                    value={form.check_out_date}
+                    onValueChange={v => set('check_out_date', v)}
+                    placeholder="Add date"
+                    className={DATE_FIELD}
                   />
+                  <DateRule value={form.check_out_date} min={dayAfter(form.check_in_date || today)} />
                 </div>
-              )}
+              </div>
+            </div>
+            {isSemester && !unavailable && (
+              <p className="mt-3 text-[14px] leading-snug text-bd-slate">
+                The price is for one semester. A semester runs about 4 months; pick your move-out date.
+              </p>
+            )}
+            {unavailable && (
+              <p role="status" className="mt-3 flex items-start gap-2 rounded-2xl bg-bd-peach-100 px-4 py-3 text-[14px] leading-snug text-bd-ink">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {unavailable}
+              </p>
+            )}
+          </Section>
 
-              {/* Hobbies */}
-              <div className="space-y-2.5 border-t border-bd-ink/[0.08] pt-6">
-                <label className={surveyLabel}>Hobbies &amp; interests (select multiple)</label>
-                <div className="flex flex-wrap gap-2">
-                  {hobbyOptions.map(hobby => {
-                    const isSelected = matchingProfile.hobbies?.includes(hobby)
-                    return (
-                      <button
-                        key={hobby}
-                        type="button"
-                        aria-pressed={!!isSelected}
-                        onClick={() => toggleHobby(hobby)}
-                        className={`bd-chip bd-focus h-11 px-4 ${isSelected ? 'bd-chip-on' : ''}`}
-                      >
-                        {hobby}
-                      </button>
-                    )
-                  })}
-                </div>
+          <div className="border-t border-bd-ink/[0.08]" />
+
+          <Section title="Who's staying" description="The property uses these to hold your room and reach you.">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <div className="min-w-0">
+                <label htmlFor="bk-first-name" className={LABEL}>First name {REQUIRED}</label>
+                <input
+                  id="bk-first-name"
+                  type="text"
+                  required
+                  maxLength={100}
+                  autoComplete="given-name"
+                  value={form.first_name}
+                  onChange={e => set('first_name', e.target.value)}
+                  placeholder="e.g. Kwame"
+                  className={FIELD}
+                />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="bk-last-name" className={LABEL}>Last name {REQUIRED}</label>
+                <input
+                  id="bk-last-name"
+                  type="text"
+                  required
+                  maxLength={100}
+                  autoComplete="family-name"
+                  value={form.last_name}
+                  onChange={e => set('last_name', e.target.value)}
+                  placeholder="e.g. Mensah"
+                  className={FIELD}
+                />
+              </div>
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <label htmlFor="bk-phone" className={LABEL}>Phone number {REQUIRED}</label>
+                <input
+                  id="bk-phone"
+                  type="tel"
+                  required
+                  minLength={9}
+                  maxLength={20}
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={e => set('phone', e.target.value)}
+                  placeholder="e.g. 024 400 0000"
+                  className={FIELD}
+                />
+              </div>
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <label htmlFor="bk-email" className={LABEL}>Email {OPTIONAL}</label>
+                <input
+                  id="bk-email"
+                  type="email"
+                  maxLength={200}
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={e => set('email', e.target.value)}
+                  placeholder="e.g. kwame@example.com"
+                  className={FIELD}
+                />
               </div>
             </div>
           </Section>
-        )}
 
-        {/* Notes */}
-        <div>
-          <label htmlFor="bk-notes" className={LABEL}>Additional notes {OPTIONAL}</label>
-          <textarea
-            id="bk-notes"
-            maxLength={500}
-            rows={3}
-            value={form.notes}
-            onChange={e => set('notes', e.target.value)}
-            placeholder="Any special requests or information…"
-            className="bd-input resize-none"
-          />
+          {/* Optional parts, folded so the required fields come first */}
+          <div className="border-t border-bd-ink/10">
+            <OptionalPart
+              title="Student details"
+              hint="Your university and student ID"
+              icon={GraduationCap}
+              defaultOpen={isHostel}
+            >
+              <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+                <div className="min-w-0">
+                  <label htmlFor="bk-institution" className={LABEL}>Institution or university</label>
+                  <input
+                    id="bk-institution"
+                    type="text"
+                    maxLength={200}
+                    value={form.institution}
+                    onChange={e => set('institution', e.target.value)}
+                    placeholder="e.g. University of Ghana"
+                    className={FIELD}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="bk-student-id" className={LABEL}>Student ID</label>
+                  <input
+                    id="bk-student-id"
+                    type="text"
+                    maxLength={50}
+                    value={form.student_id}
+                    onChange={e => set('student_id', e.target.value)}
+                    placeholder="e.g. 10123456"
+                    className={FIELD}
+                  />
+                </div>
+              </div>
+            </OptionalPart>
+
+            <OptionalPart
+              title="Identification"
+              hint="Gender, date of birth and an ID, to speed up check-in"
+              icon={IdCard}
+            >
+              <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+                <div className="min-w-0">
+                  <label htmlFor="bk-gender" className={LABEL}>Gender</label>
+                  <select
+                    id="bk-gender"
+                    value={form.gender}
+                    onChange={e => set('gender', e.target.value)}
+                    className={SELECT}
+                  >
+                    <option value="">Select…</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="prefer_not_to_say">Prefer not to say</option>
+                  </select>
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="bk-dob" className={LABEL}>Date of birth</label>
+                  <input
+                    id="bk-dob"
+                    type="date"
+                    value={form.date_of_birth}
+                    onChange={e => set('date_of_birth', e.target.value)}
+                    className={FIELD}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="bk-id-type" className={LABEL}>ID type</label>
+                  <select
+                    id="bk-id-type"
+                    value={form.national_id_type}
+                    onChange={e => set('national_id_type', e.target.value)}
+                    className={SELECT}
+                  >
+                    <option value="">Select…</option>
+                    <option value="ghana_card">Ghana Card</option>
+                    <option value="passport">Passport</option>
+                    <option value="voters_id">Voter&apos;s ID</option>
+                    <option value="nhis">NHIS</option>
+                  </select>
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="bk-id-number" className={LABEL}>ID number</label>
+                  <input
+                    id="bk-id-number"
+                    type="text"
+                    maxLength={50}
+                    value={form.national_id_number}
+                    onChange={e => set('national_id_number', e.target.value)}
+                    placeholder="e.g. GHA-123456789-0"
+                    className={FIELD}
+                  />
+                </div>
+              </div>
+            </OptionalPart>
+
+            {showSurvey && (
+              <OptionalPart
+                title="Help us match you with a roommate"
+                hint="A few questions about sleep, study and noise"
+                icon={UsersRound}
+              >
+                <div className="space-y-6">
+                  <Question id="mq-clean" label="Cleanliness and tidiness">
+                    <CardSelector
+                      labelId="mq-clean"
+                      options={cleanlinessOptions}
+                      value={matchingProfile.cleanliness}
+                      onChange={val => setMatchingProfile(p => ({ ...p, cleanliness: val }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-sleep" label="Sleep schedule">
+                    <CardSelector
+                      labelId="mq-sleep"
+                      options={sleepOptions}
+                      value={matchingProfile.sleep_schedule}
+                      onChange={val => setMatchingProfile(p => ({ ...p, sleep_schedule: val as any }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-study" label="Studying">
+                    <CardSelector
+                      labelId="mq-study"
+                      options={studyOptions}
+                      value={matchingProfile.study_preference}
+                      onChange={val => setMatchingProfile(p => ({ ...p, study_preference: val as any }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-guests" label="Guests in the room">
+                    <CardSelector
+                      labelId="mq-guests"
+                      options={guestOptions}
+                      value={matchingProfile.guest_frequency}
+                      onChange={val => setMatchingProfile(p => ({ ...p, guest_frequency: val as any }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-noise" label="Noise you can sleep through">
+                    <CardSelector
+                      labelId="mq-noise"
+                      options={noiseOptions}
+                      value={matchingProfile.noise_tolerance}
+                      onChange={val => setMatchingProfile(p => ({ ...p, noise_tolerance: val }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-ac" label="Air conditioning">
+                    <CardSelector
+                      labelId="mq-ac"
+                      options={acOptions}
+                      value={matchingProfile.ac_preference}
+                      onChange={val => setMatchingProfile(p => ({ ...p, ac_preference: val as any }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-religion" label="Religion" divided>
+                    <CompactSelector
+                      labelId="mq-religion"
+                      options={religionOptions}
+                      value={matchingProfile.religion}
+                      onChange={val => setMatchingProfile(p => ({ ...p, religion: val as any }))}
+                    />
+                  </Question>
+
+                  {matchingProfile.religion && matchingProfile.religion !== 'none' && matchingProfile.religion !== 'prefer_not_to_say' && (
+                    <Question id="mq-religiosity" label="How religious are you?">
+                      <CardSelector
+                        labelId="mq-religiosity"
+                        options={religiosityOptions}
+                        value={matchingProfile.religiosity_level}
+                        onChange={val => setMatchingProfile(p => ({ ...p, religiosity_level: val as any }))}
+                      />
+                    </Question>
+                  )}
+
+                  <Question id="mq-relationship" label="Relationship status">
+                    <CompactSelector
+                      labelId="mq-relationship"
+                      options={relationshipOptions}
+                      value={matchingProfile.relationship_status}
+                      onChange={val => setMatchingProfile(p => ({ ...p, relationship_status: val as any }))}
+                    />
+                  </Question>
+
+                  <Question id="mq-hobbies" label="Hobbies and interests (choose any)" divided>
+                    <div role="group" aria-labelledby="mq-hobbies" className="flex flex-wrap gap-2">
+                      {hobbyOptions.map(hobby => {
+                        const isSelected = matchingProfile.hobbies?.includes(hobby)
+                        return (
+                          <button
+                            key={hobby}
+                            type="button"
+                            aria-pressed={!!isSelected}
+                            onClick={() => toggleHobby(hobby)}
+                            className={`${CHIP} ${isSelected ? CHIP_ON : 'bg-white ring-1 ring-inset ring-bd-ink/15 hover:bg-bd-lilac'}`}
+                          >
+                            {isSelected && <Check className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />}
+                            {hobbyLabel(hobby)}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Question>
+                </div>
+              </OptionalPart>
+            )}
+
+            <OptionalPart
+              title="A note for the property"
+              hint="Arrival time, special requests or anything else"
+              icon={MessageSquareText}
+            >
+              <label htmlFor="bk-notes" className="sr-only">Note for the property</label>
+              <textarea
+                id="bk-notes"
+                maxLength={500}
+                rows={3}
+                value={form.notes}
+                onChange={e => set('notes', e.target.value)}
+                placeholder="e.g. Arriving around 6 pm"
+                className="bd-input resize-none focus:ring-prop-text"
+              />
+            </OptionalPart>
+          </div>
         </div>
       </div>
 
-      {/* Price summary and actions — stays in view on wide screens */}
-      <div className="bd-card self-start p-5 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
-        <h3 className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">Price summary</h3>
-        <div className="mt-3 text-[15px] tabular-nums" aria-live="polite">
-          {quote ? (
-            <dl className="space-y-2">
-              {quote.discount > 0 ? (
-                <>
-                  <div className="flex items-baseline justify-between gap-3 text-bd-slate">
-                    <dt>{unitCount(units, category.rate_unit)}{unitPrice !== null ? <> × {formatGHS(unitPrice)}</> : ', price varies by night'}</dt>
-                    <dd>{formatGHS(quote.baseTotal)}</dd>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-3 text-bd-peach-700">
-                    <dt className="min-w-0">{quote.applied.map((o) => o.name).join(', ') || 'Special offer'}</dt>
-                    <dd className="shrink-0">−{formatGHS(quote.discount)}</dd>
-                  </div>
-                </>
-              ) : quote.total !== quote.baseTotal ? (
-                <div className="flex items-baseline justify-between gap-3 text-bd-slate">
-                  <dt className="min-w-0">
-                    {unitCount(units, category.rate_unit)}, {quote.applied.map((o) => o.name).join(', ')} price
-                  </dt>
-                  <dd className="shrink-0">{formatGHS(quote.total)}</dd>
-                </div>
-              ) : (
-                <div className="flex items-baseline justify-between gap-3 text-bd-slate">
-                  <dt>{unitCount(units, category.rate_unit)}{unitPrice !== null ? <> × {formatGHS(unitPrice)}</> : ', price varies by night'}</dt>
-                  <dd>{formatGHS(quote.baseTotal)}</dd>
-                </div>
-              )}
-              <div className="flex items-baseline justify-between gap-3 border-t border-bd-ink/[0.08] pt-3">
-                <dt className="font-semibold text-bd-ink">Total</dt>
-                <dd className="font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">
-                  {formatGHS(quote.total)}
+      {/* Your booking — stays in view on wide screens */}
+      <aside aria-label="Your booking" className="min-w-0 self-start lg:sticky lg:top-24">
+        <div className="bd-card bd-float overflow-hidden">
+          {/* The room (wide screens; phones show it above the form) */}
+          <div className="hidden items-start gap-4 border-b border-bd-ink/[0.08] p-6 lg:flex">
+            {category.image_urls[0] && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={category.image_urls[0]} alt="" className="h-16 w-16 shrink-0 rounded-xl bg-bd-lilac object-cover" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[18px] font-bold leading-snug tracking-[-0.015em] text-bd-ink">{category.name}</p>
+              <p className="mt-0.5 text-[14px] text-bd-slate">{roomMeta}</p>
+              <div className="mt-1.5">{roomPrice}</div>
+              {startOffer.deal && <DealTag deal={startOffer.deal} className="mt-2" />}
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6">
+            <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-bd-ink">Price summary</h3>
+            <dl className="mt-3 space-y-2 text-[15px]">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-bd-slate">Dates</dt>
+                <dd className="text-right text-bd-ink">
+                  {datesChosen ? formatDateRange(form.check_in_date, form.check_out_date) : form.check_in_date ? `From ${formatDate(form.check_in_date)}` : 'Not chosen yet'}
                 </dd>
               </div>
             </dl>
-          ) : unavailable ? (
-            <p className="text-bd-ink">{unavailable}</p>
-          ) : (
-            <p className="text-bd-slate">
-              {formatGHS(startOffer.price)} {RATE_LABEL[category.rate_unit] ?? `/ ${category.rate_unit}`}. Choose your check-out date to see the total.
-            </p>
-          )}
-        </div>
+            <div className="mt-2 text-[15px]" aria-live="polite">
+              {quote ? (
+                <dl className="space-y-2">
+                  {quote.discount > 0 ? (
+                    <>
+                      <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                        <dt>{unitCount(units, category.rate_unit)}{unitPrice !== null ? <> × {formatMoney(unitPrice)}</> : ', price varies by night'}</dt>
+                        <dd className="bd-num shrink-0">{formatMoney(quote.baseTotal)}</dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-3 text-bd-peach-700">
+                        <dt className="min-w-0">{quote.applied.map((o) => o.name).join(', ') || 'Special offer'}</dt>
+                        <dd className="bd-num shrink-0">{formatMoney(-quote.discount)}</dd>
+                      </div>
+                    </>
+                  ) : quote.total !== quote.baseTotal ? (
+                    <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                      <dt className="min-w-0">
+                        {unitCount(units, category.rate_unit)}, {quote.applied.map((o) => o.name).join(', ')} price
+                      </dt>
+                      <dd className="bd-num shrink-0">{formatMoney(quote.total)}</dd>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                      <dt>{unitCount(units, category.rate_unit)}{unitPrice !== null ? <> × {formatMoney(unitPrice)}</> : ', price varies by night'}</dt>
+                      <dd className="bd-num shrink-0">{formatMoney(quote.baseTotal)}</dd>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between gap-3 border-t border-bd-ink/[0.08] pt-3">
+                    <dt className="font-semibold text-bd-ink">Total</dt>
+                    <dd className="bd-num font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">
+                      {formatMoney(quote.total)}
+                    </dd>
+                  </div>
+                </dl>
+              ) : unavailable ? (
+                <p className="text-bd-ink">{unavailable}</p>
+              ) : isSemester ? (
+                <dl className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-3 text-bd-slate">
+                    <dt>1 semester</dt>
+                    <dd className="bd-num shrink-0">{formatMoney(startOffer.price)}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 border-t border-bd-ink/[0.08] pt-3">
+                    <dt className="font-semibold text-bd-ink">Total</dt>
+                    <dd className="bd-num font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">{formatMoney(startOffer.price)}</dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-bd-slate">
+                  Choose your check-out date to see the total.
+                </p>
+              )}
+            </div>
 
-        {/* How they'll pay — said before they book, so nothing surprises them */}
-        <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-bd-lilac px-4 py-3 text-[14px] leading-snug text-bd-ink">
-          {checkoutMode === 'online' ? (
-            <>
-              <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" aria-hidden="true" />
-              <p>
-                <span className="font-semibold">Pay online to confirm.</span>{' '}
-                Next you&apos;ll go to Paystack&apos;s secure page to pay with Mobile Money, card or bank.
-              </p>
-            </>
-          ) : (
-            <>
-              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" aria-hidden="true" />
-              <p>
-                <span className="font-semibold">Pay at the property.</span>{' '}
-                Nothing to pay now: your room is reserved and you pay when you arrive.
-              </p>
-            </>
-          )}
-        </div>
+            {/* How they'll pay — said before they book, so nothing surprises them */}
+            <div className="mt-5 flex items-start gap-3 rounded-2xl bg-bd-lilac px-4 py-3.5 text-[14px] leading-snug text-bd-ink">
+              {checkoutMode === 'online' ? (
+                <>
+                  <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-prop-text" aria-hidden="true" />
+                  <p>
+                    <span className="font-semibold">Pay online to confirm.</span>{' '}
+                    Next you&apos;ll pay on Paystack&apos;s secure page with Mobile Money, card or bank transfer. We hold your room for 30 minutes while you pay.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-prop-text" aria-hidden="true" />
+                  <p>
+                    <span className="font-semibold">Pay at the property.</span>{' '}
+                    Nothing to pay now: your booking is confirmed straight away and you pay when you arrive.
+                  </p>
+                </>
+              )}
+            </div>
 
-        {/* Actions */}
-        <div className="mt-5 flex gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="bd-btn-secondary bd-focus shrink-0 px-5"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Back
-          </button>
-          <button
-            type="submit"
-            disabled={loading || !!unavailable}
-            className="bd-btn-primary bd-focus flex-1 px-5"
-          >
-            {loading ? (
-              <>
-                <svg className="h-4 w-4 animate-spin motion-reduce:animate-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                </svg>
-                {checkoutMode === 'online' ? 'Opening payment…' : 'Reserving…'}
-              </>
-            ) : (
-              <>
-                {checkoutMode === 'online' ? 'Continue to payment' : 'Reserve room'}
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </>
+            {error && (
+              <div ref={errorRef} role="alert" className="mt-4 flex items-start gap-2 rounded-2xl bg-bd-danger/[0.07] px-4 py-3 text-[14px] leading-snug text-bd-danger">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {error}
+              </div>
             )}
-          </button>
+
+            {/* Actions: here on wide screens (and in the booking widget) */}
+            <div className={`mt-5 flex-col gap-2 ${embedded ? 'flex' : 'hidden lg:flex'}`}>
+              <button type="submit" disabled={loading || !!unavailable} className={`${PRIMARY} w-full whitespace-nowrap`}>
+                {submitContent}
+              </button>
+              {unavailable && !loading && (
+                <p className="text-center text-[14px] text-bd-slate">Pick other dates or another room to continue.</p>
+              )}
+              <button type="button" onClick={onBack} className="prop-ring inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-[14px] font-semibold text-bd-slate transition-colors hover:text-bd-ink">
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                Choose a different room
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      </aside>
+
+      {/* Phones: the total and the button stay at the bottom of the screen */}
+      {!embedded && (
+        <>
+          <div className="h-16 lg:hidden" aria-hidden="true" />
+          <div className="bd-mobile-bar lg:hidden" data-sticky-footer>
+            <div className="min-w-0 flex-1">
+              {quote || (isSemester && !unavailable) ? (
+                <>
+                  <p className="truncate text-[13px] text-bd-slate">Total · {quote ? unitCount(units, category.rate_unit) : '1 semester'}</p>
+                  <p className="bd-num truncate text-[18px] font-bold leading-tight text-bd-ink">{formatMoney(quote ? quote.total : startOffer.price)}</p>
+                </>
+              ) : (
+                <>
+                  <p className="truncate text-[13px] text-bd-slate">{unavailable ? 'Not available' : `Price per ${category.rate_unit}`}</p>
+                  <p className="bd-num truncate text-[17px] font-bold leading-tight text-bd-ink">
+                    {formatMoney(startOffer.price)}
+                  </p>
+                </>
+              )}
+            </div>
+            <button type="submit" disabled={loading || !!unavailable} className={`${PRIMARY} shrink-0 whitespace-nowrap px-4 sm:px-6`}>
+              {submitContent}
+            </button>
+          </div>
+        </>
+      )}
     </form>
   )
 }
@@ -1030,6 +1244,7 @@ export function Confirmation({
   tenantName,
   hostelPhone,
   embedded = false,
+  headingId,
 }: {
   result: BookingResult
   tenantName: string
@@ -1037,8 +1252,11 @@ export function Confirmation({
   embedded?: boolean
   /** The property's phone, if it has one. */
   hostelPhone: string | null
+  /** id for the heading, so the booking section can be labelled by it. */
+  headingId?: string
 }) {
-  function formatDate(d: string) {
+  // The date as written in the WhatsApp message (unchanged).
+  function messageDate(d: string) {
     return new Date(d + 'T00:00:00').toLocaleDateString('en-GH', {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
     })
@@ -1048,163 +1266,160 @@ export function Confirmation({
   // share sheet opens so the guest can send the details wherever they like.
   const waNumber = hostelPhone ? hostelPhone.replace(/\D/g, '').replace(/^0/, '233') : ''
   const waText = encodeURIComponent(
-    `Hi! I just made a booking at ${tenantName}.\nBooking ref: ${result.booking_ref}\nRoom: ${result.room_type}\nCheck-in: ${formatDate(result.check_in_date)}`
+    `Hi! I just made a booking at ${tenantName}.\nBooking ref: ${result.booking_ref}\nRoom: ${result.room_type}\nCheck-in: ${messageDate(result.check_in_date)}`
   )
 
   const canPayOnline = !!result.payment?.authorization_url
+  const confirmed = result.pay_at_hostel
 
   return (
     <div className="mx-auto max-w-xl">
       <div className="text-center">
-        {/* Success icon */}
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-bd-violet-50">
-          <Check className="h-8 w-8 text-bd-violet" strokeWidth={2.4} aria-hidden="true" />
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-prop-soft">
+          {confirmed || !canPayOnline
+            ? <Check className="h-7 w-7 text-prop-text" strokeWidth={2.4} aria-hidden="true" />
+            : <CreditCard className="h-7 w-7 text-prop-text" strokeWidth={2} aria-hidden="true" />}
         </div>
 
-        <h2 className="mt-5 font-display text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[32px]">
-          {result.pay_at_hostel ? 'Reservation confirmed' : 'Booking received'}
+        <h2 id={headingId} className="mt-5 font-display text-[28px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[34px]">
+          {confirmed ? 'Reservation confirmed' : 'Booking received'}
         </h2>
-        <p className="mx-auto mt-2 max-w-md text-[16px] leading-relaxed text-bd-slate">
-          {result.pay_at_hostel
+        <p className="mx-auto mt-2.5 max-w-md text-[16px] leading-relaxed text-bd-slate [text-wrap:pretty]">
+          {confirmed
             ? result.online_payment_failed
               ? 'Online payment isn\'t available right now, so your room is reserved and you pay when you arrive.'
-              : 'Your room is reserved — pay in person when you arrive.'
+              : 'Your booking is confirmed; pay in person when you arrive.'
             : canPayOnline
-              ? 'Complete payment now to confirm your room. We accept Mobile Money, Card and Bank Transfer.'
-              : 'The hostel will contact you to arrange payment and check-in.'}
+              ? 'Waiting for payment. Your room is held for 30 minutes; pay now with Mobile Money, card or bank transfer to confirm it.'
+              : 'Waiting for payment. Call or message the property to arrange how to pay.'}
         </p>
       </div>
 
-      {/* Booking card */}
-      <div className="bd-card mt-7 overflow-hidden text-left">
-        <div className="bg-bd-lilac px-5 py-4 sm:px-6">
-          <p className="text-[13px] font-semibold text-bd-slate">Booking reference</p>
-          <p className="mt-0.5 break-all font-display text-[26px] font-bold tracking-[0.02em] text-bd-ink">{result.booking_ref}</p>
+      {/* The receipt */}
+      <div className="bd-card mt-8 overflow-hidden text-left">
+        <div className="flex flex-col-reverse items-start gap-3 border-b border-dashed border-bd-ink/15 px-5 py-5 sm:flex-row sm:justify-between sm:gap-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-bd-slate">Booking reference</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="font-display text-[24px] font-bold tracking-[0.01em] text-bd-ink [overflow-wrap:anywhere]">{result.booking_ref}</p>
+              <CopyRef value={result.booking_ref} />
+            </div>
+          </div>
+          <span className={`bd-badge bd-badge-md shrink-0 sm:mt-1 ${confirmed ? 'bd-badge-success' : 'bd-badge-peach'}`}>
+            {confirmed ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Clock className="h-3.5 w-3.5" aria-hidden="true" />}
+            {confirmed ? 'Confirmed' : 'Waiting for payment'}
+          </span>
         </div>
-        <dl className="divide-y divide-bd-ink/[0.08] px-5 text-[15px] sm:px-6">
-          <Row label="Room type" value={result.room_type} />
-          <Row label="Check-in" value={formatDate(result.check_in_date)} />
-          <Row label="Check-out" value={formatDate(result.check_out_date)} />
+        <dl className="divide-y divide-bd-ink/[0.06] px-5 text-[15px] sm:px-6">
+          <Row label="Property" value={tenantName} />
+          <Row label="Room" value={result.room_type} />
+          <Row label="Check-in" value={formatDate(result.check_in_date, 'long')} />
+          <Row label="Check-out" value={formatDate(result.check_out_date, 'long')} />
           <Row
             label="Rate"
-            value={`${formatGHS(result.rate ?? result.amount)} ${RATE_LABEL[result.rate_unit] ?? `/ ${result.rate_unit}`}`}
+            value={`${formatMoney(result.rate ?? result.amount)} ${rateLabel(result.rate_unit)}`}
+            money
           />
           {result.was_amount != null && result.was_amount > result.amount && (
             <Row
               label={result.offer_name || 'Special offer'}
-              value={`−${formatGHS(result.was_amount - result.amount)}`}
+              value={formatMoney(-(result.was_amount - result.amount))}
+              money
             />
           )}
-          <Row
-            label="Total due"
-            value={`${formatGHS(result.amount)}${result.units ? ` (${unitCount(result.units, result.rate_unit)})` : ''}`}
-            bold
-          />
-          <Row
-            label="Status"
-            value={result.pay_at_hostel ? 'Confirmed' : 'Pending payment'}
-            pill
-            pillColor={result.pay_at_hostel ? 'bg-bd-success/10 text-bd-success' : 'bg-bd-peach-100 text-bd-ink'}
-          />
         </dl>
+        <div className="flex items-baseline justify-between gap-4 bg-bd-lilac/60 px-5 py-4 sm:px-6">
+          <p className="font-semibold text-bd-ink">
+            Total due
+            {result.units ? <span className="block text-[14px] font-normal text-bd-slate">{unitCount(result.units, result.rate_unit)}</span> : null}
+          </p>
+          <p className="bd-num font-display text-[22px] font-bold tracking-[-0.02em] text-bd-ink">{formatMoney(result.amount)}</p>
+        </div>
       </div>
 
-      {/* Online payment CTA */}
+      {/* Online payment */}
       {canPayOnline && (
         <a
           href={result.payment!.authorization_url}
           target={embedded ? '_top' : undefined}
-          className="bd-btn-primary bd-focus mt-6 w-full text-[16px]"
+          className={`${PRIMARY} mt-6 w-full text-[16px]`}
         >
-          Pay {formatGHS(result.payment!.amount)} now
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          <Lock className="h-4 w-4" aria-hidden="true" />
+          Pay {formatMoney(result.payment!.amount)} now
         </a>
       )}
 
-      {/* Actions */}
-      <div className={`flex flex-col gap-3 sm:flex-row ${canPayOnline ? 'mt-3' : 'mt-6'}`}>
+      {/* Reach the property */}
+      <div className={`grid gap-3 ${canPayOnline ? 'mt-3' : 'mt-6'}`}>
         <a
           href={`https://wa.me/${waNumber}?text=${waText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="bd-btn-secondary bd-focus flex-1"
+          className={`${SECONDARY} min-w-0 py-2.5`}
         >
-          <Share2 className="h-4 w-4" aria-hidden="true" />
-          {waNumber ? `Message ${tenantName} on WhatsApp` : 'Share via WhatsApp'}
+          <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">{waNumber ? `Message ${tenantName} on WhatsApp` : 'Share via WhatsApp'}</span>
         </a>
         {hostelPhone && (
           <a
             href={`tel:${hostelPhone.replace(/[^\d+]/g, '')}`}
-            className="bd-btn-soft bd-focus flex-1"
+            className={`${SECONDARY} min-w-0 py-2.5`}
           >
-            <Phone className="h-4 w-4" aria-hidden="true" />
-            Call {tenantName}
+            <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">Call {tenantName}</span>
           </a>
         )}
       </div>
 
-      <p className="mt-6 rounded-2xl bg-bd-lilac px-4 py-3 text-center text-[14px] leading-relaxed text-bd-slate">
-        Save your booking reference <strong className="font-semibold text-bd-ink">{result.booking_ref}</strong> — you&apos;ll need it at check-in.
+      <p className="mt-6 text-center text-[14px] leading-relaxed text-bd-slate">
+        Keep your booking reference <strong className="font-semibold text-bd-ink">{result.booking_ref}</strong>. Quote it whenever you contact {tenantName}.
       </p>
     </div>
   )
 }
 
-function Row({
-  label,
-  value,
-  bold,
-  pill,
-  pillColor,
-}: {
-  label: string
-  value: string
-  bold?: boolean
-  pill?: boolean
-  pillColor?: string
-}) {
+/* Copies the booking reference; says so for a moment, and to screen readers. */
+function CopyRef({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
+    <button
+      type="button"
+      onClick={() => { navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => {}) }}
+      className="prop-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-prop-text transition-colors hover:bg-prop-soft"
+    >
+      {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+      <span className="sr-only"> booking reference</span>
+    </button>
+  )
+}
+
+function Row({ label, value, money = false }: { label: string; value: string; money?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-3">
       <dt className="shrink-0 text-bd-slate">{label}</dt>
-      {pill ? (
-        <dd className={`rounded-full px-3 py-1 text-[13px] font-semibold ${pillColor}`}>{value}</dd>
-      ) : (
-        <dd className={`text-right tabular-nums ${bold ? 'font-bold text-bd-ink' : 'text-bd-ink'}`}>{value}</dd>
-      )}
+      <dd className={`min-w-0 text-right text-bd-ink ${money ? 'bd-num' : ''}`}>{value}</dd>
     </div>
   )
 }
 
-/* ── Progress indicator ────────────────────────────────────────────────── */
-
-function Steps({ current }: { current: number }) {
-  const steps = ['Choose room', 'Your details', 'Confirmation']
-  return (
-    <ol className="mb-8 grid grid-cols-3 gap-2 sm:gap-3" aria-label="Booking progress">
-      {steps.map((label, i) => {
-        const idx = i + 1
-        const reached = idx <= current
-        const isCurrent = idx === current
-        return (
-          <li key={idx} aria-current={isCurrent ? 'step' : undefined}>
-            <div className={`h-1.5 rounded-full ${reached ? 'bg-bd-violet' : 'bg-bd-ink/10'}`} />
-            <p className={`mt-2.5 flex items-center gap-1.5 text-[13px] sm:text-[14px] ${isCurrent ? 'font-semibold text-bd-ink' : 'text-bd-slate'}`}>
-              {idx < current && <Check className="h-3.5 w-3.5 shrink-0 text-bd-violet" strokeWidth={2.6} aria-hidden="true" />}
-              <span className="hidden sm:inline">Step {idx}: </span>{label}
-            </p>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-/* Calm notices: a word and a tint, never colour alone (DESIGN.md §6). */
-const NOTICE = 'mb-6 rounded-2xl px-4 py-3.5 text-[15px] leading-relaxed'
+/* Calm notices: a word, an icon and a tint, never colour alone (DESIGN.md §6). */
+const NOTICE = 'mb-6 flex items-start gap-2.5 rounded-2xl px-4 py-3.5 text-[15px] leading-relaxed'
 
 /* ── Main component ────────────────────────────────────────────────────── */
 
-export function BookingFlow({ categories, tenant, initialCategoryId, embedded = false }: BookingFlowProps) {
+export function BookingFlow({
+  categories,
+  tenant,
+  initialCategoryId,
+  embedded = false,
+  headingClassName = 'font-display text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-bd-ink sm:text-[32px]',
+}: BookingFlowProps & { headingClassName?: string }) {
   const initialCategory = preselectedCategory(categories, initialCategoryId)
   const [step, setStep] = useState<1 | 2 | 3>(initialCategory ? 2 : 1)
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(initialCategory)
@@ -1268,7 +1483,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
           : null
         const msg = typeof json.error === 'string'
           ? json.error
-          : fieldMsg ?? 'Booking failed. Please try again or contact the hostel.'
+          : fieldMsg ?? 'Booking failed. Please try again or contact the property.'
         setError(msg)
         return
       }
@@ -1302,34 +1517,58 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
   // the room picker, so nobody thinks they still have to book.
   const paidAndDone = payStatus === 'success' || payStatus === 'resolution'
 
+  const title = paidAndDone ? 'Your booking' : step === 1 ? 'Choose a room' : step === 2 ? 'Your details' : null
+  const lead = paidAndDone
+    ? null
+    : step === 1
+      ? <>Prices are in Ghana cedis and show how each room is billed. You book and pay {tenant.name} directly.</>
+      : step === 2 && selectedCategory
+        ? <>Only your dates, name and phone number are needed to book.</>
+        : null
+
   return (
     <div>
-      {!paidAndDone && <Steps current={step} />}
+      {/* Step heading and progress */}
+      <div className={`flex flex-col-reverse gap-5 sm:flex-row sm:items-end sm:justify-between ${title ? 'mb-7 sm:mb-9' : 'mb-8'}`}>
+        {title ? (
+          <div className="min-w-0">
+            <h2 id="rooms-heading" className={headingClassName}>{title}</h2>
+            {lead && <p className="mt-2 max-w-2xl text-[16px] leading-relaxed text-bd-slate [text-wrap:pretty]">{lead}</p>}
+          </div>
+        ) : <span />}
+        {!paidAndDone && <GuestStepper steps={['Room', 'Your details', 'Confirmation']} current={step} label="Booking progress" />}
+      </div>
 
       {payStatus === 'success' && (
-        <div role="status" className={`${NOTICE} bg-bd-success/10 text-bd-ink`}>
-          <span className="font-semibold text-bd-success">✓</span> Payment received. Your booking is confirmed — see your inbox/SMS for the receipt.
+        <div role="status" className={`${NOTICE} bg-[#E7F4EC] text-bd-ink`}>
+          <Check className="mt-1 h-4 w-4 shrink-0 text-bd-success" strokeWidth={2.6} aria-hidden="true" />
+          <p><span className="font-semibold">Payment received.</span> Your booking is confirmed — see your inbox/SMS for the receipt.</p>
         </div>
       )}
       {payStatus === 'resolution' && (
         <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
-          Payment was received after the booking hold expired. The hostel has been notified and will contact you to restore the booking or arrange a refund.
+          <Info className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>Payment was received after the booking hold expired. The property has been notified and will contact you to restore the booking or arrange a refund.</p>
         </div>
       )}
       {payStatus === 'failed' && (
         <div role="status" className={`${NOTICE} bg-bd-peach-100 text-bd-ink`}>
-          Payment was not completed. Start a new booking or contact the hostel to pay manually.
+          <Info className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>Payment was not completed. Start a new booking or contact the property to pay manually.</p>
         </div>
       )}
       {payStatus === 'error' && (
         <div role="alert" className={`${NOTICE} bg-bd-danger/[0.07] text-bd-danger`}>
-          Something went wrong while verifying your payment. Please contact the hostel with your booking reference.
+          <AlertCircle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>Something went wrong while verifying your payment. Please contact the property with your booking reference.</p>
         </div>
       )}
 
-      {error && (
+      {/* Errors on the details step are shown beside its button */}
+      {error && step !== 2 && (
         <div role="alert" className={`${NOTICE} bg-bd-danger/[0.07] text-bd-danger`}>
-          {error}
+          <AlertCircle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>{error}</p>
         </div>
       )}
 
@@ -1351,6 +1590,9 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
           slug={tenant.slug}
           roommate_matching_enabled={tenant.roommate_matching_enabled ?? false}
           checkoutMode={tenant.checkoutMode ?? 'pay_at_property'}
+          businessType={tenant.businessType ?? 'hostel'}
+          embedded={embedded}
+          error={error}
           loading={loading}
           onBack={() => setStep(1)}
           onSubmit={handleSubmit}
@@ -1363,6 +1605,7 @@ export function BookingFlow({ categories, tenant, initialCategoryId, embedded = 
           embedded={embedded}
           tenantName={tenant.name}
           hostelPhone={tenant.contactPhone ?? null}
+          headingId="rooms-heading"
         />
       )}
     </div>

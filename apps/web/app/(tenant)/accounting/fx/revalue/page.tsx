@@ -1,12 +1,34 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, TrendingUp, TrendingDown, AlertTriangle } from 'lucide-react'
+import { Banknote, RefreshCw } from 'lucide-react'
 
 import { getFxRevaluationPreview } from '@/lib/data/fx-revaluation'
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatMoney, formatNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { FxRevalRunButton } from '@/components/accounting/fx-revaluation-client'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
+import { Card, CardContent } from '@/components/ui/card'
+import { Table, THead, TBody, TFoot, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { Field } from '@/components/ui/field'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Button } from '@/components/ui/button'
 
-export const metadata: Metadata = { title: 'FX Revaluation' }
+export const metadata: Metadata = { title: 'Revalue foreign bills' }
+
+function Delta({ value, className }: { value: number; className?: string }) {
+  // A rise in what you owe is a loss; a fall is a gain. Sign carries it too.
+  if (value === 0) return <span className={cn('num text-text-tertiary', className)}>—</span>
+  return (
+    <span className={cn('num whitespace-nowrap', value > 0 ? 'text-danger' : 'text-success', className)}>
+      {formatMoney(value, { sign: 'always' })}
+      <span className="sr-only">{value > 0 ? ' loss' : ' gain'}</span>
+    </span>
+  )
+}
 
 export default async function FxRevaluationPage({
   searchParams,
@@ -21,190 +43,137 @@ export default async function FxRevaluationPage({
 
   if (!preview) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-12 text-center">
-        <p className="text-sm text-text-secondary">No tenant context.</p>
-      </div>
+      <Card>
+        <EmptyState icon={<Banknote />} title="Revaluation isn’t available" description="Sign in to a property to revalue its bills." />
+      </Card>
     )
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href="/accounting/fx"
-          className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to FX Rates
-        </Link>
-        <h1 className="mt-3 text-xl font-semibold text-text-primary">FX Revaluation</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Restates open foreign-currency supplier bills to the latest rate, posts the unrealized gain/loss
-        </p>
-      </div>
+  const hasRows = preview.rows.length > 0
 
-      {/* As-of + run controls */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div>
-              <label className="block text-[10px] font-medium text-text-tertiary mb-1 uppercase tracking-widest">As of</label>
-              <form method="GET" className="flex items-center gap-2">
-                <input
-                  type="date"
-                  name="asOf"
-                  defaultValue={asOf}
-                  max={today}
-                  className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity"
-                >
-                  Update
-                </button>
-              </form>
-            </div>
-          </div>
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        breadcrumbs={[{ label: 'Exchange rates', href: '/accounting/fx' }, { label: 'Revalue bills' }]}
+        title="Revalue foreign bills"
+        description="Re-price unpaid supplier bills in foreign currency at the latest rate and post the gain or loss"
+      />
+
+      <Card>
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <form method="GET" className="flex flex-wrap items-end gap-2">
+            <Field label="Revalue as at">
+              <DatePicker name="asOf" defaultValue={asOf} max={today} className="w-44" />
+            </Field>
+            <Button type="submit" variant="secondary" leadingIcon={<RefreshCw />}>Update</Button>
+          </form>
           <FxRevalRunButton
             asOf={asOf}
             alreadyPosted={preview.alreadyPosted}
             missingRates={preview.missingRates}
-            hasRows={preview.rows.length > 0}
+            hasRows={hasRows}
             netAdjustment={preview.netAdjustment}
           />
-        </div>
+        </CardContent>
+      </Card>
 
-        {preview.alreadyPosted && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 inline-flex items-center gap-2">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            A revaluation has already been posted for this date.
-          </div>
-        )}
-        {preview.missingRates.length > 0 && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 inline-flex items-center gap-2">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Missing FX rate for: {preview.missingRates.join(', ')} — capture rates under FX Rates first.
-          </div>
-        )}
-      </div>
+      {preview.alreadyPosted && (
+        <Alert tone="info" title="Already posted">A revaluation has already been posted for {formatDate(asOf)}.</Alert>
+      )}
+      {preview.missingRates.length > 0 && (
+        <Alert
+          tone="warning"
+          title={`No rate for ${preview.missingRates.join(', ')}`}
+          action={<Button asChild size="sm" variant="secondary"><Link href="/accounting/fx">Add rates</Link></Button>}
+        >
+          Add a rate for each currency before you post.
+        </Alert>
+      )}
 
-      {/* Summary KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Kpi label="Unrealized loss"
-             value={formatGHS(preview.totalLoss)}
-             sublabel="DR 5300 / CR 2010"
-             tone="danger"
-             icon={TrendingDown} />
-        <Kpi label="Unrealized gain"
-             value={formatGHS(preview.totalGain)}
-             sublabel="DR 2010 / CR 4040"
-             tone="success"
-             icon={TrendingUp} />
-        <Kpi label="Net adjustment"
-             value={`${preview.netAdjustment >= 0 ? '+' : '−'}${formatGHS(Math.abs(preview.netAdjustment))}`}
-             sublabel={preview.netAdjustment >= 0 ? 'Favorable (gain outweighs loss)' : 'Unfavorable (loss outweighs gain)'}
-             tone={preview.netAdjustment >= 0 ? 'success' : 'danger'} />
-      </div>
+      {!hasRows ? (
+        <Card>
+          <EmptyState
+            icon={<Banknote />}
+            title="No unpaid foreign-currency bills"
+            description="Bills you record in dollars, euros or another currency show here until they are paid."
+          />
+        </Card>
+      ) : (
+        <>
+          <StatStrip columns={3}>
+            <Stat label="Loss" value={<Money value={preview.totalLoss} />} hint="Bills now cost more in cedis" />
+            <Stat label="Gain" value={<Money value={preview.totalGain} />} hint="Bills now cost less in cedis" />
+            <Stat
+              label="Net adjustment"
+              value={<Delta value={preview.netAdjustment} />}
+              hint={preview.netAdjustment > 0 ? 'Overall a loss' : preview.netAdjustment < 0 ? 'Overall a gain' : 'No change'}
+            />
+          </StatStrip>
 
-      {/* Per-bill table */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-        {preview.rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-text-tertiary">
-            No open foreign-currency bills to revalue.
-          </p>
-        ) : (
-          <table className="w-full min-w-[1000px]">
-            <thead className="bg-surface-raised">
-              <tr className="border-b border-border">
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary">Vendor</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-16">Ccy</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-28">Foreign open</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-24">Capture rate</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-24">Current rate</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Book GHS</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-32">Restated GHS</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-28">Δ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40">
-              {preview.rows.map((r) => {
-                const tone = r.delta === 0
-                  ? 'text-text-tertiary'
-                  : r.delta > 0
-                  ? 'text-danger'
-                  : 'text-success'
-                return (
-                  <tr key={r.bill_id} className="hover:bg-surface-raised/50 transition-colors">
-                    <td className="px-4 py-2.5">
-                      <Link href={`/accounting/ap/${r.bill_id}`} className="text-sm text-text-primary hover:text-brand transition-colors">
-                        {r.vendor_name}
-                      </Link>
-                      <p className="mt-0.5 text-[11px] text-text-tertiary truncate max-w-xs">{r.description}</p>
-                    </td>
-                    <td className="px-4 py-2.5 text-sm font-semibold text-text-primary">{r.currency_code}</td>
-                    <td className="px-4 py-2.5 text-right text-sm tabular-nums text-text-primary">
-                      {(r.foreignOutstanding / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-xs tabular-nums text-text-secondary">{r.capture_rate.toFixed(4)}</td>
-                    <td className="px-4 py-2.5 text-right text-xs tabular-nums text-text-secondary">
+          <Card className="hidden overflow-hidden md:block">
+            <Table caption="Bills to revalue">
+              <THead>
+                <TR>
+                  <TH>Supplier</TH>
+                  <TH align="right">Still owed</TH>
+                  <TH align="right">Rate then</TH>
+                  <TH align="right">Rate now</TH>
+                  <TH align="right">In books</TH>
+                  <TH align="right">Restated</TH>
+                  <TH align="right">Change</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {preview.rows.map((r) => (
+                  <TR key={r.bill_id} href={`/accounting/ap/${r.bill_id}`}>
+                    <TD className="max-w-[14rem]">
+                      <RowLink href={`/accounting/ap/${r.bill_id}`}>{r.vendor_name}</RowLink>
+                      <span className="block truncate text-[13px] text-text-tertiary">{r.description}</span>
+                    </TD>
+                    <TD align="right">{r.currency_code} {formatNumber(r.foreignOutstanding / 100, 2)}</TD>
+                    <TD align="right" muted>{r.capture_rate.toFixed(4)}</TD>
+                    <TD align="right" muted>
                       {r.current_rate.toFixed(4)}
-                      <p className="text-[10px] text-text-tertiary">{r.rate_as_of}</p>
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm tabular-nums currency-amount text-text-secondary">{formatGHS(r.ghsBalance)}</td>
-                    <td className="px-4 py-2.5 text-right text-sm tabular-nums currency-amount text-text-primary">{formatGHS(r.restatedBalance)}</td>
-                    <td className={`px-4 py-2.5 text-right text-sm font-semibold tabular-nums currency-amount ${tone}`}>
-                      {r.delta === 0 ? '—' : `${r.delta > 0 ? '+' : '−'}${formatGHS(Math.abs(r.delta))}`}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-border bg-surface-raised">
-                <td colSpan={5} className="px-4 py-3 text-sm font-semibold text-text-primary">Totals</td>
-                <td className="px-4 py-3 text-right text-sm font-semibold currency-amount text-text-secondary">
-                  {formatGHS(preview.rows.reduce((s, r) => s + r.ghsBalance, 0))}
-                </td>
-                <td className="px-4 py-3 text-right text-sm font-semibold currency-amount text-text-primary">
-                  {formatGHS(preview.rows.reduce((s, r) => s + r.restatedBalance, 0))}
-                </td>
-                <td className={`px-4 py-3 text-right text-sm font-bold currency-amount ${preview.netAdjustment >= 0 ? 'text-success' : 'text-danger'}`}>
-                  {preview.netAdjustment >= 0 ? '+' : '−'}{formatGHS(Math.abs(preview.netAdjustment))}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
-      </div>
+                      <span className="block text-xs text-text-tertiary">{formatDate(r.rate_as_of)}</span>
+                    </TD>
+                    <TD align="right" muted><Money value={r.ghsBalance} /></TD>
+                    <TD align="right"><Money value={r.restatedBalance} /></TD>
+                    <TD align="right" className="font-medium"><Delta value={r.delta} /></TD>
+                  </TR>
+                ))}
+              </TBody>
+              <TFoot>
+                <TR>
+                  <TD colSpan={4}>Totals</TD>
+                  <TD align="right"><Money value={preview.rows.reduce((s, r) => s + r.ghsBalance, 0)} /></TD>
+                  <TD align="right"><Money value={preview.rows.reduce((s, r) => s + r.restatedBalance, 0)} /></TD>
+                  <TD align="right"><Delta value={preview.netAdjustment} /></TD>
+                </TR>
+              </TFoot>
+            </Table>
+          </Card>
 
-      <div className="rounded-xl border border-border bg-surface-raised px-5 py-3 text-xs text-text-secondary">
-        How it works: each bill's outstanding amount is split back into the original currency using the capture-time ratio,
-        then re-priced at the latest available rate up to the as-of date. The delta between book GHS and restated GHS is
-        posted to 4040 Unrealized FX Gain or 5300 Unrealized FX Loss with the offset against 2010 Accounts Payable.
-      </div>
-    </div>
-  )
-}
+          <div className="md:hidden">
+            <ListGroup>
+              {preview.rows.map((r) => (
+                <ListRow
+                  key={r.bill_id}
+                  href={`/accounting/ap/${r.bill_id}`}
+                  title={r.vendor_name}
+                  subtitle={`${r.currency_code} ${formatNumber(r.foreignOutstanding / 100, 2)} at ${r.current_rate.toFixed(4)}`}
+                  trailing={<Money value={r.restatedBalance} />}
+                  meta={<Delta value={r.delta} className="text-xs" />}
+                />
+              ))}
+            </ListGroup>
+          </div>
+        </>
+      )}
 
-function Kpi({
-  label, value, sublabel, tone, icon: Icon,
-}: {
-  label: string
-  value: string
-  sublabel?: string
-  tone:  'success' | 'danger'
-  icon?: React.ElementType
-}) {
-  const color = tone === 'success' ? 'text-success' : 'text-danger'
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-text-secondary">{label}</p>
-        {Icon && <Icon className={`h-3.5 w-3.5 ${color}`} />}
-      </div>
-      <p className={`mt-2 text-xl font-bold currency-amount ${color}`}>{value}</p>
-      {sublabel && <p className="mt-1 text-[11px] text-text-tertiary">{sublabel}</p>}
+      <p className="text-xs text-text-tertiary">
+        How it works: what is still owed on each bill is converted back to its original currency, then priced at the latest rate up to
+        the chosen date. The difference is posted as an unrealised exchange gain or loss against accounts payable.
+      </p>
     </div>
   )
 }

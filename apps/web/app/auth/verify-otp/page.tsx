@@ -37,6 +37,9 @@ export default function VerifyOtpPage() {
   const [code,  setCode]  = useState(initialCode)
   const [busy,  setBusy]  = useState(false)
   const [error, setError] = useState('')
+  // When the link carried the email, show it as text (with a way to change
+  // it) instead of an empty-looking field the user has to retype.
+  const [editEmail, setEditEmail] = useState(!initialEmail)
 
   // If both email and code were prefilled, auto-submit. Skips the form for
   // users who clicked a link with all params.
@@ -119,8 +122,13 @@ export default function VerifyOtpPage() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!email || code.length !== 6) {
-      setError('Enter your email and the 6-digit code from the invitation email.')
+    if (!email) {
+      setEditEmail(true)
+      setError('Enter the email address the invitation was sent to.')
+      return
+    }
+    if (code.length !== 6) {
+      setError(code ? 'The code has 6 digits. Check the invitation email and try again.' : 'Enter the 6-digit code from the invitation email.')
       return
     }
     void verify(email, code)
@@ -131,25 +139,38 @@ export default function VerifyOtpPage() {
       <div className="space-y-6">
         <AuthHeading
           title="Enter your code"
-          subtitle="We emailed a 6-digit code to your inbox. Enter it below to finish setup."
+          subtitle={
+            initialEmail && !editEmail ? (
+              <>
+                We emailed a 6-digit code to{' '}
+                <strong className="font-semibold text-bd-ink [overflow-wrap:anywhere]">{email}</strong>. Enter it
+                below to finish setting up your account.
+              </>
+            ) : (
+              'We emailed a 6-digit code with your invitation. Enter the email it was sent to and the code to finish setting up your account.'
+            )
+          }
         />
 
         <form onSubmit={submit} className="space-y-5" noValidate>
-          <div>
-            <label htmlFor="email" className={`${authLabelClass} mb-2`}>Email</label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={authInputClass}
-            />
-          </div>
+          {editEmail && (
+            <div>
+              <label htmlFor="email" className={`${authLabelClass} mb-2`}>Email</label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="e.g. ama@example.com"
+                className={authInputClass}
+              />
+            </div>
+          )}
 
           <div>
             <label htmlFor="code" className={`${authLabelClass} mb-2`}>Code</label>
+            <p id="code-hint" className="sr-only">6 digits, from the invitation email</p>
             <input
               id="code"
               type="text"
@@ -157,24 +178,37 @@ export default function VerifyOtpPage() {
               autoComplete="one-time-code"
               pattern="[0-9]{6}"
               maxLength={6}
-              autoFocus={!!email}
+              autoFocus={!!initialEmail}
               value={code}
               onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="000000"
-              className={cn(authInputClass, 'text-center font-mono text-[22px] tracking-[0.5em]')}
+              placeholder="e.g. 482913"
+              aria-describedby="code-hint"
+              className={cn(authInputClass, 'font-mono tracking-[0.2em] placeholder:font-sans placeholder:tracking-normal')}
             />
           </div>
 
+          {/* After the code field: the email is already shown above, this is the escape hatch */}
+          {!editEmail && (
+            <button
+              type="button"
+              onClick={() => setEditEmail(true)}
+              className="bd-focus -mt-2 inline-flex min-h-11 items-center rounded text-[14px] font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-current"
+            >
+              Not your email? Change it
+            </button>
+          )}
+
           {error && <AuthAlert>{error}</AuthAlert>}
 
-          <button type="submit" disabled={busy || code.length !== 6} className={authPrimaryButtonClass}>
+          {/* Never disabled for an incomplete code: tapping explains what's missing. */}
+          <button type="submit" disabled={busy} className={authPrimaryButtonClass}>
             {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {busy ? 'Verifying…' : 'Verify and continue'}
           </button>
         </form>
 
-        <p className="text-center text-[15px] leading-relaxed text-bd-slate">
-          Didn&apos;t get a code? Ask your property manager to resend the invitation.
+        <p className="text-[15px] leading-relaxed text-bd-slate">
+          Didn’t get a code? Check your spam folder. Codes last 1 hour; for a new one, ask whoever invited you to send it again.
         </p>
       </div>
     </AuthPage>

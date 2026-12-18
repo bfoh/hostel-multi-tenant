@@ -1,14 +1,19 @@
 import type { Metadata } from 'next'
 
 import Link from 'next/link'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Target } from 'lucide-react'
 
 import { getBudgetVariance } from '@/lib/data/budgets'
-import { formatGHS } from '@/lib/utils'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import { BudgetMonthPicker, BudgetVarianceTable } from '@/components/accounting/budget-client'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Money, MoneyDelta } from '@/components/ui/money'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Budgets & Variance' }
+export const metadata: Metadata = { title: 'Budgets' }
 
 export default async function BudgetsPage({
   searchParams,
@@ -24,9 +29,9 @@ export default async function BudgetsPage({
 
   if (!report) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-12 text-center">
-        <p className="text-sm text-text-secondary">No tenant context.</p>
-      </div>
+      <Card>
+        <EmptyState icon={<Target />} title="Budgets aren’t available" description="Sign in to a property to see its budgets." />
+      </Card>
     )
   }
 
@@ -40,57 +45,48 @@ export default async function BudgetsPage({
     r.variancePct === null ? '' : r.variancePct.toFixed(1),
   ])
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Budgets &amp; Variance</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Per-account monthly budget vs actual ·{' '}
-            <strong className="text-text-primary">{report.monthLabel}</strong>
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <BudgetMonthPicker year={year} month={month} />
-          <Link
-            href={`/accounting/budgets/annual?year=${year}`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-          >
-            <CalendarDays className="h-3.5 w-3.5" />
-            Annual view
-          </Link>
-          <ExportCsvButton
-            filename={`budget-variance-${year}-${String(month).padStart(2, '0')}`}
-            headers={['Code', 'Account', 'Type', 'Budget (GHS)', 'Actual (GHS)', 'Variance (GHS)', 'Variance %']}
-            rows={csvRows}
-          />
-        </div>
-      </div>
+  const t = report.totals
 
-      {/* Top KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Kpi
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        title="Budgets"
+        description={<>Budget against actual for each account, {report.monthLabel}</>}
+        actions={
+          <>
+            <Button asChild variant="secondary" size="sm" leadingIcon={<CalendarDays />}>
+              <Link href={`/accounting/budgets/annual?year=${year}`}>Whole year</Link>
+            </Button>
+            <ExportCsvButton
+              filename={`budget-variance-${year}-${String(month).padStart(2, '0')}`}
+              headers={['Code', 'Account', 'Type', 'Budget (GHS)', 'Actual (GHS)', 'Variance (GHS)', 'Variance %']}
+              rows={csvRows}
+            />
+          </>
+        }
+        toolbar={<BudgetMonthPicker year={year} month={month} />}
+      />
+
+      <StatStrip columns={3}>
+        <Stat
           label="Revenue"
-          budget={report.totals.budgetedRevenue}
-          actual={report.totals.actualRevenue}
-          variance={report.totals.revenueVariance}
-          isFavorable={report.totals.revenueVariance >= 0}
+          value={<Money value={t.actualRevenue} />}
+          delta={t.revenueVariance !== 0 ? <MoneyDelta value={t.revenueVariance} /> : undefined}
+          hint={<>against <Money value={t.budgetedRevenue} /> budget</>}
         />
-        <Kpi
+        <Stat
           label="Expenses"
-          budget={report.totals.budgetedExpenses}
-          actual={report.totals.actualExpenses}
-          variance={report.totals.expenseVariance}
-          isFavorable={report.totals.expenseVariance <= 0}
+          value={<Money value={t.actualExpenses} />}
+          delta={t.expenseVariance !== 0 ? <MoneyDelta value={t.expenseVariance} invert /> : undefined}
+          hint={<>against <Money value={t.budgetedExpenses} /> budget</>}
         />
-        <Kpi
+        <Stat
           label="Net profit"
-          budget={report.totals.budgetedNetProfit}
-          actual={report.totals.actualNetProfit}
-          variance={report.totals.netProfitVariance}
-          isFavorable={report.totals.netProfitVariance >= 0}
+          value={<Money value={t.actualNetProfit} tone="auto" />}
+          delta={t.netProfitVariance !== 0 ? <MoneyDelta value={t.netProfitVariance} /> : undefined}
+          hint={<>against <Money value={t.budgetedNetProfit} /> budget</>}
         />
-      </div>
+      </StatStrip>
 
       <BudgetVarianceTable
         year={year}
@@ -98,26 +94,9 @@ export default async function BudgetsPage({
         revenue={report.revenue}
         expenses={report.expenses}
       />
-    </div>
-  )
-}
 
-function Kpi({
-  label, budget, actual, variance, isFavorable,
-}: {
-  label:       string
-  budget:      number
-  actual:      number
-  variance:    number
-  isFavorable: boolean
-}) {
-  const tone = variance === 0 ? 'text-text-secondary' : isFavorable ? 'text-success' : 'text-danger'
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className="mt-1 text-xl font-bold currency-amount text-text-primary">{formatGHS(actual)}</p>
-      <p className="mt-1 text-[11px] text-text-tertiary">
-        Budget {formatGHS(budget)} · <span className={tone}>{variance >= 0 ? '+' : '−'}{formatGHS(Math.abs(variance))}</span>
+      <p className="text-xs text-text-tertiary">
+        Green with an up or down arrow means better than budget; red means worse. Select an amount to change a budget.
       </p>
     </div>
   )

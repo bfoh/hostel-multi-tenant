@@ -1,10 +1,27 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { Plus, Loader2, Trash2, TrendingDown, Search } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatGHS } from '@/lib/utils'
+import { Plus, Trash2, Receipt } from 'lucide-react'
 import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker, DateRangePicker } from '@/components/ui/date-picker'
+import { FormGrid } from '@/components/ui/form-layout'
+import { FilterBar, SearchInput } from '@/components/ui/filter-bar'
+import { TableCard, Table, THead, TBody, TFoot, TR, TH, TD } from '@/components/ui/table'
+import { EmptyState, Alert } from '@/components/ui/feedback'
+import { RowMenu } from '@/components/accounting/row-menu'
+import { Sheet, SheetContent, SheetFooter } from '@/components/ui/sheet'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, formatMoney, toISODate } from '@/lib/format'
+import { methodLabel } from '@/components/accounting/ledger-labels'
 
 interface Expense {
   id: string; category: string; description: string; vendor: string | null
@@ -21,18 +38,7 @@ const CATEGORIES = [
   'utilities','repairs','salaries','supplies','maintenance',
   'marketing','insurance','rent','equipment','other',
 ]
-const CAT_COLORS: Record<string, string> = {
-  utilities:   'bg-blue-100 text-blue-700',
-  repairs:     'bg-orange-100 text-orange-700',
-  salaries:    'bg-purple-100 text-purple-700',
-  supplies:    'bg-yellow-100 text-yellow-700',
-  maintenance: 'bg-red-100 text-red-700',
-  marketing:   'bg-pink-100 text-pink-700',
-  insurance:   'bg-teal-100 text-teal-700',
-  rent:        'bg-indigo-100 text-indigo-700',
-  equipment:   'bg-cyan-100 text-cyan-700',
-  other:       'bg-gray-100 text-gray-700',
-}
+const CATEGORY_LABEL = (c: string) => c.charAt(0).toUpperCase() + c.slice(1)
 
 export function ExpensesClient({
   initialExpenses,
@@ -41,6 +47,7 @@ export function ExpensesClient({
   initialExpenses: Expense[]
   fxRates?:        FxRate[]
 }) {
+  const confirm = useConfirm()
   const [expenses, setExpenses] = useState(initialExpenses)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving]     = useState(false)
@@ -50,25 +57,28 @@ export function ExpensesClient({
   const [filterFrom, setFilterFrom] = useState('')
   const [filterTo, setFilterTo]   = useState('')
   const [search, setSearch]       = useState('')
+  const [rangeKey, setRangeKey]   = useState(0)
 
   // Form state
   const [cat, setCat]       = useState('utilities')
   const [desc, setDesc]     = useState('')
   const [vendor, setVendor] = useState('')
   const [amount, setAmount] = useState('')
-  const [date, setDate]     = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate]     = useState(toISODate(new Date()))
   const [method, setMethod] = useState('')
   const [ref, setRef]       = useState('')
   const [notes, setNotes]   = useState('')
   const [currency, setCurrency]         = useState<string>('GHS')
   const [rateOverride, setRateOverride] = useState('')
 
+  const latestRate = fxRates.find((r) => r.code === currency)
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true); setError(null)
     try {
       const amtNum = parseFloat(amount)
-      if (!Number.isFinite(amtNum) || amtNum <= 0) throw new Error('Invalid amount')
+      if (!Number.isFinite(amtNum) || amtNum <= 0) throw new Error('Enter an amount above zero')
 
       const fxRate = fxRates.find((r) => r.code === currency)
       const effectiveRate = currency === 'GHS'
@@ -77,7 +87,7 @@ export function ExpensesClient({
         ? parseFloat(rateOverride)
         : fxRate?.rate ?? 0
       if (currency !== 'GHS' && (!effectiveRate || effectiveRate <= 0)) {
-        throw new Error(`No FX rate for ${currency} — capture one under FX Rates or set an override`)
+        throw new Error(`There is no exchange rate for ${currency}. Add one under Exchange rates, or type a rate here.`)
       }
 
       const ghsPesewas      = Math.round(amtNum * effectiveRate * 100)
@@ -106,6 +116,7 @@ export function ExpensesClient({
       setShowForm(false)
       setDesc(''); setVendor(''); setAmount(''); setMethod(''); setRef(''); setNotes('')
       setCurrency('GHS'); setRateOverride('')
+      toast.success('Expense saved', 'It has been added to your books.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
     } finally {
@@ -113,12 +124,19 @@ export function ExpensesClient({
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm('Delete this expense?')) return
-    setDeletingId(id)
-    await fetch(`/api/expenses/${id}`, { method: 'DELETE' })
-    setExpenses((prev) => prev.filter((e) => e.id !== id))
+  async function remove(exp: Expense) {
+    const ok = await confirm({
+      title: 'Delete this expense?',
+      description: `${exp.description} · ${formatMoney(exp.amount)}. This can’t be undone.`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setDeletingId(exp.id)
+    await fetch(`/api/expenses/${exp.id}`, { method: 'DELETE' })
+    setExpenses((prev) => prev.filter((e) => e.id !== exp.id))
     setDeletingId(null)
+    toast.success('Expense deleted')
   }
 
   const filtered = useMemo(() => expenses.filter((e) => {
@@ -135,6 +153,7 @@ export function ExpensesClient({
   }), [expenses, filterCat, filterFrom, filterTo, search])
 
   const totalFiltered = filtered.reduce((s, e) => s + e.amount, 0)
+  const isFiltered = filterCat !== 'all' || Boolean(filterFrom || filterTo || search.trim())
 
   const bulk = useBulkSelect(filtered.map((e) => e.id))
 
@@ -144,270 +163,293 @@ export function ExpensesClient({
     for (const e of filtered) map.set(e.category, (map.get(e.category) ?? 0) + e.amount)
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1])
   }, [filtered])
+  const topAmount = breakdown[0]?.[1] ?? 0
+  // Six rows at most; anything beyond becomes one "Other categories" row so the list adds up to the total.
+  const shownBreakdown: [string, number][] = breakdown.length <= 6
+    ? breakdown
+    : [...breakdown.slice(0, 5), [`__other:${breakdown.length - 5}`, breakdown.slice(5).reduce((sum, [, v]) => sum + v, 0)]]
+
+  function clearFilters() {
+    setFilterCat('all'); setFilterFrom(''); setFilterTo(''); setSearch(''); setRangeKey((k) => k + 1)
+  }
+
+  const converted = currency !== 'GHS' && amount
+    ? Math.round(parseFloat(amount) * (rateOverride ? parseFloat(rateOverride) : latestRate?.rate ?? 0) * 100)
+    : null
 
   return (
-    <div className="space-y-6">
-      {/* Summary strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card>
-          <CardContent className="py-4">
-            <div className="flex items-center gap-2 mb-1">
-              <TrendingDown className="h-4 w-4 text-danger" />
-              <p className="text-xs text-text-tertiary">Total (filtered)</p>
-            </div>
-            <p className="text-lg font-bold text-text-primary">{formatGHS(totalFiltered)}</p>
-          </CardContent>
-        </Card>
-        {breakdown.slice(0, 3).map(([cat, amt]) => (
-          <Card key={cat}>
-            <CardContent className="py-4">
-              <p className="text-xs text-text-tertiary capitalize mb-1">{cat}</p>
-              <p className="text-lg font-bold text-text-primary">{formatGHS(amt)}</p>
-              <p className="text-xs text-text-disabled">{totalFiltered > 0 ? Math.round((amt / totalFiltered) * 100) : 0}% of total</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+    <div>
+      <PageHeader
+        title="Expenses"
+        description="Running costs by category. Each expense you save is added to your books."
+        actions={<Button leadingIcon={<Plus />} onClick={() => { setError(null); setShowForm(true) }}>Add expense</Button>}
+      />
 
-      {/* Filters + Add */}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[220px] flex-1 sm:max-w-sm">
-          <label className="mb-1 block text-xs text-text-tertiary">Search</label>
-          <div className="relative">
-            <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Description, vendor, reference, method…"
-              className="border-border bg-surface w-full rounded-lg border py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-            />
+      {expenses.length > 0 && (
+        <section aria-labelledby="exp-summary" className="mb-6 grid gap-5 rounded-lg border border-border bg-surface p-4 sm:p-5 md:grid-cols-[200px_minmax(0,1fr)]">
+          <div>
+            <h2 id="exp-summary" className="text-[13px] font-medium text-text-secondary">
+              {isFiltered ? 'Spent in this view' : 'Total spent'}
+            </h2>
+            <p className="mt-1 text-2xl font-semibold tracking-[-0.015em] text-text-primary"><Money value={totalFiltered} /></p>
+            <p className="mt-1 text-[13px] text-text-tertiary">
+              {filtered.length} {filtered.length === 1 ? 'expense' : 'expenses'}
+            </p>
           </div>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-text-tertiary">Category</label>
-          <select value={filterCat} onChange={(e) => setFilterCat(e.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand">
-            <option value="all">All categories</option>
-            {CATEGORIES.map((c) => <option key={c} value={c} className="capitalize">{c}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-text-tertiary">From</label>
-          <input type="date" value={filterFrom} onChange={(e) => setFilterFrom(e.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-text-tertiary">To</label>
-          <input type="date" value={filterTo} onChange={(e) => setFilterTo(e.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <button onClick={() => setShowForm((v) => !v)}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors">
-          <Plus className="h-4 w-4" />
-          Add expense
-        </button>
-      </div>
-
-      {filtered.length > 0 && (
-        <div className="flex justify-end">
-          <BulkActionBar bulk={bulk} resource="expenses" itemNoun="expense" />
-        </div>
+          {breakdown.length > 0 && (
+            <ol className="grid min-w-0 gap-x-8 gap-y-2.5 sm:grid-cols-2" aria-label="Spending by category">
+              {shownBreakdown.map(([c, amt]) => {
+                const pct = totalFiltered > 0 ? Math.round((amt / totalFiltered) * 100) : 0
+                return (
+                  <li key={c} className="min-w-0">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="truncate text-text-primary">
+                        {c.startsWith('__other:') ? `${c.split(':')[1]} other categories` : CATEGORY_LABEL(c)}
+                      </span>
+                      <span className="shrink-0 text-text-secondary">
+                        <Money value={amt} /> <span className="num ml-1 text-[13px] text-text-tertiary">{pct}%</span>
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1 rounded-full bg-surface-sunken" aria-hidden="true">
+                      <div className="h-1 rounded-full bg-brand/70" style={{ width: `${topAmount ? Math.max(4, (amt / topAmount) * 100) : 0}%` }} />
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </section>
       )}
 
-      {/* Form */}
-      {showForm && (
-        <Card>
-          <CardHeader><CardTitle>Log expense</CardTitle></CardHeader>
-          <CardContent className="pt-0">
-            <form onSubmit={submit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Category</label>
-                  <select value={cat} onChange={(e) => setCat(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand capitalize">
-                    {CATEGORIES.map((c) => <option key={c} value={c} className="capitalize">{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Amount ({currency})</label>
-                  <input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="0.00"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Date</label>
-                  <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-                </div>
-              </div>
+      <FilterBar
+        search={
+          <SearchInput
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onClear={() => setSearch('')}
+            placeholder="Search expenses"
+            aria-label="Search by description, vendor, reference or method"
+          />
+        }
+        filters={
+          <>
+            <NativeSelect aria-label="Category" value={filterCat} onChange={(e) => setFilterCat(e.target.value)} className="min-w-0 flex-1 sm:w-44 sm:flex-none">
+              <option value="all">All categories</option>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL(c)}</option>)}
+            </NativeSelect>
+            <DateRangePicker
+              key={rangeKey}
+              aria-label="Date range"
+              placeholder="Any date"
+              className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              defaultValue={{ from: filterFrom || undefined, to: filterTo || undefined }}
+              onValueChange={(v) => { setFilterFrom(v.from ?? ''); setFilterTo(v.to ?? '') }}
+            />
+          </>
+        }
+        actions={
+          isFiltered || filtered.length > 0 ? (
+            <>
+              {isFiltered && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
+              {filtered.length > 0 && <BulkActionBar bulk={bulk} resource="expenses" itemNoun="expense" />}
+            </>
+          ) : undefined
+        }
+      />
 
-              {/* Currency row */}
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Currency</label>
-                  <select value={currency} onChange={(e) => { setCurrency(e.target.value); setRateOverride('') }}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand">
-                    <option value="GHS">GHS (base)</option>
-                    {fxRates.map((r) => <option key={r.code} value={r.code}>{r.code}</option>)}
-                  </select>
-                </div>
-                {currency !== 'GHS' && (
-                  <div>
-                    <label className="mb-1 block text-xs text-text-tertiary">
-                      Rate to GHS{' '}
-                      {fxRates.find((r) => r.code === currency) && (
-                        <span className="text-text-disabled">
-                          (latest {fxRates.find((r) => r.code === currency)!.rate.toFixed(4)})
-                        </span>
+      <TableCard>
+        {filtered.length === 0 ? (
+          expenses.length === 0 ? (
+            <EmptyState
+              icon={<Receipt />}
+              title="No expenses yet"
+              description="Log running costs such as electricity, repairs and supplies to see where the money goes."
+              action={<Button leadingIcon={<Plus />} onClick={() => setShowForm(true)}>Add expense</Button>}
+            />
+          ) : (
+            <EmptyState
+              icon={<Receipt />}
+              title="No expenses match"
+              description="Try another category, a wider date range or a different search."
+              action={<Button variant="secondary" onClick={clearFilters}>Clear filters</Button>}
+            />
+          )
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table caption="Expenses">
+                <THead>
+                  <TR>
+                    {bulk.selectMode && (
+                      <TH className="w-10">
+                        <Checkbox aria-label="Select all" checked={bulk.allSelected} onCheckedChange={() => bulk.toggleAll()} />
+                      </TH>
+                    )}
+                    <TH className="w-[120px]">Date</TH>
+                    <TH>Description</TH>
+                    <TH className="w-[130px]">Category</TH>
+                    <TH className="w-[130px]">Paid by</TH>
+                    <TH align="right" className="w-[140px]">Amount</TH>
+                    <TH className="w-12"><span className="sr-only">Actions</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {filtered.map((e) => (
+                    <TR key={e.id} selected={bulk.selectMode && bulk.isSelected(e.id)}>
+                      {bulk.selectMode && (
+                        <TD>
+                          <Checkbox aria-label={`Select ${e.description}`} checked={bulk.isSelected(e.id)} onCheckedChange={() => bulk.toggle(e.id)} />
+                        </TD>
                       )}
-                    </label>
-                    <input
+                      <TD className="num whitespace-nowrap text-text-secondary">{formatDate(e.expense_date)}</TD>
+                      <TD className="max-w-0">
+                        <p className="truncate text-text-primary">{e.description}</p>
+                        {(e.vendor || e.reference || (e.currency_code && e.currency_code !== 'GHS')) && (
+                          <p className="truncate text-[13px] text-text-tertiary">
+                            {[e.vendor, e.reference].filter(Boolean).join(' · ')}
+                            {e.currency_code && e.currency_code !== 'GHS' && e.original_amount
+                              ? `${e.vendor || e.reference ? ' · ' : ''}Paid ${e.currency_code} ${(e.original_amount / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
+                              : ''}
+                          </p>
+                        )}
+                      </TD>
+                      <TD><Badge>{CATEGORY_LABEL(e.category)}</Badge></TD>
+                      <TD muted>{methodLabel(e.payment_method)}</TD>
+                      <TD align="right" className="font-medium"><Money value={e.amount} /></TD>
+                      <TD actions>
+                        <RowMenu label={`Actions for ${e.description}`} busy={deletingId === e.id} items={[{ label: 'Delete expense…', icon: <Trash2 />, tone: 'danger', onSelect: () => remove(e) }]} />
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+                <TFoot>
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={bulk.selectMode ? 5 : 4}>Total</TD>
+                    <TD align="right"><Money value={totalFiltered} /></TD>
+                    <TD />
+                  </TR>
+                </TFoot>
+              </Table>
+            </div>
+
+            <ul className="divide-y divide-border-muted md:hidden">
+              {filtered.map((e) => (
+                <li key={e.id} className="flex min-h-16 items-start gap-3 px-4 py-3">
+                  {bulk.selectMode && (
+                    <Checkbox aria-label={`Select ${e.description}`} checked={bulk.isSelected(e.id)} onCheckedChange={() => bulk.toggle(e.id)} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-[15px] font-medium leading-5 text-text-primary">{e.description}</p>
+                    <p className="mt-0.5 text-[13px] leading-[18px] text-text-tertiary">
+                      {formatDate(e.expense_date)} · {CATEGORY_LABEL(e.category)}{e.vendor ? ` · ${e.vendor}` : ''}
+                    </p>
+                  </div>
+                  <Money value={e.amount} className="shrink-0 pt-0.5 text-sm font-medium text-text-primary" />
+                  {!bulk.selectMode && (
+                    <div className="-mr-2 shrink-0">
+                      <RowMenu label={`Actions for ${e.description}`} busy={deletingId === e.id} items={[{ label: 'Delete expense…', icon: <Trash2 />, tone: 'danger', onSelect: () => remove(e) }]} />
+                    </div>
+                  )}
+                </li>
+              ))}
+              <li className="flex items-center justify-between bg-surface-raised px-4 py-3 text-sm font-semibold text-text-primary">
+                <span>Total</span>
+                <Money value={totalFiltered} />
+              </li>
+            </ul>
+          </>
+        )}
+      </TableCard>
+
+      <Sheet open={showForm} onOpenChange={(o) => { if (!saving) setShowForm(o) }}>
+        <SheetContent side="responsive" title="Add an expense" description="Saved expenses are added to your books straight away." bare className="sm:max-w-lg">
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+              <FormGrid>
+                <Field label={currency === 'GHS' ? 'Amount' : `Amount in ${currency}`} required>
+                  <MoneyInput
+                    currencySymbol={currency === 'GHS' ? 'GH₵' : currency}
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field label="Date" required>
+                  <DatePicker value={date} onValueChange={setDate} required />
+                </Field>
+              </FormGrid>
+              <Field label="Description" required>
+                <Input value={desc} onChange={(e) => setDesc(e.target.value)} required maxLength={500} placeholder="What was this for?" />
+              </Field>
+              <FormGrid>
+                <Field label="Category" required>
+                  <NativeSelect value={cat} onChange={(e) => setCat(e.target.value)}>
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL(c)}</option>)}
+                  </NativeSelect>
+                </Field>
+                <Field label="Paid by" optional>
+                  <NativeSelect value={method} onChange={(e) => setMethod(e.target.value)}>
+                    <option value="">Not recorded</option>
+                    <option value="cash">Cash</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="momo">Mobile money</option>
+                    <option value="card">Card</option>
+                    <option value="cheque">Cheque</option>
+                  </NativeSelect>
+                </Field>
+                <Field label="Vendor" optional>
+                  <Input value={vendor} onChange={(e) => setVendor(e.target.value)} />
+                </Field>
+                <Field label="Reference" optional help="Receipt or reference number.">
+                  <Input value={ref} onChange={(e) => setRef(e.target.value)} />
+                </Field>
+              </FormGrid>
+
+              <FormGrid>
+                <Field label="Currency">
+                  <NativeSelect value={currency} onChange={(e) => { setCurrency(e.target.value); setRateOverride('') }}>
+                    <option value="GHS">Ghana cedi (GHS)</option>
+                    {fxRates.map((r) => <option key={r.code} value={r.code}>{r.code}</option>)}
+                  </NativeSelect>
+                </Field>
+                {currency !== 'GHS' && (
+                  <Field
+                    label={`Rate to GHS`}
+                    optional
+                    help={latestRate ? `Leave blank to use the latest rate, ${latestRate.rate.toFixed(4)}.` : 'No saved rate for this currency yet.'}
+                  >
+                    <Input
                       type="number"
                       step="0.0001"
                       min="0.0001"
+                      inputMode="decimal"
                       value={rateOverride}
                       onChange={(e) => setRateOverride(e.target.value)}
-                      placeholder={fxRates.find((r) => r.code === currency)?.rate.toFixed(4) ?? 'Set FX rate first'}
-                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-right text-sm tabular-nums focus:outline-none focus:ring-1 focus:ring-brand"
+                      className="num text-right"
                     />
-                  </div>
+                  </Field>
                 )}
-                {currency !== 'GHS' && amount && (
-                  <div className="rounded-lg bg-surface-raised px-3 py-2 text-xs text-text-secondary self-end">
-                    = <strong className="text-text-primary tabular-nums">
-                      GH₵ {(
-                        parseFloat(amount) *
-                        (rateOverride ? parseFloat(rateOverride) : fxRates.find((r) => r.code === currency)?.rate ?? 0)
-                      ).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </strong>
-                  </div>
-                )}
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Description</label>
-                <input value={desc} onChange={(e) => setDesc(e.target.value)} required maxLength={500} placeholder="What was this expense for?"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-              </div>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Vendor</label>
-                  <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Optional"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Payment method</label>
-                  <select value={method} onChange={(e) => setMethod(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand">
-                    <option value="">— Select —</option>
-                    <option value="cash">Cash</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                    <option value="momo">MoMo</option>
-                    <option value="card">Card</option>
-                    <option value="cheque">Cheque</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Reference</label>
-                  <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Receipt / ref no."
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Notes</label>
-                  <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-                </div>
-              </div>
-              {error && <p className="text-xs text-danger">{error}</p>}
-              <div className="flex gap-2">
-                <button type="submit" disabled={saving}
-                  className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60">
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Save expense
-                </button>
-                <button type="button" onClick={() => setShowForm(false)}
-                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors">
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              </FormGrid>
+              {converted !== null && Number.isFinite(converted) && (
+                <p className="rounded-md bg-surface-raised px-3 py-2 text-sm text-text-secondary">
+                  Recorded as <Money value={converted} className="font-semibold text-text-primary" />
+                </p>
+              )}
 
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0">
-          {filtered.length === 0 ? (
-            <p className="py-12 text-center text-sm text-text-tertiary">No expenses found</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    {bulk.selectMode && <th className="px-4 py-3 w-8" />}
-                    <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Date</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Category</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Description</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Vendor</th>
-                    <th className="px-4 py-3 text-right text-xs font-medium text-text-tertiary">Amount</th>
-                    <th className="px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filtered.map((e) => (
-                    <tr key={e.id} className="hover:bg-surface-raised transition-colors">
-                      {bulk.selectMode && (
-                        <td className="px-4 py-3">
-                          <input
-                            type="checkbox"
-                            checked={bulk.isSelected(e.id)}
-                            onChange={() => bulk.toggle(e.id)}
-                            className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                          />
-                        </td>
-                      )}
-                      <td className="px-4 py-3 text-text-secondary whitespace-nowrap">{e.expense_date}</td>
-                      <td className="px-4 py-3">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${CAT_COLORS[e.category] ?? 'bg-gray-100 text-gray-600'}`}>
-                          {e.category}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-text-primary max-w-xs truncate">
-                        {e.description}
-                        {e.currency_code && e.currency_code !== 'GHS' && (
-                          <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-brand/10 px-1.5 py-0 text-[10px] font-semibold text-brand">
-                            {e.currency_code}
-                            {e.original_amount && (
-                              <span className="text-text-tertiary font-normal">
-                                {(e.original_amount / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-text-secondary">{e.vendor ?? '—'}</td>
-                      <td className="px-4 py-3 text-right font-mono font-medium text-text-primary">{formatGHS(e.amount)}</td>
-                      <td className="px-4 py-3">
-                        <button onClick={() => remove(e.id)} disabled={deletingId === e.id}
-                          className="p-1 text-text-disabled hover:text-danger transition-colors">
-                          {deletingId === e.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t-2 border-border bg-surface-raised">
-                    <td colSpan={bulk.selectMode ? 5 : 4} className="px-4 py-3 text-sm font-semibold text-text-primary">Total</td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-text-primary">{formatGHS(totalFiltered)}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
+              <Field label="Notes" optional>
+                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+              </Field>
+
+              {error && <Alert tone="danger">{error}</Alert>}
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <SheetFooter>
+              <Button type="button" variant="secondary" onClick={() => setShowForm(false)} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving}>Save expense</Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }
+

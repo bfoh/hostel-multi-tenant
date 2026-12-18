@@ -1,7 +1,15 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import { Upload, FileText, CheckCircle, XCircle, Loader2, Download } from 'lucide-react'
+import Link from 'next/link'
+import { CheckCircle2, Download, FileSpreadsheet, Upload, X } from 'lucide-react'
+
+import { StatusBadge, Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableCard, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/empty-state'
 
 interface Category { id: string; name: string }
 
@@ -84,150 +92,150 @@ export function RoomImportClient({ categories }: { categories: Category[] }) {
     setFile(f); setPreview(null); setErrors([]); setResult(null); setServerError(null)
   }
 
+  const COLUMNS = [
+    { name: 'room_number', need: 'Required', example: '101' },
+    { name: 'category_name', need: 'Required', example: categories[0]?.name ?? 'Single Room' },
+    { name: 'floor', need: 'Optional', example: '1' },
+    { name: 'block', need: 'Optional', example: 'A' },
+    { name: 'status', need: 'Optional', example: 'available' },
+    { name: 'notes', need: 'Optional', example: 'Near study hall' },
+  ]
+
+  if (result) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<CheckCircle2 className="text-success" />}
+          title={`${result.imported} ${result.imported === 1 ? 'room' : 'rooms'} imported`}
+          description="Rooms with the same number as an existing room were updated."
+          action={<Button asChild><Link href="/rooms">View rooms</Link></Button>}
+          secondaryAction={<Button variant="secondary" onClick={() => { setResult(null); setErrors([]) }}>Import another file</Button>}
+        />
+      </Card>
+    )
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Template download + format info */}
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="font-semibold text-text-primary text-sm">CSV Format</h2>
-            <p className="text-xs text-text-secondary mt-1">
-              Required columns: <code className="font-mono bg-surface-raised px-1 rounded">room_number</code>,{' '}
-              <code className="font-mono bg-surface-raised px-1 rounded">category_name</code>.{' '}
-              Optional: <code className="font-mono bg-surface-raised px-1 rounded">floor</code>,{' '}
-              <code className="font-mono bg-surface-raised px-1 rounded">block</code>,{' '}
-              <code className="font-mono bg-surface-raised px-1 rounded">status</code>,{' '}
-              <code className="font-mono bg-surface-raised px-1 rounded">notes</code>.
-            </p>
-            <p className="text-xs text-text-tertiary mt-1">
-              Status values: {STATUSES.join(', ')}
-            </p>
-          </div>
-          <button
-            onClick={downloadTemplate}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-          >
-            <Download className="h-4 w-4" /> Template
-          </button>
-        </div>
-
-        {/* Available categories */}
-        <div>
-          <p className="text-xs font-medium text-text-tertiary mb-2">Your room categories</p>
-          <div className="flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <span key={c.id} className="rounded-full border border-border bg-surface-raised px-2.5 py-0.5 text-xs text-text-secondary font-mono">
-                {c.name}
-              </span>
-            ))}
-            {categories.length === 0 && <p className="text-xs text-text-disabled italic">No categories yet — create one first</p>}
-          </div>
-        </div>
-      </div>
-
-      {/* File picker */}
-      <div
-        onClick={() => fileRef.current?.click()}
-        className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-border bg-surface-raised py-10 text-center hover:border-brand/40 hover:bg-surface transition-colors"
-      >
-        <Upload className="h-10 w-10 text-text-disabled" />
-        <div>
-          <p className="font-medium text-text-primary text-sm">{file ? file.name : 'Click to upload CSV'}</p>
-          <p className="text-xs text-text-tertiary mt-0.5">{file ? `${(file.size / 1024).toFixed(1)} KB` : 'CSV files only, max 500 rows'}</p>
-        </div>
-        <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFileChange} className="hidden" />
-      </div>
-
-      {file && !preview && (
-        <button
-          onClick={runPreview}
-          disabled={previewing}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-brand bg-brand-subtle px-4 py-3 text-sm font-medium text-brand hover:bg-brand-subtle/80 transition-colors disabled:opacity-60"
-        >
-          {previewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-          Preview import
-        </button>
-      )}
-
-      {serverError && (
-        <p className="rounded-lg bg-danger-subtle border border-danger/20 px-4 py-3 text-sm text-danger">{serverError}</p>
-      )}
-
-      {/* Validation errors */}
-      {errors.length > 0 && (
-        <div className="rounded-xl border border-danger/20 bg-danger-subtle p-4 space-y-2">
-          <div className="flex items-center gap-2">
-            <XCircle className="h-4 w-4 text-danger" />
-            <p className="text-sm font-semibold text-danger">{errors.length} error{errors.length > 1 ? 's' : ''} found — fix and re-upload</p>
-          </div>
-          <ul className="space-y-1 text-xs text-danger">
-            {errors.map((e, i) => (
-              <li key={i}>Row {e.row}: {e.message}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Preview table */}
-      {preview && preview.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-success" />
-            <p className="text-sm font-semibold text-success">{preview.length} room{preview.length > 1 ? 's' : ''} ready to import</p>
-          </div>
-          <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-surface-raised">
-                  <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Room #</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Category</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Floor</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Block</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {preview.slice(0, 20).map((r, i) => (
-                  <tr key={i}>
-                    <td className="px-4 py-2 font-mono text-xs text-text-primary">{r.room_number}</td>
-                    <td className="px-4 py-2 text-text-secondary">{catMap.get(r.category_id) ?? r.category_id}</td>
-                    <td className="px-4 py-2 text-text-secondary">{r.floor ?? '—'}</td>
-                    <td className="px-4 py-2 text-text-secondary">{r.block ?? '—'}</td>
-                    <td className="px-4 py-2 capitalize text-text-secondary">{r.status}</td>
-                  </tr>
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader actions={<Button variant="secondary" size="sm" leadingIcon={<Download />} onClick={downloadTemplate}>Template</Button>}>
+          <CardTitle>1. Prepare your file</CardTitle>
+          <CardDescription>One room per row. Download the template, fill it in and save it as CSV (up to 500 rows).</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="overflow-hidden rounded-md border border-border">
+            <Table density="compact" stickyHeader={false} caption="CSV columns">
+              <THead>
+                <TR><TH>Column</TH><TH>Needed</TH><TH className="hidden sm:table-cell">Example</TH></TR>
+              </THead>
+              <TBody>
+                {COLUMNS.map((c) => (
+                  <TR key={c.name}>
+                    <TD><span className="ref-number text-[13px]">{c.name}</span></TD>
+                    <TD muted>{c.need}</TD>
+                    <TD muted className="hidden sm:table-cell">{c.example}</TD>
+                  </TR>
                 ))}
-              </tbody>
-            </table>
-            {preview.length > 20 && (
-              <p className="px-4 py-2 text-xs text-text-tertiary border-t border-border">
-                … and {preview.length - 20} more rows
-              </p>
-            )}
+              </TBody>
+            </Table>
           </div>
-          <button
-            onClick={runImport}
-            disabled={importing}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-          >
-            {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            Import {preview.length} rooms
-          </button>
-        </div>
-      )}
+          <div className="flex flex-col gap-2 text-[13px] text-text-secondary">
+            <p>
+              <span className="font-medium text-text-primary">Status</span> can be {STATUSES.map((st, i) => (
+                <span key={st}>{i > 0 && (i === STATUSES.length - 1 ? ' or ' : ', ')}<span className="ref-number">{st}</span></span>
+              ))}. Leave it empty for available.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium text-text-primary">Room types you can use:</span>
+              {categories.length === 0
+                ? <span>none yet. <Link href="/rooms/categories/new" className="text-brand-text underline underline-offset-4">Create a room type</Link> first.</span>
+                : categories.map((c) => <Badge key={c.id}>{c.name}</Badge>)}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* Success */}
-      {result && (
-        <div className="rounded-xl border border-success/30 bg-success-subtle p-6 text-center space-y-2">
-          <CheckCircle className="mx-auto h-10 w-10 text-success" />
-          <p className="font-semibold text-success text-lg">{result.imported} rooms imported</p>
-          <p className="text-sm text-text-secondary">Existing rooms with the same number were updated.</p>
-          <button
-            onClick={() => { setResult(null); setErrors([]) }}
-            className="mt-2 rounded-lg border border-border px-4 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-          >
-            Import another file
-          </button>
-        </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>2. Upload and check</CardTitle>
+          <CardDescription>We check every row before anything is saved.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFileChange} className="peer sr-only" id="rooms-csv" />
+          {file ? (
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-raised px-4 py-3">
+              <FileSpreadsheet className="size-5 shrink-0 text-text-tertiary" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-text-primary">{file.name}</p>
+                <p className="num text-[13px] text-text-tertiary">{(file.size / 1024).toFixed(1)} KB</p>
+              </div>
+              <Button variant="ghost" size="sm" leadingIcon={<X />} onClick={() => { setFile(null); setPreview(null); setErrors([]); if (fileRef.current) fileRef.current.value = '' }}>
+                Remove
+              </Button>
+            </div>
+          ) : (
+            <label
+              htmlFor="rooms-csv"
+              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-6 py-10 text-center transition-colors hover:border-brand-text hover:bg-surface-raised peer-focus-visible:ring-2 peer-focus-visible:ring-brand-text/40"
+            >
+              <Upload className="size-6 text-text-tertiary" aria-hidden="true" />
+              <span className="text-sm font-medium text-text-primary">Choose a CSV file</span>
+              <span className="text-[13px] text-text-tertiary">.csv, up to 500 rows</span>
+            </label>
+          )}
+
+          {file && !preview && (
+            <div>
+              <Button onClick={runPreview} loading={previewing}>Check file</Button>
+            </div>
+          )}
+
+          {serverError && <Alert tone="danger" title="Couldn’t read the file">{serverError}</Alert>}
+
+          {errors.length > 0 && (
+            <Alert tone="danger" title={`${errors.length} ${errors.length === 1 ? 'row needs' : 'rows need'} fixing`}>
+              <p>Correct these rows and upload the file again. Nothing has been saved.</p>
+              <ul className="mt-2 flex flex-col gap-1">
+                {errors.slice(0, 20).map((e, i) => (
+                  <li key={i}><span className="font-medium text-text-primary">Row {e.row}:</span> {e.message}</li>
+                ))}
+                {errors.length > 20 && <li>…and {errors.length - 20} more</li>}
+              </ul>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      {preview && preview.length > 0 && (
+        <section aria-labelledby="preview-title" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="preview-title" className="text-base font-semibold text-text-primary">3. Review and import</h2>
+              <p className="mt-0.5 text-[13px] text-text-tertiary">{preview.length} {preview.length === 1 ? 'room is' : 'rooms are'} ready. Rooms that already exist are updated.</p>
+            </div>
+            <Button leadingIcon={<Upload />} loading={importing} onClick={runImport}>
+              Import {preview.length} {preview.length === 1 ? 'room' : 'rooms'}
+            </Button>
+          </div>
+          <TableCard footer={preview.length > 20 ? <p className="text-[13px] text-text-tertiary">Showing 20 of {preview.length} rows</p> : undefined}>
+            <Table density="compact" caption="Rooms to import">
+              <THead>
+                <TR><TH>Room</TH><TH>Room type</TH><TH>Block</TH><TH>Floor</TH><TH>Status</TH></TR>
+              </THead>
+              <TBody>
+                {preview.slice(0, 20).map((r, i) => (
+                  <TR key={i}>
+                    <TD className="font-medium">{r.room_number}</TD>
+                    <TD muted>{catMap.get(r.category_id) ?? r.category_id}</TD>
+                    <TD muted>{r.block ?? '—'}</TD>
+                    <TD muted>{r.floor ?? '—'}</TD>
+                    <TD><StatusBadge status={r.status} /></TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableCard>
+        </section>
       )}
     </div>
   )

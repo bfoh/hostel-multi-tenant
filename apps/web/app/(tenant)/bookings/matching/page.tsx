@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { MatchingDashboard } from '@/components/bookings/matching-dashboard'
 
-export const metadata: Metadata = { title: 'Roommate Matching' }
+export const metadata: Metadata = { title: 'Roommate matching' }
 
 const ALLOWED_ROLES = ['owner', 'manager', 'receptionist'] as const
 

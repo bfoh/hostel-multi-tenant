@@ -7,7 +7,7 @@ import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { resolvePeerDisplayNames } from '@/lib/messages/peers'
 import { InboxList } from '@/components/messages/inbox-list'
 import { NewMessageButton } from '@/components/messages/new-message-button'
-import { MessageCircle } from 'lucide-react'
+import { PortalPageHeader } from '@/components/occupant-portal/page-header'
 
 export const metadata: Metadata = { title: 'Messages' }
 export const dynamic = 'force-dynamic'
@@ -39,30 +39,31 @@ export default async function OccupantInboxPage() {
     )
   }
 
-  const items = await listInbox({ tenantId, userId: user.id })
+  const inbox = await listInbox({ tenantId, userId: user.id })
+  // Display order only: pinned first, then newest message first. (The
+  // query's order targets the embedded conversation, which doesn't sort
+  // the parent rows, so the list arrived out of time order.)
+  const t = (x: string | null) => (x ? new Date(x).getTime() : 0)
+  const items = [...inbox].sort((a, b) =>
+    (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || t(b.last_message_at) - t(a.last_message_at),
+  )
 
   const peerIds = items.map(i => i.peer_user_id).filter((x): x is string => !!x)
   const peerNames = await resolvePeerDisplayNames(tenantId, peerIds)
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100">
-            <MessageCircle className="h-5 w-5 text-slate-500" strokeWidth={2.1} />
-          </span>
-          <div>
-            <h1 className="text-[18px] font-bold tracking-tight text-slate-900">Messages</h1>
-            <p className="text-[12px] text-slate-500">Chat with staff and residents</p>
-          </div>
-        </div>
-        <NewMessageButton basePath="/occupant-portal/messages" label="Message" />
-      </header>
+    <div>
+      <PortalPageHeader
+        title="Messages"
+        description="Talk to the property team and other residents."
+        actions={<NewMessageButton basePath="/occupant-portal/messages" label="New message" />}
+      />
 
       <InboxList
         currentUserId={user.id}
         initial={items}
         peerNames={peerNames}
+        className="overflow-hidden rounded-xl border border-border bg-surface"
       />
     </div>
   )

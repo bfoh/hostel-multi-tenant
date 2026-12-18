@@ -1,11 +1,14 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { Lock } from 'lucide-react'
 
 import { getChartOfAccounts, getTrialBalance } from '@/lib/data/accounting'
-import { formatGHS } from '@/lib/utils'
+import { PageHeader } from '@/components/ui/page-header'
+import { Money } from '@/components/ui/money'
+import { TableCard, Table, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Chart of Accounts' }
+export const metadata: Metadata = { title: 'Chart of accounts' }
 
 const TYPE_ORDER = ['asset', 'liability', 'equity', 'revenue', 'expense'] as const
 const TYPE_LABELS: Record<string, string> = {
@@ -15,12 +18,19 @@ const TYPE_LABELS: Record<string, string> = {
   revenue:   'Revenue',
   expense:   'Expenses',
 }
-const TYPE_BADGE: Record<string, string> = {
-  asset:     'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
-  liability: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
-  equity:    'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
-  revenue:   'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
-  expense:   'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
+
+function SystemMark() {
+  // A plain title, not the Radix Tooltip: the tooltip hydrated differently
+  // inside this server-rendered table and threw a hydration error.
+  return (
+    <span
+      title="System account: created by Beddilo and used for automatic postings"
+      className="inline-flex size-6 items-center justify-center rounded text-text-tertiary"
+    >
+      <Lock className="size-3.5" aria-hidden="true" />
+      <span className="sr-only">System account</span>
+    </span>
+  )
 }
 
 export default async function ChartOfAccountsPage() {
@@ -31,80 +41,113 @@ export default async function ChartOfAccountsPage() {
 
   const balanceByAccount = new Map(tb.map((l) => [l.account_id, l.balance]))
 
-  const grouped = TYPE_ORDER.map((type) => ({
-    type,
-    label: TYPE_LABELS[type],
-    accounts: accounts.filter((a) => a.type === type),
-  }))
+  const grouped = TYPE_ORDER.map((type) => {
+    const list = accounts.filter((a) => a.type === type)
+    return {
+      type,
+      label: TYPE_LABELS[type],
+      accounts: list,
+      total: list.reduce((sum, a) => sum + (balanceByAccount.get(a.id) ?? 0), 0),
+    }
+  })
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Chart of Accounts</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            {accounts.length} active accounts across 5 categories · balance shown is all-time net
-          </p>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Chart of accounts"
+        description={`${accounts.length} active accounts. Balances are all-time totals. Open an account to see its journal entries.`}
+      />
 
-      <div className="space-y-6">
-        {grouped.map((group) => {
-          const groupTotal = group.accounts.reduce(
-            (sum, a) => sum + (balanceByAccount.get(a.id) ?? 0),
-            0,
-          )
+      {accounts.length === 0 ? (
+        <TableCard>
+          <EmptyState title="No accounts yet" description="Your chart of accounts is set up when accounting is switched on for this property." />
+        </TableCard>
+      ) : (
+        <>
+          <TableCard className="hidden md:block">
+            <Table caption="Chart of accounts">
+              <colgroup>
+                <col className="w-[88px]" />
+                <col />
+                <col className="w-[48px]" />
+                <col className="w-[160px]" />
+              </colgroup>
+              <THead>
+                <TR>
+                  <TH>Code</TH>
+                  <TH>Account</TH>
+                  <TH><span className="sr-only">System</span></TH>
+                  <TH align="right">Balance</TH>
+                </TR>
+              </THead>
+              {grouped.map((group) => (
+                <TBody key={group.type}>
+                  <TR className="bg-surface-raised hover:bg-surface-raised">
+                    <TD colSpan={3} className="h-10 font-semibold text-text-primary">
+                      {group.label}
+                      <span className="ml-2 text-[13px] font-normal text-text-tertiary">
+                        {group.accounts.length} {group.accounts.length === 1 ? 'account' : 'accounts'}
+                      </span>
+                    </TD>
+                    <TD align="right" className="h-10 font-semibold">
+                      <Money value={group.total} />
+                    </TD>
+                  </TR>
+                  {group.accounts.length === 0 ? (
+                    <TR>
+                      <TD colSpan={4} muted className="text-[13px]">No accounts in this group.</TD>
+                    </TR>
+                  ) : (
+                    group.accounts.map((acct) => {
+                      const balance = balanceByAccount.get(acct.id) ?? 0
+                      const href = `/accounting/journal?account=${acct.id}`
+                      return (
+                        <TR key={acct.id} href={href}>
+                          <TD className="num text-[13px] text-text-tertiary">
+                            <RowLink href={href} className="font-normal text-text-tertiary">{acct.code}</RowLink>
+                          </TD>
+                          <TD>{acct.name}</TD>
+                          <TD actions>{acct.is_system ? <SystemMark /> : null}</TD>
+                          <TD align="right">
+                            {balance !== 0 ? <Money value={balance} tone="auto" /> : <span className="text-text-placeholder">—</span>}
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              ))}
+            </Table>
+          </TableCard>
 
-          return (
-            <div key={group.type} className="rounded-xl border border-border bg-surface overflow-hidden">
-              <div className="border-b border-border bg-surface-raised px-4 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-semibold text-text-primary">{group.label}</span>
-                  <span className="text-xs text-text-tertiary">{group.accounts.length} accounts</span>
-                </div>
-                <span className="text-sm font-semibold currency-amount text-text-primary">
-                  {formatGHS(groupTotal)}
-                </span>
-              </div>
-
-              {group.accounts.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-text-tertiary">No accounts in this category.</p>
-              ) : (
-                <div className="divide-y divide-border/40">
-                  {group.accounts.map((acct) => {
+          <div className="flex flex-col gap-5 md:hidden">
+            {grouped.map((group) => (
+              <ListGroup
+                key={group.type}
+                title={`${group.label} · ${group.accounts.length}`}
+                action={<Money value={group.total} className="text-[13px] font-semibold text-text-primary" />}
+              >
+                {group.accounts.length === 0 ? (
+                  <ListRow title="No accounts in this group" />
+                ) : (
+                  group.accounts.map((acct) => {
                     const balance = balanceByAccount.get(acct.id) ?? 0
-                    const hasActivity = balance !== 0
                     return (
-                      <Link
+                      <ListRow
                         key={acct.id}
                         href={`/accounting/journal?account=${acct.id}`}
-                        className="flex items-center gap-4 px-4 py-3 hover:bg-surface-raised/50 transition-colors"
-                      >
-                        <span className="w-14 shrink-0 font-mono text-xs font-semibold text-text-tertiary">
-                          {acct.code}
-                        </span>
-                        <span className="flex-1 text-sm text-text-primary">{acct.name}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${TYPE_BADGE[acct.type]}`}>
-                          {group.label}
-                        </span>
-                        {acct.is_system && (
-                          <span className="rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[10px] text-text-tertiary">
-                            System
-                          </span>
-                        )}
-                        <span className={`w-28 text-right text-sm tabular-nums ${hasActivity ? 'text-text-primary font-medium' : 'text-text-tertiary'}`}>
-                          {hasActivity ? formatGHS(balance) : '—'}
-                        </span>
-                        <ChevronRight className="h-4 w-4 text-text-tertiary" />
-                      </Link>
+                        title={<span className="block whitespace-normal [overflow-wrap:anywhere]">{acct.name}</span>}
+                        subtitle={acct.is_system ? `${acct.code} · System account` : acct.code}
+                        trailing={balance !== 0 ? <Money value={balance} tone="auto" /> : <span className="text-text-placeholder">—</span>}
+                      />
                     )
-                  })}
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
+                  })
+                )}
+              </ListGroup>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getTodaysMenu } from '@/lib/food/menu'
 import { GuestCheckoutForm } from '@/components/public/food/guest-checkout-form'
+import { PropertyShell } from '@/components/public/property-shell'
 
 export const metadata: Metadata = { title: 'Checkout · Food' }
 
@@ -14,7 +15,7 @@ export default async function PublicCartPage({ params }: { params: Promise<{ slu
 
   const { data: tenant } = await admin
     .from('tenants')
-    .select('id, name, primary_color, food_orders_enabled, paystack_subaccount_code')
+    .select('id, name, primary_color, logo_url, food_orders_enabled, paystack_subaccount_code')
     .eq('slug', slug)
     .eq('is_active', true)
     .maybeSingle()
@@ -38,18 +39,16 @@ export default async function PublicCartPage({ params }: { params: Promise<{ slu
   const pickupAllowed     = publicConfig.pickup_allowed !== false
 
   const { items } = await getTodaysMenu(tenant.id)
-  const color = tenant.primary_color ?? '#2563EB'
   const onlineEnabled = !!tenant.paystack_subaccount_code
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-5 pb-12 sm:px-6 space-y-3">
-      <Link href={`/order/${slug}`} className="inline-flex items-center gap-1 text-xs text-slate-500">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to menu
-      </Link>
-      <h1 className="text-xl font-bold text-slate-900">Checkout</h1>
+    <PropertyShell
+      tenant={tenant}
+      title="Your order"
+      back={<BackLink href={`/order/${slug}`}>Back to menu</BackLink>}
+    >
       <GuestCheckoutForm
         slug={slug}
-        color={color}
         onlineEnabled={onlineEnabled}
         tables={tables}
         pickupAllowed={pickupAllowed}
@@ -61,6 +60,14 @@ export default async function PublicCartPage({ params }: { params: Promise<{ slu
           is_sold_out: it.is_sold_out,
         }))}
       />
-    </div>
+    </PropertyShell>
+  )
+}
+
+function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="prop-ring inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-[14px] font-semibold text-prop-text hover:bg-prop-soft">
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {children}
+    </Link>
   )
 }

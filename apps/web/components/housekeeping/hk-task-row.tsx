@@ -2,9 +2,21 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Clock, Loader2, AlertTriangle } from 'lucide-react'
+import { CheckCircle2, MoreHorizontal, Play, RotateCcw, SkipForward, UserRound } from 'lucide-react'
 
-interface Task {
+import { Button, IconButton } from '@/components/ui/button'
+import { PriorityIndicator, StatusBadge } from '@/components/ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { toast } from '@/components/ui/toaster'
+import { formatDate, toISODate } from '@/lib/format'
+import { cn } from '@/lib/utils'
+
+export interface HkTask {
   id: string
   status: string
   priority: string
@@ -15,108 +27,143 @@ interface Task {
   staff_profiles: { id: string; first_name: string; last_name: string } | null
 }
 
-const STATUS_OPTIONS = [
-  { value: 'pending',     label: 'Pending' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'done',        label: 'Done' },
-  { value: 'skipped',     label: 'Skip' },
-]
+type Step = { status: string; label: string; done: string; icon: React.ReactNode }
 
-const PRIORITY_ICON: Record<string, React.ReactNode> = {
-  urgent: <AlertTriangle className="h-3.5 w-3.5 text-danger" />,
-  high:   <AlertTriangle className="h-3.5 w-3.5 text-warning" />,
+const START: Step = { status: 'in_progress', label: 'Start cleaning', done: 'cleaning started', icon: <Play /> }
+const DONE: Step = { status: 'done', label: 'Mark done', done: 'marked done', icon: <CheckCircle2 /> }
+const BACK: Step = { status: 'pending', label: 'Move back to to-do', done: 'moved back to to-do', icon: <RotateCcw /> }
+const SKIP: Step = { status: 'skipped', label: 'Skip this task', done: 'skipped', icon: <SkipForward /> }
+
+/** One big button for the likely next step; the other statuses the old row
+ *  offered (pending, in progress, done, skipped) sit in the menu. */
+function stepsFor(status: string): { primary: Step; others: Step[] } {
+  if (status === 'pending') return { primary: START, others: [DONE, SKIP] }
+  if (status === 'in_progress') return { primary: DONE, others: [BACK, SKIP] }
+  return { primary: DONE, others: [START, BACK, SKIP] }
 }
 
+/** `due_by` is a calendar date. Compare calendar days in Accra time so a task
+ *  due today reads "Due today", not "overdue". Timestamps are tolerated too. */
+export function dueLabel(
+  dueBy: string | null,
+  now: Date = new Date(),
+): { text: string; overdue: boolean; today: boolean } | null {
+  if (!dueBy) return null
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(dueBy) ? dueBy : toISODate(dueBy)
+  if (!due) return null
+  const days = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${toISODate(now)}T00:00:00Z`)) / 86_400_000)
+  if (days < 0) return { text: days === -1 ? 'Overdue by 1 day' : `Overdue by ${-days} days`, overdue: true, today: false }
+  if (days === 0) return { text: 'Due today', overdue: false, today: true }
+  if (days === 1) return { text: 'Due tomorrow', overdue: false, today: false }
+  return { text: `Due ${formatDate(due, 'weekday')}`, overdue: false, today: false }
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  checkout: 'After check-out',
+  arrival: 'Before arrival',
+  request: 'Guest request',
+  routine: 'Routine',
+}
+
+/**
+ * A housekeeping task as a card: room number first and large, then priority,
+ * due date, why it exists and who has it; one big next-step button.
+ * `showStatus` is off on the desktop board, where the column says it.
+ */
 export function HkTaskRow({
   task,
-  priorityStyle,
+  showStatus = true,
+  strong = false,
+  className,
 }: {
-  task: Task
-  priorityStyle: Record<string, string>
+  task: HkTask
+  showStatus?: boolean
+  /** Make every next step a filled button (phone list, where it is the main action) */
+  strong?: boolean
+  className?: string
 }) {
-  const router  = useRouter()
-  const [loading, setLoading] = useState(false)
+  const router = useRouter()
+  const [busy, setBusy] = useState<string | null>(null)
 
-  async function updateStatus(newStatus: string) {
-    setLoading(true)
+  const room = task.rooms
+  const roomName = room ? `Room ${room.room_number}` : 'Task'
+  const assignee = task.staff_profiles
+  const due = dueLabel(task.due_by)
+  const { primary, others } = stepsFor(task.status)
+  const source = SOURCE_LABEL[task.source]
+
+  async function updateStatus(step: Step) {
+    setBusy(step.status)
     try {
-      await fetch(`/api/housekeeping/tasks/${task.id}`, {
+      const res = await fetch(`/api/housekeeping/tasks/${task.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: step.status }),
       })
+      if (!res.ok) throw new Error('update failed')
+      toast.success(`${roomName} ${step.done}`)
       router.refresh()
+    } catch {
+      toast.error('Couldn’t update the task', 'Check your connection and try again.')
     } finally {
-      setLoading(false)
+      setBusy(null)
     }
   }
 
-  const room      = task.rooms
-  const assignee  = task.staff_profiles
-  const isOverdue = task.due_by && new Date(task.due_by) < new Date()
-
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      {/* Priority icon */}
-      <div className="shrink-0">
-        {PRIORITY_ICON[task.priority] ?? <Clock className="h-3.5 w-3.5 text-text-tertiary" />}
-      </div>
-
-      {/* Room + meta */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="font-semibold text-sm text-text-primary">
-            Room {room?.room_number ?? '?'}{room?.block ? ` (${room.block})` : ''}
+    <article aria-label={roomName} className={cn('flex flex-col gap-3 rounded-lg border border-border bg-surface p-4', className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xl font-semibold leading-7 tracking-[-0.015em] text-text-primary">{room?.room_number ?? 'No room'}</p>
+          <p className="text-[13px] leading-[18px] text-text-tertiary">
+            {[room?.block ? `Block ${room.block}` : null, source].filter(Boolean).join(' · ') || 'Cleaning task'}
           </p>
-          <span className={`text-xs font-medium capitalize ${priorityStyle[task.priority] ?? ''}`}>
-            {task.priority}
-          </span>
-          {task.source === 'checkout' && (
-            <span className="rounded-full bg-info/10 text-info text-[10px] font-medium px-1.5 py-0.5">
-              Auto · checkout
-            </span>
-          )}
         </div>
-        <div className="flex items-center gap-3 text-xs text-text-tertiary mt-0.5 flex-wrap">
-          {assignee && (
-            <span>Assigned: {assignee.first_name} {assignee.last_name}</span>
-          )}
-          {task.due_by && (
-            <span className={isOverdue ? 'text-danger font-medium' : ''}>
-              Due: {new Date(task.due_by + 'T00:00:00').toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-              {isOverdue && ' — overdue!'}
-            </span>
-          )}
-          {task.notes && <span className="truncate max-w-[200px]">{task.notes}</span>}
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {showStatus && <StatusBadge status={task.status} />}
+          <PriorityIndicator level={task.priority} />
         </div>
       </div>
 
-      {/* Status selector */}
-      {loading ? (
-        <Loader2 className="h-4 w-4 animate-spin text-text-tertiary shrink-0" />
-      ) : (
-        <div className="flex items-center gap-1 shrink-0">
-          {STATUS_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              disabled={task.status === opt.value}
-              onClick={() => updateStatus(opt.value)}
-              className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                task.status === opt.value
-                  ? opt.value === 'done'
-                    ? 'bg-success/20 text-success'
-                    : opt.value === 'in_progress'
-                      ? 'bg-info/20 text-info'
-                      : 'bg-surface-raised text-text-secondary'
-                  : 'border border-border text-text-tertiary hover:text-text-primary hover:bg-surface-raised'
-              } disabled:cursor-default`}
-            >
-              {opt.value === 'done' ? <CheckCircle2 className="inline h-3 w-3 mr-0.5" /> : null}
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      {task.notes && <p className="text-sm leading-5 text-text-primary">{task.notes}</p>}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-[18px]">
+        {due && (
+          <span className={cn('font-medium', due.overdue ? 'text-danger' : due.today ? 'text-text-primary' : 'text-text-secondary')}>
+            {due.text}
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1 text-text-tertiary">
+          <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+          {assignee ? `${assignee.first_name} ${assignee.last_name}` : 'Unassigned'}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Button
+          className="flex-1"
+          size="lg"
+          variant={strong || primary.status === 'done' ? 'primary' : 'secondary'}
+          leadingIcon={primary.icon}
+          loading={busy === primary.status}
+          disabled={!!busy && busy !== primary.status}
+          onClick={() => updateStatus(primary)}
+        >
+          {primary.label}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton label={`More actions for ${roomName}`} icon={<MoreHorizontal />} variant="secondary" size="lg" disabled={!!busy} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {others.map((o) => (
+              <DropdownMenuItem key={o.status} icon={o.icon} onSelect={() => updateStatus(o)}>
+                {o.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </article>
   )
 }

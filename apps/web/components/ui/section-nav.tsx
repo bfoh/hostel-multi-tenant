@@ -109,7 +109,7 @@ export function SectionNav({
                         className={cn(
                           'relative flex h-8 items-center gap-2 rounded-md px-3 text-sm transition-colors duration-fast [&_svg]:size-4 [&_svg]:shrink-0',
                           on
-                            ? 'bg-surface font-medium text-text-primary shadow-xs ring-1 ring-border before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
+                            ? 'font-medium text-text-primary before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand'
                             : 'text-text-secondary hover:bg-surface-sunken hover:text-text-primary',
                         )}
                       >
@@ -141,12 +141,12 @@ export function SettingsLayout({
   description?: React.ReactNode
   groups: SectionNavGroup[]
   navLabel?: string
-  /** form = 720 px content (default), wide = 960 px (tables) */
+  /** form = 720 px content (default), wide = full width (tables) */
   width?: 'form' | 'wide'
   children: React.ReactNode
 }) {
   return (
-    <div className="mx-auto w-full max-w-page">
+    <div className="w-full">
       {title && (
         <div className="mb-6">
           <h1 className="font-display text-xl font-semibold leading-7 tracking-[-0.015em] text-text-primary sm:text-2xl sm:leading-8">{title}</h1>
@@ -155,7 +155,7 @@ export function SettingsLayout({
       )}
       <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         <SectionNav groups={groups} aria-label={navLabel ?? (typeof title === 'string' ? title : 'Section')} className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start" />
-        <div className={cn('min-w-0', width === 'form' ? 'max-w-form' : 'max-w-[60rem]')}>{children}</div>
+        <div className={cn('min-w-0', width === 'form' && 'max-w-form')}>{children}</div>
       </div>
     </div>
   )

@@ -163,7 +163,7 @@ const FAQS = [
   },
   {
     q: 'Is it really cheaper than running Excel?',
-    a: 'Excel is "free" only on the licence. The real cost is in admin hours, missed payments, GRA fines, payroll mistakes, and the lost revenue from rooms that sit empty because nobody updated the sheet. Whether that outweighs the GH₵ 800–1,000/month subscription depends on your property.',
+    a: 'Excel is "free" only on the licence. The real cost is in admin hours, missed payments, GRA fines, payroll mistakes, and the lost revenue from rooms that sit empty because nobody updated the sheet. Whether that outweighs the GH₵800–1,000/month subscription depends on your property.',
   },
   {
     q: 'Will my data stay in Ghana?',
@@ -190,7 +190,7 @@ export default function SpreadsheetComparePage() {
       pageHeadline={
         <>
           Your hostel deserves better
-          <span className="block text-white/80">
+          <span className="block">
             than tab 4 of &ldquo;rooms_final_v3.xlsx&rdquo;.
           </span>
         </>
@@ -234,7 +234,7 @@ export default function SpreadsheetComparePage() {
       bottomLine={
         <>
           Close the spreadsheet.
-          <span className="block text-white/80">Open something better.</span>
+          <span className="block">Open something better.</span>
         </>
       }
       jsonLd={jsonLd}

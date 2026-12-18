@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { OrderCard } from './order-card'
-import { Search } from 'lucide-react'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { CountBadge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 
 interface OrderItem { id: string; name_snapshot: string; quantity: number; subtotal_pesewas: number }
 interface Order {
@@ -14,6 +17,7 @@ interface Order {
   payment_method:   string
   paid_at:          string | null
   placed_at:        string
+  created_at?:      string | null
   notes:            string | null
   occupant_id:      string
   occupant?:        { first_name: string; last_name: string; phone: string | null } | null
@@ -23,15 +27,27 @@ interface Order {
   channel?:         'walk_in' | 'online' | null
 }
 
-const COLUMNS: { key: string; label: string }[] = [
-  { key: 'placed',    label: 'Placed'    },
-  { key: 'preparing', label: 'Preparing' },
-  { key: 'ready',     label: 'Ready'     },
+const COLUMNS: { key: string; label: string; empty: string }[] = [
+  { key: 'placed',    label: 'New',       empty: 'New orders land here.' },
+  { key: 'preparing', label: 'Preparing', empty: 'Nothing on the stove.' },
+  { key: 'ready',     label: 'Ready',     empty: 'Nothing waiting for pickup.' },
 ]
+
+// Oldest first. Some rows have no placed_at; fall back to created_at so the sort never throws.
+const placedKey = (o: Order) => o.placed_at ?? o.created_at ?? ''
 
 export function OrderQueue({ tenantId, initialOrders }: { tenantId: string; initialOrders: Order[] }) {
   const [orders, setOrders] = useState<Order[]>(initialOrders)
   const [search, setSearch] = useState('')
+  const [phoneCol, setPhoneCol] = useState('placed')
+  // Clock for "waiting 12 min". Starts after mount so server and client HTML match.
+  const [now, setNow] = useState<number | null>(null)
+
+  useEffect(() => {
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
 
   useEffect(() => {
     const sb = createClient()
@@ -72,43 +88,57 @@ export function OrderQueue({ tenantId, initialOrders }: { tenantId: string; init
       order.occupant?.first_name,
       order.occupant?.last_name,
       order.occupant?.phone,
-      ...order.food_order_items.map((item) => item.name_snapshot),
+      ...(order.food_order_items ?? []).map((item) => item.name_snapshot),
     ].filter(Boolean).join(' ').toLowerCase()
     return terms.every((term) => haystack.includes(term))
   })
 
+  const byCol = Object.fromEntries(
+    COLUMNS.map((col) => [col.key, visible.filter(o => o.status === col.key).sort((a, b) => placedKey(a).localeCompare(placedKey(b)))]),
+  ) as Record<string, Order[]>
+
   return (
-    <div className="space-y-3">
-      <div className="relative max-w-md">
-        <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-        <input
-          type="search"
+    <div className="flex flex-col gap-4">
+      <div className="w-full lg:max-w-sm">
+        <SearchInput
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search order, occupant, phone, table, or item…"
-          className="border-border bg-surface w-full rounded-lg border py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+          onClear={() => setSearch('')}
+          placeholder="Search order, name, table or dish"
+          aria-label="Search orders"
         />
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
+
+      <SegmentedControl
+        aria-label="Kitchen column"
+        className="w-full lg:hidden [&>*]:flex-1"
+        value={phoneCol}
+        onValueChange={setPhoneCol}
+        options={COLUMNS.map((c) => ({ value: c.key, label: c.label, count: byCol[c.key].length }))}
+      />
+
+      <div className="grid gap-4 lg:grid-cols-3">
         {COLUMNS.map(col => {
-        const colOrders = visible
-          .filter(o => o.status === col.key)
-          .sort((a, b) => a.placed_at.localeCompare(b.placed_at))
-        return (
-          <section key={col.key} className="rounded-xl border border-border bg-surface-sunken p-3">
-            <header className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-text-primary">{col.label}</h2>
-              <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-secondary">
-                {colOrders.length}
-              </span>
-            </header>
-            <div className="space-y-2">
+          const colOrders = byCol[col.key]
+          return (
+            <section
+              key={col.key}
+              aria-label={`${col.label} orders`}
+              className={cn('flex-col gap-3 rounded-xl bg-surface-sunken p-3', col.key === phoneCol ? 'flex' : 'hidden lg:flex')}
+            >
+              <header className="hidden items-center justify-between px-1 lg:flex">
+                <h2 className="text-[15px] font-semibold text-text-primary">{col.label}</h2>
+                <CountBadge count={colOrders.length} />
+              </header>
               {colOrders.length === 0
-                ? <p className="rounded-lg border border-dashed border-border p-4 text-center text-[11px] text-text-tertiary">No orders</p>
-                : colOrders.map(o => <OrderCard key={o.id} order={o} />)}
-            </div>
-          </section>
-        )
+                ? (
+                  <p className="rounded-lg border border-dashed border-border-strong px-4 py-10 text-center text-sm text-text-tertiary">
+                    {terms.length ? 'No orders match your search.' : col.empty}
+                  </p>
+                )
+                : colOrders.map(o => <OrderCard key={o.id} order={o} now={now} />)}
+            </section>
+          )
         })}
       </div>
     </div>

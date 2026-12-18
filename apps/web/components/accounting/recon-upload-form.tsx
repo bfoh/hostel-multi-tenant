@@ -2,7 +2,10 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Upload, FileText, Loader2, AlertCircle } from 'lucide-react'
+import { Upload, FileText } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/feedback'
+import { cn } from '@/lib/utils'
 
 export function ReconUploadForm() {
   const router   = useRouter()
@@ -17,7 +20,7 @@ export function ReconUploadForm() {
     const f = files?.[0]
     if (!f) return
     if (!f.name.endsWith('.csv') && f.type !== 'text/csv') {
-      setError('Please upload a CSV file.')
+      setError('Choose a CSV file. Most banks offer a CSV download next to the PDF statement.')
       return
     }
     setFile(f)
@@ -46,71 +49,65 @@ export function ReconUploadForm() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Drop zone */}
+    <div className="flex flex-col gap-4">
       <div
         onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); onFiles(e.dataTransfer.files) }}
-        onClick={() => inputRef.current?.click()}
-        className={`cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
-          dragging
-            ? 'border-brand bg-brand/5'
-            : file
-            ? 'border-success/60 bg-success/5'
-            : 'border-border hover:border-border-strong hover:bg-surface-raised'
-        }`}
+        className={cn(
+          'flex flex-col gap-3 rounded-lg border border-dashed px-4 py-4 transition-colors sm:flex-row sm:items-center',
+          dragging ? 'border-brand bg-brand-subtle/50' : 'border-border-strong bg-surface-raised/50',
+        )}
       >
         <input
           ref={inputRef}
+          id="recon-file"
           type="file"
           accept=".csv,text/csv"
           className="sr-only"
           onChange={(e) => onFiles(e.target.files)}
         />
-        {file ? (
-          <div className="flex flex-col items-center gap-2">
-            <FileText className="h-8 w-8 text-success" />
-            <p className="text-sm font-medium text-text-primary">{file.name}</p>
-            <p className="text-xs text-text-secondary">{(file.size / 1024).toFixed(1)} KB · Click to change</p>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-2">
-            <Upload className="h-8 w-8 text-text-tertiary" />
-            <p className="text-sm font-medium text-text-primary">Drop your bank statement CSV here</p>
-            <p className="text-xs text-text-secondary">or click to browse · GCB, Absa, Ecobank, MTN MoMo supported</p>
-          </div>
-        )}
-      </div>
-
-      {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          {error}
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-text-tertiary ring-1 ring-border" aria-hidden="true">
+          {file ? <FileText className="size-5" /> : <Upload className="size-5" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          {file ? (
+            <>
+              <p className="truncate text-sm font-medium text-text-primary">{file.name}</p>
+              <p className="text-[13px] text-text-tertiary">{(file.size / 1024).toFixed(1)} KB · ready to upload</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-text-primary">Drop a statement CSV here, or choose a file</p>
+              <p className="text-[13px] text-text-tertiary">Works with GCB, Absa, Ecobank and MTN MoMo exports.</p>
+            </>
+          )}
         </div>
-      )}
-
-      <button
-        onClick={handleUpload}
-        disabled={!file || uploading}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-semibold text-white transition-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
-      >
-        {uploading ? (
-          <><Loader2 className="h-4 w-4 animate-spin" /> Uploading &amp; matching…</>
-        ) : (
-          <><Upload className="h-4 w-4" /> Upload &amp; Auto-match</>
-        )}
-      </button>
-
-      {/* Supported format hint */}
-      <div className="rounded-lg bg-surface-raised border border-border px-4 py-3 text-xs text-text-secondary space-y-1">
-        <p className="font-medium text-text-primary">Accepted CSV columns (auto-detected)</p>
-        <p>Date: <span className="font-mono">date · txn_date · transaction_date · value_date</span></p>
-        <p>Description: <span className="font-mono">description · narration · details · particulars</span></p>
-        <p>Debit: <span className="font-mono">debit · dr · withdrawal · debit_amount</span></p>
-        <p>Credit: <span className="font-mono">credit · cr · deposit · credit_amount · amount</span></p>
-        <p>Reference: <span className="font-mono">reference · ref · transaction_id · receipt_no</span></p>
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+          <Button variant="secondary" onClick={() => inputRef.current?.click()}>
+            {file ? 'Change file' : 'Choose file'}
+          </Button>
+          <Button leadingIcon={<Upload />} onClick={handleUpload} disabled={!file} loading={uploading}>
+            Upload and match
+          </Button>
+        </div>
       </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      <details className="group rounded-lg border border-border-muted px-4 py-3 text-sm">
+        <summary className="cursor-pointer select-none font-medium text-text-primary marker:text-text-tertiary">
+          Which columns are read?
+        </summary>
+        <p className="mt-2 text-[13px] text-text-secondary">Column names are recognised automatically. Any of these work:</p>
+        <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-[110px_minmax(0,1fr)]">
+          <dt className="text-text-tertiary">Date</dt><dd className="font-mono text-xs text-text-secondary">date, txn_date, transaction_date, value_date</dd>
+          <dt className="text-text-tertiary">Description</dt><dd className="font-mono text-xs text-text-secondary">description, narration, details, particulars</dd>
+          <dt className="text-text-tertiary">Money out</dt><dd className="font-mono text-xs text-text-secondary">debit, dr, withdrawal, debit_amount</dd>
+          <dt className="text-text-tertiary">Money in</dt><dd className="font-mono text-xs text-text-secondary">credit, cr, deposit, credit_amount, amount</dd>
+          <dt className="text-text-tertiary">Reference</dt><dd className="font-mono text-xs text-text-secondary">reference, ref, transaction_id, receipt_no</dd>
+        </dl>
+      </details>
     </div>
   )
 }

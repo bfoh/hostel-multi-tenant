@@ -67,6 +67,9 @@ const yesNo = (ok: boolean, yes: string, no: string) => (
   </span>
 )
 
+/** Last 6 characters of an account ID: enough to tell members apart. */
+const shortId = (id: string) => `…${id.slice(-6)}`
+
 export default async function TenantAdminPage({
   params,
 }: {
@@ -76,12 +79,18 @@ export default async function TenantAdminPage({
   const data = await getTenant(id)
   if (!data) notFound()
 
-  const { tenant, stats, members } = data
+  const { tenant, stats } = data
+  // Display order only: owners first, then managers, then everyone else by join date.
+  const ROLE_ORDER: Record<string, number> = { owner: 0, manager: 1 }
+  const members = [...data.members].sort(
+    (a, b) =>
+      (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || String(a.joined_at ?? '').localeCompare(String(b.joined_at ?? '')),
+  )
   const visibleStatus = ['trial', 'active', 'trial_expired'].includes(tenant.status)
   const hiddenFromDirectory = !tenant.listed_publicly || stats.activeCategories === 0 || !visibleStatus
 
   return (
-    <div className="mx-auto max-w-[60rem]">
+    <div className="w-full">
       <PageHeader
         breadcrumbs={[{ label: 'Properties', href: '/admin/tenants' }, { label: tenant.name }]}
         title={tenant.name}
@@ -94,28 +103,36 @@ export default async function TenantAdminPage({
         }
       />
 
-      <StatStrip columns={4} className="mb-6">
-        <Stat label="Rooms" value={formatNumber(stats.rooms)} />
-        <Stat label="Occupants" value={formatNumber(stats.occupants)} />
-        <Stat label="Bookings" value={formatNumber(stats.bookings)} />
-        <Stat label="Booking revenue" value={<Money value={stats.revenue} />} />
+      <StatStrip columns={4} className="mb-6 [@container(max-width:759px)]:[&>div]:grid-cols-6">
+        <Stat label="Rooms" value={formatNumber(stats.rooms)} className="[@container(max-width:759px)]:col-span-2" />
+        <Stat label="Occupants" value={formatNumber(stats.occupants)} className="[@container(max-width:759px)]:col-span-2" />
+        {/* Narrow strip: Earned first at full width so amounts never clip, then Rooms, Occupants and Bookings 3-up (6-column grid). */}
+        <Stat label="Bookings" value={formatNumber(stats.bookings)} className="[@container(max-width:759px)]:col-span-2" />
+        <Stat
+          label="Earned (all time)"
+          value={<Money value={stats.revenue} />}
+          className="[@container(max-width:759px)]:order-first [@container(max-width:759px)]:col-span-6"
+        />
       </StatStrip>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle as="h2">Details</CardTitle>
+            <CardDescription>Plan, billing and regional settings for this property.</CardDescription>
           </CardHeader>
           <CardContent>
             <DescriptionList
               items={[
-                { label: 'Plan', value: planLabel(tenant.plan) },
+                { label: 'Plan', value: planLabel(tenant.plan, tenant.business_type) },
                 { label: 'Country', value: tenant.country ?? '—' },
                 { label: 'Currency', value: tenant.currency ?? '—' },
                 { label: 'Time zone', value: tenant.timezone ?? '—' },
                 { label: 'Billing email', value: tenant.billing_email ?? '—' },
-                { label: 'Created', value: formatDate(tenant.created_at) },
-                { label: 'Trial ends', value: tenant.trial_ends_at ? formatDate(tenant.trial_ends_at) : '—' },
+                { label: 'Joined Beddilo', value: formatDate(tenant.created_at) },
+                ...(tenant.status === 'trial' || tenant.status === 'trial_expired'
+                  ? [{ label: tenant.status === 'trial' ? 'Trial ends' : 'Trial ended', value: tenant.trial_ends_at ? formatDate(tenant.trial_ends_at) : '—' }]
+                  : []),
               ]}
             />
           </CardContent>
@@ -141,7 +158,7 @@ export default async function TenantAdminPage({
                   : []),
                 {
                   label: 'Status',
-                  value: yesNo(visibleStatus, 'OK (visible status)', `${humanizeStatus(tenant.status)} (hidden)`),
+                  value: yesNo(visibleStatus, `${humanizeStatus(tenant.status)}: can be shown`, `${humanizeStatus(tenant.status)}: hidden`),
                 },
                 {
                   label: 'Active room categories',
@@ -174,21 +191,27 @@ export default async function TenantAdminPage({
               <Table caption="Members">
                 <THead>
                   <TR>
-                    <TH>User ID</TH>
-                    <TH>Role</TH>
-                    <TH>Active</TH>
+                    <TH>Member</TH>
                     <TH>Joined</TH>
+                    <TH>Active</TH>
                   </TR>
                 </THead>
                 <TBody>
                   {members.map((m) => (
                     <TR key={m.user_id}>
-                      <TD className="ref-number text-text-secondary">{m.user_id}</TD>
-                      <TD className="capitalize">{m.role}</TD>
+                      {/* Names and emails aren't loaded here; role plus a short account ID tells rows apart. */}
                       <TD>
+                        <span className="block font-medium">{humanizeStatus(m.role)}</span>
+                        <span className="ref-number block text-text-tertiary" title={m.user_id}>
+                          Account {shortId(m.user_id)}
+                        </span>
+                      </TD>
+                      <TD muted className="whitespace-nowrap" label="Joined">
+                        {m.joined_at ? formatDate(m.joined_at) : '—'}
+                      </TD>
+                      <TD label="Active">
                         <StatusBadge status={m.is_active ? 'active' : 'inactive'} label={m.is_active ? 'Yes' : 'No'} />
                       </TD>
-                      <TD muted className="whitespace-nowrap">{m.joined_at ? formatDate(m.joined_at) : '—'}</TD>
                     </TR>
                   ))}
                 </TBody>
@@ -199,8 +222,8 @@ export default async function TenantAdminPage({
                 {members.map((m) => (
                   <ListRow
                     key={m.user_id}
-                    title={<span className="capitalize">{m.role}</span>}
-                    subtitle={<span className="ref-number">{m.user_id}</span>}
+                    title={`${humanizeStatus(m.role)} · ${shortId(m.user_id)}`}
+                    subtitle={`Joined ${m.joined_at ? formatDate(m.joined_at) : '—'}`}
                     meta={<StatusBadge status={m.is_active ? 'active' : 'inactive'} />}
                   />
                 ))}

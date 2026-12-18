@@ -1,17 +1,27 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import {
-  LogIn, LogOut, SprayCan, Wrench, Utensils, UserCheck,
-  AlertTriangle, Clock, ArrowRight, Flame,
-} from 'lucide-react'
-
 import { headers } from 'next/headers'
+import {
+  LogIn, LogOut, SprayCan, Wrench, UserCheck, Building2,
+} from 'lucide-react'
 
 import { getOpsOverview } from '@/lib/data/ops'
 import { canSeeRevenue } from '@/lib/auth/revenue-access'
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatTime, formatNumber } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { ListRow } from '@/components/ui/list-row'
+import { Badge, StatusBadge, PriorityIndicator, CountBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Alert, EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Operations · Today' }
+export const metadata: Metadata = { title: 'Today' }
+
+/** Rows shown per queue before "View all". */
+const CAP = 5
 
 export default async function OpsDashboardPage() {
   const o = await getOpsOverview()
@@ -19,294 +29,323 @@ export default async function OpsDashboardPage() {
 
   if (!o) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-12 text-center">
-        <p className="text-sm text-text-secondary">No tenant context.</p>
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Today" />
+        <Card>
+          <EmptyState
+            icon={<Building2 />}
+            title="No property selected"
+            description="Open this page from your property's dashboard to see today's arrivals, departures and queues."
+          />
+        </Card>
       </div>
     )
   }
 
+  const attention = [
+    o.departures.overdue > 0 &&
+      `${o.departures.overdue} guest${o.departures.overdue === 1 ? ' is' : 's are'} past their check-out date`,
+    o.housekeeping.urgent_open > 0 &&
+      `${o.housekeeping.urgent_open} urgent housekeeping task${o.housekeeping.urgent_open === 1 ? '' : 's'} open`,
+    o.maintenance.overdue7d > 0 &&
+      `${o.maintenance.overdue7d} maintenance ticket${o.maintenance.overdue7d === 1 ? ' has' : 's have'} been open more than 7 days`,
+  ].filter(Boolean) as string[]
+
+  const maintOpen = o.maintenance.open + o.maintenance.in_progress
+  const foodActive = o.food.preparing + o.food.ready
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Today's Operations</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Live front-desk view ·{' '}
-          <strong className="text-text-primary">
-            {new Date(o.asOf).toLocaleDateString('en-GH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </strong>
-        </p>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Today" description={`Front desk · ${formatDate(o.asOf, 'long')}`} />
+
+      <StatStrip columns={6}>
+        <Stat
+          label="Arrivals due"
+          value={formatNumber(o.arrivals.yetToCheckIn)}
+          hint={`${formatNumber(o.arrivals.checkedInToday)} already in`}
+          href="#arrivals"
+        />
+        <Stat
+          label="Departures due"
+          value={formatNumber(o.departures.yetToCheckOut)}
+          hint={o.departures.overdue > 0 ? <span className="text-danger">{formatNumber(o.departures.overdue)} overdue</span> : 'None overdue'}
+          href="#departures"
+        />
+        <Stat
+          label="Cleaning in progress"
+          value={formatNumber(o.housekeeping.in_progress)}
+          hint={<>{formatNumber(o.housekeeping.pending)} waiting{o.housekeeping.urgent_open > 0 && <span className="text-warning"> · {formatNumber(o.housekeeping.urgent_open)} urgent</span>}</>}
+          href="/housekeeping"
+        />
+        <Stat
+          label="Maintenance open"
+          value={formatNumber(maintOpen)}
+          hint={o.maintenance.overdue7d > 0 ? <span className="text-warning">{formatNumber(o.maintenance.overdue7d)} older than 7 days</span> : 'None older than 7 days'}
+          href="/maintenance"
+        />
+        <Stat
+          label="Food orders active"
+          value={formatNumber(foodActive)}
+          hint={`${formatNumber(o.food.placed_today)} placed today`}
+          href="/food/orders"
+        />
+        <Stat
+          label="Visitors inside"
+          value={formatNumber(o.visitors.currently_inside)}
+          hint={`${formatNumber(o.visitors.checked_in_today)} signed in today`}
+          href="/security"
+        />
+      </StatStrip>
+
+      {attention.length > 0 && (
+        <Alert tone="warning" title="Needs attention">
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {attention.map((a) => (
+              <li key={a} className="flex gap-2 before:mt-2 before:size-1 before:shrink-0 before:rounded-full before:bg-current before:content-['']">
+                {a}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+
+      {/* Front desk: who's coming, who's going */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <QueueCard
+          id="arrivals"
+          title="Arrivals"
+          description="Due to check in today"
+          total={o.arrivals.today.length}
+          viewAll={{ href: '/bookings', label: 'All bookings' }}
+          empty={{ icon: <LogIn />, title: 'No arrivals waiting', description: o.arrivals.checkedInToday > 0 ? `Everyone due today is in (${o.arrivals.checkedInToday}).` : 'Nobody is due to check in today.' }}
+        >
+          {o.arrivals.today.slice(0, CAP).map((a) => (
+            <ListRow
+              key={a.booking_id}
+              href={`/bookings/${a.booking_id}`}
+              leading={<Avatar name={a.occupant_name} size="md" />}
+              title={a.occupant_name}
+              subtitle={<>{roomText(a.room_label)} · <span className="ref-number">{a.booking_ref}</span></>}
+              meta={<StatusBadge status={a.status} size="sm" />}
+            />
+          ))}
+        </QueueCard>
+
+        <QueueCard
+          id="departures"
+          title="Departures"
+          description="Due to check out, oldest first"
+          total={o.departures.today.length}
+          tone={o.departures.overdue > 0 ? 'danger' : 'neutral'}
+          viewAll={{ href: '/bookings', label: 'All bookings' }}
+          empty={{ icon: <LogOut />, title: 'No departures due', description: 'Nobody is due to check out today.' }}
+        >
+          {o.departures.today.slice(0, CAP).map((d) => (
+            <ListRow
+              key={d.booking_id}
+              href={`/bookings/${d.booking_id}`}
+              leading={<Avatar name={d.occupant_name} size="md" />}
+              title={d.occupant_name}
+              subtitle={<>{roomText(d.room_label)} · <span className="ref-number">{d.booking_ref}</span></>}
+              meta={
+                d.daysOver > 0
+                  ? <Badge tone="danger" dot size="sm">{d.daysOver} day{d.daysOver === 1 ? '' : 's'} overdue</Badge>
+                  : <Badge tone="info" dot size="sm">Today</Badge>
+              }
+            />
+          ))}
+        </QueueCard>
       </div>
 
-      {/* Top KPI row */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-        <Kpi label="Arrivals due"    value={o.arrivals.yetToCheckIn}     icon={LogIn}    tone="brand"   sublabel={`${o.arrivals.checkedInToday} already in`} />
-        <Kpi label="Departures due"  value={o.departures.yetToCheckOut}  icon={LogOut}   tone={o.departures.overdue > 0 ? 'danger' : 'brand'} sublabel={`${o.departures.overdue} overdue`} />
-        <Kpi label="HK in progress"  value={o.housekeeping.in_progress}  icon={SprayCan} tone={o.housekeeping.urgent_open > 0 ? 'warning' : 'neutral'} sublabel={`${o.housekeeping.pending} pending · ${o.housekeeping.urgent_open} urgent`} />
-        <Kpi label="Maintenance open"value={o.maintenance.open + o.maintenance.in_progress} icon={Wrench} tone={o.maintenance.overdue7d > 0 ? 'warning' : 'neutral'} sublabel={`${o.maintenance.overdue7d} > 7d old`} />
-        <Kpi label="Food orders"     value={o.food.preparing + o.food.ready} icon={Utensils} tone="neutral" sublabel={showRevenue ? `${o.food.placed_today} placed today · ${formatGHS(o.food.revenue_today)}` : `${o.food.placed_today} placed today`} />
-        <Kpi label="Visitors inside" value={o.visitors.currently_inside}  icon={UserCheck} tone="neutral" sublabel={`${o.visitors.checked_in_today} signed in today`} />
+      {/* Back of house */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <QueueCard
+          title="Housekeeping"
+          description="Waiting and in progress, most urgent first"
+          total={o.housekeeping.pending + o.housekeeping.in_progress}
+          shown={o.housekeeping.list.length}
+          viewAll={{ href: '/housekeeping', label: 'Open board' }}
+          empty={{ icon: <SprayCan />, title: 'All rooms are done', description: 'No cleaning tasks are waiting.' }}
+        >
+          {o.housekeeping.list.slice(0, CAP).map((t) => (
+            <ListRow
+              key={t.id}
+              href="/housekeeping"
+              title={roomText(t.room_label)}
+              subtitle={dueText(t.due_by, o.asOf)}
+              trailing={<PriorityIndicator level={t.priority} />}
+              meta={<StatusBadge status={t.status} size="sm" />}
+            />
+          ))}
+        </QueueCard>
+
+        <QueueCard
+          title="Maintenance"
+          description="Open tickets, newest first"
+          total={maintOpen}
+          shown={o.maintenance.list.length}
+          viewAll={{ href: '/maintenance', label: 'All tickets' }}
+          empty={{ icon: <Wrench />, title: 'Nothing to fix', description: 'No maintenance tickets are open.' }}
+        >
+          {o.maintenance.list.slice(0, CAP).map((m) => (
+            <ListRow
+              key={m.id}
+              href={`/maintenance/${m.id}`}
+              title={m.title}
+              subtitle={`${roomText(m.room_label)} · open ${age(m.created_at)}`}
+              trailing={<PriorityIndicator level={m.priority} />}
+              meta={<StatusBadge status={m.status} size="sm" />}
+            />
+          ))}
+        </QueueCard>
       </div>
 
-      {/* Arrivals + departures lists */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ListCard
-          title="Arrivals due today"
-          icon={LogIn}
-          link={{ href: '/bookings', label: 'All bookings' }}
-          rows={o.arrivals.today.map((a) => ({
-            id:      a.booking_id,
-            href:    `/bookings/${a.booking_id}`,
-            primary: a.occupant_name,
-            secondary: <>Room <strong className="text-text-primary">{a.room_label}</strong> · ref {a.booking_ref}</>,
-            badge:   { tone: 'brand' as const, text: 'Awaiting' },
-          }))}
-          empty="No arrivals due."
-        />
-        <ListCard
-          title="Departures due"
-          icon={LogOut}
-          link={{ href: '/bookings', label: 'All bookings' }}
-          rows={o.departures.today.map((d) => ({
-            id:      d.booking_id,
-            href:    `/bookings/${d.booking_id}`,
-            primary: d.occupant_name,
-            secondary: <>Room <strong className="text-text-primary">{d.room_label}</strong> · ref {d.booking_ref}</>,
-            badge:   d.daysOver > 0
-              ? { tone: 'danger' as const, text: `${d.daysOver}d overdue` }
-              : { tone: 'brand'  as const, text: 'Today' },
-          }))}
-          empty="No departures due."
-        />
-      </div>
-
-      {/* Housekeeping + maintenance */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ListCard
-          title="Housekeeping queue"
-          icon={SprayCan}
-          link={{ href: '/housekeeping', label: 'Open board' }}
-          rows={o.housekeeping.list.map((t) => ({
-            id:      t.id,
-            href:    '/housekeeping',
-            primary: <>Room <strong className="text-text-primary">{t.room_label}</strong></>,
-            secondary: <span className="capitalize">{t.status.replace('_', ' ')}{t.due_by ? ` · due ${new Date(t.due_by).toLocaleDateString('en-GH', { day: 'numeric', month: 'short' })}` : ''}</span>,
-            badge: t.priority === 'urgent'
-              ? { tone: 'danger' as const, icon: Flame, text: 'Urgent' }
-              : t.priority === 'high'
-              ? { tone: 'warning' as const, text: 'High' }
-              : { tone: 'neutral' as const, text: t.priority },
-          }))}
-          empty="Nothing pending."
-        />
-
-        <ListCard
-          title="Maintenance queue"
-          icon={Wrench}
-          link={{ href: '/maintenance', label: 'Open tickets' }}
-          rows={o.maintenance.list.map((m) => {
-            const ageH = Math.floor((Date.now() - new Date(m.created_at).getTime()) / (60 * 60 * 1000))
-            const ageLabel = ageH < 24 ? `${ageH}h` : `${Math.floor(ageH / 24)}d`
-            return {
-              id:      m.id,
-              href:    `/maintenance/${m.id}`,
-              primary: m.title,
-              secondary: <>Room <strong className="text-text-primary">{m.room_label}</strong> · open {ageLabel}</>,
-              badge: m.priority === 'urgent'
-                ? { tone: 'danger' as const, icon: Flame, text: 'Urgent' }
-                : m.priority === 'high'
-                ? { tone: 'warning' as const, text: 'High' }
-                : { tone: 'neutral' as const, text: m.priority },
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="overflow-hidden">
+          <CardHeader
+            className="pb-3 sm:pb-3"
+            actions={
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/food/orders">All orders</Link>
+              </Button>
             }
-          })}
-          empty="No open maintenance."
-        />
-      </div>
-
-      {/* Food + visitors */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="border-b border-border bg-surface-raised px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Utensils className="h-4 w-4 text-brand" />
-              <h2 className="text-sm font-semibold text-text-primary">Food orders today</h2>
-            </div>
-            <Link href="/food-orders" className="text-xs text-text-secondary hover:text-brand transition-colors">
-              All orders →
-            </Link>
-          </div>
-          <div className="grid grid-cols-4 divide-x divide-border/40">
-            <FoodCell label="Placed"        value={o.food.placed_today}    tone="brand"   />
-            <FoodCell label="Preparing"     value={o.food.preparing}       tone="warning" />
-            <FoodCell label="Ready"         value={o.food.ready}           tone="success" />
-            <FoodCell label="Picked up"     value={o.food.picked_up_today} tone="neutral" />
-          </div>
+          >
+            <CardTitle as="h2">Food orders</CardTitle>
+            <CardDescription>Today so far</CardDescription>
+          </CardHeader>
+          <dl className="-mb-px -mr-px grid grid-cols-2 border-t border-border-muted sm:grid-cols-4 [&>*]:shadow-[inset_-1px_-1px_0_hsl(var(--color-border-muted))]">
+            <FoodCell label="Placed" value={o.food.placed_today} />
+            <FoodCell label="Preparing" value={o.food.preparing} tone={o.food.preparing > 0 ? 'warning' : undefined} />
+            <FoodCell label="Ready" value={o.food.ready} tone={o.food.ready > 0 ? 'success' : undefined} />
+            <FoodCell label="Picked up" value={o.food.picked_up_today} />
+          </dl>
           {showRevenue && (
-            <div className="border-t border-border bg-surface-raised px-4 py-2.5 text-xs text-text-secondary flex items-center justify-between">
-              <span>Today's revenue</span>
-              <strong className="text-text-primary tabular-nums currency-amount">{formatGHS(o.food.revenue_today)}</strong>
+            <div className="flex items-center justify-between border-t border-border-muted px-4 py-3 text-sm sm:px-5">
+              <span className="text-text-secondary">Food takings today</span>
+              <Money value={o.food.revenue_today} className="font-semibold text-text-primary" />
             </div>
           )}
-        </div>
+        </Card>
 
-        <ListCard
-          title="Visitors currently inside"
-          icon={UserCheck}
-          link={{ href: '/security', label: 'Visitor log' }}
-          rows={o.visitors.list.map((v) => ({
-            id:      v.id,
-            href:    '/security',
-            primary: v.name,
-            secondary: <>{v.host ? <>Guest of <strong className="text-text-primary">{v.host}</strong></> : 'No host recorded'} · in since {new Date(v.checked_in_at).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' })}</>,
-            badge: { tone: 'neutral' as const, text: 'Inside' },
-          }))}
-          empty="No active visitors."
-        />
+        <QueueCard
+          title="Visitors inside"
+          description="Signed in and not yet out"
+          total={o.visitors.currently_inside}
+          shown={o.visitors.list.length}
+          viewAll={{ href: '/security', label: 'Visitor log' }}
+          empty={{ icon: <UserCheck />, title: 'No visitors inside', description: 'Visitors signed in at the gate show up here.' }}
+        >
+          {o.visitors.list.slice(0, CAP).map((v) => (
+            <ListRow
+              key={v.id}
+              href="/security"
+              leading={<Avatar name={v.name} size="md" />}
+              title={v.name}
+              subtitle={v.host ? `Visiting ${v.host}` : 'No host recorded'}
+              trailing={formatTime(v.checked_in_at)}
+              meta={<span className="text-xs text-text-tertiary">in since</span>}
+            />
+          ))}
+        </QueueCard>
       </div>
-
-      {(o.departures.overdue > 0 || o.maintenance.overdue7d > 0 || o.housekeeping.urgent_open > 0) && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium">Needs attention</p>
-            <ul className="mt-1 list-disc pl-5 space-y-0.5">
-              {o.departures.overdue   > 0 && <li>{o.departures.overdue} guest{o.departures.overdue === 1 ? '' : 's'} past their checkout date</li>}
-              {o.housekeeping.urgent_open > 0 && <li>{o.housekeeping.urgent_open} urgent housekeeping task{o.housekeeping.urgent_open === 1 ? '' : 's'} open</li>}
-              {o.maintenance.overdue7d > 0 && <li>{o.maintenance.overdue7d} maintenance ticket{o.maintenance.overdue7d === 1 ? '' : 's'} open more than 7 days</li>}
-            </ul>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
 
 /* ── Components ─────────────────────────────────────────────────────────── */
 
-function Kpi({
-  label, value, icon: Icon, tone, sublabel,
+/**
+ * One queue: title with a count, up to CAP rows, and a "View all" link when
+ * there are more than fit.
+ */
+function QueueCard({
+  id, title, description, total, shown, tone = 'neutral', viewAll, empty, children,
 }: {
-  label: string
-  value: number
-  icon: React.ElementType
-  tone: 'brand' | 'danger' | 'warning' | 'neutral'
-  sublabel?: string
-}) {
-  const color = {
-    brand:   'text-brand',
-    danger:  'text-danger',
-    warning: 'text-warning',
-    neutral: 'text-text-primary',
-  }[tone]
-  const bg = {
-    brand:   'bg-brand/10',
-    danger:  'bg-danger/10',
-    warning: 'bg-warning/10',
-    neutral: 'bg-surface-raised',
-  }[tone]
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-text-secondary">{label}</p>
-        <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${bg}`}>
-          <Icon className={`h-3.5 w-3.5 ${color}`} />
-        </div>
-      </div>
-      <p className={`mt-2 text-2xl font-bold tabular-nums ${color}`}>{value}</p>
-      {sublabel && <p className="mt-1 text-[11px] text-text-tertiary truncate">{sublabel}</p>}
-    </div>
-  )
-}
-
-interface Row {
-  id:         string
-  href:       string
-  primary:    React.ReactNode
-  secondary:  React.ReactNode
-  badge?:     { tone: 'brand' | 'danger' | 'warning' | 'neutral' | 'success'; text: string; icon?: React.ElementType }
-}
-
-function ListCard({
-  title, icon: Icon, rows, empty, link,
-}: {
+  id?: string
   title: string
-  icon:  React.ElementType
-  rows:  Row[]
-  empty: string
-  link?: { href: string; label: string }
+  description: string
+  /** Everything in the queue */
+  total: number
+  /** Rows the data layer returned (when it caps the list itself) */
+  shown?: number
+  tone?: 'neutral' | 'danger'
+  viewAll: { href: string; label: string }
+  empty: { icon: React.ReactNode; title: string; description: string }
+  children: React.ReactNode
 }) {
+  const rows = Math.min(shown ?? total, CAP)
+  const more = total - rows
   return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
-      <div className="border-b border-border bg-surface-raised px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-brand" />
-          <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
-        </div>
-        {link && (
-          <Link href={link.href} className="inline-flex items-center gap-0.5 text-xs text-text-secondary hover:text-brand transition-colors">
-            {link.label} <ArrowRight className="h-3 w-3" />
-          </Link>
-        )}
-      </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-8 text-sm text-center text-text-tertiary">{empty}</p>
+    <Card id={id} className="flex scroll-mt-20 flex-col overflow-hidden">
+      <CardHeader
+        className="pb-3 sm:pb-3"
+        actions={
+          <Button asChild variant="ghost" size="sm">
+            <Link href={viewAll.href}>{viewAll.label}</Link>
+          </Button>
+        }
+      >
+        <CardTitle as="h2" className="flex items-center gap-2">
+          {title}
+          <CountBadge count={total} tone={tone === 'danger' ? 'danger' : 'neutral'} />
+        </CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      {total === 0 ? (
+        <EmptyState size="sm" icon={empty.icon} title={empty.title} description={empty.description} className="border-t border-border-muted" />
       ) : (
-        <ul className="divide-y divide-border/40">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <Link href={r.href} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-raised/50 transition-colors">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-text-primary truncate">{r.primary}</p>
-                  <p className="mt-0.5 text-[11px] text-text-tertiary truncate">{r.secondary}</p>
-                </div>
-                {r.badge && <Badge {...r.badge} />}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul role="list" className="divide-y divide-border-muted border-t border-border-muted">
+            {children}
+          </ul>
+          {more > 0 && (
+            <Link
+              href={viewAll.href}
+              className="mt-auto border-t border-border-muted px-4 py-3 text-[13px] font-medium text-brand-text transition-colors duration-fast hover:bg-surface-raised sm:px-5"
+            >
+              View all {formatNumber(total)}
+            </Link>
+          )}
+        </>
       )}
+    </Card>
+  )
+}
+
+function FoodCell({ label, value, tone }: { label: string; value: number; tone?: 'warning' | 'success' }) {
+  return (
+    <div className="px-4 py-3 sm:px-5">
+      <dt className="text-[13px] text-text-secondary">{label}</dt>
+      <dd
+        className={
+          'num mt-0.5 text-xl font-semibold ' +
+          (tone === 'warning' ? 'text-warning' : tone === 'success' ? 'text-success' : 'text-text-primary')
+        }
+      >
+        {formatNumber(value)}
+      </dd>
     </div>
   )
 }
 
-function Badge({
-  tone, text, icon: Icon,
-}: {
-  tone: 'brand' | 'danger' | 'warning' | 'neutral' | 'success'
-  text: string
-  icon?: React.ElementType
-}) {
-  const cls = {
-    brand:   'bg-brand/10 text-brand',
-    danger:  'bg-danger/10 text-danger',
-    warning: 'bg-warning/10 text-warning',
-    neutral: 'bg-surface-raised text-text-secondary',
-    success: 'bg-success/10 text-success',
-  }[tone]
-  return (
-    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${cls}`}>
-      {Icon && <Icon className="h-2.5 w-2.5" />}
-      {text}
-    </span>
-  )
+/** "under 1 h", "5 h" under a day, then "3 d". */
+function age(createdAt: string) {
+  const h = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / (60 * 60 * 1000)))
+  if (h < 1) return 'under 1 h'
+  return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d`
 }
 
-function FoodCell({
-  label, value, tone,
-}: {
-  label: string
-  value: number
-  tone:  'brand' | 'warning' | 'success' | 'neutral'
-}) {
-  const color = {
-    brand:   'text-brand',
-    warning: 'text-warning',
-    success: 'text-success',
-    neutral: 'text-text-primary',
-  }[tone]
-  return (
-    <div className="px-4 py-3 text-center">
-      <p className="text-[11px] text-text-tertiary">{label}</p>
-      <p className={`mt-1 text-xl font-bold tabular-nums ${color}`}>{value}</p>
-    </div>
-  )
+/** Room labels come as "B · B-110"; the number already carries the block. */
+function roomText(label: string) {
+  if (!label || label === '—') return 'No room'
+  const parts = label.split(' · ')
+  const num = parts[parts.length - 1]
+  return parts.length > 1 && !num.startsWith(parts[0]) ? `Room ${parts[0]} ${num}` : `Room ${num}`
+}
+
+/** Housekeeping due date, flagged when it has passed. */
+function dueText(dueBy: string | null, today: string) {
+  if (!dueBy) return 'No due date'
+  const day = String(dueBy).slice(0, 10)
+  return day < today ? `Overdue since ${formatDate(day, 'dayMonth')}` : day === today ? 'Due today' : `Due ${formatDate(day, 'dayMonth')}`
 }

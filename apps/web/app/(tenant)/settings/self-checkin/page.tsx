@@ -4,8 +4,9 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { SelfCheckinQR } from '@/components/settings/self-checkin-qr'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'Self Check-in QR' }
+export const metadata: Metadata = { title: 'Self check-in' }
 
 export default async function SelfCheckinSettingsPage() {
   const tenantId = await getServerTenantId()
@@ -26,13 +27,11 @@ export default async function SelfCheckinSettingsPage() {
   const checkinUrl = `${proto}://${host}/checkin/${tenant.slug}`
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Self Check-in QR</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Print this QR code at the front desk. Guests scan, fill their details, capture their Ghana Card, and pay online. Staff confirm bookings in the dashboard.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Self check-in"
+        description="Print this QR code for the front desk. Guests scan it, fill in their details, photograph their Ghana Card and pay online. Staff then confirm the booking."
+      />
 
       <SelfCheckinQR
         checkinUrl={checkinUrl}

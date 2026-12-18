@@ -51,51 +51,45 @@ export function RoomPhotosUpload({ categoryId, initialUrls }: {
   }
 
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-text-primary">Photos</p>
-      <p className="text-xs text-text-secondary">
-        Shown on your public marketplace listing and booking page. Use your own photos of this room type — landscape, in daylight. Up to {MAX_PHOTOS} photos, 4 MB each.
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] text-text-tertiary">
+        Use your own photos of this room type, landscape and in daylight. Up to {MAX_PHOTOS} photos, 4 MB each.
       </p>
 
-      <div className="flex flex-wrap gap-3">
+      <ul role="list" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {urls.map((url) => (
-          <div key={url} className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-border">
+          <li key={url} className="group relative aspect-[4/3] overflow-hidden rounded-md border border-border bg-surface-sunken">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt="" className="h-full w-full object-cover" />
+            <img src={url} alt="" className="size-full object-cover" />
             <button
               type="button"
               onClick={() => removePhoto(url)}
               disabled={removing === url}
-              className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 disabled:opacity-100"
+              className="absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-full bg-surface/90 text-text-primary shadow-sm transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 disabled:opacity-100"
               aria-label="Remove photo"
             >
-              {removing === url ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3.5 w-3.5" />}
+              {removing === url ? <Loader2 className="size-4 animate-spin" /> : <X className="size-4" />}
             </button>
-          </div>
+          </li>
         ))}
 
         {urls.length < MAX_PHOTOS && (
-          <button
-            type="button"
-            onClick={() => ref.current?.click()}
-            disabled={busy}
-            className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-text-tertiary transition-colors hover:border-brand/40 hover:text-brand disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
-            <span className="text-[11px] font-medium">{busy ? 'Uploading…' : 'Add photo'}</span>
-          </button>
+          <li>
+            <button
+              type="button"
+              onClick={() => ref.current?.click()}
+              disabled={busy}
+              className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-border-strong text-text-secondary transition-colors hover:border-brand-text hover:text-brand-text disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="size-5 animate-spin" /> : urls.length ? <Upload className="size-5" /> : <ImageIcon className="size-5" />}
+              <span className="text-xs font-medium">{busy ? 'Uploading…' : 'Add photo'}</span>
+            </button>
+          </li>
         )}
-
-        {urls.length === 0 && !busy && (
-          <div className="flex h-24 items-center gap-2 px-2 text-xs text-text-tertiary">
-            <ImageIcon className="h-4 w-4" />
-            No photos yet
-          </div>
-        )}
-      </div>
+      </ul>
 
       <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPick} />
-      {err && <p className="text-xs text-danger">{err}</p>}
+      {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
     </div>
   )
 }

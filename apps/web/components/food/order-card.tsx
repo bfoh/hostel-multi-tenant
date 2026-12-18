@@ -1,7 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, ChevronRight, X } from 'lucide-react'
+import { ArrowRight, MessageSquareText, X } from 'lucide-react'
+
+import { Button, IconButton } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/input'
+import { toast } from '@/components/ui/toaster'
+import { formatTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 interface OrderItem { id: string; name_snapshot: string; quantity: number; subtotal_pesewas: number }
 interface Order {
@@ -12,6 +22,7 @@ interface Order {
   payment_method:   string
   paid_at:          string | null
   placed_at:        string
+  created_at?:      string | null
   notes:            string | null
   customer_kind?:   'resident' | 'walk_in' | 'online' | null
   table_label?:     string | null
@@ -19,10 +30,7 @@ interface Order {
   food_order_items: OrderItem[]
 }
 
-const CHANNEL_PILL: Record<'walk_in' | 'online', { label: string; cls: string }> = {
-  walk_in: { label: 'Walk-in', cls: 'bg-amber-100 text-amber-700' },
-  online:  { label: 'Online',  cls: 'bg-blue-100 text-blue-700' },
-}
+const CHANNEL: Record<'walk_in' | 'online', string> = { walk_in: 'Walk-in', online: 'Online' }
 
 const NEXT_STATUS: Record<string, string | null> = {
   placed:    'preparing',
@@ -36,98 +44,126 @@ const ACTION_LABEL: Record<string, string> = {
   picked_up: 'Mark picked up',
 }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
+/** Older rows may only carry name/line totals; show whichever is present. */
+const itemName = (it: OrderItem) => it.name_snapshot ?? (it as any).name ?? (it as any).item_name ?? 'Item'
 
-function timeOf(iso: string) {
-  return new Intl.DateTimeFormat('en-GH', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
-}
-
-export function OrderCard({ order }: { order: Order }) {
+export function OrderCard({ order, now }: { order: Order; now?: number | null }) {
   const [busy, setBusy] = useState<string | null>(null)
-  const [err,  setErr]  = useState<string | null>(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [reason, setReason] = useState('')
 
   const next = NEXT_STATUS[order.status]
   const occName = order.occupant
     ? `${order.occupant.first_name} ${order.occupant.last_name}`.trim()
-    : '—'
+    : null
+  const placed = order.placed_at ?? order.created_at ?? null
+  const mins = now && placed ? Math.max(0, Math.floor((now - new Date(placed).getTime()) / 60000)) : null
+  const late = mins !== null && order.status !== 'ready' && mins >= 20
 
-  async function move(to: string, reason?: string) {
-    setBusy(to); setErr(null)
+  async function move(to: string, why?: string) {
+    setBusy(to)
     const res = await fetch(`/api/food-orders/${order.id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: to, reason }),
+      body: JSON.stringify({ status: to, reason: why }),
     })
     setBusy(null)
     if (!res.ok) {
       const j = await res.json().catch(() => null) as any
-      setErr(j?.error ?? 'Failed')
+      toast.error(`Couldn’t update ${order.order_ref}`, j?.error ?? 'Try again in a moment')
+      return false
     }
+    return true
   }
 
-  async function cancel() {
-    const reason = prompt('Reason for cancellation (will be sent to resident):') ?? undefined
-    if (reason === undefined) return
-    move('cancelled', reason || 'cancelled by kitchen')
+  async function cancel(e: React.FormEvent) {
+    e.preventDefault()
+    const ok = await move('cancelled', reason.trim() || 'cancelled by kitchen')
+    if (ok) { setCancelOpen(false); setReason('') }
   }
+
+  const payment = order.payment_method === 'online'
+    ? (order.paid_at ? 'Paid online' : 'Online, not paid yet')
+    : 'Cash on pickup'
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-3 shadow-sm">
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <p className="font-mono text-sm font-bold">{order.order_ref}</p>
-            {order.customer_kind && order.customer_kind !== 'resident' && (
-              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${CHANNEL_PILL[order.customer_kind].cls}`}>
-                {CHANNEL_PILL[order.customer_kind].label}
+    <article className="rounded-lg border border-border bg-surface shadow-xs">
+      <div className="flex items-start justify-between gap-3 px-4 pt-3.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="ref-number text-[15px] font-semibold text-text-primary">{order.order_ref}</p>
+            {order.customer_kind && order.customer_kind !== 'resident' && CHANNEL[order.customer_kind] && (
+              <Badge tone="neutral" dot>
+                {CHANNEL[order.customer_kind]}
                 {order.customer_kind === 'walk_in' && order.table_label ? ` · ${order.table_label}` : ''}
-              </span>
+              </Badge>
             )}
           </div>
-          <p className="text-[11px] text-text-secondary">
-            {timeOf(order.placed_at)} · {occName}
-          </p>
-          <p className="text-[10px] text-text-tertiary">
-            {order.payment_method === 'online'
-              ? (order.paid_at ? 'Paid online' : 'Online — awaiting payment')
-              : 'Cash on pickup'}
+          <p className="mt-0.5 truncate text-[13px] text-text-secondary">
+            {occName ?? (order.table_label ? order.table_label : 'Walk-in customer')}
           </p>
         </div>
-        <span className="font-mono text-sm font-semibold">{ghs(order.total_pesewas)}</span>
+        <div className="shrink-0 text-right">
+          <p className={cn('num text-[15px] font-semibold', late ? 'text-warning' : 'text-text-primary')}>
+            {mins === null ? (placed ? formatTime(placed) : '—') : mins < 1 ? 'Just now' : `${mins} min`}
+          </p>
+          {mins !== null && placed && <p className="text-[13px] text-text-tertiary">Placed {formatTime(placed)}</p>}
+        </div>
       </div>
 
-      <ul className="mt-2 space-y-0.5 border-t border-border pt-2 text-xs">
-        {order.food_order_items.map(it => (
-          <li key={it.id} className="flex justify-between">
-            <span>×{it.quantity} {it.name_snapshot}</span>
-            <span className="font-mono">{ghs(it.subtotal_pesewas)}</span>
+      <ul className="mt-3 flex flex-col gap-1.5 border-t border-border-muted px-4 py-3">
+        {(order.food_order_items ?? []).map(it => (
+          <li key={it.id} className="flex items-baseline gap-2 text-[15px] leading-5">
+            <span className="num w-7 shrink-0 font-semibold text-text-primary">{it.quantity}×</span>
+            <span className="min-w-0 flex-1 text-text-primary">{itemName(it)}</span>
           </li>
         ))}
       </ul>
 
       {order.notes && (
-        <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-800">Note: {order.notes}</p>
+        <div className="mx-4 mb-3 flex gap-2 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-text-primary">
+          <MessageSquareText className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+          <p><span className="sr-only">Note: </span>{order.notes}</p>
+        </div>
       )}
 
-      {err && <p className="mt-1 text-[11px] text-danger">{err}</p>}
+      <div className="flex items-center justify-between gap-3 border-t border-border-muted px-4 py-2.5 text-[13px]">
+        <span className="text-text-secondary">{payment}</span>
+        <Money value={order.total_pesewas} className="text-sm font-medium" />
+      </div>
 
-      <div className="mt-2 flex items-center gap-2">
+      <div className="flex items-center gap-2 px-3 pb-3">
         {next && (
-          <button onClick={() => move(next)} disabled={!!busy}
-            className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg disabled:opacity-50">
-            {busy === next ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          <Button size="lg" block className="flex-1" trailingIcon={<ArrowRight />} loading={busy === next} disabled={!!busy} onClick={() => move(next)}>
             {ACTION_LABEL[next]}
-          </button>
+          </Button>
         )}
         {order.status !== 'picked_up' && order.status !== 'cancelled' && (
-          <button onClick={cancel} disabled={!!busy}
-            className="rounded-lg border border-border px-2 py-1.5 text-xs text-text-secondary hover:bg-surface-raised">
-            {busy === 'cancelled' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
-          </button>
+          <IconButton
+            label={`Cancel order ${order.order_ref}`}
+            title="Cancel order"
+            icon={<X />}
+            variant="secondary"
+            size="lg"
+            disabled={!!busy}
+            onClick={() => setCancelOpen(true)}
+          />
         )}
       </div>
-    </div>
+
+      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+        <DialogContent title={`Cancel order ${order.order_ref}?`} description="The customer is told the order was cancelled." size="sm">
+          <form onSubmit={cancel} className="flex flex-col gap-4">
+            <Field label="Reason" optional help="Sent to the resident with the cancellation.">
+              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="e.g. We’ve run out of chicken" autoFocus />
+            </Field>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setCancelOpen(false)}>Keep order</Button>
+              <Button type="submit" variant="danger" loading={busy === 'cancelled'}>Cancel order</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </article>
   )
 }

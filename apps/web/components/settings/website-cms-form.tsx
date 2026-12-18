@@ -1,7 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Trash2, Loader2, Check, GripVertical, Image as ImageIcon, HelpCircle } from 'lucide-react'
+import { Plus, Trash2, Check } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { FormSection } from '@/components/ui/form-layout'
+import { filterChipClass } from '@/components/ui/filter-chip'
+import { toast } from '@/components/ui/toaster'
+import { SettingsCard } from './settings-card'
 
 interface Faq { q: string; a: string }
 
@@ -25,18 +33,6 @@ const COMMON_AMENITIES = [
   'Laundry', 'CCTV', 'Common Room', 'Gym',
 ]
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-text-primary">{label}</label>
-      {hint && <p className="text-xs text-text-secondary">{hint}</p>}
-      {children}
-    </div>
-  )
-}
-
-const inputCls = 'w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm text-text-primary placeholder-text-tertiary focus:border-brand focus:outline-none'
-
 export function WebsiteCmsForm({ initial, isHotel }: Props) {
   const nounSingular = isHotel ? 'hotel' : 'hostel'
   const [heroHeading,    setHeroHeading]    = useState(initial.hero_heading    ?? '')
@@ -49,6 +45,8 @@ export function WebsiteCmsForm({ initial, isHotel }: Props) {
   const [newAmenity, setNewAmenity] = useState('')
   const [saving,     setSaving]     = useState(false)
   const [saved,      setSaved]      = useState(false)
+  // Which section's Save was pressed (display only)
+  const [active,     setActive]     = useState<string | null>(null)
   const [error,      setError]      = useState('')
 
   function toggleAmenity(name: string) {
@@ -77,6 +75,7 @@ export function WebsiteCmsForm({ initial, isHotel }: Props) {
       const data = await res.json()
       if (!res.ok) throw new Error(JSON.stringify(data.error))
       setSaved(true)
+      toast.success('Saved', 'Your booking page updates within 5 minutes.')
       setTimeout(() => setSaved(false), 2500)
     } catch (e: any) {
       setError(e.message)
@@ -85,235 +84,179 @@ export function WebsiteCmsForm({ initial, isHotel }: Props) {
     }
   }
 
-  function SaveBtn({ section }: { section: Partial<CmsContent> }) {
+  function saveBtn(key: string, section: Partial<CmsContent>) {
+    const mine = active === key
     return (
-      <button
-        onClick={() => save(section)}
-        disabled={saving}
-        className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+      <Button
+        type="button"
+        onClick={() => { setActive(key); save(section) }}
+        loading={saving && mine}
+        disabled={saving && !mine}
+        leadingIcon={saved && mine ? <Check /> : undefined}
       >
-        {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : saved ? <Check className="h-3.5 w-3.5" /> : null}
-        {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
-      </button>
+        {saved && mine ? 'Saved' : 'Save'}
+      </Button>
     )
   }
 
   return (
-    <div className="space-y-8">
-      {error && (
-        <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</p>
-      )}
+    <div className="flex flex-col gap-6">
+      {error && <Alert tone="danger" title="We couldn’t save that">{error}</Alert>}
 
-      {/* ── Hero ─────────────────────────────────────────────────────── */}
-      <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <h3 className="text-sm font-semibold text-text-primary">Hero Section</h3>
-        <Field label="Heading" hint="Big headline shown at the top of your booking page">
-          <input
-            className={inputCls}
-            value={heroHeading}
-            onChange={(e) => setHeroHeading(e.target.value)}
-            placeholder={isHotel ? "Ghana's most comfortable hotel stay" : "Ghana's most comfortable student hostel"}
-            maxLength={120}
-          />
-        </Field>
-        <Field label="Subheading" hint="One or two sentences beneath the headline">
-          <textarea
-            rows={2}
-            className={inputCls}
-            value={heroSubheading}
-            onChange={(e) => setHeroSubheading(e.target.value)}
-            placeholder="Modern rooms, fast WiFi, 24/7 security — book online in minutes."
-            maxLength={300}
-          />
-        </Field>
-        <div className="flex justify-end">
-          <SaveBtn section={{ hero_heading: heroHeading, hero_subheading: heroSubheading }} />
-        </div>
-      </section>
+      <SettingsCard footer={saveBtn('hero', { hero_heading: heroHeading, hero_subheading: heroSubheading })}>
+        <FormSection layout="split" title="Headline" description="The first thing guests read at the top of your booking page.">
+          <Field label="Heading" help={`${120 - heroHeading.length} characters left`}>
+            <Input
+              value={heroHeading}
+              onChange={(e) => setHeroHeading(e.target.value)}
+              placeholder={isHotel ? "Ghana's most comfortable hotel stay" : "Ghana's most comfortable student hostel"}
+              maxLength={120}
+            />
+          </Field>
+          <Field label="Subheading" help="One or two sentences under the heading.">
+            <Textarea
+              rows={2}
+              value={heroSubheading}
+              onChange={(e) => setHeroSubheading(e.target.value)}
+              placeholder="Modern rooms, fast WiFi, 24/7 security. Book online in minutes."
+              maxLength={300}
+            />
+          </Field>
+        </FormSection>
+      </SettingsCard>
 
-      {/* ── About ────────────────────────────────────────────────────── */}
-      <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <h3 className="text-sm font-semibold text-text-primary">About Section</h3>
-        <Field label="About text" hint={`Paragraph(s) describing your ${nounSingular} — shown on the booking page`}>
-          <textarea
-            rows={5}
-            className={inputCls}
-            value={aboutText}
-            onChange={(e) => setAboutText(e.target.value)}
-            placeholder={isHotel
-              ? 'Tell prospective guests about your hotel — location, facilities, history…'
-              : 'Tell prospective students about your hostel — location, facilities, history…'}
-            maxLength={2000}
-          />
-        </Field>
-        <div className="flex justify-end">
-          <SaveBtn section={{ about_text: aboutText }} />
-        </div>
-      </section>
+      <SettingsCard footer={saveBtn('about', { about_text: aboutText })}>
+        <FormSection layout="split" title="About" description={`A few paragraphs about your ${nounSingular}.`}>
+          <Field label="About text" help={`${2000 - aboutText.length} characters left`}>
+            <Textarea
+              rows={6}
+              value={aboutText}
+              onChange={(e) => setAboutText(e.target.value)}
+              placeholder={isHotel
+                ? 'Tell guests about your hotel: where it is, what it offers, its story…'
+                : 'Tell students about your hostel: where it is, what it offers, its story…'}
+              maxLength={2000}
+            />
+          </Field>
+        </FormSection>
+      </SettingsCard>
 
-      {/* ── Amenities ────────────────────────────────────────────────── */}
-      <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <h3 className="text-sm font-semibold text-text-primary">Amenities</h3>
-        <p className="text-xs text-text-secondary">Tick the amenities your {nounSingular} offers. These appear as badges on the booking page.</p>
-
-        {/* Preset chips */}
-        <div className="flex flex-wrap gap-2">
-          {COMMON_AMENITIES.map((a) => (
-            <button
-              key={a}
-              type="button"
-              onClick={() => toggleAmenity(a)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                amenities.includes(a)
-                  ? 'border-brand bg-brand/10 text-brand'
-                  : 'border-border bg-surface-raised text-text-secondary hover:border-brand/50'
-              }`}
-            >
-              {a}
-            </button>
-          ))}
-        </div>
-
-        {/* Custom amenity */}
-        <div className="flex gap-2">
-          <input
-            className={`${inputCls} flex-1`}
-            value={newAmenity}
-            onChange={(e) => setNewAmenity(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAmenity() } }}
-            placeholder="Add custom amenity…"
-            maxLength={60}
-          />
-          <button
-            onClick={addAmenity}
-            className="rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Custom amenities list */}
-        {amenities.filter((a) => !COMMON_AMENITIES.includes(a)).map((a) => (
-          <div key={a} className="flex items-center justify-between rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm">
-            <span className="text-text-primary">{a}</span>
-            <button onClick={() => setAmenities((prev) => prev.filter((x) => x !== a))}>
-              <Trash2 className="h-3.5 w-3.5 text-text-tertiary hover:text-danger" />
-            </button>
-          </div>
-        ))}
-
-        <div className="flex justify-end">
-          <SaveBtn section={{ amenities }} />
-        </div>
-      </section>
-
-      {/* ── Gallery ──────────────────────────────────────────────────── */}
-      <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <div className="flex items-center gap-2">
-          <ImageIcon className="h-4 w-4 text-brand" />
-          <h3 className="text-sm font-semibold text-text-primary">Gallery</h3>
-        </div>
-        <p className="text-xs text-text-secondary">Add up to 12 image URLs. Upload images to Supabase Storage or any CDN and paste the public URL.</p>
-
-        <div className="space-y-2">
-          {galleryUrls.map((url, i) => (
-            <div key={i} className="flex gap-2">
-              <input
-                className={`${inputCls} flex-1`}
-                value={url}
-                onChange={(e) => {
-                  const next = [...galleryUrls]
-                  next[i] = e.target.value
-                  setGalleryUrls(next)
-                }}
-                placeholder="https://example.com/image.jpg"
-              />
-              <button
-                onClick={() => setGalleryUrls((prev) => prev.filter((_, j) => j !== i))}
-                className="rounded-lg border border-border px-2 text-text-tertiary hover:text-danger hover:bg-danger/5 transition-colors"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {galleryUrls.length < 12 && (
-          <button
-            onClick={() => setGalleryUrls((prev) => [...prev, ''])}
-            className="flex items-center gap-1.5 text-xs text-brand hover:opacity-75"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add image URL
-          </button>
-        )}
-
-        <div className="flex justify-end">
-          <SaveBtn section={{ gallery_urls: galleryUrls.filter(Boolean) }} />
-        </div>
-      </section>
-
-      {/* ── FAQ ──────────────────────────────────────────────────────── */}
-      <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-4 w-4 text-brand" />
-          <h3 className="text-sm font-semibold text-text-primary">FAQ</h3>
-        </div>
-        <p className="text-xs text-text-secondary">Common questions shown on your booking page. Up to 20 entries.</p>
-
-        <div className="space-y-3">
-          {faqs.map((faq, i) => (
-            <div key={i} className="rounded-xl border border-border bg-surface-raised p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <GripVertical className="h-4 w-4 text-text-tertiary shrink-0" />
-                <span className="text-xs font-medium text-text-secondary">Q{i + 1}</span>
-                <div className="flex-1" />
-                <button
-                  onClick={() => setFaqs((prev) => prev.filter((_, j) => j !== i))}
-                  className="text-text-tertiary hover:text-danger transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
+      <SettingsCard footer={saveBtn('amenities', { amenities })} hint={`${amenities.length} selected`}>
+        <FormSection layout="split" title="Amenities" description="Shown as badges on your booking page.">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Common amenities">
+            {COMMON_AMENITIES.map((a) => {
+              const on = amenities.includes(a)
+              return (
+                <button key={a} type="button" aria-pressed={on} onClick={() => toggleAmenity(a)} className={filterChipClass(on)}>
+                  {on && <Check className="size-3.5" aria-hidden="true" />}
+                  {a}
                 </button>
-              </div>
-              <input
-                className={inputCls}
-                value={faq.q}
-                onChange={(e) => {
-                  const next = [...faqs]
-                  next[i] = { ...next[i], q: e.target.value }
-                  setFaqs(next)
-                }}
-                placeholder="Question…"
-                maxLength={300}
+              )
+            })}
+          </div>
+
+          <Field label="Add your own">
+            <div className="flex gap-2">
+              <Input
+                value={newAmenity}
+                onChange={(e) => setNewAmenity(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAmenity() } }}
+                placeholder="Rooftop terrace"
+                maxLength={60}
               />
-              <textarea
-                rows={2}
-                className={inputCls}
-                value={faq.a}
-                onChange={(e) => {
-                  const next = [...faqs]
-                  next[i] = { ...next[i], a: e.target.value }
-                  setFaqs(next)
-                }}
-                placeholder="Answer…"
-                maxLength={1000}
-              />
+              <Button type="button" variant="secondary" leadingIcon={<Plus />} onClick={addAmenity}>Add</Button>
             </div>
-          ))}
-        </div>
+          </Field>
 
-        {faqs.length < 20 && (
-          <button
-            onClick={() => setFaqs((prev) => [...prev, { q: '', a: '' }])}
-            className="flex items-center gap-1.5 text-xs text-brand hover:opacity-75"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add question
-          </button>
-        )}
+          {amenities.filter((a) => !COMMON_AMENITIES.includes(a)).length > 0 && (
+            <ul className="divide-y divide-border-muted overflow-hidden rounded-md border border-border">
+              {amenities.filter((a) => !COMMON_AMENITIES.includes(a)).map((a) => (
+                <li key={a} className="flex items-center justify-between gap-3 py-1 pl-3.5 pr-1 text-sm">
+                  <span className="text-text-primary">{a}</span>
+                  <IconButton label={`Remove ${a}`} icon={<Trash2 />} size="sm" onClick={() => setAmenities((prev) => prev.filter((x) => x !== a))} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </FormSection>
+      </SettingsCard>
 
-        <div className="flex justify-end">
-          <SaveBtn section={{ faqs: faqs.filter((f) => f.q.trim() && f.a.trim()) }} />
-        </div>
-      </section>
+      <SettingsCard footer={saveBtn('gallery', { gallery_urls: galleryUrls.filter(Boolean) })} hint={`${galleryUrls.filter(Boolean).length} of 12 images`}>
+        <FormSection layout="split" title="Gallery" description="Up to 12 images. Paste the web address of each photo.">
+          <div className="flex flex-col gap-2">
+            {galleryUrls.map((url, i) => (
+              <div key={i} className="flex gap-2">
+                <Input
+                  aria-label={`Image ${i + 1} address`}
+                  value={url}
+                  onChange={(e) => {
+                    const next = [...galleryUrls]
+                    next[i] = e.target.value
+                    setGalleryUrls(next)
+                  }}
+                  placeholder="https://example.com/image.jpg"
+                />
+                <IconButton label={`Remove image ${i + 1}`} icon={<Trash2 />} onClick={() => setGalleryUrls((prev) => prev.filter((_, j) => j !== i))} />
+              </div>
+            ))}
+            {galleryUrls.length === 0 && <p className="text-[13px] text-text-secondary">No images yet.</p>}
+          </div>
+          {galleryUrls.length < 12 && (
+            <div>
+              <Button type="button" variant="secondary" size="sm" leadingIcon={<Plus />} onClick={() => setGalleryUrls((prev) => [...prev, ''])}>
+                Add image
+              </Button>
+            </div>
+          )}
+        </FormSection>
+      </SettingsCard>
+
+      <SettingsCard footer={saveBtn('faqs', { faqs: faqs.filter((f) => f.q.trim() && f.a.trim()) })} hint="Questions without an answer aren’t saved.">
+        <FormSection layout="split" title="Questions and answers" description="Common questions shown on your booking page. Up to 20.">
+          <div className="flex flex-col gap-3">
+            {faqs.map((faq, i) => (
+              <div key={i} className="flex flex-col gap-3 rounded-md border border-border p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium text-text-secondary">Question {i + 1}</span>
+                  <IconButton label={`Remove question ${i + 1}`} icon={<Trash2 />} size="sm" onClick={() => setFaqs((prev) => prev.filter((_, j) => j !== i))} />
+                </div>
+                <Field label="Question" hideLabel>
+                  <Input
+                    value={faq.q}
+                    onChange={(e) => {
+                      const next = [...faqs]
+                      next[i] = { ...next[i], q: e.target.value }
+                      setFaqs(next)
+                    }}
+                    placeholder="Is breakfast included?"
+                    maxLength={300}
+                  />
+                </Field>
+                <Field label="Answer" hideLabel>
+                  <Textarea
+                    rows={2}
+                    value={faq.a}
+                    onChange={(e) => {
+                      const next = [...faqs]
+                      next[i] = { ...next[i], a: e.target.value }
+                      setFaqs(next)
+                    }}
+                    placeholder="Answer"
+                    maxLength={1000}
+                  />
+                </Field>
+              </div>
+            ))}
+          </div>
+          {faqs.length < 20 && (
+            <div>
+              <Button type="button" variant="secondary" size="sm" leadingIcon={<Plus />} onClick={() => setFaqs((prev) => [...prev, { q: '', a: '' }])}>
+                Add question
+              </Button>
+            </div>
+          )}
+        </FormSection>
+      </SettingsCard>
     </div>
   )
 }

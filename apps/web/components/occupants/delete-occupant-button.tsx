@@ -1,60 +1,67 @@
 'use client'
 
-import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Trash2, Loader2 } from 'lucide-react'
+import { MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-react'
 
+import { IconButton } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+
+/**
+ * Row actions for an occupant: open, edit, and delete behind a confirm.
+ * (Kept under its old name; it used to be a bare delete icon.)
+ */
 export function DeleteOccupantButton({ occupantId, occupantName }: { occupantId: string; occupantName: string }) {
-  const [status, setStatus] = useState<'idle' | 'confirm' | 'loading'>('idle')
   const router = useRouter()
+  const confirm = useConfirm()
 
   async function doDelete() {
-    setStatus('loading')
+    const ok = await confirm({
+      title: `Delete ${occupantName}?`,
+      description: 'This also deletes their bookings, payment records, documents and portal login. It can’t be undone.',
+      confirmLabel: 'Delete occupant',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       const res = await fetch(`/api/occupants/${occupantId}`, { method: 'DELETE' })
       if (!res.ok) {
-        const d = await res.json()
-        alert(d.error ?? 'Failed to delete')
-        setStatus('idle')
+        const d = await res.json().catch(() => ({}))
+        toast.error('Couldn’t delete the occupant', d.error ?? 'Failed to delete')
         return
       }
+      toast.success(`${occupantName} deleted`)
       router.refresh()
     } catch {
-      alert('Failed to delete')
-      setStatus('idle')
+      toast.error('Couldn’t delete the occupant', 'Failed to delete')
     }
   }
 
-  if (status === 'confirm') {
-    return (
-      <span className="flex items-center gap-1.5">
-        <button
-          onClick={doDelete}
-          className="rounded px-2 py-1 text-[11px] font-semibold bg-danger text-white hover:bg-danger/90 transition-colors"
-        >
-          Yes, delete
-        </button>
-        <button
-          onClick={() => setStatus('idle')}
-          className="rounded px-2 py-1 text-[11px] text-text-secondary hover:text-text-primary transition-colors"
-        >
-          Cancel
-        </button>
-      </span>
-    )
-  }
-
   return (
-    <button
-      onClick={() => setStatus('confirm')}
-      disabled={status === 'loading'}
-      title={`Delete ${occupantName}`}
-      className="rounded p-1.5 text-text-disabled hover:text-danger hover:bg-danger/10 transition-colors disabled:opacity-40"
-    >
-      {status === 'loading'
-        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        : <Trash2 className="h-3.5 w-3.5" />
-      }
-    </button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton size="sm" label={`Actions for ${occupantName}`} icon={<MoreHorizontal />} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild>
+          <Link href={`/occupants/${occupantId}`}><UserRound />View profile</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={`/occupants/${occupantId}/edit`}><Pencil />Edit</Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem tone="danger" icon={<Trash2 />} onSelect={doDelete}>
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

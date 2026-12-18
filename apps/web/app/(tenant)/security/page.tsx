@@ -1,9 +1,20 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Shield, Eye, AlertTriangle, Package, UserX, Key as KeyIcon, Search } from 'lucide-react'
+import { AlertTriangle, Eye, KeyRound, LogOut, MoreHorizontal, Package, UserX } from 'lucide-react'
 
 import { getVisitorLogPage, getIncidentReportsPage, getLostFoundItemsPage, getSecurityStats } from '@/lib/data/security'
-import { formatDate } from '@/lib/utils'
+import { formatDate, formatTime } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { LinkTabs } from '@/components/ui/tabs'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
 import { ListPagination } from '@/components/ui/list-pagination'
 import { VisitorCheckIn } from '@/components/security/visitor-checkin'
 import { ReportIncidentButton } from '@/components/security/report-incident-button'
@@ -12,18 +23,41 @@ import { VisitorPassButton } from '@/components/security/visitor-pass-button'
 
 export const metadata: Metadata = { title: 'Security' }
 
-const SEVERITY_STYLES: Record<string, string> = {
-  low:      'bg-surface-sunken text-text-secondary border-border',
-  medium:   'bg-warning-subtle text-warning-fg border-warning/20',
-  high:     'bg-danger-subtle text-danger border-danger/20',
-  critical: 'bg-danger text-white border-danger',
+type Tone = 'danger' | 'warning' | 'neutral'
+const SEVERITY: Record<string, { tone: Tone; label: string }> = {
+  low:      { tone: 'neutral', label: 'Low' },
+  medium:   { tone: 'neutral', label: 'Medium' },
+  high:     { tone: 'warning', label: 'High' },
+  critical: { tone: 'danger',  label: 'Critical' },
+}
+const severityOf = (s: string | null | undefined) => SEVERITY[s ?? ''] ?? { tone: 'neutral' as Tone, label: sentence(s) || 'Unrated' }
+
+const SEARCH_HINT: Record<string, string> = {
+  visitors:  'Search visitors',
+  incidents: 'Search incidents',
+  lostfound: 'Search items',
 }
 
-const TABS = [
-  { id: 'visitors',  label: 'Visitor log' },
-  { id: 'incidents', label: 'Incidents' },
-  { id: 'lostfound', label: 'Lost & found' },
-]
+function sentence(s: string | null | undefined) {
+  if (!s) return ''
+  const t = s.replace(/[_-]+/g, ' ').trim()
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+/** "Room A-101", but leave places like "Front desk" as they are. */
+function roomLabel(r: string | null | undefined) {
+  if (!r) return null
+  return /\d/.test(r) ? `Room ${r}` : r
+}
+
+/** When it happened; older reports may only carry the time they were logged. */
+const incidentAt = (inc: any): string | null => inc.occurred_at ?? inc.reported_at ?? inc.created_at ?? null
+
+/** One format for every time on this page: "18 Dec, 15:00". */
+function when(iso: string | null | undefined) {
+  if (!iso) return '—'
+  return `${formatDate(iso, 'dayMonth')}, ${formatTime(iso)}`
+}
 
 export default async function SecurityPage({
   searchParams,
@@ -45,242 +79,309 @@ export default async function SecurityPage({
   const lostFound = lostFoundPage.rows
   const activePage = tab === 'incidents' ? incidentPage : tab === 'lostfound' ? lostFoundPage : visitorPage
 
+  const tabHref = (id: string) => `/security?tab=${id}`
+  const primary =
+    tab === 'incidents' ? <ReportIncidentButton /> : tab === 'lostfound' ? <LogLostFoundButton /> : <VisitorCheckIn />
+
+  const clear = q ? (
+    <Button variant="secondary" asChild>
+      <Link href={tabHref(tab)}>Clear search</Link>
+    </Button>
+  ) : undefined
+
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Security</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Visitor log, incidents, and lost & found</p>
-        </div>
-        <div className="flex gap-2">
-          {tab === 'visitors'  && <VisitorCheckIn />}
-          {tab === 'incidents' && <ReportIncidentButton />}
-          {tab === 'lostfound' && <LogLostFoundButton />}
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Security"
+        description="Visitors on site, incident reports and lost property."
+        actions={
+          <>
+            <Button variant="secondary" leadingIcon={<UserX />} asChild>
+              <Link href="/security/blacklist">Blacklist</Link>
+            </Button>
+            <Button variant="secondary" leadingIcon={<KeyRound />} asChild>
+              <Link href="/security/keys">Keys</Link>
+            </Button>
+            {primary}
+          </>
+        }
+        mobileActions={
+          <div className="flex w-full items-center gap-2">
+            <div className="flex min-w-0 flex-1 [&>button]:w-full">{primary}</div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton label="More security pages" icon={<MoreHorizontal />} variant="secondary" className="size-11" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem asChild>
+                  <Link href="/security/blacklist">
+                    <UserX />
+                    <span className="flex-1">Blacklist</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/security/keys">
+                    <KeyRound />
+                    <span className="flex-1">Keys</span>
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        }
+      />
 
-      {/* ── KPI strip ────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <KpiCard label="Visitors today" value={stats.todayVisitors} icon={<Eye className="h-4 w-4" />} />
-        <KpiCard label="On premises" value={stats.activeVisitors} icon={<Shield className="h-4 w-4" />} highlight />
-        <KpiCard label="Incidents today" value={stats.todayIncidents} icon={<AlertTriangle className="h-4 w-4" />} warn={stats.criticalIncidents > 0} />
-        <KpiCard label="Unclaimed items" value={stats.unclaimedItems} icon={<Package className="h-4 w-4" />} />
-      </div>
+      <StatStrip columns={4} className="mb-6">
+        <Stat label="Visitors today" value={stats.todayVisitors} hint="Checked in since midnight" />
+        <Stat label="On site now" value={stats.activeVisitors} hint={stats.activeVisitors ? 'Not yet checked out' : 'Everyone has left'} />
+        <Stat
+          label="Incidents today"
+          value={stats.todayIncidents}
+          tone={stats.criticalIncidents > 0 ? 'danger' : 'default'}
+          hint={stats.criticalIncidents > 0 ? `${stats.criticalIncidents} critical` : 'None critical'}
+        />
+        <Stat label="Unclaimed items" value={stats.unclaimedItems} hint={stats.unclaimedItems ? 'Waiting to be collected' : 'Nothing waiting'} />
+      </StatStrip>
 
-      {/* ── Quick links ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Link
-          href="/security/blacklist"
-          className="flex items-center gap-3 rounded-xl border border-danger/20 bg-danger-subtle px-4 py-3 text-sm font-medium text-danger hover:bg-danger/10 transition-colors"
-        >
-          <UserX className="h-4 w-4 shrink-0" />
-          Manage blacklist &amp; banned occupants
-        </Link>
-        <Link
-          href="/security/keys"
-          className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm font-medium text-text-primary hover:bg-surface transition-colors"
-        >
-          <KeyIcon className="h-4 w-4 shrink-0 text-brand" />
-          Key management
-        </Link>
-      </div>
+      <LinkTabs
+        aria-label="Security records"
+        className="mb-4"
+        active={tabHref(['incidents', 'lostfound'].includes(tab) ? tab : 'visitors')}
+        items={[
+          { href: tabHref('visitors'), label: 'Visitor log' },
+          { href: tabHref('incidents'), label: 'Incidents' },
+          { href: tabHref('lostfound'), label: 'Lost and found' },
+        ]}
+      />
 
-      {/* ── Tabs ─────────────────────────────────────────────────── */}
-      <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1">
-        {TABS.map(t => (
-          <Link
-            key={t.id}
-            href={`/security?tab=${t.id}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
-            className={`flex-1 min-w-[92px] rounded-md px-3 py-1.5 text-center text-sm font-medium transition-colors ${tab === t.id ? 'bg-brand text-brand-fg shadow-sm' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'}`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
-
-      <form action="/security" className="flex flex-col gap-2 sm:flex-row">
+      <form action="/security" role="search" className="mb-4 w-full lg:max-w-sm">
         <input type="hidden" name="tab" value={tab} />
-        <label className="relative flex-1">
-          <span className="sr-only">Search security records</span>
-          <Search className="text-text-tertiary pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder={tab === 'visitors'
-              ? 'Search visitor, phone, host, vehicle, notes, or room'
-              : tab === 'incidents'
-                ? 'Search reference, title, description, people, or location'
-                : 'Search item, owner, phone, location, or room'}
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-lg border py-2.5 pl-9 pr-3 text-sm outline-none"
-          />
-        </label>
-        <button type="submit" className="bg-brand text-brand-fg hover:bg-brand-hover rounded-lg px-5 py-2.5 text-sm font-semibold">
-          Search
-        </button>
-        {q && (
-          <Link href={`/security?tab=${tab}`} className="text-text-secondary hover:text-text-primary self-center px-2 text-sm">
-            Clear
-          </Link>
-        )}
+        <SearchInput name="q" defaultValue={q} placeholder={SEARCH_HINT[tab] ?? SEARCH_HINT.visitors} aria-label="Search security records" />
       </form>
 
-      {/* ── Visitors tab ─────────────────────────────────────────── */}
-      {tab === 'visitors' && (
+      {/* ── Visitors ─────────────────────────────────────────────── */}
+      {tab !== 'incidents' && tab !== 'lostfound' && (
         visitors.length === 0 ? (
-          <EmptyState icon={<Eye className="h-10 w-10 text-text-disabled" />} label="No visitors logged today" />
+          <Card>
+            <EmptyState
+              icon={<Eye />}
+              title={q ? 'No visitors match your search' : 'No visitors logged yet'}
+              description={q ? 'Try a name, phone number or room.' : 'Check visitors in at the gate so you always know who is on site.'}
+              action={q ? clear : <VisitorCheckIn />}
+            />
+          </Card>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Visitor</th>
-                  <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary sm:table-cell">Purpose</th>
-                  <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary md:table-cell">Host / Room</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Check in</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Check out</th>
-                  <th className="w-8 px-2 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {visitors.map(v => (
-                  <tr key={v.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3">
-                      <p className="text-sm font-medium text-text-primary">{v.visitor_name}</p>
-                      {v.visitor_phone && <p className="text-xs text-text-tertiary">{v.visitor_phone}</p>}
-                    </td>
-                    <td className="hidden px-4 py-3 sm:table-cell text-sm text-text-secondary capitalize">
-                      {(v.purpose ?? '—').replace('_', ' ')}
-                    </td>
-                    <td className="hidden px-4 py-3 md:table-cell text-sm text-text-secondary">
-                      {v.host_name ?? '—'}{v.room_number ? ` · Room ${v.room_number}` : ''}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">
-                      {v.check_in_at ? new Date(v.check_in_at).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' }) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-text-secondary">
-                      {v.check_out_at
-                        ? new Date(v.check_out_at).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' })
-                        : <CheckOutButton visitorId={v.id} />
-                      }
-                    </td>
-                    <td className="px-2 py-3">
-                      <VisitorPassButton visitorId={v.id} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <TableCard className="hidden md:block">
+              <Table caption="Visitor log">
+                <THead>
+                  <TR>
+                    <TH>Visitor</TH>
+                    <TH>Purpose</TH>
+                    <TH>Visiting</TH>
+                    <TH>Checked in</TH>
+                    <TH>Checked out</TH>
+                    <TH align="right"><span className="sr-only">Check out and pass</span></TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {visitors.map((v) => (
+                    <TR key={v.id}>
+                      <TD>
+                        <span className="block font-medium text-text-primary">{v.visitor_name}</span>
+                        {v.visitor_phone && <span className="block text-[13px] text-text-tertiary">{v.visitor_phone}</span>}
+                      </TD>
+                      <TD muted>{sentence(v.purpose) || '—'}</TD>
+                      <TD muted>
+                        {v.host_name ?? '—'}
+                        {v.room_number && <span className="block text-[13px] text-text-tertiary">{roomLabel(v.room_number)}</span>}
+                      </TD>
+                      <TD muted className="whitespace-nowrap">{when(v.check_in_at)}</TD>
+                      <TD className="whitespace-nowrap">
+                        {v.check_out_at ? (
+                          <span className="text-text-secondary">{when(v.check_out_at)}</span>
+                        ) : (
+                          <StatusBadge status="active" label="On site" />
+                        )}
+                      </TD>
+                      <TD actions>
+                        <div className="flex items-center justify-end gap-1">
+                          {!v.check_out_at && <CheckOutButton visitorId={v.id} />}
+                          <VisitorPassButton visitorId={v.id} visitorName={v.visitor_name} />
+                        </div>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableCard>
+
+            <ul className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface md:hidden">
+              {visitors.map((v) => (
+                <li key={v.id} className="flex flex-col gap-3 px-4 py-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-medium text-text-primary">{v.visitor_name}</p>
+                      <p className="text-[13px] text-text-tertiary">
+                        {[v.host_name ? `Visiting ${v.host_name}` : sentence(v.purpose), roomLabel(v.room_number)].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    {v.check_out_at ? (
+                      <span className="shrink-0 text-[13px] text-text-tertiary">Left {when(v.check_out_at)}</span>
+                    ) : (
+                      <StatusBadge status="active" label="On site" className="shrink-0" />
+                    )}
+                  </div>
+                  <div className="-my-1 flex items-center justify-between gap-2">
+                    <span className="whitespace-nowrap text-[13px] text-text-secondary">Checked in {when(v.check_in_at)}</span>
+                    <VisitorPassButton visitorId={v.id} visitorName={v.visitor_name} />
+                  </div>
+                  {!v.check_out_at && (
+                    <div className="[&>form]:w-full [&_button]:w-full">
+                      <CheckOutButton visitorId={v.id} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         )
       )}
 
-      {/* ── Incidents tab ────────────────────────────────────────── */}
+      {/* ── Incidents ────────────────────────────────────────────── */}
       {tab === 'incidents' && (
         incidents.length === 0 ? (
-          <EmptyState icon={<AlertTriangle className="h-10 w-10 text-text-disabled" />} label="No incident reports" />
+          <Card>
+            <EmptyState
+              icon={<AlertTriangle />}
+              title={q ? 'No incidents match your search' : 'No incidents reported'}
+              description={q ? 'Try a reference, a name or a place.' : 'When something goes wrong on site, report it here so there’s a record.'}
+              action={q ? clear : undefined}
+            />
+          </Card>
         ) : (
-          <div className="space-y-2">
-            {incidents.map(inc => (
-              <div key={inc.id} className="rounded-xl border border-border bg-surface p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="ref-number text-xs text-text-tertiary">{inc.ref_number}</span>
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${SEVERITY_STYLES[inc.severity] ?? ''}`}>
-                        {inc.severity}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-sm font-semibold text-text-primary">{inc.title}</p>
-                    <p className="mt-0.5 text-xs text-text-secondary line-clamp-2">{inc.description}</p>
-                    <div className="mt-2 flex flex-wrap gap-3 text-xs text-text-tertiary">
-                      {inc.location && <span>Location: {inc.location}</span>}
-                      <span>{formatDate(inc.occurred_at)}</span>
-                      {inc.police_ref && <span>Police ref: {inc.police_ref}</span>}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <>
+            <TableCard className="hidden md:block">
+              <Table caption="Incident reports">
+                <THead>
+                  <TR>
+                    <TH>Incident</TH>
+                    <TH>Severity</TH>
+                    <TH>Location</TH>
+                    <TH>When</TH>
+                    <TH>Status</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {incidents.map((inc) => {
+                    const sev = severityOf(inc.severity)
+                    return (
+                      <TR key={inc.id}>
+                        <TD className="max-w-[28rem]">
+                          <span className="block font-medium text-text-primary">{inc.title}</span>
+                          <span className="line-clamp-1 text-[13px] text-text-tertiary">
+                            {inc.ref_number && <span className="ref-number mr-1.5">{inc.ref_number}</span>}
+                            {inc.description}
+                          </span>
+                          {inc.police_ref && <span className="block text-[13px] text-text-tertiary">Police ref {inc.police_ref}</span>}
+                        </TD>
+                        <TD><Badge tone={sev.tone} dot>{sev.label}</Badge></TD>
+                        <TD muted>{inc.location ?? '—'}</TD>
+                        <TD muted className="whitespace-nowrap">{when(incidentAt(inc))}</TD>
+                        <TD>{inc.status ? <StatusBadge status={inc.status} /> : <span className="text-text-tertiary">—</span>}</TD>
+                      </TR>
+                    )
+                  })}
+                </TBody>
+              </Table>
+            </TableCard>
+
+            <ListGroup inset className="md:hidden">
+              {incidents.map((inc) => {
+                const sev = severityOf(inc.severity)
+                return (
+                  <ListRow
+                    key={inc.id}
+                    title={inc.title}
+                    subtitle={[inc.location, incidentAt(inc) ? when(incidentAt(inc)) : null].filter(Boolean).join(' · ')}
+                    meta={<Badge tone={sev.tone} dot>{sev.label}</Badge>}
+                  />
+                )
+              })}
+            </ListGroup>
+          </>
         )
       )}
 
-      {/* ── Lost & found tab ─────────────────────────────────────── */}
+      {/* ── Lost & found ─────────────────────────────────────────── */}
       {tab === 'lostfound' && (
         lostFound.length === 0 ? (
-          <EmptyState icon={<Package className="h-10 w-10 text-text-disabled" />} label="No lost & found items" />
+          <Card>
+            <EmptyState
+              icon={<Package />}
+              title={q ? 'No items match your search' : 'Nothing lost or found yet'}
+              description={q ? 'Try the item, the owner or where it was found.' : 'Log items handed in at the desk, or reports of things residents have lost.'}
+              action={q ? clear : undefined}
+            />
+          </Card>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Item</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Type</th>
-                  <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary sm:table-cell">Owner</th>
-                  <th className="hidden px-4 py-3 text-left text-xs font-medium text-text-tertiary md:table-cell">Location</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {lostFound.map(item => (
-                  <tr key={item.id} className="hover:bg-surface-raised transition-colors">
-                    <td className="px-4 py-3">
-                      <p className="text-sm font-medium text-text-primary">{item.item_name}</p>
-                      {item.description && <p className="text-xs text-text-tertiary line-clamp-1">{item.description}</p>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${item.type === 'found' ? 'bg-success-subtle text-success border-success/20' : 'bg-warning-subtle text-warning-fg border-warning/20'}`}>
-                        {item.type}
-                      </span>
-                    </td>
-                    <td className="hidden px-4 py-3 sm:table-cell text-sm text-text-secondary">
-                      {item.owner_name ?? '—'}{item.owner_phone ? ` · ${item.owner_phone}` : ''}
-                    </td>
-                    <td className="hidden px-4 py-3 md:table-cell text-sm text-text-secondary">
-                      {item.location_found ?? item.room_number ?? '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${item.status === 'claimed' ? 'bg-success-subtle text-success border-success/20' : 'bg-surface-sunken text-text-secondary border-border'}`}>
-                        {item.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <TableCard className="hidden md:block">
+              <Table caption="Lost and found items">
+                <THead>
+                  <TR>
+                    <TH>Item</TH>
+                    <TH>Type</TH>
+                    <TH>Owner</TH>
+                    <TH>Where</TH>
+                    <TH>Status</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {lostFound.map((item) => (
+                    <TR key={item.id}>
+                      <TD className="max-w-[24rem]">
+                        <span className="block font-medium text-text-primary">{item.item_name}</span>
+                        {item.description && <span className="line-clamp-1 text-[13px] text-text-tertiary">{item.description}</span>}
+                      </TD>
+                      <TD>
+                        <Badge tone={item.type === 'lost' ? 'warning' : 'neutral'} dot>{item.type === 'lost' ? 'Lost' : 'Found'}</Badge>
+                      </TD>
+                      <TD muted>
+                        {item.owner_name ?? '—'}
+                        {item.owner_phone && <span className="block text-[13px] text-text-tertiary">{item.owner_phone}</span>}
+                      </TD>
+                      <TD muted>{item.location_found ?? (item.room_number ? `Room ${item.room_number}` : '—')}</TD>
+                      <TD><StatusBadge status={item.status} /></TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableCard>
+
+            <ListGroup inset className="md:hidden">
+              {lostFound.map((item) => (
+                <ListRow
+                  key={item.id}
+                  title={item.item_name}
+                  subtitle={[item.type === 'lost' ? 'Lost' : 'Found', item.location_found ?? (item.room_number ? `Room ${item.room_number}` : null), item.owner_name].filter(Boolean).join(' · ')}
+                  meta={<StatusBadge status={item.status} />}
+                />
+              ))}
+            </ListGroup>
+          </>
         )
       )}
 
-      <ListPagination
-        pathname="/security"
-        page={activePage.page}
-        pageSize={activePage.pageSize}
-        total={activePage.total}
-        params={{ tab, q }}
-      />
-    </div>
-  )
-}
-
-function KpiCard({ label, value, icon, highlight, warn }: { label: string; value: number; icon: React.ReactNode; highlight?: boolean; warn?: boolean }) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className={`flex items-center gap-2 text-sm ${warn ? 'text-danger' : 'text-text-secondary'}`}>
-        {icon} {label}
+      <div className="mt-4">
+        <ListPagination
+          pathname="/security"
+          page={activePage.page}
+          pageSize={activePage.pageSize}
+          total={activePage.total}
+          params={{ tab, q }}
+        />
       </div>
-      <p className={`mt-1.5 text-2xl font-bold ${highlight ? 'text-brand' : warn ? 'text-danger' : 'text-text-primary'}`}>{value}</p>
-    </div>
-  )
-}
-
-function EmptyState({ icon, label }: { icon: React.ReactNode; label: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-      {icon}
-      <p className="font-medium text-text-primary">{label}</p>
     </div>
   )
 }
@@ -299,9 +400,9 @@ function CheckOutButton({ visitorId }: { visitorId: string }) {
       await supabase.from('visitor_log').update({ check_out_at: new Date().toISOString() }).eq('id', visitorId).eq('tenant_id', tenantId).is('check_out_at', null)
       revalidatePath('/security')
     }}>
-      <button type="submit" className="text-[11px] text-brand hover:text-brand-hover transition-colors font-medium">
-        Check out →
-      </button>
+      <Button type="submit" variant="secondary" size="sm" className="max-md:h-11" leadingIcon={<LogOut />}>
+        Check out
+      </Button>
     </form>
   )
 }

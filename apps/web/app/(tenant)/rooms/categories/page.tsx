@@ -1,12 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, Plus } from 'lucide-react'
+import { Plus, Shapes } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
-import { formatGHS } from '@/lib/utils'
 import { DeleteCategoryButton } from '@/components/rooms/delete-category-button'
+import { amenityLabel } from '@/components/rooms/amenity-label'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Table, TableCard, THead, TBody, TR, TH, TD, RowLink } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
 
-export const metadata: Metadata = { title: 'Room Types' }
+export const metadata: Metadata = { title: 'Room types' }
 
 async function getCategories() {
   const tenantId = await getServerTenantId()
@@ -21,105 +28,98 @@ async function getCategories() {
   return data ?? []
 }
 
+const typeLabel = (t: string | null) => (t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ') : '—')
+const beds = (n: number) => `${n} ${n === 1 ? 'bed' : 'beds'}`
+
+function Amenities({ list }: { list: string[] }) {
+  if (!list?.length) return <span className="text-text-tertiary">—</span>
+  const shown = list.slice(0, 3)
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {shown.map((a) => <Badge key={a}>{amenityLabel(a)}</Badge>)}
+      {list.length > 3 && <span className="text-xs text-text-tertiary">+{list.length - 3} more</span>}
+    </span>
+  )
+}
+
 export default async function RoomCategoriesPage() {
   const categories = await getCategories()
 
+  const newButton = (
+    <Button asChild leadingIcon={<Plus />}>
+      <Link href="/rooms/categories/new">New room type</Link>
+    </Button>
+  )
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-start justify-between">
-        <div className="space-y-1">
-          <Link
-            href="/rooms"
-            className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Rooms
-          </Link>
-          <h1 className="text-2xl font-bold text-text-primary">Room Types</h1>
-          <p className="text-sm text-text-secondary">
-            Define room categories, pricing, and amenities for your hostel.
-          </p>
-        </div>
-        <Link
-          href="/rooms/categories/new"
-          className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          New type
-        </Link>
-      </div>
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: 'Rooms', href: '/rooms' }, { label: 'Room types' }]}
+        title="Room types"
+        description="Each type sets the price, number of beds and amenities for the rooms that use it."
+        actions={categories.length > 0 ? newButton : undefined}
+      />
 
       {categories.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <p className="font-medium text-text-primary">No room types yet</p>
-          <p className="text-sm text-text-secondary">
-            Room types define your pricing and what each room includes.
-          </p>
-          <Link
-            href="/rooms/categories/new"
-            className="mt-2 flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            Create first room type
-          </Link>
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<Shapes />}
+            title="No room types yet"
+            description="Create a type such as “4-in-a-room” or “Executive single” with its price. Then add rooms to it."
+            action={newButton}
+          />
         </div>
       ) : (
-        <div className="space-y-3">
-          {categories.map((c) => (
-            <div
-              key={c.id}
-              className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-start sm:justify-between"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="font-medium text-text-primary">{c.name}</p>
-                  {!c.is_active && (
-                    <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-text-disabled">
-                      Inactive
-                    </span>
-                  )}
-                  <span className="rounded-full bg-brand-subtle px-2 py-0.5 text-[11px] font-medium text-brand capitalize">
-                    {c.type}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-sm text-text-secondary">
-                  {c.capacity} person{c.capacity !== 1 ? 's' : ''} ·{' '}
-                  <span className="currency-amount">{formatGHS(c.base_rate)}</span>/{c.rate_unit}
-                </p>
-                {c.description && (
-                  <p className="mt-1 text-xs text-text-tertiary">{c.description}</p>
-                )}
-                {c.amenities?.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {c.amenities.slice(0, 5).map((a: string) => (
-                      <span
-                        key={a}
-                        className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-text-secondary"
-                      >
-                        {a}
-                      </span>
-                    ))}
-                    {c.amenities.length > 5 && (
-                      <span className="text-[11px] text-text-tertiary">
-                        +{c.amenities.length - 5} more
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="flex shrink-0 items-start gap-2 sm:ml-4">
-                <Link
-                  href={`/rooms/categories/${c.id}/edit`}
-                  className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-                >
-                  Edit
-                </Link>
-                <DeleteCategoryButton id={c.id} name={c.name} />
-              </div>
-            </div>
-          ))}
-        </div>
+        <>
+          <TableCard className="hidden md:block">
+            <Table caption="Room types">
+              <THead>
+                <TR>
+                  <TH>Name</TH>
+                  <TH>Type</TH>
+                  <TH>Beds</TH>
+                  <TH className="hidden lg:table-cell">Amenities</TH>
+                  <TH>Status</TH>
+                  <TH align="right">Rate</TH>
+                  <TH><span className="sr-only">Actions</span></TH>
+                </TR>
+              </THead>
+              <TBody>
+                {categories.map((c) => (
+                  <TR key={c.id} href={`/rooms/categories/${c.id}/edit`}>
+                    <TD className="max-w-[280px] py-3">
+                      <RowLink href={`/rooms/categories/${c.id}/edit`}>{c.name}</RowLink>
+                      {c.description && <p className="mt-0.5 truncate text-[13px] text-text-tertiary">{c.description}</p>}
+                    </TD>
+                    <TD muted>{typeLabel(c.type)}</TD>
+                    <TD muted className="num">{beds(c.capacity)}</TD>
+                    <TD className="hidden lg:table-cell"><Amenities list={c.amenities ?? []} /></TD>
+                    <TD><StatusBadge status={c.is_active ? 'active' : 'inactive'} /></TD>
+                    <TD align="right">
+                      <Money value={c.base_rate} className="font-medium" />
+                      <span className="block text-[13px] text-text-tertiary">per {c.rate_unit}</span>
+                    </TD>
+                    <TD actions><DeleteCategoryButton id={c.id} name={c.name} /></TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableCard>
+
+          <ListGroup className="md:hidden">
+            {categories.map((c) => (
+              <ListRow
+                key={c.id}
+                href={`/rooms/categories/${c.id}/edit`}
+                title={c.name}
+                subtitle={`${beds(c.capacity)} · ${typeLabel(c.type)}${c.is_active ? '' : ' · Inactive'}`}
+                trailing={<Money value={c.base_rate} />}
+                meta={<span className="text-[13px] text-text-tertiary">per {c.rate_unit}</span>}
+              />
+            ))}
+          </ListGroup>
+        </>
       )}
-    </div>
+    </>
   )
 }

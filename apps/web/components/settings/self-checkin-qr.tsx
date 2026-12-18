@@ -1,8 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { Download, Printer, Copy, Check } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Download, Printer } from 'lucide-react'
 import QRCode from 'qrcode'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/feedback'
+import { CopyField } from '@/components/settings/copy-field'
+import { GuideSteps } from '@/components/settings/settings-guide'
 
 interface Props {
   checkinUrl: string
@@ -19,17 +24,12 @@ export function SelfCheckinQR({
   primaryColor,
   contactPhone,
 }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
   const [dataUrl, setDataUrl] = useState<string>('')
-  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     QRCode.toDataURL(checkinUrl, { width: 800, margin: 2, errorCorrectionLevel: 'H' })
       .then(setDataUrl)
       .catch(() => setDataUrl(''))
-    if (canvasRef.current) {
-      QRCode.toCanvas(canvasRef.current, checkinUrl, { width: 320, margin: 1 }).catch(() => {})
-    }
   }, [checkinUrl])
 
   function downloadPng() {
@@ -42,18 +42,10 @@ export function SelfCheckinQR({
     a.remove()
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(checkinUrl)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {}
-  }
-
   function printPoster() {
     const w = window.open('', '_blank', 'width=900,height=1200')
     if (!w) return
-    const color = primaryColor ?? '#7A3B2E'
+    const color = primaryColor ?? '#173B42'
     w.document.write(`<!doctype html>
 <html>
 <head>
@@ -105,60 +97,52 @@ export function SelfCheckinQR({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[auto,1fr]">
-      <div className="rounded-xl border border-border bg-surface p-6">
-        <div className="rounded-lg border border-border bg-white p-4">
-          <canvas ref={canvasRef} className="block" />
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            onClick={printPoster}
-            className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
-          >
-            <Printer className="h-4 w-4" />
-            Print poster
-          </button>
-          <button
-            onClick={downloadPng}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            <Download className="h-4 w-4" />
-            Download PNG
-          </button>
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs font-medium text-text-secondary">Check-in URL</p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="flex-1 truncate rounded-md bg-surface-sunken px-2 py-1.5 text-xs font-mono text-text-primary">
-              {checkinUrl}
-            </code>
-            <button
-              onClick={copyLink}
-              className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied' : 'Copy'}
-            </button>
+    <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <Card>
+        <CardContent className="flex flex-col items-center gap-4">
+          <div className="w-full max-w-[280px] rounded-md border border-border bg-white p-3">
+            {dataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={dataUrl} alt="Self check-in QR code" className="block aspect-square w-full" />
+            ) : (
+              <Skeleton className="aspect-square w-full" />
+            )}
           </div>
-          <p className="mt-2 text-xs text-text-tertiary">
-            Anyone with this link or QR code can submit a check-in request.
-          </p>
-        </div>
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+            <Button leadingIcon={<Printer />} onClick={printPoster} disabled={!dataUrl}>Print poster</Button>
+            <Button variant="secondary" leadingIcon={<Download />} onClick={downloadPng} disabled={!dataUrl}>Download PNG</Button>
+          </div>
+        </CardContent>
+      </Card>
 
-        <div className="rounded-xl border border-border bg-surface p-4 text-sm text-text-secondary">
-          <p className="mb-2 font-medium text-text-primary">How it works</p>
-          <ol className="list-decimal space-y-1 pl-5">
-            <li>Guest scans QR code at the front desk</li>
-            <li>Fills name, phone, institution, picks a room</li>
-            <li>Captures Ghana Card (front + back)</li>
-            <li>Pays online via Paystack (card or MoMo)</li>
-            <li>Booking lands in <strong>Bookings → Self check-ins</strong> awaiting your confirmation</li>
-            <li>Staff verifies the Ghana Card and confirms the booking</li>
-          </ol>
-        </div>
+      <div className="flex min-w-0 flex-col gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Check-in link</CardTitle>
+            <CardDescription>Anyone with this link or QR code can send you a check-in request.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CopyField value={checkinUrl} label="Copy link" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">What guests do</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-text-secondary">
+            <GuideSteps
+              steps={[
+                'Scan the QR code at the front desk.',
+                'Enter their name, phone and school, and pick a room.',
+                'Photograph both sides of their Ghana Card.',
+                'Pay online with card or mobile money.',
+                <>The booking appears in <span className="font-medium text-text-primary">Bookings → Self check-ins</span>, waiting for you.</>,
+                'Staff check the Ghana Card and confirm the booking.',
+              ]}
+            />
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

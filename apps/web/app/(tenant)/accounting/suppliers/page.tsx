@@ -3,9 +3,12 @@ import Link from 'next/link'
 import { Plus } from 'lucide-react'
 
 import { getSuppliers } from '@/lib/data/suppliers'
-import { formatGHS } from '@/lib/utils'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import { SuppliersTable } from '@/components/accounting/suppliers-table'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { LinkTabs } from '@/components/ui/tabs'
+import { Money } from '@/components/ui/money'
 
 export const metadata: Metadata = { title: 'Suppliers' }
 
@@ -29,67 +32,42 @@ export default async function SuppliersPage({
   ])
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Suppliers</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Vendor master · captures TIN, payment terms, default expense account &amp; currency
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ExportCsvButton
-            filename="suppliers"
-            headers={['Name', 'Contact', 'Phone', 'Email', 'TIN', 'Terms (days)', 'Currency', 'Open balance (GHS)', 'Status']}
-            rows={csvRows}
-          />
-          <Link
-            href="/accounting/suppliers/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 transition-opacity"
-          >
-            <Plus className="h-4 w-4" />
-            New supplier
-          </Link>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Kpi label="Total suppliers"    value={suppliers.length.toString()} sublabel={showInactive ? 'incl. inactive' : 'active only'} />
-        <Kpi label="Open bills"         value={totalBills.toString()}       sublabel="across all suppliers" />
-        <Kpi label="Total payable"      value={formatGHS(totalOpen)}        tone="brand" />
-      </div>
-
-      <div className="flex items-center gap-2">
-        <Link
-          href="/accounting/suppliers"
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-            !showInactive ? 'bg-brand text-white' : 'border border-border bg-surface text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Active
-        </Link>
-        <Link
-          href="/accounting/suppliers?inactive=1"
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-            showInactive ? 'bg-brand text-white' : 'border border-border bg-surface text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Include inactive
-        </Link>
-      </div>
+    <div>
+      <PageHeader
+        title="Suppliers"
+        description="The businesses you buy from, with their tax number, payment terms and usual expense account. New bills fill these in for you."
+        actions={
+          <>
+            <ExportCsvButton
+              filename="suppliers"
+              headers={['Name', 'Contact', 'Phone', 'Email', 'TIN', 'Terms (days)', 'Currency', 'Open balance (GHS)', 'Status']}
+              rows={csvRows}
+            />
+            <Button asChild leadingIcon={<Plus />}>
+              <Link href="/accounting/suppliers/new">New supplier</Link>
+            </Button>
+          </>
+        }
+        toolbar={
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <LinkTabs
+              aria-label="Which suppliers"
+              active={showInactive ? '/accounting/suppliers?inactive=1' : '/accounting/suppliers'}
+              items={[
+                { href: '/accounting/suppliers', label: 'Active' },
+                { href: '/accounting/suppliers?inactive=1', label: 'All, including inactive' },
+              ]}
+            />
+            {suppliers.length > 0 && (
+              <p className="text-sm text-text-secondary">
+                {totalBills} open {totalBills === 1 ? 'bill' : 'bills'} · you owe <Money value={totalOpen} className="font-semibold text-text-primary" />
+              </p>
+            )}
+          </div>
+        }
+      />
 
       <SuppliersTable suppliers={suppliers} />
-    </div>
-  )
-}
-
-function Kpi({ label, value, sublabel, tone }: { label: string; value: string; sublabel?: string; tone?: 'brand' }) {
-  const color = tone === 'brand' ? 'text-brand' : 'text-text-primary'
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className={`mt-2 text-xl font-bold currency-amount ${color}`}>{value}</p>
-      {sublabel && <p className="mt-1 text-[11px] text-text-tertiary">{sublabel}</p>}
     </div>
   )
 }

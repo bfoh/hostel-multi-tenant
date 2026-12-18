@@ -1,13 +1,21 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import { Send, Paperclip, Loader2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { MessageComposer } from '@/components/messages/message-composer'
 
+/**
+ * Composer for a request thread: the same MessageComposer the message
+ * threads use. Phone: pinned to the bottom of the screen (the tab bar is
+ * hidden on thread screens). Desktop: sticks to the bottom of the reading
+ * column, never wider than it. Same request as before (FormData with
+ * `body` and `files` to /api/occupant/maintenance/:id/messages).
+ */
 export function MaintenanceMessageForm({
-  requestId, color,
+  requestId,
 }: {
   requestId: string
-  color:     string
+  color?:    string
 }) {
   const [body, setBody]   = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -15,8 +23,12 @@ export function MaintenanceMessageForm({
   const [err, setErr]     = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  // Clear the native picker once the list is emptied after sending.
+  useEffect(() => {
+    if (files.length === 0 && fileRef.current) fileRef.current.value = ''
+  }, [files])
+
+  const submit = async () => {
     if (!body.trim() && files.length === 0) return
     setErr(null); setBusy(true)
     const fd = new FormData()
@@ -34,50 +46,54 @@ export function MaintenanceMessageForm({
     }
     setBody('')
     setFiles([])
-    if (fileRef.current) fileRef.current.value = ''
   }
 
-  const onPickFiles: React.ChangeEventHandler<HTMLInputElement> = (e) => {
-    setFiles(Array.from(e.target.files ?? []).slice(0, 5))
-  }
+  const above = (
+    <>
+      {err && <p role="alert" className="mb-2 px-1 text-[13px] font-medium text-danger">Couldn’t send: {err}</p>}
+      {files.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-1.5 px-1" aria-label="Attachments">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-border bg-surface-raised pl-3 text-[13px] text-text-secondary">
+              <span className="max-w-[180px] truncate">{f.name}</span>
+              <button
+                type="button"
+                onClick={() => setFiles(files.filter((_, j) => j !== i))}
+                aria-label={`Remove ${f.name}`}
+                className="-my-1.5 flex size-11 items-center justify-center rounded-full text-text-tertiary hover:text-text-primary"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        accept="image/*,application/pdf"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="hidden"
+        onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 5))}
+      />
+    </>
+  )
 
   return (
-    <form onSubmit={submit} className="border-t border-slate-200 bg-white p-3">
-      {err && <p className="mb-1.5 rounded bg-red-50 px-2 py-1 text-[11px] text-red-700">{err}</p>}
-      {files.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          {files.map((f, i) => (
-            <span key={i} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-              {f.name}
-              <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="flex items-end gap-2">
-        <label aria-label="Attach photos or files" className="cursor-pointer rounded-full p-2 text-slate-500 hover:bg-slate-100">
-          <Paperclip className="h-4 w-4" />
-          <input ref={fileRef} type="file" multiple accept="image/*,application/pdf" className="sr-only" onChange={onPickFiles} />
-        </label>
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={1}
-          maxLength={2000}
-          placeholder="Type a message…"
-          className="flex-1 resize-none rounded-2xl border border-slate-200 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={busy || (!body.trim() && files.length === 0)}
-          className="rounded-full p-2.5 text-white disabled:opacity-50"
-          style={{ backgroundColor: color }}
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        </button>
-      </div>
-    </form>
+    <div className="fixed inset-x-0 bottom-0 z-30 bg-surface pb-[env(safe-area-inset-bottom)] sm:mx-auto sm:max-w-[720px] lg:sticky lg:bottom-4 lg:z-10 lg:mx-0 lg:max-w-none lg:bg-transparent lg:pb-0">
+      <MessageComposer
+        value={body}
+        onChange={setBody}
+        onSubmit={submit}
+        canSend={!!body.trim() || files.length > 0}
+        busy={busy}
+        placeholder="Message the team"
+        onAttach={() => fileRef.current?.click()}
+        above={above}
+        className="lg:rounded-lg lg:border lg:border-border lg:shadow-sm"
+      />
+    </div>
   )
 }

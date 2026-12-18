@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, Loader2 } from 'lucide-react'
+import { Download } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 export function ExportCsvButton({ from, to }: { from: string; to: string }) {
   const [busy, setBusy] = useState(false)
@@ -23,13 +24,8 @@ export function ExportCsvButton({ from, to }: { from: string; to: string }) {
   }
 
   return (
-    <button
-      onClick={download}
-      disabled={busy}
-      className="flex items-center gap-1.5 rounded-md border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-sunken transition-colors disabled:opacity-60"
-    >
-      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+    <Button variant="secondary" size="sm" className="max-md:h-11" onClick={download} loading={busy} leadingIcon={<Download />}>
       Export CSV
-    </button>
+    </Button>
   )
 }

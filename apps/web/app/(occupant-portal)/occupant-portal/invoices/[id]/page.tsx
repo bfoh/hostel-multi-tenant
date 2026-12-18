@@ -1,33 +1,18 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowLeft, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 
 import { getOccupantSession } from '@/lib/auth/occupant-session'
 import { getOccupantInvoiceById } from '@/lib/data/occupant-invoices'
 import { calculateInvoiceFinancials } from '@/lib/data/booking-finance'
+import { PortalPageHeader } from '@/components/occupant-portal/page-header'
+import { paymentMethodLabel } from '@/components/occupant-portal/page-header'
+import { StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { formatDate, formatDateRange } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Invoice · My Portal' }
-
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
-function date(d: string | null) {
-  if (!d) return '—'
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d))
-}
-
-const METHOD_LABEL: Record<string, string> = {
-  momo_mtn:        'MTN MoMo',
-  momo_vodafone:   'Vodafone Cash',
-  momo_airteltigo: 'AirtelTigo Money',
-  card:            'Card',
-  bank_transfer:   'Bank Transfer',
-  bank_draft:      'Bank Draft',
-  cash:            'Cash',
-  cheque:          'Cheque',
-}
 
 export default async function OccupantInvoiceDetailPage({
   params,
@@ -53,115 +38,129 @@ export default async function OccupantInvoiceDetailPage({
   const heading      = (inv as any).invoice_number ?? inv.booking_ref
   const isCancelled  = inv.status === 'cancelled'
 
+  const payState = isCancelled ? 'cancelled' : balance <= 0 ? 'paid' : financials.invoiceReceived > 0 ? 'partial' : 'unpaid'
+  const residentName = `${occupant?.first_name ?? ''} ${occupant?.last_name ?? ''}`.trim() || '—'
+
   return (
     <div className="space-y-4">
-      <Link
-        href="/occupant-portal/invoices"
-        className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to invoices
-      </Link>
+      <PortalPageHeader
+        back={{ href: '/occupant-portal/invoices', label: 'Receipts and invoices' }}
+        title={heading}
+        description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            Issued {formatDate(inv.created_at)}
+            <StatusBadge status={payState} label={payState === 'unpaid' ? 'Not paid' : undefined} />
+          </span>
+        }
+        className="mb-1"
+      />
 
-      <header className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-18px_rgba(16,24,40,0.20)]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-[18px] font-bold text-slate-900">{heading}</p>
-            <p className="mt-0.5 text-[12px] text-slate-500">Issued {date(inv.created_at)}</p>
-          </div>
-          {isCancelled && (
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600 ring-1 ring-slate-200/70">
-              Cancelled
-            </span>
-          )}
-        </div>
-
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-          <Pair label="Resident" value={`${occupant?.first_name ?? ''} ${occupant?.last_name ?? ''}`.trim() || '—'} />
-          <Pair label="Booking"  value={inv.booking_ref} mono />
-          <Pair label="Room"     value={room?.room_number ? `${room.room_number}${room.block ? ` · ${room.block}` : ''}` : '—'} />
-          <Pair label="Stay"     value={`${date(inv.check_in_date)} — ${date(inv.check_out_date)}`} />
-          {cat?.name && <Pair label="Type" value={cat.name} />}
+      {/* ── Summary ──────────────────────────────────────────── */}
+      <section aria-label="Invoice details" className="rounded-xl border border-border bg-surface px-4 py-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+          <Pair label="Resident" value={residentName} />
+          <Pair label="Booking"  value={inv.booking_ref} />
+          <Pair label="Room"     value={room?.room_number ? `${room.room_number}${room.block && !String(room.room_number).startsWith(room.block) ? ` · Block ${room.block}` : ''}` : '—'} />
+          {cat?.name && <Pair label="Room type" value={cat.name} />}
+          <Pair label="Stay" value={inv.check_in_date ? formatDateRange(inv.check_in_date, inv.check_out_date ?? inv.check_in_date) : '—'} wide={!inv.semester} />
           {inv.semester && <Pair label="Semester" value={inv.semester} />}
         </dl>
-      </header>
+      </section>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-18px_rgba(16,24,40,0.20)]">
-        <h2 className="border-b border-slate-100 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Line items
-        </h2>
-        <div className="px-5 py-4 space-y-1.5">
-          <Row label={cat?.name ? `${cat.name} accommodation` : 'Accommodation'} value={ghs(subtotal)} />
+      {/* ── Charges ──────────────────────────────────────────── */}
+      <section aria-labelledby="charges-h" className="overflow-hidden rounded-xl border border-border bg-surface">
+        <h2 id="charges-h" className="px-4 pb-1 pt-4 font-sans text-[13px] font-semibold text-text-secondary">Charges</h2>
+        <div className="px-4 pb-3">
+          <Row label={cat?.name ? `${cat.name} accommodation` : 'Accommodation'} value={<Money value={subtotal} />} />
           {(inv as any).discount_amount > 0 && (
-            <Row label={`Discount${(inv as any).discount_reason ? ` — ${(inv as any).discount_reason}` : ''}`} value={`-${ghs((inv as any).discount_amount)}`} />
+            <Row
+              label={`Discount${(inv as any).discount_reason ? `: ${(inv as any).discount_reason}` : ''}`}
+              value={<Money value={-(inv as any).discount_amount} tone="positive" />}
+            />
           )}
-          {(inv as any).vat_amount > 0      && <Row label="VAT (15%)"     value={ghs((inv as any).vat_amount)} />}
-          {(inv as any).nhil_amount > 0     && <Row label="NHIL (2.5%)"   value={ghs((inv as any).nhil_amount)} />}
-          {(inv as any).getfund_amount > 0  && <Row label="GETFund (2.5%)" value={ghs((inv as any).getfund_amount)} />}
+          {(inv as any).vat_amount > 0      && <Row label="VAT (15%)"      value={<Money value={(inv as any).vat_amount} />} />}
+          {(inv as any).nhil_amount > 0     && <Row label="NHIL (2.5%)"    value={<Money value={(inv as any).nhil_amount} />} />}
+          {(inv as any).getfund_amount > 0  && <Row label="GETFund (2.5%)" value={<Money value={(inv as any).getfund_amount} />} />}
           {charges.map((charge: any) => (
             <Row
               key={charge.id}
-              label={`${charge.description}${charge.paid ? ' · paid' : ''}`}
-              value={ghs(charge.amount)}
+              label={keepTogether(charge.description)}
+              value={<Money value={charge.amount} />}
             />
           ))}
           {taxAmount > 0 && (
-            <p className="pt-1 text-right text-[10px] text-slate-400">Tax total: {ghs(taxAmount)}</p>
+            <p className="pt-2 text-right text-[13px] text-text-tertiary">Includes <Money value={taxAmount} /> in taxes</p>
           )}
         </div>
-        <div className="border-t border-slate-100 bg-slate-50 px-5 py-3">
-          <Row label="Total" value={ghs(total)} bold />
+        <div className="border-t border-border bg-surface-raised px-4 py-3">
+          <Row label="Total" value={<Money value={total} />} strong compact />
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_-18px_rgba(16,24,40,0.20)]">
-        <h2 className="border-b border-slate-100 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Payments received
-        </h2>
-        {payments.length === 0 ? (
-          <p className="px-5 py-6 text-center text-xs text-slate-400">No payments recorded yet.</p>
-        ) : (
-          <div className="px-5 py-3 divide-y divide-slate-100">
+      {/* ── Payments ─────────────────────────────────────────── */}
+      <section aria-labelledby="payments-h" className="overflow-hidden rounded-xl border border-border bg-surface">
+        <h2 id="payments-h" className="px-4 pb-1 pt-4 font-sans text-[13px] font-semibold text-text-secondary">Payments received</h2>
+        <div className="px-4 pb-3">
+          {payments.length === 0 && financials.chargesReceived <= 0 ? (
+            <p className="py-3 text-sm text-text-tertiary">No payments yet.</p>
+          ) : (<>
             {payments.map((p: any) => (
-              <div key={p.id} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-slate-700">
-                  ✓ {METHOD_LABEL[p.method] ?? p.method} · {date(p.paid_at)}
-                </span>
-                <span className="font-mono font-semibold text-slate-900">{ghs(p.amount)}</span>
-              </div>
+              <Row
+                key={p.id}
+                label={paymentMethodLabel(p.method)}
+                sub={p.paid_at ? formatDate(p.paid_at) : undefined}
+                value={<Money value={p.amount} />}
+              />
             ))}
-          </div>
-        )}
-        <div className="border-t border-slate-100 bg-slate-50 px-5 py-3 space-y-1.5">
-          <Row label="Paid"    value={ghs(financials.invoiceReceived)} />
-          <Row label="Balance" value={ghs(balance)} bold />
+            {financials.chargesReceived > 0 && (
+              <Row
+                label="Extras, paid at the property"
+                sub={charges.filter((c: any) => c.paid).map((c: any) => keepTogether(c.description)).join(', ')}
+                value={<Money value={financials.chargesReceived} />}
+              />
+            )}
+          </>)}
+        </div>
+        <div className="space-y-1 border-t border-border bg-surface-raised px-4 py-3">
+          <Row label="Paid" value={<Money value={financials.invoiceReceived} />} compact />
+          <Row
+            label={balance > 0 ? 'Balance due' : 'Balance'}
+            value={<Money value={balance} className={balance > 0 ? 'text-danger' : undefined} />}
+            strong
+            compact
+          />
         </div>
       </section>
 
-      <a
-        href={`/api/occupant/invoices/${inv.id}/pdf`}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[14px] font-bold text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-        style={{ backgroundColor: session.tenantColor }}
-      >
-        <Download className="h-4 w-4" /> Download PDF
+      <a href={`/api/occupant/invoices/${inv.id}/pdf`} className="prop-btn prop-ring w-full sm:w-auto">
+        <Download className="size-4" aria-hidden="true" /> Download PDF
       </a>
     </div>
   )
 }
 
-function Pair({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Pair({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
   return (
-    <div>
-      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className={`mt-0.5 text-sm font-medium text-slate-900 ${mono ? 'font-mono' : ''}`}>{value}</dd>
+    <div className={cn('min-w-0', wide && 'col-span-2')}>
+      <dt className="text-[13px] text-text-tertiary">{label}</dt>
+      <dd className="mt-0.5 break-words text-[15px] font-medium text-text-primary">{value}</dd>
     </div>
   )
 }
 
-function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+function Row({ label, sub, value, strong, compact }: { label: string; sub?: string; value: React.ReactNode; strong?: boolean; compact?: boolean }) {
   return (
-    <div className={`flex items-center justify-between text-sm ${bold ? 'font-bold text-slate-900' : 'text-slate-700'}`}>
-      <span>{label}</span>
-      <span className="font-mono">{value}</span>
+    <div className={cn('flex items-baseline justify-between gap-4', compact ? 'py-0.5' : 'border-b border-border-muted py-2.5 last:border-b-0')}>
+      <span className="min-w-0">
+        <span className={cn('block text-[15px]', strong ? 'font-semibold text-text-primary' : 'text-text-primary')}>{label}</span>
+        {sub && <span className="block text-[13px] text-text-tertiary">{sub}</span>}
+      </span>
+      <span className={cn('shrink-0 whitespace-nowrap text-right text-[15px]', strong ? 'font-semibold text-text-primary' : 'text-text-primary')}>{value}</span>
     </div>
   )
+}
+
+/** "Laundry (3 bags)": never break inside the brackets. */
+function keepTogether(text: string | null | undefined): string {
+  return String(text ?? '').replace(/\(([^)]*)\)/g, (m) => m.replace(/ /g, '\u00a0'))
 }

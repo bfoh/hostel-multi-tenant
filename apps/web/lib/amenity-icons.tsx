@@ -1,11 +1,11 @@
 import {
   Wifi, Wind, Droplets, Shield, Car, Utensils, Zap, Camera,
-  BookOpen, Archive, Dumbbell, Bath, WashingMachine, Sun, Check,
+  BookOpen, Archive, Dumbbell, Bath, WashingMachine, Sun, Check, Refrigerator, Tv, BedDouble, Microwave, Sofa, Flame,
   type LucideIcon,
 } from 'lucide-react'
 
 const RULES: Array<{ match: RegExp; icon: LucideIcon }> = [
-  { match: /wifi|internet/i, icon: Wifi },
+  { match: /wi-?fi|internet/i, icon: Wifi },
   { match: /air.?condition|fan|^ac$/i, icon: Wind },
   { match: /water/i, icon: Droplets },
   { match: /security|cctv|guard/i, icon: Shield },
@@ -16,7 +16,13 @@ const RULES: Array<{ match: RegExp; icon: LucideIcon }> = [
   { match: /study|desk/i, icon: BookOpen },
   { match: /wardrobe|storage/i, icon: Archive },
   { match: /gym|football|sports|pitch/i, icon: Dumbbell },
-  { match: /bathroom|shower/i, icon: Bath },
+  { match: /bathroom|shower|en-?suite|toilet/i, icon: Bath },
+  { match: /fridge|refrigerator|freezer/i, icon: Refrigerator },
+  { match: /\btv\b|television|dstv/i, icon: Tv },
+  { match: /microwave/i, icon: Microwave },
+  { match: /bed|mattress/i, icon: BedDouble },
+  { match: /furnish|sofa|lounge|common room/i, icon: Sofa },
+  { match: /gas|cooker|stove/i, icon: Flame },
   { match: /laundry|washing/i, icon: WashingMachine },
   { match: /balcony|outdoor/i, icon: Sun },
 ]

@@ -91,7 +91,7 @@ export function FilterBar({
               <PopoverTrigger asChild>
                 <Button variant="secondary" size="sm" className="shrink-0 rounded-full" leadingIcon={<SlidersHorizontal />}>
                   More filters
-                  {moreCount ? <span className="num rounded-full bg-brand px-1.5 text-[11px] text-brand-fg">{moreCount}</span> : null}
+                  {moreCount ? <span className="num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-xs text-brand-fg">{moreCount}</span> : null}
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-80">

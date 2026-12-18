@@ -1,43 +1,24 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import {
-  ChevronLeft, Pencil, QrCode, MapPin, Tag, Calendar,
-  DollarSign, Wrench, AlertTriangle, CheckCircle, Package,
-} from 'lucide-react'
+import { Download, Pencil, Printer } from 'lucide-react'
 
 import { getAssets } from '@/lib/data/assets'
-import { formatGHS, formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/format'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Alert } from '@/components/ui/feedback'
+import { DescriptionList } from '@/components/ui/description-list'
+import { Condition, categoryLabel } from '@/components/assets/asset-format'
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
   const assets = await getAssets()
   const asset = assets.find((a) => a.id === id)
   return { title: asset ? asset.name : 'Asset not found' }
-}
-
-const STATUS_STYLES: Record<string, string> = {
-  active:      'bg-success-subtle text-success border-success/20',
-  maintenance: 'bg-warning-subtle text-warning-fg border-warning/20',
-  disposed:    'bg-surface-sunken text-text-secondary border-border',
-  lost:        'bg-danger-subtle text-danger border-danger/20',
-}
-
-const CONDITION_STYLES: Record<string, string> = {
-  excellent: 'bg-success-subtle text-success border-success/20',
-  good:      'bg-brand-subtle text-brand border-brand/20',
-  fair:      'bg-warning-subtle text-warning-fg border-warning/20',
-  poor:      'bg-danger-subtle text-danger border-danger/20',
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-2 border-b border-border last:border-0">
-      <span className="shrink-0 text-xs text-text-tertiary">{label}</span>
-      <span className="text-right text-sm text-text-primary">{children}</span>
-    </div>
-  )
 }
 
 export default async function AssetDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -50,193 +31,117 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
   const warrantyExpired = asset.warranty_expiry
     ? new Date(asset.warranty_expiry) < new Date()
     : false
+  const location = asset.room
+    ? `Room ${asset.room.room_number}${asset.room.block ? ` (${asset.room.block})` : ''}`
+    : null
+  const makeModel = [asset.brand, asset.model].filter(Boolean).join(' ')
+  const hasPurchase = asset.purchase_price != null || !!asset.purchase_date || !!asset.supplier || !!asset.warranty_expiry
+  const qrSrc = (size: number) => `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(asset.qr_code)}`
 
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between">
-        <div className="space-y-1">
-          <Link
-            href="/assets"
-            className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Assets
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-subtle text-brand">
-              <Package className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-text-primary">{asset.name}</h1>
-              <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
-                    STATUS_STYLES[asset.status] ?? 'bg-surface-sunken text-text-secondary border-border'
-                  }`}
-                >
-                  {asset.status}
-                </span>
-                <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
-                    CONDITION_STYLES[asset.condition] ?? 'bg-surface-sunken text-text-secondary border-border'
-                  }`}
-                >
-                  {asset.condition}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-sunken px-2.5 py-0.5 text-xs text-text-secondary capitalize">
-                  <Tag className="h-3 w-3" />
-                  {asset.category}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Link
-            href={`/assets/${id}/edit`}
-            className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Edit
-          </Link>
-        </div>
+    <div>
+      <PageHeader
+        title={asset.name}
+        description={[makeModel, categoryLabel(asset.category)].filter(Boolean).join(' · ')}
+        breadcrumbs={[{ label: 'Assets', href: '/assets' }, { label: asset.name }]}
+        meta={
+          <>
+            <StatusBadge status={asset.status} domain="asset" />
+            <Condition value={asset.condition} />
+          </>
+        }
+        actions={
+          <Button asChild variant="secondary" leadingIcon={<Pencil />}>
+            <Link href={`/assets/${id}/edit`}>Edit</Link>
+          </Button>
+        }
+      />
+
+      <div className="flex flex-col gap-3 empty:hidden mb-6">
+        {asset.status === 'maintenance' && (
+          <Alert tone="warning" title="In repair">Mark it as in use again from Edit once it is fixed.</Alert>
+        )}
+        {asset.status === 'lost' && (
+          <Alert tone="danger" title="Reported lost">If it turns up, change its status back from Edit.</Alert>
+        )}
       </div>
 
-      {/* ── Status alerts ─────────────────────────────────────────── */}
-      {asset.status === 'maintenance' && (
-        <div className="flex items-center gap-3 rounded-xl border border-warning/30 bg-warning-subtle p-4">
-          <Wrench className="h-5 w-5 text-warning-fg shrink-0" />
-          <p className="text-sm font-medium text-warning-fg">This asset is currently under maintenance</p>
-        </div>
-      )}
-      {asset.status === 'lost' && (
-        <div className="flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-subtle p-4">
-          <AlertTriangle className="h-5 w-5 text-danger shrink-0" />
-          <p className="text-sm font-medium text-danger">This asset has been reported lost</p>
-        </div>
-      )}
-      {warrantyExpired && (
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-sunken p-4">
-          <AlertTriangle className="h-5 w-5 text-text-disabled shrink-0" />
-          <p className="text-sm text-text-secondary">Warranty expired on {new Date(asset.warranty_expiry!).toLocaleDateString()}</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* ── Left column ───────────────────────────────────────── */}
-        <div className="space-y-4">
-          {/* QR Code */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-6">
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><QrCode className="h-4 w-4" /> QR Code</CardTitle></CardHeader>
-            <CardContent className="pt-0 flex flex-col items-center gap-3">
-              <div className="rounded-xl border-2 border-border bg-white p-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(asset.qr_code)}`}
-                  alt={`QR code for ${asset.name}`}
-                  width={140}
-                  height={140}
-                  className="block"
-                />
-              </div>
-              <p className="ref-number text-sm text-text-secondary">{asset.qr_code}</p>
-              <a
-                href={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(asset.qr_code)}&format=png`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-brand hover:underline"
-              >
-                Download high-res QR →
-              </a>
+            <CardHeader><CardTitle as="h2">Details</CardTitle></CardHeader>
+            <CardContent>
+              {asset.description && <p className="mb-4 text-sm text-text-secondary">{asset.description}</p>}
+              <DescriptionList
+                layout="grid"
+                items={[
+                  { label: 'Category', value: categoryLabel(asset.category) },
+                  { label: 'Condition', value: <Condition value={asset.condition} /> },
+                  { label: 'Brand', value: asset.brand ?? 'Not added' },
+                  { label: 'Model', value: asset.model ?? 'Not added' },
+                  { label: 'Serial number', value: asset.serial_number ? <span className="ref-number">{asset.serial_number}</span> : 'Not added' },
+                  { label: 'Location', value: location ?? asset.location_note ?? 'Not in a room' },
+                  ...(location && asset.location_note ? [{ label: 'Spot', value: asset.location_note }] : []),
+                  ...(asset.notes ? [{ label: 'Notes', value: asset.notes, full: true }] : []),
+                ]}
+              />
             </CardContent>
           </Card>
 
-          {/* Location */}
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><MapPin className="h-4 w-4" /> Location</CardTitle></CardHeader>
-            <CardContent className="pt-0 space-y-1">
-              {asset.room ? (
-                <p className="text-sm text-text-primary">
-                  Room {asset.room.room_number}
-                  {asset.room.block ? ` (${asset.room.block})` : ''}
+            <CardHeader><CardTitle as="h2">Purchase</CardTitle></CardHeader>
+            <CardContent>
+              {!hasPurchase ? (
+                <p className="text-sm text-text-secondary">
+                  Nothing added yet. <Link href={`/assets/${id}/edit`} className="font-medium text-brand-text underline-offset-4 hover:underline">Add the price and date</Link> to keep your register complete.
                 </p>
               ) : (
-                <p className="text-sm text-text-secondary">Not assigned to a room</p>
-              )}
-              {asset.location_note && (
-                <p className="text-xs text-text-tertiary mt-1">{asset.location_note}</p>
+                <DescriptionList
+                  layout="grid"
+                  items={[
+                    { label: 'Price paid', value: asset.purchase_price != null ? <Money value={asset.purchase_price} className="font-medium" /> : 'Not added' },
+                    { label: 'Bought on', value: asset.purchase_date ? formatDate(asset.purchase_date) : 'Not added' },
+                    { label: 'Supplier', value: asset.supplier ?? 'Not added' },
+                    {
+                      label: 'Warranty',
+                      value: asset.warranty_expiry
+                        ? (warrantyExpired
+                            ? <span className="text-text-secondary">Ended {formatDate(asset.warranty_expiry)}</span>
+                            : <span>Until {formatDate(asset.warranty_expiry)}</span>)
+                        : 'Not added',
+                    },
+                  ]}
+                />
               )}
             </CardContent>
           </Card>
+
+          <p className="text-[13px] text-text-tertiary">
+            Added {formatDate(asset.created_at)} · Last changed {formatDate(asset.updated_at)}
+          </p>
         </div>
 
-        {/* ── Right columns ─────────────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-4">
-          {/* Asset Details */}
+        <aside className="min-w-0 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start">
           <Card>
-            <CardHeader><CardTitle>Asset Details</CardTitle></CardHeader>
-            <CardContent className="pt-0">
-              {asset.description && (
-                <p className="text-sm text-text-secondary mb-4">{asset.description}</p>
-              )}
-              <div>
-                {asset.brand && <Row label="Brand">{asset.brand}</Row>}
-                {asset.model && <Row label="Model">{asset.model}</Row>}
-                {asset.serial_number && (
-                  <Row label="Serial number">
-                    <span className="ref-number">{asset.serial_number}</span>
-                  </Row>
-                )}
-                {asset.notes && <Row label="Notes">{asset.notes}</Row>}
+            <CardHeader><CardTitle as="h2">QR label</CardTitle></CardHeader>
+            <CardContent className="flex flex-col items-center gap-3">
+              <div className="rounded-lg border border-border bg-white p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrSrc(160)} alt={`QR code for ${asset.name}`} width={160} height={160} className="block" />
+              </div>
+              <p className="ref-number text-sm text-text-secondary">{asset.qr_code}</p>
+              <p className="text-center text-[13px] text-text-tertiary">Stick it on the item. Scanning it opens this record.</p>
+              <div className="grid w-full gap-2">
+                <Button asChild block leadingIcon={<Printer />}>
+                  <Link href={`/assets/qr/${asset.qr_code}`}>Print label</Link>
+                </Button>
+                <Button asChild block variant="secondary" leadingIcon={<Download />}>
+                  <a href={`${qrSrc(300)}&format=png`} target="_blank" rel="noopener noreferrer">Download QR image</a>
+                </Button>
               </div>
             </CardContent>
           </Card>
-
-          {/* Purchase Information */}
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><DollarSign className="h-4 w-4" /> Purchase Information</CardTitle></CardHeader>
-            <CardContent className="pt-0">
-              {asset.purchase_price == null && !asset.purchase_date && !asset.supplier ? (
-                <p className="text-sm text-text-secondary">No purchase information recorded.</p>
-              ) : (
-                <div>
-                  {asset.purchase_price != null && (
-                    <Row label="Purchase price">
-                      <span className="currency-amount font-medium">{formatGHS(asset.purchase_price)}</span>
-                    </Row>
-                  )}
-                  {asset.purchase_date && (
-                    <Row label="Purchase date">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 text-text-disabled" />
-                        {new Date(asset.purchase_date).toLocaleDateString()}
-                      </span>
-                    </Row>
-                  )}
-                  {asset.supplier && <Row label="Supplier">{asset.supplier}</Row>}
-                  {asset.warranty_expiry && (
-                    <Row label="Warranty expiry">
-                      <span className={warrantyExpired ? 'text-danger' : 'text-success'}>
-                        {warrantyExpired ? '⚠ ' : '✓ '}
-                        {new Date(asset.warranty_expiry).toLocaleDateString()}
-                      </span>
-                    </Row>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Meta */}
-          <Card>
-            <CardHeader><CardTitle>Record</CardTitle></CardHeader>
-            <CardContent className="pt-0">
-              <Row label="Added">{new Date(asset.created_at).toLocaleDateString()}</Row>
-              <Row label="Last updated">{new Date(asset.updated_at).toLocaleDateString()}</Row>
-            </CardContent>
-          </Card>
-        </div>
+        </aside>
       </div>
     </div>
   )

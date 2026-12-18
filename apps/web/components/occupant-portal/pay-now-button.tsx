@@ -1,19 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, CreditCard, ArrowRight } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { formatMoney } from '@/lib/format'
 
 interface Props {
   bookingId: string
   balance:   number
-  color:     string
+  /** Kept for callers; the colour now comes from <PropertyTheme>. */
+  color?:    string
 }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
-export function PayNowButton({ bookingId, balance, color }: Props) {
+export function PayNowButton({ bookingId, balance }: Props) {
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState('')
 
@@ -37,23 +35,18 @@ export function PayNowButton({ bookingId, balance, color }: Props) {
 
   return (
     <div className="space-y-2">
-      {error && <p className="text-xs text-red-200 text-center">{error}</p>}
       <button
+        type="button"
         onClick={pay}
         disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-60"
-        style={{ color }}
+        aria-busy={loading || undefined}
+        className="prop-btn prop-ring w-full"
       >
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <>
-            <CreditCard className="h-4 w-4" />
-            Pay {ghs(balance)} now
-            <ArrowRight className="h-4 w-4" />
-          </>
-        )}
+        {loading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+        <span>{loading ? 'Opening secure checkout…' : <>Pay <span className="num">{formatMoney(balance)}</span> now</>}</span>
       </button>
+      <p className="text-center text-xs text-text-tertiary">You’ll finish on a secure Paystack page</p>
+      {error && <p role="alert" className="text-center text-[13px] text-danger">{error}</p>}
     </div>
   )
 }

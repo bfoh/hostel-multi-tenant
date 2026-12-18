@@ -1,14 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft, CalendarClock, Play } from 'lucide-react'
 import { getPmScheduleById, FREQUENCY_LABELS } from '@/lib/data/pm-schedules'
-import { formatGHS } from '@/lib/utils'
 import { RunNowButton } from '@/components/maintenance/run-now-button'
 import { PmScheduleForm } from '@/components/maintenance/pm-schedule-form'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatusBadge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { formatDate, toISODate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'PM Schedule' }
+export const metadata: Metadata = { title: 'Preventive schedule' }
 
 export default async function PmScheduleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -27,8 +29,9 @@ export default async function PmScheduleDetailPage({ params }: { params: Promise
 
   if (!schedule) notFound()
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toISODate(new Date())
   const isOverdue = schedule.status === 'active' && schedule.next_due_date < today
+  const isToday = schedule.status === 'active' && schedule.next_due_date === today
 
   const initial = {
     id:                    schedule.id,
@@ -48,66 +51,69 @@ export default async function PmScheduleDetailPage({ params }: { params: Promise
     notes:                 schedule.notes,
   }
 
+  const repeats = schedule.interval_value > 1
+    ? `Every ${schedule.interval_value} periods (${FREQUENCY_LABELS[schedule.frequency].toLowerCase()})`
+    : FREQUENCY_LABELS[schedule.frequency]
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/maintenance/schedules" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> PM Schedules
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm text-text-primary truncate">{schedule.title}</span>
-      </div>
-
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">{schedule.title}</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            {schedule.interval_value > 1 ? `Every ${schedule.interval_value} ` : ''}{FREQUENCY_LABELS[schedule.frequency]}
-            {' · '}Next due:{' '}
-            <span className={isOverdue ? 'text-danger font-semibold' : 'text-text-primary'}>
-              {schedule.next_due_date}{isOverdue ? ' (overdue)' : ''}
+    <div>
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Maintenance', href: '/maintenance' },
+          { label: 'Preventive schedules', href: '/maintenance/schedules' },
+          { label: schedule.title },
+        ]}
+        title={schedule.title}
+        meta={<StatusBadge status={schedule.status} size="md" />}
+        description={
+          <>
+            {repeats} · Next due{' '}
+            <span className={isOverdue ? 'font-medium text-danger' : isToday ? 'font-medium text-warning' : 'text-text-primary'}>
+              {formatDate(schedule.next_due_date, 'weekday')}{isOverdue ? ' (overdue)' : isToday ? ' (today)' : ''}
             </span>
-          </p>
-        </div>
-        {schedule.status === 'active' && (
-          <RunNowButton scheduleId={id} />
-        )}
-      </div>
+          </>
+        }
+        actions={schedule.status === 'active' ? <RunNowButton scheduleId={id} /> : undefined}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left — edit form */}
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
           <PmScheduleForm rooms={rooms ?? []} contractors={contractors ?? []} initial={initial} />
         </div>
 
-        {/* Right — history */}
-        <div className="space-y-4">
-          <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="text-sm font-semibold text-text-primary mb-4">Work order history</h2>
-            {!workOrders || workOrders.length === 0 ? (
-              <p className="text-xs text-text-tertiary">No work orders generated yet.</p>
-            ) : (
-              <ol className="space-y-2">
-                {workOrders.map(wo => (
-                  <li key={wo.id}>
-                    <Link href={`/maintenance/${wo.id}`} className="block rounded-lg border border-border bg-surface-raised px-3 py-2 hover:bg-surface transition-colors">
-                      <p className="text-xs font-mono text-text-tertiary">{wo.ref_number}</p>
-                      <p className="text-sm font-medium text-text-primary truncate">{wo.title.replace('[PM] ', '')}</p>
-                      <p className="text-xs text-text-secondary capitalize">{wo.status.replace('_', ' ')} · {wo.created_at.slice(0, 10)}</p>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-
-          {schedule.last_run_date && (
-            <div className="rounded-xl border border-border bg-surface p-5">
-              <h2 className="text-sm font-semibold text-text-primary mb-2">Last run</h2>
-              <p className="text-sm text-text-secondary">{schedule.last_run_date}</p>
-            </div>
-          )}
-        </div>
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]" aria-label="History">
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Work orders created</CardTitle>
+              <CardDescription>
+                {schedule.last_run_date ? `Last run ${formatDate(schedule.last_run_date)}` : 'Not run yet'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent flush className="pb-2">
+              {!workOrders || workOrders.length === 0 ? (
+                <p className="px-4 pb-3 text-[13px] text-text-tertiary sm:px-5">
+                  None yet. The first appears on the next due date, or use Run now.
+                </p>
+              ) : (
+                <ul role="list" className="divide-y divide-border-muted">
+                  {workOrders.map(wo => (
+                    <li key={wo.id}>
+                      <Link href={`/maintenance/${wo.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-surface-raised sm:px-5">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-text-primary">{wo.title.replace('[PM] ', '')}</span>
+                          <span className="block text-[13px] text-text-tertiary">
+                            <span className="font-mono">{wo.ref_number}</span> · {formatDate(wo.created_at)}
+                          </span>
+                        </span>
+                        <StatusBadge status={wo.status} className="shrink-0" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </aside>
       </div>
     </div>
   )

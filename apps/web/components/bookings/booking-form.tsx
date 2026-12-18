@@ -6,8 +6,20 @@ import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatGHS } from '@/lib/utils'
+import Link from 'next/link'
+import { UserPlus, Users, BedDouble } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Combobox } from '@/components/ui/combobox'
+import { DatePicker } from '@/components/ui/date-picker'
+import { MoneyInput } from '@/components/ui/money-input'
+import { FormPage, FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { Money } from '@/components/ui/money'
+import { formatMoney, formatDate } from '@/lib/format'
 import { billableUnits } from '@/lib/bookings/stay-pricing'
 import {
   PaymentSplitInput, defaultPaymentSplitValue, derivePayments, isPaymentSplitValid,
@@ -167,272 +179,334 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
     router.refresh()
   }
 
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-      {/* Occupant / guest */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>{isHotel ? 'Guest' : 'Occupant'}</CardTitle>
-          {isHotel && (
-            <button
-              type="button"
-              onClick={() => setUseExistingOccupant((p) => !p)}
-              className="text-xs text-brand hover:text-brand-hover"
-            >
-              {useExistingOccupant ? '+ New guest instead' : 'Existing guest? Search instead'}
-            </button>
-          )}
-        </CardHeader>
-        <CardContent className="pt-0 space-y-3">
-          {isHotel && !useExistingOccupant ? (
-            <div className="space-y-3">
-              <p className="text-xs text-text-tertiary">
-                Enter the guest's details — they'll be added to your guest list automatically.
-                Booking with the same phone number again will match this guest instead of creating a duplicate.
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-primary">First name <span className="text-danger">*</span></label>
-                  <input type="text" {...register('guest_first_name')} className="input-base" />
-                  {errors.guest_first_name && <p className="text-xs text-danger">{errors.guest_first_name.message}</p>}
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-primary">Last name <span className="text-danger">*</span></label>
-                  <input type="text" {...register('guest_last_name')} className="input-base" />
-                  {errors.guest_last_name && <p className="text-xs text-danger">{errors.guest_last_name.message}</p>}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-primary">Phone <span className="text-danger">*</span></label>
-                  <input type="tel" {...register('guest_phone')} className="input-base" />
-                  {errors.guest_phone && <p className="text-xs text-danger">{errors.guest_phone.message}</p>}
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-primary">Email</label>
-                  <input type="email" {...register('guest_email')} className="input-base" />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-primary">
-                  Select occupant <span className="text-danger">*</span>
-                </label>
-                {occupants.length === 0 ? (
-                  <div className="rounded-md border border-dashed border-border p-3 text-sm text-text-secondary">
-                    No occupants found.{' '}
-                    <a href="/occupants/new" className="text-brand underline">Add an occupant first.</a>
-                  </div>
-                ) : (
-                  <select {...register('occupant_id')} className="input-base">
-                    <option value="">Select occupant…</option>
-                    {occupants.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.first_name} {o.last_name} — {o.phone}
-                        {!isHotel && o.student_id ? ` (${o.student_id})` : ''}
-                      </option>
-                    ))}
-                  </select>
+  const occupantValue = watch('occupant_id') ?? ''
+  const source = watch('source')
+  const guestNoun = isHotel ? 'guest' : 'occupant'
+  const selectedOccupant = occupants.find((o) => o.id === occupantValue)
+  const nights =
+    checkIn && checkOut ? Math.max(0, Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86_400_000)) : null
+  const unitLabel = (unit: string, n: number) => `${n} ${unit}${n === 1 ? '' : 's'}`
+
+  const occupantOptions = occupants.map((o) => ({
+    value: o.id,
+    label: `${o.first_name} ${o.last_name}`,
+    description: [o.phone, !isHotel ? o.student_id : null, !isHotel ? o.institution : null].filter(Boolean).join(' · '),
+  }))
+
+  const roomOptions = rooms.map((r) => {
+    const cat = Array.isArray(r.category) ? r.category[0] : r.category
+    const spots = (r as any).spotsRemaining ?? cat?.capacity ?? 1
+    return {
+      value: r.id,
+      label: `Room ${r.room_number}${r.block ? ` · Block ${r.block}` : ''}`,
+      description: [
+        cat?.name,
+        cat ? `${formatMoney(cat.base_rate)}/${cat.rate_unit}` : null,
+        `${spots} spot${spots !== 1 ? 's' : ''} left`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    }
+  })
+
+  const summary = (
+    <div className="rounded-lg border border-border bg-surface">
+      <div className="border-b border-border-muted px-4 py-3.5 sm:px-5">
+        <h2 className="text-[15px] font-semibold text-text-primary">Summary</h2>
+        <p className="mt-0.5 text-[13px] text-text-tertiary">Updates as you fill in the form.</p>
+      </div>
+      <dl className="divide-y divide-border-muted text-sm">
+        <div className="flex items-start justify-between gap-4 px-4 py-3 sm:px-5">
+          <dt className="text-text-secondary">{isHotel ? 'Guest' : 'Occupant'}</dt>
+          <dd className="min-w-0 truncate text-right font-medium text-text-primary">
+            {selectedOccupant
+              ? `${selectedOccupant.first_name} ${selectedOccupant.last_name}`
+              : isHotel && !useExistingOccupant
+                ? 'New guest'
+                : <span className="font-normal text-text-tertiary">Not chosen</span>}
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-4 px-4 py-3 sm:px-5">
+          <dt className="text-text-secondary">Room</dt>
+          <dd className="min-w-0 text-right">
+            {selectedRoom ? (
+              <>
+                <p className="font-medium text-text-primary">Room {selectedRoom.room_number}</p>
+                {roomCategory && <p className="text-[13px] text-text-tertiary">{roomCategory.name}</p>}
+              </>
+            ) : (
+              <span className="text-text-tertiary">Not chosen</span>
+            )}
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-4 px-4 py-3 sm:px-5">
+          <dt className="text-text-secondary">Stay</dt>
+          <dd className="num text-right">
+            {checkIn ? (
+              <>
+                <p className="font-medium text-text-primary">
+                  {formatDate(checkIn)}
+                  {checkOut ? ` – ${formatDate(checkOut)}` : ''}
+                </p>
+                {nights !== null && nights > 0 && (
+                  <p className="text-[13px] text-text-tertiary">
+                    {nights} night{nights === 1 ? '' : 's'}
+                  </p>
                 )}
-                {errors.occupant_id && <p className="text-xs text-danger">{errors.occupant_id.message}</p>}
-              </div>
-              <div className="flex justify-end">
-                <a
-                  href={`/occupants/new?returnTo=${encodeURIComponent('/bookings/new')}`}
-                  className="text-xs text-brand hover:text-brand-hover"
-                >
-                  + Add new occupant
-                </a>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Room selection */}
-      <Card>
-        <CardHeader><CardTitle>Room</CardTitle></CardHeader>
-        <CardContent className="pt-0 space-y-3">
-          {rooms.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border p-3 text-sm text-text-secondary">
-              No available rooms.{' '}
-              <a href="/rooms" className="text-brand underline">View rooms →</a>
+              </>
+            ) : (
+              <span className="text-text-tertiary">No dates yet</span>
+            )}
+          </dd>
+        </div>
+        {roomCategory && (
+          <div className="flex flex-col gap-2 px-4 py-3 sm:px-5">
+            <div className="flex justify-between gap-4">
+              <dt className="text-text-secondary">
+                Rate{units > 1 ? ` × ${unitLabel(roomCategory.rate_unit, units)}` : ` per ${roomCategory.rate_unit}`}
+              </dt>
+              <dd>
+                <Money value={roomCategory.base_rate} />
+              </dd>
             </div>
-          ) : (
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-primary">
-                Select room <span className="text-danger">*</span>
-              </label>
-              <select {...register('room_id')} className="input-base">
-                <option value="">Select room…</option>
-                {rooms.map((r) => {
-                  const cat = Array.isArray(r.category) ? r.category[0] : r.category
-                  return (
-                    <option key={r.id} value={r.id}>
-                      Room {r.room_number}
-                      {r.block ? ` (Block ${r.block})` : ''}
-                      {cat ? ` — ${cat.name} · ${formatGHS(cat.base_rate)}/${cat.rate_unit}` : ''}
-                      {' '}· {(r as any).spotsRemaining ?? cat?.capacity ?? 1} spot{((r as any).spotsRemaining ?? cat?.capacity ?? 1) !== 1 ? 's' : ''} left
-                    </option>
-                  )
-                })}
-              </select>
-              {errors.room_id && <p className="text-xs text-danger">{errors.room_id.message}</p>}
-            </div>
-          )}
-
-          {roomCategory && (
-            <div className="rounded-lg bg-brand-subtle px-3 py-2.5 text-sm">
-              <p className="font-medium text-brand">{roomCategory.name}</p>
-              <p className="mt-0.5 text-xs text-brand/70">
-                Capacity: {roomCategory.capacity} · Rate:{' '}
-                <span className="currency-amount">{formatGHS(roomCategory.base_rate)}/{roomCategory.rate_unit}</span>
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Dates */}
-      <Card>
-        <CardHeader><CardTitle>Dates</CardTitle></CardHeader>
-        <CardContent className="pt-0 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-primary">
-                Check-in <span className="text-danger">*</span>
-              </label>
-              <input type="date" {...register('check_in_date')} className="input-base" />
-              {errors.check_in_date && <p className="text-xs text-danger">{errors.check_in_date.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-primary">
-                Check-out <span className="text-danger">*</span>
-              </label>
-              <input type="date" {...register('check_out_date')} className="input-base" />
-              {errors.check_out_date && <p className="text-xs text-danger">{errors.check_out_date.message}</p>}
-            </div>
-          </div>
-
-          <div className={isHotel ? '' : 'grid grid-cols-2 gap-4'}>
-            {!isHotel && (
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-primary">Semester</label>
-                <input
-                  type="text"
-                  placeholder="e.g. SEM1_2025"
-                  {...register('semester')}
-                  className="input-base"
-                />
+            {discountPesewas > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-text-secondary">Discount</dt>
+                <dd>
+                  <Money value={-discountPesewas} />
+                </dd>
               </div>
             )}
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-primary">Booking source</label>
-              <select {...register('source')} className="input-base">
-                <option value="walk_in">Walk-in</option>
-                <option value="phone">Phone</option>
-                <option value="website">Website</option>
-                <option value="referral">Referral</option>
-              </select>
-            </div>
           </div>
-        </CardContent>
-      </Card>
+        )}
+        <div className="flex items-baseline justify-between gap-4 rounded-b-lg bg-surface-raised px-4 py-3.5 sm:px-5">
+          <dt className="font-medium text-text-primary">Total</dt>
+          <dd className="text-lg font-semibold text-text-primary">
+            <Money value={finalAmount} />
+          </dd>
+        </div>
+      </dl>
+    </div>
+  )
 
-      {/* Pricing */}
-      <Card>
-        <CardHeader><CardTitle>Pricing</CardTitle></CardHeader>
-        <CardContent className="pt-0 space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-text-primary">Discount (GH₵)</label>
-            <div className="relative">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-              <input
-                type="number"
-                min={0}
-                step={0.01}
-                placeholder="0.00"
-                {...register('discount_amount')}
-                className="input-base pl-10 font-mono"
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      {/* Values set by the pickers below */}
+      <input type="hidden" {...register('occupant_id')} />
+      <input type="hidden" {...register('room_id')} />
+      <input type="hidden" {...register('check_in_date')} />
+      <input type="hidden" {...register('check_out_date')} />
+      <input type="hidden" {...register('source')} />
+
+      {/* Summary: right rail on wide screens; above the submit bar on phone and tablet. */}
+      <FormPage aside={<div className="hidden xl:block">{summary}</div>}>
+        <div className="flex flex-col gap-5">
+          {/* Occupant / guest */}
+          <FormSection
+            title="Who’s staying"
+            description={
+              isHotel && !useExistingOccupant
+                ? 'They’ll be added to your guest list. Booking with the same phone number again matches this guest instead of creating a duplicate.'
+                : `Search by name${isHotel ? '' : ', student ID'} or phone.`
+            }
+            actions={
+              isHotel ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon={useExistingOccupant ? <UserPlus /> : <Users />}
+                  onClick={() => setUseExistingOccupant((p) => !p)}
+                >
+                  {useExistingOccupant ? 'New guest instead' : 'Existing guest'}
+                </Button>
+              ) : undefined
+            }
+          >
+            {isHotel && !useExistingOccupant ? (
+              <FormGrid>
+                <Field label="First name" required error={errors.guest_first_name?.message}>
+                  <Input type="text" autoComplete="off" {...register('guest_first_name')} />
+                </Field>
+                <Field label="Last name" required error={errors.guest_last_name?.message}>
+                  <Input type="text" autoComplete="off" {...register('guest_last_name')} />
+                </Field>
+                <Field label="Phone" required error={errors.guest_phone?.message}>
+                  <Input type="tel" inputMode="tel" autoComplete="off" {...register('guest_phone')} />
+                </Field>
+                <Field label="Email" optional>
+                  <Input type="email" autoComplete="off" {...register('guest_email')} />
+                </Field>
+              </FormGrid>
+            ) : occupants.length === 0 ? (
+              <EmptyState
+                size="sm"
+                align="start"
+                className="px-0 py-2"
+                icon={<UserPlus />}
+                title={`No ${guestNoun}s yet`}
+                description={`Add the ${guestNoun} first, then come back to book them a room.`}
+                action={
+                  <Button asChild variant="secondary" size="sm">
+                    <Link href="/occupants/new">Add {guestNoun}</Link>
+                  </Button>
+                }
               />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-text-primary">Discount reason</label>
-            <input
-              type="text"
-              placeholder="Early booking, loyalty, etc."
-              {...register('discount_reason')}
-              className="input-base"
-            />
-          </div>
-          {roomCategory && (
-            <div className="rounded-lg bg-surface-sunken px-3 py-2.5 space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span className="text-text-secondary">Rate</span>
-                <span className="currency-amount">
-                  {formatGHS(roomCategory.base_rate)}
-                  {units > 1 && ` × ${units} ${roomCategory.rate_unit}s`}
+            ) : (
+              <Field
+                label={isHotel ? 'Guest' : 'Occupant'}
+                required
+                error={errors.occupant_id?.message}
+                labelAction={
+                  <Link
+                    href={`/occupants/new?returnTo=${encodeURIComponent('/bookings/new')}`}
+                    className="-my-3.5 inline-flex min-h-11 items-center rounded-sm px-1 text-[13px] font-medium text-brand-text hover:underline"
+                  >
+                    Add new {guestNoun}
+                  </Link>
+                }
+              >
+                <Combobox
+                  options={occupantOptions}
+                  value={occupantValue}
+                  onValueChange={(v) => setValue('occupant_id', v, { shouldDirty: true })}
+                  placeholder={`Choose ${guestNoun}`}
+                  searchPlaceholder={isHotel ? 'Search name or phone' : 'Search name, phone or student ID'}
+                  emptyText={`No ${guestNoun}s match`}
+                />
+              </Field>
+            )}
+          </FormSection>
+
+          {/* Room */}
+          <FormSection title="Room" description="Only rooms with a free bed or space are listed.">
+            {rooms.length === 0 ? (
+              <EmptyState
+                size="sm"
+                align="start"
+                className="px-0 py-2"
+                icon={<BedDouble />}
+                title="No rooms available"
+                description="Every room is full, under maintenance or blocked."
+                action={
+                  <Button asChild variant="secondary" size="sm">
+                    <Link href="/rooms">View rooms</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <Field label="Available rooms" required error={errors.room_id?.message}>
+                <Combobox
+                  options={roomOptions}
+                  value={selectedRoomId ?? ''}
+                  onValueChange={(v) => setValue('room_id', v, { shouldDirty: true, shouldValidate: !!errors.room_id })}
+                  placeholder="Choose a room"
+                  searchPlaceholder="Search room, block or type"
+                  emptyText="No rooms match"
+                />
+              </Field>
+            )}
+            {roomCategory && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md bg-brand-subtle px-3 py-2.5 text-sm">
+                <span className="font-medium text-brand-text">{roomCategory.name}</span>
+                <span className="text-[13px] text-brand-text">
+                  Sleeps {roomCategory.capacity} · <Money value={roomCategory.base_rate} />/{roomCategory.rate_unit}
                 </span>
               </div>
-              {discountPesewas > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-text-secondary">Discount</span>
-                  <span className="currency-amount text-success">−{formatGHS(discountPesewas)}</span>
-                </div>
+            )}
+          </FormSection>
+
+          {/* Stay */}
+          <FormSection
+            title="Stay"
+            description={isHotel ? 'Check-out defaults to one night after check-in.' : 'Check-out defaults to about one semester (four months) after check-in.'}
+          >
+            <FormGrid>
+              <Field label="Check-in" required error={errors.check_in_date?.message}>
+                <DatePicker
+                  value={checkIn ?? ''}
+                  onValueChange={(v) => setValue('check_in_date', v, { shouldDirty: true, shouldValidate: !!errors.check_in_date })}
+                  placeholder="Choose date"
+                />
+              </Field>
+              <Field label="Check-out" required error={errors.check_out_date?.message}>
+                <DatePicker
+                  value={checkOut ?? ''}
+                  onValueChange={(v) => setValue('check_out_date', v, { shouldDirty: true, shouldValidate: !!errors.check_out_date })}
+                  min={checkIn || undefined}
+                  placeholder="Choose date"
+                />
+              </Field>
+              {!isHotel && (
+                <Field label="Semester" optional>
+                  <Input type="text" placeholder="e.g. First semester 2026/27" {...register('semester')} />
+                </Field>
               )}
-              <div className="flex justify-between border-t border-border pt-1 font-semibold">
-                <span>Total</span>
-                <span className="currency-amount">{formatGHS(finalAmount)}</span>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              <Field label="Booking source">
+                <Select
+                  value={source}
+                  onValueChange={(v) => setValue('source', v as FormValues['source'], { shouldDirty: true })}
+                  options={[
+                    { value: 'walk_in', label: 'Walk-in' },
+                    { value: 'phone', label: 'Phone' },
+                    { value: 'website', label: 'Website' },
+                    { value: 'referral', label: 'Referral' },
+                  ]}
+                />
+              </Field>
+            </FormGrid>
+          </FormSection>
 
-      {/* Payment */}
-      <Card>
-        <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
-        <CardContent className="pt-0">
-          <PaymentSplitInput totalDue={finalAmount} value={payment} onChange={setPayment} />
-        </CardContent>
-      </Card>
+          {/* Pricing */}
+          <FormSection title="Discount" description="Optional. Comes off the total before payment.">
+            <FormGrid>
+              <Field label="Amount" optional error={errors.discount_amount ? 'Enter an amount in cedis, like 50 or 50.00' : undefined}>
+                <MoneyInput {...register('discount_amount')} />
+              </Field>
+              <Field label="Reason" optional>
+                <Input type="text" placeholder="Early booking, loyalty…" {...register('discount_reason')} />
+              </Field>
+            </FormGrid>
+          </FormSection>
 
-      {/* Notes */}
-      <Card>
-        <CardHeader><CardTitle>Notes</CardTitle></CardHeader>
-        <CardContent className="pt-0">
-          <textarea
-            rows={3}
-            placeholder="Any special notes…"
-            {...register('notes')}
-            className="input-base resize-none"
-          />
-        </CardContent>
-      </Card>
+          {/* Payment */}
+          <FormSection title="Payment" description="Record what the guest pays now, or leave it for later.">
+            <PaymentSplitInput totalDue={finalAmount} value={payment} onChange={setPayment} />
+          </FormSection>
 
-      {serverError && (
-        <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">{serverError}</div>
-      )}
+          {/* Notes */}
+          <FormSection title="Notes">
+            <Field label="Notes for the team" optional>
+              <Textarea rows={3} autoGrow placeholder="Anything the team should know" {...register('notes')} />
+            </Field>
+          </FormSection>
+        </div>
 
-      <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="flex-1 rounded-md border border-border bg-surface px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
+        <div className="mt-5 xl:hidden">{summary}</div>
+
+        {serverError && (
+          <Alert tone="danger" title="Couldn’t create the booking" className="mt-5" role="alert">
+            {serverError}
+          </Alert>
+        )}
+
+        <FormFooter
+          start={
+            roomCategory ? (
+              <span className="text-sm">
+                Total <Money value={finalAmount} className="font-semibold text-text-primary" />
+              </span>
+            ) : undefined
+          }
         >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="flex-1 rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-        >
-          {isSubmitting ? 'Creating booking…' : 'Create Booking'}
-        </button>
-      </div>
+          <Button type="button" variant="secondary" onClick={() => router.back()}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={isSubmitting}>
+            Create booking
+          </Button>
+        </FormFooter>
+      </FormPage>
     </form>
   )
 }

@@ -5,6 +5,8 @@ import { readPublicConfig, type RevenuePointType } from '@/lib/walkin-pricing'
 import { GymFlow } from '@/components/public/visit/gym-flow'
 import { LaundryFlow } from '@/components/public/visit/laundry-flow'
 import { SportsFlow } from '@/components/public/visit/sports-flow'
+import { PropertyShell } from '@/components/public/property-shell'
+import { Store } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,15 +49,10 @@ export default async function VisitPage({ params }: PageProps) {
   if (!config) {
     return (
       <Shell tenant={tenant} pointName={point.name}>
-        <p className="text-sm text-gray-600">
-          This service has not been configured for online payment yet.
-          Please pay at the counter.
-        </p>
+<Notice title="Pay at the counter">This service doesn&apos;t take online payment yet. Please pay at the counter.</Notice>
       </Shell>
     )
   }
-
-  const brand = tenant.primary_color ?? '#2563EB'
 
   if (config.kind === 'gym') {
     return (
@@ -66,7 +63,6 @@ export default async function VisitPage({ params }: PageProps) {
           pointName={point.name}
           dayPassPrice={config.day_pass_price}
           includes={config.includes ?? []}
-          brandColor={brand}
         />
       </Shell>
     )
@@ -82,7 +78,6 @@ export default async function VisitPage({ params }: PageProps) {
           ratePerKg={config.rate_per_kg}
           minCharge={config.min_charge}
           turnaroundHours={config.turnaround_hours}
-          brandColor={brand}
         />
       </Shell>
     )
@@ -92,9 +87,7 @@ export default async function VisitPage({ params }: PageProps) {
     if (!config.courts || config.courts.length === 0) {
       return (
         <Shell tenant={tenant} pointName={point.name}>
-          <p className="text-sm text-gray-600">
-            No courts have been configured yet. Please pay at the counter.
-          </p>
+<Notice title="Pay at the counter">No courts are set up for online booking yet. Please pay at the counter.</Notice>
         </Shell>
       )
     }
@@ -106,7 +99,6 @@ export default async function VisitPage({ params }: PageProps) {
           pointName={point.name}
           courts={config.courts}
           minMinutes={config.min_minutes}
-          brandColor={brand}
         />
       </Shell>
     )
@@ -114,9 +106,7 @@ export default async function VisitPage({ params }: PageProps) {
 
   return (
     <Shell tenant={tenant} pointName={point.name}>
-      <p className="text-sm text-gray-600">
-        Walk-in payment for <strong>{point.name}</strong> is coming soon.
-      </p>
+<Notice title="Coming soon">Paying online for {point.name} is coming soon. Please pay at the counter for now.</Notice>
     </Shell>
   )
 }
@@ -130,30 +120,21 @@ function Shell({
   pointName: string
   children: React.ReactNode
 }) {
-  const brand = tenant.primary_color ?? '#2563EB'
   return (
-    <div className="min-h-screen bg-gray-50" style={{ fontFamily: 'Inter, sans-serif' }}>
-      <header style={{ background: `linear-gradient(135deg, ${brand} 0%, ${brand}CC 100%)` }}>
-        <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-6 text-white">
-          {tenant.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={tenant.logo_url} alt="" className="h-10 w-10 rounded-lg object-cover bg-white/20 p-1" />
-          ) : (
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 text-lg font-bold">
-              {tenant.name[0]}
-            </div>
-          )}
-          <div>
-            <p className="text-xs uppercase tracking-wide text-white/70">{tenant.name}</p>
-            <h1 className="text-lg font-bold leading-tight">{pointName}</h1>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-md px-4 py-6">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          {children}
-        </div>
-      </main>
+    <PropertyShell tenant={tenant} title={pointName}>
+      {children}
+    </PropertyShell>
+  )
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-[20px] bg-white px-6 py-10 text-center ring-1 ring-bd-ink/[0.08]">
+      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-prop-soft text-prop-text" aria-hidden="true">
+        <Store className="h-6 w-6" />
+      </span>
+      <h2 className="mt-4 font-display text-[20px] font-bold text-bd-ink">{title}</h2>
+      <p className="mx-auto mt-1 max-w-sm text-[15px] leading-relaxed text-bd-slate">{children}</p>
     </div>
   )
 }

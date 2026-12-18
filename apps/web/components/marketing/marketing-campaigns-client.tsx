@@ -1,8 +1,22 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Loader2, Send, Trash2, MessageSquare, Mail, Users, CheckCircle2, XCircle, QrCode, Download, Search } from 'lucide-react'
+import { Plus, Send, Trash2, MessageSquare, Mail, QrCode, Download, MoreHorizontal, Megaphone, SearchX } from 'lucide-react'
+import { formatDate, formatNumber } from '@/lib/format'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/badge'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea, NativeSelect } from '@/components/ui/input'
+import { RadioGroup, RadioCard } from '@/components/ui/radio'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Alert } from '@/components/ui/alert'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { Sheet, SheetContent, SheetFooter } from '@/components/ui/sheet'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
 import { CAMPAIGN_AUDIENCE_LABEL, type CampaignAudience, type CampaignChannel } from '@/lib/marketing/audience'
 
 interface Campaign {
@@ -18,13 +32,13 @@ interface Campaign {
   created_at: string
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  draft:  'bg-surface-sunken text-text-secondary',
-  sent:   'bg-success-subtle text-success',
-  failed: 'bg-danger-subtle text-danger',
+function audienceLabel(a: string): string {
+  return (CAMPAIGN_AUDIENCE_LABEL as Record<string, string>)[a]
+    ?? (a ? (a.charAt(0).toUpperCase() + a.slice(1)).replace(/_/g, ' ') : 'Everyone')
 }
 
 export function MarketingCampaignsClient({ initialCampaigns }: { initialCampaigns: Campaign[] }) {
+  const confirm = useConfirm()
   const [campaigns, setCampaigns] = useState(initialCampaigns)
   const [showForm, setShowForm]   = useState(false)
   const [saving, setSaving]       = useState(false)
@@ -46,7 +60,7 @@ export function MarketingCampaignsClient({ initialCampaigns }: { initialCampaign
       campaign.body,
       campaign.channel,
       campaign.status,
-      CAMPAIGN_AUDIENCE_LABEL[campaign.audience],
+      audienceLabel(campaign.audience),
     ].filter(Boolean).join(' ').toLowerCase()
     return searchTerms.every(term => haystack.includes(term))
   })
@@ -73,7 +87,12 @@ export function MarketingCampaignsClient({ initialCampaigns }: { initialCampaign
   }
 
   async function send(campaign: Campaign) {
-    if (!confirm(`Send "${campaign.name}" to ${campaign.recipient_count} recipient${campaign.recipient_count === 1 ? '' : 's'} now? This can't be undone.`)) return
+    const ok = await confirm({
+      title: `Send “${campaign.name}” now?`,
+      description: `It goes to ${campaign.recipient_count} recipient${campaign.recipient_count === 1 ? '' : 's'} by ${campaign.channel === 'sms' ? 'SMS' : 'email'}. This can't be undone.`,
+      confirmLabel: 'Send campaign',
+    })
+    if (!ok) return
     setSendingId(campaign.id); setError(null)
     try {
       const res = await fetch(`/api/marketing/campaigns/${campaign.id}/send`, { method: 'POST' })
@@ -88,221 +107,232 @@ export function MarketingCampaignsClient({ initialCampaigns }: { initialCampaign
   }
 
   async function remove(id: string) {
-    if (!confirm('Delete this draft?')) return
+    const ok = await confirm({
+      title: 'Delete this draft?',
+      description: 'The campaign and its message will be removed.',
+      confirmLabel: 'Delete draft',
+      tone: 'danger',
+    })
+    if (!ok) return
     setDeletingId(id)
     await fetch(`/api/marketing/campaigns/${id}`, { method: 'DELETE' })
     setCampaigns((prev) => prev.filter((c) => c.id !== id))
     setDeletingId(null)
   }
 
-  return (
-    <div className="max-w-3xl space-y-6">
-      {/* QR code card */}
-      <Card>
-        <CardHeader><CardTitle>Property QR code</CardTitle></CardHeader>
-        <CardContent className="pt-0">
-          <div className="flex items-center gap-4">
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-border bg-white p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/api/marketing/qr?size=256" alt="QR code linking to your public listing page" className="h-full w-full" />
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm text-text-secondary">
-                Scan to open your public listing page — print it, put it on a flyer, or share it directly.
-              </p>
-              <div className="flex gap-2">
-                <a
-                  href="/api/marketing/qr?format=png&size=1024"
-                  download="property-qr.png"
-                  className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-raised"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download PNG
-                </a>
-                <a
-                  href="/api/marketing/qr?format=svg"
-                  download="property-qr.svg"
-                  className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-raised"
-                >
-                  <QrCode className="h-3.5 w-3.5" /> Download SVG
-                </a>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+  const hasCampaigns = campaigns.length > 0
 
-      {/* Campaigns */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-text-primary">Campaigns</h2>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg transition-colors hover:bg-brand-hover"
-        >
-          <Plus className="h-4 w-4" /> New campaign
-        </button>
+  function channelLabel(c: Campaign) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-text-secondary">
+        {c.channel === 'sms' ? <MessageSquare className="size-4" aria-hidden="true" /> : <Mail className="size-4" aria-hidden="true" />}
+        {c.channel === 'sms' ? 'SMS' : 'Email'}
+      </span>
+    )
+  }
+  function whenLabel(c: Campaign) {
+    return c.sent_at ? `Sent ${formatDate(c.sent_at)}` : `Created ${formatDate(c.created_at)}`
+  }
+  function actions(c: Campaign) {
+    if (c.status !== 'draft') return null
+    return (
+      <div className="flex items-center justify-end gap-1">
+        <Button size="sm" variant="secondary" leadingIcon={<Send />} loading={sendingId === c.id} onClick={() => send(c)}>
+          Send
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton label={`More actions for ${c.name}`} icon={<MoreHorizontal />} size="sm" loading={deletingId === c.id} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuItem icon={<Trash2 />} tone="danger" onSelect={() => remove(c.id)}>
+              Delete draft
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+    )
+  }
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+  return (
+    <>
+      <PageHeader
+        title="Marketing"
+        description="SMS and email campaigns to current and past residents, and a QR code for your listing."
+        actions={
+          <Button onClick={() => { setShowForm(true); setError(null) }} leadingIcon={<Plus />}>
+            New campaign
+          </Button>
+        }
+      />
 
-      <label className="relative block">
-        <span className="sr-only">Search campaigns</span>
-        <Search className="text-text-tertiary pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search campaign, message, channel, audience, or status"
-          className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-lg border py-2.5 pl-9 pr-3 text-sm outline-none"
-        />
-      </label>
+      <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_300px]">
+        <section aria-label="Campaigns" className="flex min-w-0 flex-col gap-4">
+          {error && !showForm && <Alert tone="danger" title="Something went wrong">{error}</Alert>}
 
-      {showForm && (
-        <Card>
-          <CardHeader><CardTitle>New campaign</CardTitle></CardHeader>
-          <CardContent className="pt-0">
-            <form onSubmit={submit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Name</label>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    maxLength={150}
-                    placeholder="e.g. Weekend promo"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+          {!hasCampaigns ? (
+            <div className="rounded-lg border border-dashed border-border-strong bg-surface">
+              <EmptyState
+                icon={<Megaphone />}
+                title="No campaigns yet"
+                description="Write a message once, then send it to everyone in an audience by SMS or email."
+                action={<Button onClick={() => setShowForm(true)} leadingIcon={<Plus />}>New campaign</Button>}
+              />
+            </div>
+          ) : (
+            <>
+              <SearchInput
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+                placeholder="Search campaigns"
+                aria-label="Search campaigns"
+                className="w-full sm:max-w-xs"
+              />
+              {visibleCampaigns.length === 0 ? (
+                <div className="rounded-lg border border-border bg-surface">
+                  <EmptyState
+                    size="sm"
+                    icon={<SearchX />}
+                    title="No campaigns match"
+                    description={`Nothing found for “${search.trim()}”.`}
+                    action={<Button variant="secondary" size="sm" onClick={() => setSearch('')}>Clear search</Button>}
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Channel</label>
-                  <select
-                    value={channel}
-                    onChange={(e) => setChannel(e.target.value as CampaignChannel)}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  >
-                    <option value="sms">SMS</option>
-                    <option value="email">Email</option>
-                  </select>
+              ) : (
+                <>
+                  <div className="hidden md:block">
+                    <TableCard>
+                      <Table>
+                        <THead>
+                          <TR>
+                            <TH>Campaign</TH>
+                            <TH>Channel</TH>
+                            <TH>Audience</TH>
+                            <TH align="right">Recipients</TH>
+                            <TH>Status</TH>
+                            <TH><span className="sr-only">Actions</span></TH>
+                          </TR>
+                        </THead>
+                        <TBody>
+                          {visibleCampaigns.map((c) => (
+                            <TR key={c.id}>
+                              <TD className="max-w-0 min-w-[200px]">
+                                <p className="truncate font-medium text-text-primary">{c.name}</p>
+                                <p className="truncate text-[13px] text-text-tertiary">{whenLabel(c)} · {c.body}</p>
+                              </TD>
+                              <TD className="whitespace-nowrap">{channelLabel(c)}</TD>
+                              <TD className="whitespace-nowrap text-text-secondary">{audienceLabel(c.audience)}</TD>
+                              <TD align="right">{formatNumber(c.recipient_count)}</TD>
+                              <TD><StatusBadge status={c.status} /></TD>
+                              <TD align="right" className="w-px whitespace-nowrap">{actions(c)}</TD>
+                            </TR>
+                          ))}
+                        </TBody>
+                      </Table>
+                    </TableCard>
+                  </div>
+                  <ul role="list" className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface md:hidden">
+                    {visibleCampaigns.map((c) => (
+                      <li key={c.id} className="flex flex-col gap-2 px-4 py-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="min-w-0 text-[15px] font-medium leading-5 text-text-primary">{c.name}</p>
+                          <StatusBadge status={c.status} />
+                        </div>
+                        <p className="line-clamp-2 text-[13px] text-text-secondary">{c.body}</p>
+                        <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-text-tertiary">
+                          {channelLabel(c)}
+                          <span aria-hidden="true">·</span>
+                          <span>{audienceLabel(c.audience)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="num">{formatNumber(c.recipient_count)} recipients</span>
+                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] text-text-tertiary">{whenLabel(c)}</span>
+                          {actions(c)}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </section>
+
+        <aside className="min-w-0 max-w-form 2xl:max-w-none">
+          <Card>
+            <CardHeader><CardTitle>Property QR code</CardTitle></CardHeader>
+            <CardContent className="flex flex-col gap-4 pt-0 sm:flex-row 2xl:flex-col">
+              <div className="flex size-36 shrink-0 items-center justify-center self-center rounded-lg border border-border bg-white p-2 sm:self-start 2xl:self-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/api/marketing/qr?size=256" alt="QR code linking to your public listing page" className="size-full" />
+              </div>
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-text-secondary">
+                  Opens your public listing page. Print it on flyers or put it at reception.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild variant="secondary" size="sm" leadingIcon={<Download />}>
+                    <a href="/api/marketing/qr?format=png&size=1024" download="property-qr.png">PNG</a>
+                  </Button>
+                  <Button asChild variant="secondary" size="sm" leadingIcon={<QrCode />}>
+                    <a href="/api/marketing/qr?format=svg" download="property-qr.svg">SVG</a>
+                  </Button>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
 
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Audience</label>
-                <select
-                  value={audience}
-                  onChange={(e) => setAudience(e.target.value as CampaignAudience)}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                >
+      <Sheet open={showForm} onOpenChange={(o) => { setShowForm(o); if (!o) setError(null) }}>
+        <SheetContent side="right" title="New campaign" description="Saved as a draft. You can check it before sending." bare className="sm:max-w-md">
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+              <Field label="Campaign name" required help="Only you see this.">
+                <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={150} placeholder="e.g. Early booking for next year" />
+              </Field>
+              <RadioGroup name="campaign-channel" legend="Channel" layout="cards" columns={2} value={channel} onValueChange={(v) => setChannel(v as CampaignChannel)}>
+                <RadioCard value="sms" icon={<MessageSquare />} label="SMS" description="Billed per 160 characters" />
+                <RadioCard value="email" icon={<Mail />} label="Email" description="Needs an email address" />
+              </RadioGroup>
+              <Field label="Audience">
+                <NativeSelect value={audience} onChange={(e) => setAudience(e.target.value as CampaignAudience)}>
                   {Object.entries(CAMPAIGN_AUDIENCE_LABEL).map(([v, label]) => (
                     <option key={v} value={v}>{label}</option>
                   ))}
-                </select>
-              </div>
-
+                </NativeSelect>
+              </Field>
               {channel === 'email' && (
-                <div>
-                  <label className="mb-1 block text-xs text-text-tertiary">Subject</label>
-                  <input
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    maxLength={200}
-                    placeholder="Email subject"
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-                  />
-                </div>
+                <Field label="Subject" optional>
+                  <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} placeholder="Email subject" />
+                </Field>
               )}
-
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Message</label>
-                <textarea
+              <Field
+                label="Message"
+                required
+                help={channel === 'sms' ? <span className="num">{body.length} characters · {Math.max(1, Math.ceil(body.length / 160))} SMS per person</span> : undefined}
+              >
+                <Textarea
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   required
                   rows={5}
+                  autoGrow
                   maxLength={4000}
-                  placeholder={channel === 'sms' ? 'Keep it short — SMS is billed per segment.' : 'Write your email…'}
-                  className="w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+                  placeholder={channel === 'sms' ? 'Keep it short. SMS is billed per 160 characters.' : 'Write your email'}
                 />
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg transition-colors hover:bg-brand-hover disabled:opacity-60"
-                >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Save as draft
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-raised"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {visibleCampaigns.length === 0 && !showForm ? (
-        <p className="py-12 text-center text-sm text-text-tertiary">
-          {searchTerms.length > 0 ? 'No campaigns match your search.' : 'No campaigns yet'}
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {visibleCampaigns.map((c) => (
-            <div key={c.id} className="rounded-xl border border-border bg-surface p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-text-primary">{c.name}</p>
-                    <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[c.status]}`}>
-                      {c.status === 'sent' && <CheckCircle2 className="h-3 w-3" />}
-                      {c.status === 'failed' && <XCircle className="h-3 w-3" />}
-                      {c.status}
-                    </span>
-                    <span className="flex items-center gap-1 text-[11px] text-text-tertiary">
-                      {c.channel === 'sms' ? <MessageSquare className="h-3 w-3" /> : <Mail className="h-3 w-3" />}
-                      {c.channel.toUpperCase()}
-                    </span>
-                    <span className="flex items-center gap-1 text-[11px] text-text-tertiary">
-                      <Users className="h-3 w-3" /> {c.recipient_count} recipient{c.recipient_count === 1 ? '' : 's'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 line-clamp-2 text-sm text-text-secondary">{c.body}</p>
-                  <p className="mt-1 text-xs text-text-disabled">
-                    {c.sent_at
-                      ? `Sent ${new Date(c.sent_at).toLocaleDateString('en-GH', { dateStyle: 'medium' })}`
-                      : `Draft · ${CAMPAIGN_AUDIENCE_LABEL[c.audience]}`}
-                  </p>
-                </div>
-                {c.status === 'draft' && (
-                  <div className="flex shrink-0 gap-1">
-                    <button
-                      onClick={() => send(c)}
-                      disabled={sendingId === c.id}
-                      className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-fg transition-colors hover:bg-brand-hover disabled:opacity-60"
-                    >
-                      {sendingId === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                      Send
-                    </button>
-                    <button
-                      onClick={() => remove(c.id)}
-                      disabled={deletingId === c.id}
-                      className="rounded-md p-1.5 text-text-disabled transition-colors hover:text-danger"
-                    >
-                      {deletingId === c.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                    </button>
-                  </div>
-                )}
-              </div>
+              </Field>
+              {error && <Alert tone="danger" title="Couldn't save the campaign">{error}</Alert>}
             </div>
-          ))}
-        </div>
-      )}
-    </div>
+            <SheetFooter>
+              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+              <Button type="submit" loading={saving}>Save as draft</Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
+    </>
   )
 }

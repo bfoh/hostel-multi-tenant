@@ -1,90 +1,91 @@
 'use client'
 
-import Link from 'next/link'
+import * as React from 'react'
 import { usePathname } from 'next/navigation'
-import { Home, CreditCard, FileText, Utensils, Wrench, Bell, User, MessageCircle } from 'lucide-react'
+import {
+  Home, Wallet, Wrench, MessageCircle, Menu,
+  Bell, FileText, Utensils, UserRound, KeyRound, LogOut,
+} from 'lucide-react'
+import { BottomTabBar, type TabItem } from '@/components/ui/mobile-nav'
+import { Sheet, BottomSheet } from '@/components/ui/sheet'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { PropertyTheme } from '@/components/ui/property-theme'
+import { cn } from '@/lib/utils'
 
-type IconAnim = 'bounce' | 'shake' | 'spin' | 'pulse' | 'swing' | 'ring' | 'slide' | 'flip' | 'tilt' | 'pop'
-
-const ANIM_CLASS: Record<IconAnim, string> = {
-  bounce: 'sb-anim-bounce',
-  shake:  'sb-anim-shake',
-  spin:   'sb-anim-spin',
-  pulse:  'sb-anim-pulse',
-  swing:  'sb-anim-swing',
-  ring:   'sb-anim-ring',
-  slide:  'sb-anim-slide',
-  flip:   'sb-anim-flip',
-  tilt:   'sb-anim-tilt',
-  pop:    'sb-anim-pop',
-}
-
-interface TabDef {
-  href:  string
-  label: string
-  Icon:  React.ComponentType<{ className?: string; style?: React.CSSProperties; strokeWidth?: number }>
-  anim:  IconAnim
-}
-
-const BASE_TABS: TabDef[] = [
-  { href: '/occupant-portal',             label: 'Home',     Icon: Home,          anim: 'pulse'  },
-  { href: '/occupant-portal/payments',    label: 'Payments', Icon: CreditCard,    anim: 'flip'   },
-  { href: '/occupant-portal/invoices',    label: 'Invoices', Icon: FileText,      anim: 'slide'  },
-  { href: '/occupant-portal/maintenance', label: 'Requests', Icon: Wrench,        anim: 'swing'  },
-  { href: '/occupant-portal/messages',    label: 'Messages', Icon: MessageCircle, anim: 'shake'  },
-  { href: '/occupant-portal/notices',     label: 'Notices',  Icon: Bell,          anim: 'ring'   },
-  { href: '/occupant-portal/profile',     label: 'Profile',  Icon: User,          anim: 'bounce' },
+/**
+ * Resident portal navigation: five tabs (decision 6). Everything else —
+ * notices, receipts, food, profile, password, sign out — lives in the
+ * "More" sheet, so every page stays one tap from anywhere.
+ */
+const MORE_PATHS = [
+  '/occupant-portal/notices',
+  '/occupant-portal/invoices',
+  '/occupant-portal/food',
+  '/occupant-portal/profile',
+  '/occupant-portal/settings',
 ]
 
-const FOOD_TAB: TabDef = {
-  href: '/occupant-portal/food', label: 'Food', Icon: Utensils, anim: 'pop',
-}
+export function BottomNav({ foodEnabled = false, tenantColor }: { foodEnabled?: boolean; tenantColor?: string | null }) {
+  const pathname = usePathname() ?? ''
+  const [open, setOpen] = React.useState(false)
+  const inMore = MORE_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))
+  // Inside a conversation (message thread or request detail) the composer
+  // owns the bottom edge on phones, so the tabs step aside below 1024 px.
+  // The report form has its own "Send request" bar, so it gets the same
+  // treatment: one bar at the bottom, not two.
+  const inThread = /^\/occupant-portal\/(messages|maintenance)\/[^/]+$/.test(pathname)
 
-export function BottomNav({ color, foodEnabled = false }: { color: string; foodEnabled?: boolean }) {
-  const pathname = usePathname()
-  // Insert Food between Invoices and Requests when enabled
-  const TABS: TabDef[] = foodEnabled
-    ? [...BASE_TABS.slice(0, 3), FOOD_TAB, ...BASE_TABS.slice(3)]
-    : BASE_TABS
+  // Close the sheet after navigating from it.
+  React.useEffect(() => { setOpen(false) }, [pathname])
+
+  const items: TabItem[] = [
+    { href: '/occupant-portal', label: 'Home', icon: <Home />, exact: true },
+    { href: '/occupant-portal/payments', label: 'Payments', icon: <Wallet /> },
+    { href: '/occupant-portal/maintenance', label: 'Requests', icon: <Wrench /> },
+    { href: '/occupant-portal/messages', label: 'Messages', icon: <MessageCircle /> },
+    { label: 'More', icon: <Menu />, onClick: () => setOpen(true), expanded: open },
+  ]
 
   return (
-    <nav
-      className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/80 bg-white/85 backdrop-blur-xl"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-    >
-      <div className="mx-auto flex max-w-2xl px-1">
-        {TABS.map(({ href, label, Icon, anim }) => {
-          const active = pathname === href || (href !== '/occupant-portal' && pathname.startsWith(href))
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? 'page' : undefined}
-              className={`${ANIM_CLASS[anim]} group flex flex-1 flex-col items-center gap-1 pt-2 pb-2 transition-all`}
-            >
-              <span
-                className="sb-icon relative flex h-8 w-full max-w-[52px] shrink-0 items-center justify-center rounded-full transition-all duration-200"
-                style={{
-                  perspective: '600px',
-                  backgroundColor: active ? `${color}16` : 'transparent',
-                }}
-              >
-                <Icon
-                  className="h-[18px] w-[18px] transition-colors"
-                  style={{ color: active ? color : '#94a3b8' }}
-                  strokeWidth={active ? 2.5 : 1.9}
-                />
-              </span>
-              <span
-                className="text-[10px] font-semibold leading-none transition-colors"
-                style={{ color: active ? color : '#94a3b8' }}
-              >
-                {label}
-              </span>
-            </Link>
-          )
-        })}
-      </div>
-    </nav>
+    <>
+      <BottomTabBar items={items} rail aria-label="Resident portal" className={cn('bg-surface supports-[backdrop-filter]:bg-surface backdrop-blur-none', inThread && 'max-lg:hidden')} />
+      {/* The "More" button has no href, so mark it when a More page is open. */}
+      {inMore && (
+        <style>{`nav[aria-label="Resident portal"] li:last-child button{color:rgb(var(--prop-text))}nav[aria-label="Resident portal"] li:last-child button>span:first-child{opacity:1}`}</style>
+      )}
+
+      <Sheet open={open} onOpenChange={setOpen}>
+        <BottomSheet title="More" bare className="lg:inset-x-auto lg:bottom-6 lg:left-[100px] lg:w-[360px] lg:rounded-xl lg:border lg:border-border lg:pb-0">
+          <PropertyTheme color={tenantColor}>
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-4 pt-4">
+              <ListGroup>
+                <ListRow href="/occupant-portal/notices" leading={<Bell />} title="Notices" subtitle="Announcements from the property" />
+                <ListRow href="/occupant-portal/invoices" leading={<FileText />} title="Receipts and invoices" />
+                {foodEnabled && (
+                  <ListRow href="/occupant-portal/food" leading={<Utensils />} title="Food" subtitle="Today’s menu and your orders" />
+                )}
+              </ListGroup>
+              <ListGroup>
+                <ListRow href="/occupant-portal/profile" leading={<UserRound />} title="Profile" subtitle="Your details, stays and help" />
+                <ListRow href="/occupant-portal/settings/update-password" leading={<KeyRound />} title="Change password" />
+              </ListGroup>
+              <form action="/api/auth/signout" method="POST">
+                <ul role="list" className="overflow-hidden rounded-lg border border-border bg-surface">
+                  <li>
+                    <button
+                      type="submit"
+                      className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left text-[15px] font-medium text-danger transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken"
+                    >
+                      <LogOut className="size-5" aria-hidden="true" />
+                      Sign out
+                    </button>
+                  </li>
+                </ul>
+              </form>
+            </div>
+          </PropertyTheme>
+        </BottomSheet>
+      </Sheet>
+    </>
   )
 }

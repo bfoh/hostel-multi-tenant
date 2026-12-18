@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { CountBadge } from '@/components/ui/badge'
 
 /**
  * Tiny badge component that polls + listens for new messages and renders
@@ -44,9 +45,6 @@ export function UnreadBadge({ userId }: { userId: string }) {
   }, [userId])
 
   if (count == null || count === 0) return null
-  return (
-    <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
-      {count > 99 ? '99+' : count}
-    </span>
-  )
+  // Kit CountBadge: 12 px text, 20 px tall, danger tone.
+  return <CountBadge count={count} tone="danger" className="ml-auto" />
 }

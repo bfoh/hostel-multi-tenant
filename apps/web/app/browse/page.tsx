@@ -185,12 +185,12 @@ export default async function BrowseDirectoryPage({
           />
         </PageHero>
 
-        <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-16">
-          {/* ── Town pills, and the sort beside them on wide screens ── */}
-          <div className="flex items-start justify-between gap-6">
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-10">
+          {/* ── Toolbar: what's searched and the towns on the left; Filters and sort on the right ── */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
             {(towns.length > 1 || sp.city || where || sp.q) ? (
               <nav aria-label="Narrow the search" className="-mx-4 min-w-0 flex-1 sm:mx-0">
-                <ul className="mp-no-scrollbar flex gap-2 overflow-x-auto px-4 py-0.5 sm:flex-wrap sm:px-0">
+                <ul className="mp-no-scrollbar flex gap-2 overflow-x-auto px-4 py-0.5 [mask-image:linear-gradient(to_right,#000_88%,transparent)] sm:flex-wrap sm:px-0 sm:[mask-image:none]">
                   {[
                     { value: where, key: 'where', what: 'search' },
                     { value: sp.q, key: 'q', what: 'property name' },
@@ -224,64 +224,66 @@ export default async function BrowseDirectoryPage({
                   ))}
                 </ul>
               </nav>
-            ) : <span />}
-            {total > 1 && <div className="hidden lg:block"><ListingSortSelect current={sort} /></div>}
+            ) : <span className="hidden sm:block" />}
+            {(showFilters || total > 1) && (
+              <div className="flex shrink-0 items-center gap-2">
+                {showFilters && (
+                  <FiltersDisclosure activeCount={activeFilters}>
+                    <form action="/browse" method="get" className="flex min-h-0 flex-1 flex-col">
+                      {sp.type && <input type="hidden" name="type" value={sp.type} />}
+                      {where && <input type="hidden" name="where" value={where} />}
+                      {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
+                      {sp.q && <input type="hidden" name="q" value={sp.q} />}
+                      {sp.city && <input type="hidden" name="city" value={sp.city} />}
+
+                      <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-5 py-5">
+                        <label className="grid gap-2">
+                          <span className={label}>Region</span>
+                          <select name="region" defaultValue={sp.region ?? ''} className="bd-select bd-focus cursor-pointer">
+                            <option value="">All regions</option>
+                            {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                          </select>
+                        </label>
+                        {priceUnit && priceBounds ? (
+                          <fieldset className="grid gap-2">
+                            <legend className={label}>Price per {priceUnit}</legend>
+                            <p className="text-[14px] text-bd-slate">
+                              {priceBounds.lo === priceBounds.hi
+                                ? `From GH₵${priceBounds.lo.toLocaleString('en-GH')}`
+                                : `Prices here run GH₵${priceBounds.lo.toLocaleString('en-GH')} to GH₵${priceBounds.hi.toLocaleString('en-GH')}`}
+                            </p>
+                            <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                              <input name="min" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.min ?? '' : ''} placeholder="Min GH₵" aria-label={`Lowest price per ${priceUnit} in GH₵`} className={`${field} tabular-nums`} />
+                              <span className="text-bd-slate" aria-hidden="true">–</span>
+                              <input name="max" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.max ?? '' : ''} placeholder="Max GH₵" aria-label={`Highest price per ${priceUnit} in GH₵`} className={`${field} tabular-nums`} />
+                            </div>
+                          </fieldset>
+                        ) : (
+                          <p className="rounded-2xl bg-bd-lilac px-4 py-3 text-[14px] leading-relaxed text-bd-slate">
+                            Price filters appear when every result is billed the same way (all nightly, or all by semester). Pick a kind of stay to use them.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-3 border-t border-bd-ink/10 px-5 py-4">
+                        {activeFilters > 0 && (
+                          <Link href={`/browse${buildQuery({ type: sp.type, where, q: sp.q, city: sp.city, sort: sp.sort }, {})}`} className="bd-focus inline-flex min-h-[44px] items-center rounded-full px-3 text-[15px] font-semibold text-bd-ink underline decoration-bd-ink/30 underline-offset-4 hover:decoration-bd-ink">
+                            Clear all
+                          </Link>
+                        )}
+                        <button type="submit" className="bd-btn-primary bd-focus ml-auto flex-1 sm:flex-none">
+                          Show results
+                        </button>
+                      </div>
+                    </form>
+                  </FiltersDisclosure>
+                )}
+                {total > 1 && <ListingSortSelect current={sort} />}
+              </div>
+            )}
           </div>
 
-          <div className="mt-5 gap-8 sm:mt-6 lg:flex lg:items-start">
-            {/* ── Filters ─────────────────────────────────────────── */}
-            {showFilters && <aside className="mb-5 w-full shrink-0 lg:sticky lg:top-24 lg:mb-0 lg:w-64">
-              <FiltersDisclosure
-                activeCount={activeFilters}
-                toolbar={total > 1 ? <ListingSortSelect current={sort} /> : undefined}
-              >
-                <form action="/browse" method="get" className="bd-panel p-5">
-                  <h2 className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink">Filters</h2>
-                  {sp.type && <input type="hidden" name="type" value={sp.type} />}
-                  {where && <input type="hidden" name="where" value={where} />}
-                  {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
-                  {sp.q && <input type="hidden" name="q" value={sp.q} />}
-                  {sp.city && <input type="hidden" name="city" value={sp.city} />}
-
-                  <div className="mt-4 grid gap-5">
-                    <label className="grid gap-1.5">
-                      <span className={label}>Region</span>
-                      <select name="region" defaultValue={sp.region ?? ''} className={`${field} cursor-pointer`}>
-                        <option value="">All regions</option>
-                        {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                      </select>
-                    </label>
-                    {priceUnit && priceBounds && (
-                      <fieldset className="grid gap-1.5">
-                        <legend className={label}>Price per {priceUnit} (GH₵)</legend>
-                        <p className="text-[13px] text-bd-slate">
-                          {priceBounds.lo === priceBounds.hi
-                            ? `From GH₵${priceBounds.lo.toLocaleString('en-GH')}`
-                            : `Prices run GH₵${priceBounds.lo.toLocaleString('en-GH')}–GH₵${priceBounds.hi.toLocaleString('en-GH')}`}
-                        </p>
-                        <div className="mt-1 flex items-center gap-2">
-                          <input name="min" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.min ?? '' : ''} placeholder="Min" aria-label={`Lowest price per ${priceUnit} in GH₵`} className={`${field} tabular-nums`} />
-                          <span className="text-bd-slate" aria-hidden="true">–</span>
-                          <input name="max" type="number" inputMode="numeric" min={0} defaultValue={priced ? sp.max ?? '' : ''} placeholder="Max" aria-label={`Highest price per ${priceUnit} in GH₵`} className={`${field} tabular-nums`} />
-                        </div>
-                      </fieldset>
-                    )}
-                  </div>
-
-                  <div className="mt-6 flex items-center gap-4">
-                    <button type="submit" className="bd-btn-primary bd-focus flex-1">
-                      Show results
-                    </button>
-                    {activeFilters > 0 && (
-                      <Link href={`/browse${buildQuery({ type: sp.type, where, q: sp.q, city: sp.city, sort: sp.sort }, {})}`} className="bd-focus inline-flex min-h-[44px] items-center rounded-full px-2 text-[15px] font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet">
-                        Clear
-                      </Link>
-                    )}
-                  </div>
-                </form>
-              </FiltersDisclosure>
-            </aside>}
-
+          <div className="mt-5 sm:mt-7">
             {/* ── Results ─────────────────────────────────────────── */}
             <div className="min-w-0 flex-1">
               {results.length === 0 ? (
@@ -311,7 +313,7 @@ export default async function BrowseDirectoryPage({
               ) : (
                 <>
                   <h2 className="sr-only">Results</h2>
-                  <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
+                  <ul className="grid grid-cols-1 gap-x-3 min-[380px]:grid-cols-2 gap-y-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-3 xl:grid-cols-4">
                     {results.map((l, i) => (
                       <li key={l.slug}><StayCard listing={l} priority={i < 2} /></li>
                     ))}

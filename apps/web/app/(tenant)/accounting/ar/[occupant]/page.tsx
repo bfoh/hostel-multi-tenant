@@ -1,14 +1,20 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft, Phone, Mail } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { notFound } from 'next/navigation'
 
 import { getCustomerStatement } from '@/lib/data/customer-statement'
-import { formatGHS } from '@/lib/utils'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import { SendReminderButton } from '@/components/accounting/send-reminder-button'
+import { PageHeader } from '@/components/ui/page-header'
+import { Badge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { TableCard, Table, THead, TBody, TFoot, TR, TH, TD } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/feedback'
+import { formatDate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'Customer Statement' }
+export const metadata: Metadata = { title: 'Guest statement' }
 
 export default async function CustomerStatementPage({
   params,
@@ -30,148 +36,118 @@ export default async function CustomerStatementPage({
     (l.balance / 100).toFixed(2),
   ])
 
+  const o = statement.occupant
+  const name = `${o.first_name} ${o.last_name}`
+  const closing = statement.closingBalance
+  const contact = [o.phone, o.email, o.institution, o.student_id ? `ID ${o.student_id}` : null].filter(Boolean).join(' · ')
+
   return (
-    <div className="space-y-6">
-      <div>
-        <Link href="/accounting/ar" className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" />
-          Back to A/R Aging
-        </Link>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold text-text-primary">
-              {statement.occupant.first_name} {statement.occupant.last_name}
-            </h1>
-            <p className="mt-1 text-sm text-text-secondary">
-              Statement of account · YTD through{' '}
-              <strong className="text-text-primary">
-                {new Date(statement.asOf).toLocaleDateString('en-GH', { day: 'numeric', month: 'long', year: 'numeric' })}
-              </strong>
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-text-secondary">
-              {statement.occupant.phone && (
-                <a href={`tel:${statement.occupant.phone}`} className="inline-flex items-center gap-1 hover:text-brand transition-colors">
-                  <Phone className="h-3 w-3" />{statement.occupant.phone}
-                </a>
-              )}
-              {statement.occupant.email && (
-                <a href={`mailto:${statement.occupant.email}`} className="inline-flex items-center gap-1 hover:text-brand transition-colors">
-                  <Mail className="h-3 w-3" />{statement.occupant.email}
-                </a>
-              )}
-              {statement.occupant.institution && <span>{statement.occupant.institution}</span>}
-              {statement.occupant.student_id && <span className="font-mono">ID {statement.occupant.student_id}</span>}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Receivables', href: '/accounting/ar' }, { label: name }]}
+        title={name}
+        description={
+          <>
+            Statement of account for this year, up to <span className="font-medium text-text-primary">{formatDate(statement.asOf)}</span>.
+            {contact && <span className="mt-1 block text-[13px] text-text-tertiary">{contact}</span>}
+          </>
+        }
+        actions={
+          <>
             <ExportCsvButton
-              filename={`statement-${statement.occupant.last_name}-${statement.asOf}`}
+              filename={`statement-${o.last_name}-${statement.asOf}`}
               headers={['Date', 'Kind', 'Reference', 'Description', 'Charge (GHS)', 'Payment (GHS)', 'Balance (GHS)']}
               rows={csvRows}
             />
-            {statement.closingBalance > 0 && (
-              <SendReminderButton occupantId={occupantId} balance={statement.closingBalance} />
-            )}
-          </div>
-        </div>
-      </div>
+            {closing > 0 && <SendReminderButton occupantId={occupantId} balance={closing} />}
+          </>
+        }
+      />
 
-      {/* Summary KPIs */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Kpi label="Opening balance"  value={formatGHS(statement.openingBalance)} />
-        <Kpi label="Charges in period" value={formatGHS(statement.charges)}        tone="primary" />
-        <Kpi label="Payments in period" value={formatGHS(statement.payments)}      tone="success" />
-        <Kpi
+      <StatStrip className="mb-6" columns={4}>
+        <Stat label="Opening balance" value={<Money value={statement.openingBalance} />} />
+        <Stat label="Charged" value={<Money value={statement.charges} />} />
+        <Stat label="Paid" value={<Money value={statement.payments} />} />
+        <Stat
           label="Closing balance"
-          value={formatGHS(statement.closingBalance)}
-          tone={statement.closingBalance > 0 ? 'danger' : 'success'}
-          sublabel={statement.closingBalance > 0 ? 'Outstanding' : statement.closingBalance < 0 ? 'Credit on account' : 'Settled'}
+          value={<Money value={closing} />}
+          hint={closing > 0 ? 'Still owed' : closing < 0 ? 'In credit' : 'Settled'}
+          tone={closing > 0 ? 'danger' : 'default'}
         />
-      </div>
+      </StatStrip>
 
-      {/* Ledger */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <TableCard>
         {statement.lines.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-text-tertiary">No activity in this period.</p>
+          <EmptyState icon={<FileText />} title="No activity in this period" description="Invoices and payments for this guest show here." />
         ) : (
-          <table className="w-full min-w-[800px]">
-            <thead className="bg-surface-raised">
-              <tr className="border-b border-border">
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-28">Date</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-24">Type</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary w-32">Reference</th>
-                <th className="px-4 py-2.5 text-left text-[11px] font-medium text-text-tertiary">Description</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-28">Charge</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-28">Payment</th>
-                <th className="px-4 py-2.5 text-right text-[11px] font-medium text-text-tertiary w-28">Balance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40">
-              <tr className="bg-surface-raised/50">
-                <td className="px-4 py-2 text-xs text-text-tertiary" colSpan={6}>Opening balance</td>
-                <td className="px-4 py-2 text-right text-sm tabular-nums text-text-secondary">{formatGHS(statement.openingBalance)}</td>
-              </tr>
+          <>
+            <div className="hidden md:block">
+              <Table caption={`Statement for ${name}`}>
+                <THead>
+                  <TR>
+                    <TH className="w-[116px]">Date</TH>
+                    <TH>Description</TH>
+                    <TH align="right" className="w-[124px]">Charge</TH>
+                    <TH align="right" className="w-[124px]">Payment</TH>
+                    <TH align="right" className="w-[132px]">Balance</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  <TR className="bg-surface-raised/60">
+                    <TD colSpan={4} muted>Opening balance</TD>
+                    <TD align="right"><Money value={statement.openingBalance} /></TD>
+                  </TR>
+                  {statement.lines.map((l, i) => (
+                    <TR key={i}>
+                      <TD className="num whitespace-nowrap" muted>{formatDate(l.date)}</TD>
+                      <TD className="max-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Badge tone={l.kind === 'invoice' ? 'neutral' : 'success'}>{l.kind === 'invoice' ? 'Invoice' : 'Payment'}</Badge>
+                          <span className="truncate text-text-primary first-letter:uppercase">{l.description}</span>
+                        </div>
+                        <p className="font-mono text-xs text-text-tertiary">
+                          {l.link ? <Link href={l.link} className="hover:text-text-primary hover:underline">{l.reference}</Link> : l.reference}
+                        </p>
+                      </TD>
+                      <TD align="right">{l.charge > 0 ? <Money value={l.charge} /> : <span className="text-text-placeholder">—</span>}</TD>
+                      <TD align="right">{l.payment > 0 ? <Money value={l.payment} /> : <span className="text-text-placeholder">—</span>}</TD>
+                      <TD align="right" className="font-medium"><Money value={l.balance} /></TD>
+                    </TR>
+                  ))}
+                </TBody>
+                <TFoot>
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={2}>Closing balance</TD>
+                    <TD align="right"><Money value={statement.charges} /></TD>
+                    <TD align="right"><Money value={statement.payments} /></TD>
+                    <TD align="right" className={closing > 0 ? '!text-danger' : undefined}><Money value={closing} /></TD>
+                  </TR>
+                </TFoot>
+              </Table>
+            </div>
+            <ul className="divide-y divide-border-muted md:hidden">
               {statement.lines.map((l, i) => (
-                <tr key={i} className="hover:bg-surface-raised/50 transition-colors">
-                  <td className="px-4 py-2 text-xs text-text-secondary">
-                    {new Date(l.date).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: '2-digit' })}
-                  </td>
-                  <td className="px-4 py-2">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      l.kind === 'invoice'
-                        ? 'bg-brand/10 text-brand'
-                        : 'bg-success/10 text-success'
-                    }`}>
-                      {l.kind}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-text-secondary">
-                    {l.link ? <Link href={l.link} className="hover:text-brand transition-colors">{l.reference}</Link> : l.reference}
-                  </td>
-                  <td className="px-4 py-2 text-xs text-text-primary capitalize">{l.description}</td>
-                  <td className="px-4 py-2 text-right text-sm tabular-nums currency-amount text-text-primary">
-                    {l.charge > 0 ? formatGHS(l.charge) : '—'}
-                  </td>
-                  <td className="px-4 py-2 text-right text-sm tabular-nums currency-amount text-success">
-                    {l.payment > 0 ? formatGHS(l.payment) : '—'}
-                  </td>
-                  <td className="px-4 py-2 text-right text-sm font-medium tabular-nums currency-amount text-text-primary">
-                    {formatGHS(l.balance)}
-                  </td>
-                </tr>
+                <li key={i} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-medium text-text-primary first-letter:uppercase">{l.description}</p>
+                    <p className="truncate text-[13px] text-text-tertiary">{formatDate(l.date)} · {l.kind === 'invoice' ? 'Invoice' : 'Payment'} {l.reference}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-medium text-text-primary">
+                      {l.payment > 0 ? <Money value={-l.payment} /> : <Money value={l.charge} />}
+                    </p>
+                    <p className="text-[13px] text-text-tertiary">Balance <Money value={l.balance} /></p>
+                  </div>
+                </li>
               ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-border bg-surface-raised">
-                <td colSpan={4} className="px-4 py-3 text-sm font-semibold text-text-primary">Closing balance</td>
-                <td className="px-4 py-3 text-right text-sm font-semibold currency-amount text-text-primary">{formatGHS(statement.charges)}</td>
-                <td className="px-4 py-3 text-right text-sm font-semibold currency-amount text-success">{formatGHS(statement.payments)}</td>
-                <td className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${statement.closingBalance > 0 ? 'text-danger' : 'text-success'}`}>
-                  {formatGHS(statement.closingBalance)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+              <li className="flex items-center justify-between bg-surface-raised px-4 py-3 text-sm font-semibold text-text-primary">
+                <span>Closing balance</span>
+                <Money value={closing} className={closing > 0 ? 'text-danger' : undefined} />
+              </li>
+            </ul>
+          </>
         )}
-      </div>
-    </div>
-  )
-}
-
-function Kpi({
-  label, value, sublabel, tone,
-}: {
-  label: string
-  value: string
-  sublabel?: string
-  tone?:    'primary' | 'success' | 'danger'
-}) {
-  const color = tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : tone === 'primary' ? 'text-brand' : 'text-text-primary'
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className={`mt-2 text-lg font-bold currency-amount ${color}`}>{value}</p>
-      {sublabel && <p className="mt-1 text-[11px] text-text-tertiary">{sublabel}</p>}
+      </TableCard>
     </div>
   )
 }

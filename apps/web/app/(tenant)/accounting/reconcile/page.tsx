@@ -1,108 +1,53 @@
 import type { Metadata } from 'next'
-import { Upload, CheckCircle, AlertCircle, MinusCircle, Pencil } from 'lucide-react'
 
 import { getReconSummary } from '@/lib/data/reconciliation'
-import { formatGHS } from '@/lib/utils'
 import { ReconUploadForm } from '@/components/accounting/recon-upload-form'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { Money } from '@/components/ui/money'
 
-export const metadata: Metadata = { title: 'Bank Reconciliation' }
+export const metadata: Metadata = { title: 'Bank reconciliation' }
 
 export default async function ReconcilePage() {
   const summary = await getReconSummary()
-
-  const stats = [
-    {
-      label: 'Total Rows',
-      value: summary.totalRows.toString(),
-      icon: Upload,
-      cls: 'text-text-primary',
-    },
-    {
-      label: 'Matched',
-      value: summary.matched.toString(),
-      icon: CheckCircle,
-      cls: 'text-success',
-    },
-    {
-      label: 'Unmatched',
-      value: summary.unmatched.toString(),
-      icon: AlertCircle,
-      cls: 'text-warning',
-    },
-    {
-      label: 'Excluded',
-      value: summary.excluded.toString(),
-      icon: MinusCircle,
-      cls: 'text-text-tertiary',
-    },
-  ]
+  const hasRows = summary.totalRows > 0
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-xl font-semibold text-text-primary">Bank Reconciliation</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Upload a CSV statement from your bank or MoMo provider. Rows are auto-matched to journal entries.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Bank reconciliation"
+        description="Upload a statement from your bank or mobile money provider. Each line is checked against your books so you can see what is missing."
+      />
 
-      {/* Summary stats */}
-      {summary.totalRows > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {stats.map((s) => {
-            const Icon = s.icon
-            return (
-              <div key={s.label} className="rounded-xl border border-border bg-surface p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-text-secondary">{s.label}</p>
-                  <Icon className={`h-4 w-4 ${s.cls}`} />
-                </div>
-                <p className={`mt-2 text-xl font-bold ${s.cls}`}>{s.value}</p>
-              </div>
-            )
-          })}
-        </div>
+      {hasRows && (
+        <section aria-labelledby="recon-summary" className="mb-6 flex flex-col gap-3">
+          <h2 id="recon-summary" className="sr-only">Statement lines so far</h2>
+          <StatStrip columns={4}>
+            <Stat label="Statement lines" value={summary.totalRows} />
+            <Stat label="Matched" value={summary.matched} hint={`${Math.round((summary.matched / summary.totalRows) * 100)}% of lines`} />
+            <Stat label="Need review" value={summary.unmatched} tone={summary.unmatched > 0 ? 'warning' : 'default'} hint={summary.unmatched > 0 ? 'No match found yet' : 'All lines checked'} />
+            <Stat label="Left out" value={summary.excluded} hint="Marked as not for the books" />
+          </StatStrip>
+          <StatStrip columns={3}>
+            <Stat label="Money in" value={<Money value={summary.totalCredit} />} />
+            <Stat label="Money out" value={<Money value={summary.totalDebit} />} />
+            <Stat label="Money in not yet matched" value={<Money value={summary.unmatchedCredit} />} tone={summary.unmatchedCredit > 0 ? 'warning' : 'default'} />
+          </StatStrip>
+        </section>
       )}
 
-      {/* Credit summary */}
-      {summary.totalRows > 0 && (
-        <div className="rounded-xl border border-border bg-surface px-5 py-4">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 text-sm">
-            <div>
-              <p className="text-xs text-text-secondary">Total Credits (in)</p>
-              <p className="mt-1 font-semibold currency-amount text-success">{formatGHS(summary.totalCredit)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-text-secondary">Total Debits (out)</p>
-              <p className="mt-1 font-semibold currency-amount text-danger">{formatGHS(summary.totalDebit)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-text-secondary">Unmatched Credits</p>
-              <p className="mt-1 font-semibold currency-amount text-warning">{formatGHS(summary.unmatchedCredit)}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Upload form */}
-      <div className="rounded-xl border border-border bg-surface p-6">
-        <h2 className="text-sm font-semibold text-text-primary mb-4 flex items-center gap-2">
-          <Upload className="h-4 w-4 text-brand" />
-          Upload New Statement
-        </h2>
-        <ReconUploadForm />
-      </div>
-
-      {/* Manual review note */}
-      <div className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm dark:border-blue-800 dark:bg-blue-950/40">
-        <p className="font-medium text-blue-800 dark:text-blue-300 flex items-center gap-2">
-          <Pencil className="h-4 w-4" /> Auto-matching rules
-        </p>
-        <p className="mt-1 text-blue-700 dark:text-blue-400">
-          A statement row is auto-matched when a journal line has the same amount (±5p), a date within ±2 days,
-          and a matching reference (if provided). Unmatched rows must be reviewed manually.
-        </p>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">Upload a statement</CardTitle>
+          <CardDescription>
+            A line is matched automatically when your books have the same amount (within 5 pesewas), a date within 2 days and, if the bank gives one, the same reference. Anything else waits for you to review.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ReconUploadForm />
+        </CardContent>
+      </Card>
     </div>
   )
 }

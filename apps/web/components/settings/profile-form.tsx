@@ -5,6 +5,13 @@ import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { FormSection, FormGrid } from '@/components/ui/form-layout'
+import { toast } from '@/components/ui/toaster'
+import { SettingsCard } from './settings-card'
 
 const schema = z.object({
   name:           z.string().min(2, 'Name is required'),
@@ -45,7 +52,6 @@ const GHANA_REGIONS = [
 
 export function ProfileForm({ tenant, isHotel }: Props) {
   const router = useRouter()
-  const [success, setSuccess] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
   const nounCapitalized = isHotel ? 'Hotel' : 'Hostel'
   const domainExample = isHotel ? 'yourhotel.com' : 'yourhostel.com'
@@ -92,108 +98,72 @@ export function ProfileForm({ tenant, isHotel }: Props) {
       setServerError(d.error ?? 'Failed to save.')
       return
     }
-    setSuccess(true)
+    toast.success('Profile saved')
     router.refresh()
-    setTimeout(() => setSuccess(false), 3000)
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-      {/* Property name + tagline */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">
-            {nounCapitalized} name <span className="text-danger">*</span>
-          </label>
-          <input type="text" {...register('name')} className="input-base" />
-          {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Tagline</label>
-          <input type="text" {...register('tagline')} placeholder="Your home away from home" className="input-base" />
-          <p className="text-xs text-text-disabled">Appears on invoices below your {nounCapitalized.toLowerCase()} name.</p>
-        </div>
-      </div>
-
-      {/* URLs */}
-      <div className="space-y-3">
-        {/* Auto subdomain — read-only */}
-        <div className="space-y-1.5">
-          <p className="text-sm font-medium text-text-primary">Platform URL</p>
-          <div className="flex items-center gap-2 rounded-md border border-border bg-surface-sunken px-3 py-2 text-sm text-text-tertiary select-all">
-            {tenant.slug}.ghh.com
-          </div>
-          <p className="text-xs text-text-disabled">Auto-generated subdomain — always active, cannot be changed.</p>
-        </div>
-
-        {/* Custom domain — editable */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Custom domain <span className="font-normal text-text-tertiary">(optional)</span></label>
-          <div className="relative">
-            <input
-              type="text"
-              {...register('custom_domain')}
-              placeholder={`bookings.${domainExample}`}
-              className="input-base font-mono text-sm"
-            />
-          </div>
-          <p className="text-xs text-text-disabled">
-            Point your domain's DNS CNAME to <span className="font-mono">cname.vercel-dns.com</span>, then enter it here.
-            Your booking page will be accessible at both URLs.
-          </p>
-        </div>
-      </div>
-
-      {/* Contact details */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Phone number</label>
-          <input type="tel" {...register('contact_phone')} placeholder="0244 000 000" className="input-base" />
-          {errors.contact_phone && <p className="text-xs text-danger">{errors.contact_phone.message}</p>}
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Email address</label>
-          <input type="email" {...register('contact_email')} placeholder={`info@${domainExample}`} className="input-base" />
-          {errors.contact_email && <p className="text-xs text-danger">{errors.contact_email.message}</p>}
-        </div>
-      </div>
-
-      {/* Address */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-text-primary">Street address</label>
-        <input type="text" {...register('address_line1')} placeholder="House No. 12, Community 18" className="input-base" />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">City / Town</label>
-          <input type="text" {...register('address_city')} placeholder="Tema" className="input-base" />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-text-primary">Region</label>
-          <select {...register('address_region')} className="input-base">
-            <option value="">Select region…</option>
-            {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-text-primary">Website</label>
-        <input type="url" {...register('website_url')} placeholder={`https://${domainExample}`} className="input-base" />
-        {errors.website_url && <p className="text-xs text-danger">{errors.website_url.message}</p>}
-      </div>
-
-      {serverError && <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">{serverError}</div>}
-      {success    && <div className="rounded-md bg-success-subtle px-3 py-2 text-sm text-success">Profile saved successfully.</div>}
-
-      <button
-        type="submit"
-        disabled={isSubmitting || !isDirty}
-        className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <SettingsCard
+        hint={serverError ? <span className="text-danger">{serverError}</span> : isDirty ? 'You have unsaved changes.' : 'Shown on invoices, receipts and your booking page.'}
+        footer={
+          <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
+            Save profile
+          </Button>
+        }
       >
-        {isSubmitting ? 'Saving…' : 'Save profile'}
-      </button>
+        <FormSection layout="split" title="Name" description={`How your ${nounCapitalized.toLowerCase()} is named everywhere guests see it.`}>
+          <Field label={`${nounCapitalized} name`} required error={errors.name?.message}>
+            <Input type="text" {...register('name')} />
+          </Field>
+          <Field label="Tagline" optional help={`Appears on invoices below your ${nounCapitalized.toLowerCase()} name.`}>
+            <Input type="text" {...register('tagline')} placeholder="Your home away from home" />
+          </Field>
+        </FormSection>
+
+        <FormSection layout="split" title="Web address" description="Where guests find your booking page.">
+          <Field label="Beddilo address" help="Created for you. It always works and can’t be changed.">
+            <Input readOnly value={`${tenant.slug}.ghh.com`} className="font-mono text-[13px]" aria-readonly="true" />
+          </Field>
+          <Field
+            label="Custom domain"
+            optional
+            help={<>Your own web address for your booking page. Both addresses will work. The <Link href="/settings/domain" className="font-medium text-brand-text underline-offset-4 hover:underline">Custom domain page</Link> shows the setting to add where you bought the domain, and whether it’s working.</>}
+          >
+            <Input type="text" {...register('custom_domain')} placeholder={`bookings.${domainExample}`} className="font-mono text-[13px]" />
+          </Field>
+          <Field label="Website" optional error={errors.website_url?.message}>
+            <Input type="url" {...register('website_url')} placeholder={`https://${domainExample}`} />
+          </Field>
+        </FormSection>
+
+        <FormSection layout="split" title="Contact" description="How guests reach you.">
+          <FormGrid>
+            <Field label="Phone number" error={errors.contact_phone?.message}>
+              <Input type="tel" {...register('contact_phone')} placeholder="0244 000 000" />
+            </Field>
+            <Field label="Email address" error={errors.contact_email?.message}>
+              <Input type="email" {...register('contact_email')} placeholder={`info@${domainExample}`} />
+            </Field>
+          </FormGrid>
+        </FormSection>
+
+        <FormSection layout="split" title="Address" description="Printed on invoices and shown on your listing.">
+          <Field label="Street address">
+            <Input type="text" {...register('address_line1')} placeholder="House No. 12, Community 18" />
+          </Field>
+          <FormGrid>
+            <Field label="City or town">
+              <Input type="text" {...register('address_city')} placeholder="Tema" />
+            </Field>
+            <Field label="Region">
+              <NativeSelect {...register('address_region')} placeholder="Choose a region">
+                {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+              </NativeSelect>
+            </Field>
+          </FormGrid>
+        </FormSection>
+      </SettingsCard>
     </form>
   )
 }

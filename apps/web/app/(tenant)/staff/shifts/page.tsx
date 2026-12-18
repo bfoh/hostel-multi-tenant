@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { ShiftRota } from '@/components/staff/shift-rota'
 
-export const metadata: Metadata = { title: 'Shift Scheduling' }
+export const metadata: Metadata = { title: 'Shifts' }
 
 export default async function ShiftsPage({
   searchParams,

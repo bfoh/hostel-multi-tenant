@@ -29,7 +29,9 @@ export function ChatFrame({
     <section
       aria-label={typeof title === 'string' ? title : 'Chat'}
       className={cn(
-        'flex h-[calc(100dvh-15rem)] max-h-[720px] min-h-[440px] flex-col overflow-hidden rounded-lg border border-border bg-surface lg:h-[min(680px,calc(100dvh-12rem))]',
+        // Phones: fills its parent (the page makes it full height, input
+        // pinned above the tab bar). Desktop: a fixed, comfortable height.
+        'flex min-h-[20rem] flex-col overflow-hidden rounded-lg border border-border bg-surface max-lg:h-full lg:h-[min(640px,calc(100dvh-15rem))] lg:min-h-[440px]',
         className,
       )}
     >
@@ -161,7 +163,7 @@ export function SuggestionChips({
           type="button"
           disabled={disabled}
           onClick={() => onPick(s)}
-          className="inline-flex min-h-10 items-center rounded-full border border-border-strong bg-surface px-3 text-[13px] text-text-secondary transition-colors duration-fast hover:border-border-input hover:text-text-primary disabled:opacity-50 md:min-h-8"
+          className="inline-flex min-h-11 items-center rounded-full border border-border-strong bg-surface px-3.5 text-[13px] text-text-secondary transition-colors duration-fast hover:border-border-input hover:text-text-primary disabled:opacity-50 lg:min-h-9"
         >
           {s}
         </button>
@@ -217,7 +219,7 @@ export function Composer({
           placeholder={placeholder}
           rows={1}
           autoGrow
-          className="min-h-11 resize-none py-2.5 md:min-h-10 md:py-2"
+          className="min-h-11 resize-none py-2.5"
         />
         <IconButton
           type="submit"
@@ -227,7 +229,7 @@ export function Composer({
           size="lg"
           loading={loading}
           disabled={!value.trim() || loading}
-          className="md:size-10"
+          className="size-11 shrink-0"
         />
       </form>
       {footnote && <p className="mt-2 text-center text-xs text-text-tertiary">{footnote}</p>}

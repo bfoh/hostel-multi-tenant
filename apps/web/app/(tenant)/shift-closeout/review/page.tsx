@@ -1,12 +1,21 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowLeft, Shield, AlertTriangle, CheckCircle } from 'lucide-react'
+import { CheckCircle2, SearchX } from 'lucide-react'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notFound } from 'next/navigation'
 import { CloseoutActions } from './closeout-actions'
+import { CloseoutStatus, Discrepancy } from '../closeout-status'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Money } from '@/components/ui/money'
+import { EmptyState } from '@/components/ui/feedback'
+import { LinkTabs } from '@/components/ui/tabs'
+import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
+import { formatDate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'Shift Close-Out Review' }
+export const metadata: Metadata = { title: 'Review close-outs' }
 
 export default async function CloseoutReviewPage({
   searchParams,
@@ -36,7 +45,7 @@ export default async function CloseoutReviewPage({
   const closeouts = (data ?? []) as any[]
 
   // Get staff names
-  const staffIds = [...new Set((closeouts as any[] ?? []).map((c: any) => c.staff_id as string))]
+  const staffIds = [...new Set((closeouts as any[] ?? []).map((c: any) => c.staff_id as string).filter(Boolean))]
   const { data: members } = await supabase
     .from('tenant_members')
     .select('user_id, user:auth_user_id(email, raw_user_meta_data)')
@@ -52,133 +61,95 @@ export default async function CloseoutReviewPage({
   const flaggedCount = (closeouts ?? []).filter(c => c.status === 'flagged').length
   const pendingCount = (closeouts ?? []).filter(c => c.status === 'pending').length
 
+  const approvedCount = closeouts.filter(c => c.status === 'approved').length
+  // staff_id can be missing on old rows; never show a raw id.
+  const staffName = (c: any) => (c.staff_id && nameMap.get(c.staff_id)) || 'Front desk staff'
+  const tabHref = (f: string) => `/shift-closeout/review?filter=${f}`
+
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href="/shift-closeout"
-          className="mb-2 inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary"
-        >
-          <ArrowLeft className="h-3 w-3" /> Shift Close-Out
-        </Link>
-        <h1 className="text-2xl font-bold text-text-primary">Close-Out Review</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Review and approve staff shift close-outs. Flagged entries have a discrepancy &gt; 5% or &gt; GHS 50.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Review close-outs"
+        breadcrumbs={[{ label: 'Shift close-out', href: '/shift-closeout' }, { label: 'Review' }]}
+        description="Check each shift’s cash count and approve it. A close-out is flagged when it’s off by more than 5% or GH₵50."
+      />
 
-      {/* Summary */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-        <div className="rounded-xl border border-danger/20 bg-danger/5 p-4">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-danger" />
-            <p className="text-xs text-danger">Flagged</p>
-          </div>
-          <p className="mt-1 text-xl font-bold text-danger">{flaggedCount}</p>
-        </div>
-        <div className="rounded-xl border border-warning/20 bg-warning/5 p-4">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-warning-fg" />
-            <p className="text-xs text-warning-fg">Pending</p>
-          </div>
-          <p className="mt-1 text-xl font-bold text-warning-fg">{pendingCount}</p>
-        </div>
-        <div className="rounded-xl border border-success/20 bg-success/5 p-4">
-          <div className="flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-success" />
-            <p className="text-xs text-success">Approved</p>
-          </div>
-          <p className="mt-1 text-xl font-bold text-success">
-            {(closeouts ?? []).filter(c => c.status === 'approved').length}
-          </p>
-        </div>
-      </div>
+      <LinkTabs
+        aria-label="Filter close-outs"
+        className="mb-4"
+        active={tabHref(['pending', 'flagged'].includes(filter) ? filter : 'all')}
+        items={[
+          { href: tabHref('all'), label: 'All' },
+          { href: tabHref('pending'), label: 'Awaiting review', count: pendingCount + flaggedCount },
+          { href: tabHref('flagged'), label: 'Flagged', count: flaggedCount },
+        ]}
+      />
 
-      {/* Filter tabs */}
-      <div className="flex gap-2">
-        {['all', 'pending', 'flagged'].map((f) => (
-          <Link
-            key={f}
-            href={`/shift-closeout/review?filter=${f}`}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
-              filter === f
-                ? 'bg-brand text-white'
-                : 'bg-surface border border-border text-text-secondary hover:bg-surface-sunken'
-            }`}
-          >
-            {f}
-          </Link>
-        ))}
-      </div>
-
-      {/* Table */}
-      {(closeouts?.length ?? 0) === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <CheckCircle className="h-8 w-8 text-text-disabled" />
-          <p className="font-medium text-text-primary">No close-outs to review</p>
-        </div>
+      {closeouts.length === 0 ? (
+        <Card>
+          {filter === 'all' ? (
+            <EmptyState icon={<CheckCircle2 />} title="No close-outs yet" description="Close-outs appear here when staff end their shifts." />
+          ) : (
+            <EmptyState
+              icon={<SearchX />}
+              title="Nothing to review"
+              description={`${approvedCount ? 'Every close-out here has been approved.' : 'No close-outs need your attention.'}`}
+              action={<Button variant="secondary" asChild><Link href={tabHref('all')}>See all close-outs</Link></Button>}
+            />
+          )}
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead className="border-b border-border bg-surface-sunken">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Date</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Staff</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">System</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Declared</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-tertiary">Discrepancy</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-text-tertiary">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Notes</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {closeouts?.map((c) => {
-                const disc = (c as any).discrepancy ?? 0
-                return (
-                  <tr key={c.id} className={`transition-colors ${
-                    c.status === 'flagged' ? 'bg-danger/5 hover:bg-danger/10' : 'hover:bg-surface-raised'
-                  }`}>
-                    <td className="px-4 py-3 text-text-primary whitespace-nowrap">
-                      {new Date(c.shift_date).toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-                    </td>
-                    <td className="px-4 py-3 text-text-primary">
-                      {nameMap.get(c.staff_id) ?? c.staff_id.slice(0, 8)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-text-secondary">
-                      GH₵ {((c.system_cash ?? 0) / 100).toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-text-secondary">
-                      GH₵ {((c.declared_cash ?? 0) / 100).toFixed(2)}
-                    </td>
-                    <td className={`px-4 py-3 text-right font-mono font-semibold ${
-                      disc === 0 ? 'text-success' : disc < 0 ? 'text-danger' : 'text-warning-fg'
-                    }`}>
-                      {disc === 0 ? '✓' : `${disc > 0 ? '+' : ''}GH₵ ${(disc / 100).toFixed(2)}`}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        c.status === 'approved' ? 'bg-success/10 text-success' :
-                        c.status === 'flagged'  ? 'bg-danger/10 text-danger' :
-                        'bg-warning/10 text-warning-fg'
-                      }`}>
-                        {c.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-text-tertiary text-xs hidden md:table-cell max-w-[200px] truncate">
-                      {c.notes ?? '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      {c.status !== 'approved' && (
-                        <CloseoutActions closeoutId={c.id} />
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <TableCard className="hidden md:block">
+            <Table caption="Shift close-outs">
+              <THead>
+                <TR>
+                  <TH>Date</TH>
+                  <TH>Staff</TH>
+                  <TH align="right">Recorded</TH>
+                  <TH align="right">Counted</TH>
+                  <TH align="right">Difference</TH>
+                  <TH>Status</TH>
+                  <TH className="hidden lg:table-cell">Notes</TH>
+                  <TH align="right"><span className="sr-only">Actions</span></TH>
+                </TR>
+              </THead>
+              <TBody>
+                {closeouts.map((c) => (
+                  <TR key={c.id}>
+                    <TD className="whitespace-nowrap">{formatDate(c.shift_date)}</TD>
+                    <TD>{staffName(c)}</TD>
+                    <TD align="right" muted><Money value={c.system_cash ?? 0} /></TD>
+                    <TD align="right"><Money value={c.declared_cash ?? 0} /></TD>
+                    <TD align="right"><Discrepancy value={c.discrepancy} /></TD>
+                    <TD><CloseoutStatus status={c.status} /></TD>
+                    <TD muted className="hidden max-w-[16rem] truncate lg:table-cell">{c.notes ?? '—'}</TD>
+                    <TD actions>{c.status !== 'approved' && <CloseoutActions closeoutId={c.id} />}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableCard>
+
+          <ul className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface md:hidden">
+            {closeouts.map((c) => (
+              <li key={c.id} className="flex flex-col gap-2 px-4 py-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-medium text-text-primary">{formatDate(c.shift_date)}</p>
+                    <p className="text-[13px] text-text-tertiary">{staffName(c)}</p>
+                  </div>
+                  <CloseoutStatus status={c.status} />
+                </div>
+                <p className="text-sm text-text-secondary">
+                  Counted <Money value={c.declared_cash ?? 0} /> of <Money value={c.system_cash ?? 0} /> · <Discrepancy value={c.discrepancy} />
+                </p>
+                {c.notes && <p className="text-[13px] text-text-tertiary">{c.notes}</p>}
+                {c.status !== 'approved' && <div><CloseoutActions closeoutId={c.id} /></div>}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   )

@@ -1,14 +1,23 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
-import { User, Briefcase, Clock, Shield } from 'lucide-react'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { KeyRound, LogOut } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
+import { PageHeader } from '@/components/ui/page-header'
+import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { DescriptionList } from '@/components/ui/description-list'
+import { StatusBadge } from '@/components/ui/badge'
+import { formatDate } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'My Account' }
+export const metadata: Metadata = { title: 'My account' }
 
-function date(d: string) {
-  return new Intl.DateTimeFormat('en-GH', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d))
+function humanize(v: string | null | undefined) {
+  if (!v) return null
+  const s = v.replace(/_/g, ' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 export default async function MyAccountPage() {
@@ -16,9 +25,8 @@ export default async function MyAccountPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const h        = await headers()
-  const tenantId = h.get('x-tenant-id')
-  const color    = h.get('x-tenant-color') ?? '#2563EB'
+  const h          = await headers()
+  const tenantId   = h.get('x-tenant-id')
   const tenantName = h.get('x-tenant-name') ?? 'My Hostel'
   if (!tenantId) redirect('/login')
 
@@ -39,123 +47,98 @@ export default async function MyAccountPage() {
     .limit(5)
 
   const attendance = attendanceRaw ?? []
+  const fullName = staff ? `${staff.first_name} ${staff.last_name}` : (user.email ?? 'My account')
 
-  const STATUS_CLS: Record<string, string> = {
-    present:  'text-emerald-600',
-    absent:   'text-red-500',
-    late:     'text-amber-600',
-    half_day: 'text-blue-600',
-    leave:    'text-purple-600',
-  }
+  // Role and department are often the same word ("Owner · Owner"): show it once.
+  const role = humanize(staff?.job_title)
+  const dept = humanize(staff?.department)
+  const roleLine = [role, dept && dept.toLowerCase() !== role?.toLowerCase() ? dept : null].filter(Boolean).join(' · ')
+
+  const employment = staff
+    ? [
+        { label: 'Employee ID', value: staff.employee_id ? <span className="num">{staff.employee_id}</span> : null },
+        { label: 'Department', value: dept },
+        { label: 'Employment', value: humanize(staff.employment_type) },
+        { label: 'Phone', value: staff.phone ? <span className="num">{staff.phone}</span> : null },
+        { label: 'Started', value: staff.start_date ? formatDate(staff.start_date) : null },
+      ].filter((r) => r.value)
+    : []
+
+  // clock_in/out are "HH:MM:SS" times; show HH:MM
+  const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '—')
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 pb-12 pt-4">
+    <div className="w-full max-w-form">
+      <PageHeader title="My account" description={`Your details at ${tenantName}.`} />
 
-      {/* Avatar + name */}
-      <div className="flex flex-col items-center gap-3 py-4">
-        <div
-          className="flex h-20 w-20 items-center justify-center rounded-full text-2xl font-bold text-white shadow-md"
-          style={{ background: `linear-gradient(135deg, ${color} 0%, ${color}bb 100%)` }}
-        >
-          {staff?.first_name?.[0]?.toUpperCase()}{staff?.last_name?.[0]?.toUpperCase()}
-        </div>
-        <div className="text-center">
-          <h1 className="text-xl font-bold text-slate-800">
-            {staff ? `${staff.first_name} ${staff.last_name}` : user.email}
-          </h1>
-          {staff?.job_title && (
-            <p className="mt-0.5 text-sm text-slate-500 capitalize">{staff.job_title}</p>
-          )}
-          {staff?.department && (
-            <p className="text-xs text-slate-400">{staff.department}</p>
-          )}
-        </div>
+      <div className="flex flex-col gap-6">
+        <Card>
+          <CardContent className="flex items-center gap-4">
+            <Avatar name={fullName} size="xl" className="bg-brand-subtle text-brand" />
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold text-text-primary">{fullName}</p>
+              {roleLine && <p className="truncate text-sm text-text-secondary">{roleLine}</p>}
+              <p className="truncate text-[13px] text-text-secondary">{user.email}</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {employment.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Employment</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DescriptionList items={employment} />
+            </CardContent>
+          </Card>
+        )}
+
+        {attendance.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Recent attendance</CardTitle>
+              <CardDescription>Your last {attendance.length} working days.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y divide-border-muted">
+                {attendance.map((a: any) => (
+                  <li key={a.date} className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-text-primary">{formatDate(a.date, 'weekday')}</p>
+                      {(a.clock_in || a.clock_out) && (
+                        <p className="num text-[13px] text-text-secondary">
+                          {hhmm(a.clock_in)} – {hhmm(a.clock_out)}
+                        </p>
+                      )}
+                    </div>
+                    <StatusBadge status={a.status} domain="attendance" />
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Sign-in</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <DescriptionList items={[{ label: 'Email', value: user.email }]} />
+            <div className="flex flex-col gap-2 border-t border-border-muted pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <Button asChild variant="secondary" leadingIcon={<KeyRound />}>
+                <Link href="/auth/set-password?next=/my-account">Change password</Link>
+              </Button>
+              <form action="/api/auth/signout" method="POST">
+                <Button type="submit" variant="ghost" leadingIcon={<LogOut />} className="w-full sm:w-auto">
+                  Log out
+                </Button>
+              </form>
+            </div>
+          </CardContent>
+        </Card>
       </div>
-
-      {/* Staff details */}
-      {staff && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">
-            <Briefcase className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-800">Employment Details</h2>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {[
-              { label: 'Employee ID',  value: staff.employee_id },
-              { label: 'Department',   value: staff.department },
-              { label: 'Type',         value: staff.employment_type?.replace('_', ' ') },
-              { label: 'Phone',        value: staff.phone },
-              { label: 'Start date',   value: staff.start_date ? date(staff.start_date) : null },
-            ].filter(r => r.value).map(row => (
-              <div key={row.label} className="flex items-center justify-between px-5 py-3.5">
-                <p className="text-xs text-slate-400">{row.label}</p>
-                <p className="text-sm font-medium text-slate-800 capitalize">{row.value}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Recent attendance */}
-      {attendance.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">
-            <Clock className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-800">Recent Attendance</h2>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {attendance.map((a: any) => (
-              <div key={a.date} className="flex items-center justify-between px-5 py-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-800">
-                    {new Date(a.date).toLocaleDateString('en-GH', { weekday: 'short', day: 'numeric', month: 'short' })}
-                  </p>
-                  {(a.clock_in || a.clock_out) && (
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {a.clock_in ? a.clock_in.slice(0, 5) : '—'} → {a.clock_out ? a.clock_out.slice(0, 5) : '—'}
-                    </p>
-                  )}
-                </div>
-                <span className={`text-xs font-semibold capitalize ${STATUS_CLS[a.status] ?? 'text-slate-500'}`}>
-                  {a.status?.replace('_', ' ')}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Account */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">
-          <Shield className="h-4 w-4 text-slate-400" />
-          <h2 className="text-sm font-semibold text-slate-800">Account Info</h2>
-        </div>
-        <div className="divide-y divide-slate-100">
-          <div className="flex items-center justify-between px-5 py-3.5">
-            <p className="text-xs text-slate-400">Email</p>
-            <p className="text-sm font-medium text-slate-800">{user.email}</p>
-          </div>
-          <div className="flex items-center justify-between px-5 py-3.5">
-            <p className="text-xs text-slate-400">Password</p>
-            <Link href="/auth/set-password?next=/my-account" className="text-sm font-medium text-blue-600 hover:underline">
-              Change Password
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Sign out */}
-      <form action="/api/auth/signout" method="POST">
-        <button
-          type="submit"
-          className="w-full rounded-xl border border-red-200 bg-red-50 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100"
-        >
-          Sign out
-        </button>
-      </form>
-
-      <p className="pb-2 text-center text-xs text-slate-400">Beddilo · {tenantName}</p>
     </div>
   )
 }

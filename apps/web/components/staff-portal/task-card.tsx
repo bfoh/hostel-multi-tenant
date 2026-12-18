@@ -1,7 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, Loader2, Clock, MapPin } from 'lucide-react'
+import { Check, Play, Clock } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui/badge'
+import { toast } from '@/components/ui/toaster'
+import { taskState, isTaskOverdue, roomLabel, dueLabel } from '@/components/mobile-portal/task-utils'
+import { PriorityIndicator } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 
 interface Task {
   id:       string
@@ -12,18 +18,16 @@ interface Task {
   rooms:    { room_number: string; block: string | null } | null
 }
 
-const PRIORITY_CLS: Record<string, string> = {
-  urgent: 'border-red-200 bg-red-50 text-red-700',
-  high:   'border-orange-200 bg-orange-50 text-orange-700',
-  medium: 'border-yellow-200 bg-yellow-50 text-yellow-700',
-  low:    'border-slate-200 bg-slate-50 text-slate-500',
-}
-
-export function TaskCard({ task, color }: { task: Task; color: string }) {
+/**
+ * One housekeeping task, compact: the room and its one next step on the
+ * first line (pending → "Start", outlined · in progress → "Mark done",
+ * filled · done → a quiet tick), then status, priority and due date, then
+ * the note. The button stays 44 px tall and about 120 px wide.
+ * `color` is accepted for older callers and ignored.
+ */
+export function TaskCard({ task }: { task: Task; color?: string }) {
   const [status,   setStatus]  = useState(task.status)
   const [updating, setUpdating] = useState(false)
-
-  const room = task.rooms
 
   async function markDone() {
     setUpdating(true)
@@ -34,6 +38,8 @@ export function TaskCard({ task, color }: { task: Task; color: string }) {
         body:    JSON.stringify({ status: 'done' }),
       })
       setStatus('done')
+    } catch {
+      toast.error('Couldn’t update the task', 'Check your connection and try again.')
     } finally {
       setUpdating(false)
     }
@@ -48,71 +54,77 @@ export function TaskCard({ task, color }: { task: Task; color: string }) {
         body:    JSON.stringify({ status: 'in_progress' }),
       })
       setStatus('in_progress')
+    } catch {
+      toast.error('Couldn’t start the task', 'Check your connection and try again.')
     } finally {
       setUpdating(false)
     }
   }
 
-  const isDone = status === 'done'
+  const state    = taskState(status)
+  const isDone   = state === 'done'
+  const title    = roomLabel(task.rooms)
+  const overdue  = isTaskOverdue({ status, due_date: task.due_date })
+  const due      = dueLabel(task.due_date, overdue)
+  const showAction = state === 'pending' || state === 'in_progress'
 
   return (
-    <div className={`rounded-2xl border bg-white p-4 shadow-sm transition-opacity ${isDone ? 'opacity-50' : ''}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            {room && (
-              <span className="flex items-center gap-1 text-sm font-bold text-slate-800">
-                <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                Room {room.room_number}{room.block ? ` · ${room.block}` : ''}
-              </span>
-            )}
-            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${PRIORITY_CLS[task.priority] ?? PRIORITY_CLS.low}`}>
-              {task.priority}
-            </span>
-            {status === 'in_progress' && (
-              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
-                In progress
-              </span>
-            )}
-          </div>
-          {task.notes && (
-            <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">{task.notes}</p>
-          )}
-          {task.due_date && (
-            <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-400">
-              <Clock className="h-3 w-3" />
-              Due {new Date(task.due_date).toLocaleDateString('en-GH', { weekday: 'short', day: 'numeric', month: 'short' })}
-            </p>
-          )}
-        </div>
-
-        {/* Action buttons */}
-        {!isDone && (
-          <div className="flex flex-col gap-1.5 shrink-0">
-            <button
-              onClick={markDone}
-              disabled={updating}
-              className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-              style={{ backgroundColor: color }}
-            >
-              {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-              Done
-            </button>
-            {status === 'pending' && (
-              <button
-                onClick={markInProgress}
-                disabled={updating}
-                className="flex items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
-              >
-                Start
-              </button>
-            )}
-          </div>
+    <article
+      aria-label={title}
+      className={cn(
+        'rounded-lg border bg-surface px-4 py-3',
+        overdue ? 'border-danger-border' : 'border-border',
+        isDone && 'bg-surface-raised',
+      )}
+    >
+      {/* Room and its one next step on the first line */}
+      <div className="flex min-h-11 items-center gap-3">
+        <h3 className={cn('min-w-0 flex-1 text-[15px] font-medium leading-5 text-text-primary', isDone && 'text-text-secondary')}>
+          {title}
+        </h3>
+        {showAction && (
+          <Button
+            variant={state === 'pending' ? 'secondary' : 'primary'}
+            className="h-11 w-[124px] shrink-0 px-3 md:h-11"
+            loading={updating}
+            onClick={state === 'pending' ? markInProgress : markDone}
+            leadingIcon={state === 'pending' ? <Play /> : <Check />}
+            aria-label={state === 'pending' ? `Start cleaning ${title}` : `Mark ${title} done`}
+          >
+            {state === 'pending' ? 'Start' : 'Mark done'}
+          </Button>
         )}
         {isDone && (
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+          <span className="inline-flex shrink-0 items-center gap-1.5 pr-1 text-[13px] font-medium text-success">
+            <Check className="size-4" aria-hidden="true" /> Done
+          </span>
         )}
       </div>
-    </div>
+
+      {/* Urgency and due date. A status chip only when it says something the
+          button doesn't: "Start" already means not started. */}
+      {!isDone && (
+        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-[18px]">
+          {state !== 'pending' && <StatusBadge status={state} size="sm" />}
+          <PriorityIndicator level={task.priority} />
+          {due && (
+            <span className={cn('inline-flex items-center gap-1', overdue ? 'font-medium text-danger' : 'text-text-tertiary')}>
+              <Clock className="size-3.5" aria-hidden="true" />
+              {due}
+            </span>
+          )}
+        </p>
+      )}
+
+      {task.notes && (
+        <p className={cn('mt-1.5 text-[13px] leading-[18px] text-text-secondary [text-wrap:pretty]', isDone && 'text-text-tertiary')}>
+          {task.notes}
+        </p>
+      )}
+
+      {state === 'inspecting' && (
+        <p className="mt-1.5 text-[13px] leading-[18px] text-text-tertiary">Waiting for a supervisor to inspect.</p>
+      )}
+    </article>
   )
 }

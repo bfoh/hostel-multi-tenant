@@ -1,29 +1,23 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
 
 import { getRoomCategories } from '@/lib/data/rooms'
 import { RoomForm } from '@/components/rooms/room-form'
+import { PageHeader } from '@/components/ui/page-header'
+import { FormPage } from '@/components/ui/form-layout'
 
-export const metadata: Metadata = { title: 'Add Room' }
+export const metadata: Metadata = { title: 'Add room' }
 
 export default async function NewRoomPage() {
   const categories = await getRoomCategories()
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <Link
-          href="/rooms"
-          className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Rooms
-        </Link>
-        <h1 className="text-2xl font-bold text-text-primary">Add Room</h1>
-      </div>
-
+    <FormPage>
+      <PageHeader
+        breadcrumbs={[{ label: 'Rooms', href: '/rooms' }, { label: 'Add room' }]}
+        title="Add room"
+        description="Rooms take their price and number of beds from their room type."
+      />
       <RoomForm categories={categories} />
-    </div>
+    </FormPage>
   )
 }

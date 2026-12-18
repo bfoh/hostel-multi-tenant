@@ -42,7 +42,7 @@ function Tile({ messageId, idx, path, scope }: { messageId: string; idx: number;
     <button
       type="button"
       onClick={open}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-raised"
     >
       {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
               : isImage ? <ImageIcon className="h-3.5 w-3.5" />

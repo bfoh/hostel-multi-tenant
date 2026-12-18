@@ -1,7 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageSquare, Mail, ChevronDown, ChevronUp, Loader2, Plus, Trash2, ToggleLeft, ToggleRight } from 'lucide-react'
+import { MessageSquare, Mail, Plus, Trash2, Pencil, MoreHorizontal } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Switch } from '@/components/ui/switch'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { FormGrid } from '@/components/ui/form-layout'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Alert } from '@/components/ui/feedback'
+import { toast } from '@/components/ui/toaster'
 
 interface Template {
   id: string
@@ -18,9 +30,9 @@ const EVENT_TYPES = [
   { value: 'payment_received',     label: 'Payment received' },
   { value: 'payment_reminder',     label: 'Payment reminder' },
   { value: 'checkin_reminder',     label: 'Check-in reminder' },
-  { value: 'checkout_reminder',    label: 'Check-out / lease expiry reminder' },
-  { value: 'lease_expiry_reminder',label: 'Lease expiry (30-day)' },
-  { value: 'deposit_refund',       label: 'Deposit refund notification' },
+  { value: 'checkout_reminder',    label: 'Check-out or lease end reminder' },
+  { value: 'lease_expiry_reminder',label: 'Lease ending in 30 days' },
+  { value: 'deposit_refund',       label: 'Deposit refunded' },
   { value: 'stay_extended',        label: 'Stay extended (hotel)' },
 ]
 
@@ -88,6 +100,8 @@ export function NotificationTemplatesClient({ initialTemplates }: { initialTempl
     setEditSubject((prev) => ({ ...prev, [t.id]: t.subject ?? '' }))
   }
 
+  const confirm = useConfirm()
+
   async function save(t: Template) {
     setSaving(t.id); setError(null)
     try {
@@ -103,6 +117,7 @@ export function NotificationTemplatesClient({ initialTemplates }: { initialTempl
       if (!res.ok) throw new Error(data.error ?? 'Failed')
       setTemplates((prev) => prev.map((x) => x.id === t.id ? data : x))
       setExpanded(null)
+      toast.success('Template saved')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
     } finally {
@@ -127,6 +142,12 @@ export function NotificationTemplatesClient({ initialTemplates }: { initialTempl
   }
 
   async function remove(id: string) {
+    if (!(await confirm({
+      title: 'Delete this template?',
+      description: 'Guests will get Beddilo’s standard message for this step instead.',
+      confirmLabel: 'Delete template',
+      tone: 'danger',
+    }))) return
     setSaving(id)
     try {
       await fetch(`/api/notification-templates/${id}`, { method: 'DELETE' })
@@ -158,12 +179,22 @@ export function NotificationTemplatesClient({ initialTemplates }: { initialTempl
         return idx >= 0 ? prev.map((t) => t.id === data.id ? data : t) : [data, ...prev]
       })
       setShowNew(false)
+      toast.success('Template saved')
       setNewBody(''); setNewSubject(''); setNewEvent(EVENT_TYPES[0].value); setNewChannel('sms')
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed')
     } finally {
       setCreating(false)
     }
+  }
+
+  function openNew(eventType = newEvent, channel = newChannel) {
+    setNewEvent(eventType)
+    setNewChannel(channel)
+    setNewSubject('')
+    setNewBody(DEFAULT_BODIES[eventType]?.[channel] ?? '')
+    setCreateError(null)
+    setShowNew(true)
   }
 
   // Group by event type
@@ -173,195 +204,150 @@ export function NotificationTemplatesClient({ initialTemplates }: { initialTempl
   }))
 
   return (
-    <div className="space-y-4">
-      {/* New template button */}
-      <div className="flex justify-end">
-        <button
-          onClick={() => {
-            setShowNew((p) => !p)
-            const def = DEFAULT_BODIES[newEvent]?.[newChannel] ?? ''
-            setNewBody(def)
-          }}
-          className="flex items-center gap-1.5 rounded-lg border border-brand bg-brand px-3 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          New template
-        </button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        title="Message templates"
+        description="The SMS and email messages guests get at each step of their stay. Where you don’t write one, Beddilo sends its standard message."
+        actions={<Button leadingIcon={<Plus />} onClick={() => openNew()}>New template</Button>}
+      />
 
-      {/* Create form */}
-      {showNew && (
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-          <p className="font-semibold text-text-primary text-sm">New notification template</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Event</label>
-              <select
-                value={newEvent}
-                onChange={(e) => {
-                  setNewEvent(e.target.value)
-                  setNewBody(DEFAULT_BODIES[e.target.value]?.[newChannel] ?? '')
-                }}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                {EVENT_TYPES.map((et) => <option key={et.value} value={et.value}>{et.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Channel</label>
-              <select
-                value={newChannel}
-                onChange={(e) => {
-                  const ch = e.target.value as 'sms' | 'email'
-                  setNewChannel(ch)
-                  setNewBody(DEFAULT_BODIES[newEvent]?.[ch] ?? '')
-                }}
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                <option value="sms">SMS</option>
-                <option value="email">Email</option>
-              </select>
-            </div>
-          </div>
-          {newChannel === 'email' && (
-            <div>
-              <label className="mb-1 block text-xs text-text-tertiary">Subject</label>
-              <input
-                value={newSubject}
-                onChange={(e) => setNewSubject(e.target.value)}
-                placeholder="Email subject line"
-                className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-          )}
-          <div>
-            <label className="mb-1 block text-xs text-text-tertiary">Body</label>
-            <textarea
-              value={newBody}
-              onChange={(e) => setNewBody(e.target.value)}
-              rows={5}
-              className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-brand resize-y"
-              placeholder="Message body... use {{variable}} placeholders"
-            />
-            <p className="mt-1 text-xs text-text-tertiary">
-              Available variables: {(VARS[newEvent] ?? []).join(', ')}
-            </p>
-          </div>
-          {createError && <p className="text-xs text-danger">{createError}</p>}
-          <div className="flex gap-2">
-            <button
-              onClick={create}
-              disabled={creating}
-              className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-            >
-              {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-              Save template
-            </button>
-            <button
-              onClick={() => setShowNew(false)}
-              className="rounded-lg border border-border px-4 py-2 text-sm text-text-secondary hover:bg-surface-raised transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      {error && <p className="text-sm text-danger">{error}</p>}
-
-      {/* Grouped list */}
-      <div className="space-y-6">
+      <div className="flex flex-col gap-5">
         {grouped.map((group) => (
-          <div key={group.value}>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-tertiary">{group.label}</h3>
+          <section key={group.value} aria-label={group.label} className="flex flex-col gap-2">
+            <div className="flex items-end justify-between gap-3 px-1">
+              <h2 className="text-[13px] font-semibold text-text-secondary">{group.label}</h2>
+              {group.items.length > 0 && (
+                <span className="text-[13px] text-text-secondary">{group.items.length} template{group.items.length === 1 ? '' : 's'}</span>
+              )}
+            </div>
             {group.items.length === 0 ? (
-              <p className="text-sm text-text-disabled italic">No template — system default will be used</p>
+              <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <p className="text-[13px] text-text-secondary">Using Beddilo&apos;s standard message.</p>
+                <Button size="sm" variant="ghost" leadingIcon={<Pencil />} onClick={() => openNew(group.value, 'sms')} className="self-start sm:self-auto">
+                  Write your own
+                </Button>
+              </div>
             ) : (
-              <div className="space-y-2">
+              <ul className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface">
                 {group.items.map((t) => {
                   const isOpen = expanded === t.id
+                  const Icon = t.channel === 'sms' ? MessageSquare : Mail
                   return (
-                    <div key={t.id} className={`rounded-xl border bg-surface overflow-hidden ${!t.is_active ? 'opacity-60' : ''}`}>
-                      <button
-                        onClick={() => isOpen ? setExpanded(null) : openEdit(t)}
-                        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-raised transition-colors"
-                      >
-                        {t.channel === 'sms'
-                          ? <MessageSquare className="h-4 w-4 shrink-0 text-text-tertiary" />
-                          : <Mail className="h-4 w-4 shrink-0 text-text-tertiary" />}
-                        <span className="text-xs font-semibold uppercase text-text-secondary w-10">{t.channel}</span>
-                        <p className="flex-1 truncate text-sm text-text-primary font-mono">{t.body.substring(0, 80)}{t.body.length > 80 ? '…' : ''}</p>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            onClick={(e) => { e.stopPropagation(); toggle(t) }}
-                            disabled={saving === t.id}
-                            title={t.is_active ? 'Disable' : 'Enable'}
-                            className="text-text-tertiary hover:text-brand transition-colors"
-                          >
-                            {t.is_active ? <ToggleRight className="h-5 w-5 text-brand" /> : <ToggleLeft className="h-5 w-5" />}
-                          </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); remove(t.id) }}
-                            disabled={saving === t.id}
-                            className="rounded p-1 text-text-tertiary hover:text-danger transition-colors"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                          {isOpen ? <ChevronUp className="h-4 w-4 text-text-tertiary" /> : <ChevronDown className="h-4 w-4 text-text-tertiary" />}
+                    <li key={t.id}>
+                      <div className="flex items-start gap-3 px-4 py-3 sm:px-5">
+                        <Icon className="mt-0.5 size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium text-text-primary">{t.channel === 'sms' ? 'SMS' : 'Email'}</span>
+                            {!t.is_active && <Badge tone="neutral">Off, standard message sent</Badge>}
+                          </div>
+                          {t.channel === 'email' && t.subject && (
+                            <p className="mt-0.5 truncate text-[13px] font-medium text-text-secondary">{t.subject}</p>
+                          )}
+                          <p className={`mt-0.5 line-clamp-2 text-[13px] ${t.is_active ? 'text-text-secondary' : 'text-text-secondary'}`}>{t.body}</p>
                         </div>
-                      </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Switch
+                            checked={t.is_active}
+                            disabled={saving === t.id}
+                            onCheckedChange={() => toggle(t)}
+                            aria-label={`${t.is_active ? 'Turn off' : 'Turn on'} the ${t.channel === 'sms' ? 'SMS' : 'email'} template for ${group.label.toLowerCase()}`}
+                          />
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <IconButton size="sm" variant="ghost" label={`Actions for the ${t.channel === 'sms' ? 'SMS' : 'email'} template`} icon={<MoreHorizontal />} disabled={saving === t.id} />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem icon={<Pencil />} onSelect={() => isOpen ? setExpanded(null) : openEdit(t)}>
+                                {isOpen ? 'Close editor' : 'Edit template'}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem icon={<Trash2 />} tone="danger" onSelect={() => remove(t.id)}>
+                                Delete template…
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
 
                       {isOpen && (
-                        <div className="border-t border-border bg-surface-raised px-4 py-4 space-y-3">
+                        <div className="flex flex-col gap-4 border-t border-border-muted bg-surface-raised/60 px-4 py-4 sm:px-5">
                           {t.channel === 'email' && (
-                            <div>
-                              <label className="mb-1 block text-xs text-text-tertiary">Subject</label>
-                              <input
+                            <Field label="Subject">
+                              <Input
                                 value={editSubject[t.id] ?? ''}
                                 onChange={(e) => setEditSubject((prev) => ({ ...prev, [t.id]: e.target.value }))}
-                                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
                               />
-                            </div>
+                            </Field>
                           )}
-                          <div>
-                            <label className="mb-1 block text-xs text-text-tertiary">Body</label>
-                            <textarea
+                          <Field label="Message" help={<>You can use {(VARS[t.event_type] ?? []).map((v, i) => <span key={v}>{i > 0 && ', '}<code className="font-mono">{v}</code></span>)}</>}>
+                            <Textarea
                               value={editBody[t.id] ?? ''}
                               onChange={(e) => setEditBody((prev) => ({ ...prev, [t.id]: e.target.value }))}
                               rows={6}
-                              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-brand resize-y"
                             />
-                            <p className="mt-1 text-xs text-text-tertiary">
-                              Variables: {(VARS[t.event_type] ?? []).join(', ')}
-                            </p>
-                          </div>
-                          {error && <p className="text-xs text-danger">{error}</p>}
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => save(t)}
-                              disabled={saving === t.id}
-                              className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60"
-                            >
-                              {saving === t.id && <Loader2 className="h-4 w-4 animate-spin" />}
-                              Save
-                            </button>
-                            <button
-                              onClick={() => setExpanded(null)}
-                              className="rounded-lg border border-border px-4 py-2 text-sm text-text-secondary hover:bg-surface transition-colors"
-                            >
-                              Cancel
-                            </button>
+                          </Field>
+                          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                            <Button variant="secondary" onClick={() => setExpanded(null)}>Cancel</Button>
+                            <Button onClick={() => save(t)} loading={saving === t.id}>Save template</Button>
                           </div>
                         </div>
                       )}
-                    </div>
+                    </li>
                   )
                 })}
-              </div>
+              </ul>
             )}
-          </div>
+          </section>
         ))}
       </div>
+
+      <Dialog open={showNew} onOpenChange={setShowNew}>
+        <DialogContent size="lg" title="New template" description="Replaces Beddilo’s standard message for this step.">
+          <div className="flex flex-col gap-4">
+            <FormGrid>
+              <Field label="When it’s sent">
+                <NativeSelect
+                  value={newEvent}
+                  onChange={(e) => {
+                    setNewEvent(e.target.value)
+                    setNewBody(DEFAULT_BODIES[e.target.value]?.[newChannel] ?? '')
+                  }}
+                >
+                  {EVENT_TYPES.map((et) => <option key={et.value} value={et.value}>{et.label}</option>)}
+                </NativeSelect>
+              </Field>
+              <Field label="Channel">
+                <NativeSelect
+                  value={newChannel}
+                  onChange={(e) => {
+                    const ch = e.target.value as 'sms' | 'email'
+                    setNewChannel(ch)
+                    setNewBody(DEFAULT_BODIES[newEvent]?.[ch] ?? '')
+                  }}
+                >
+                  <option value="sms">SMS</option>
+                  <option value="email">Email</option>
+                </NativeSelect>
+              </Field>
+            </FormGrid>
+            {newChannel === 'email' && (
+              <Field label="Subject">
+                <Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} />
+              </Field>
+            )}
+            <Field label="Message" error={createError ?? undefined} help={<>You can use {(VARS[newEvent] ?? []).map((v, i) => <span key={v}>{i > 0 && ', '}<code className="font-mono">{v}</code></span>)}</>}>
+              <Textarea value={newBody} onChange={(e) => setNewBody(e.target.value)} rows={6} />
+            </Field>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setShowNew(false)}>Cancel</Button>
+              <Button onClick={create} loading={creating}>Save template</Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

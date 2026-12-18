@@ -106,7 +106,7 @@ function ResetPasswordForm() {
             {...register('email')}
             {...fieldA11y('email', !!errors.email)}
             className={authInputClass}
-            placeholder="you@example.com"
+            placeholder="e.g. ama@example.com"
           />
           <FieldError id="email" message={errors.email?.message} />
         </div>
@@ -122,8 +122,8 @@ function ResetPasswordForm() {
             maxLength={10}
             {...register('code')}
             {...fieldA11y('code', !!errors.code)}
-            className={`${authInputClass} text-center font-mono text-[18px] tracking-[0.3em] placeholder:font-sans placeholder:text-[16px] placeholder:tracking-normal`}
-            placeholder="Code from email"
+            className={`${authInputClass} font-mono tracking-[0.2em] placeholder:font-sans placeholder:tracking-normal`}
+            placeholder="e.g. 482913"
           />
           <FieldError id="code" message={errors.code?.message} />
         </div>
@@ -140,7 +140,6 @@ function ResetPasswordForm() {
             aria-invalid={!!errors.password || undefined}
             aria-describedby={errors.password ? 'password-error' : 'password-hint'}
             className={authInputClass}
-            placeholder="Create a password"
           />
           {errors.password ? (
             <FieldError id="password" message={errors.password.message} />
@@ -162,7 +161,6 @@ function ResetPasswordForm() {
             {...register('confirmPassword')}
             {...fieldA11y('confirmPassword', !!errors.confirmPassword)}
             className={authInputClass}
-            placeholder="Re-enter your password"
           />
           <FieldError id="confirmPassword" message={errors.confirmPassword?.message} />
         </div>
@@ -176,7 +174,7 @@ function ResetPasswordForm() {
       </form>
 
       <p className="text-center text-[15px] text-bd-slate">
-        Didn&apos;t get a code?{' '}
+        Didn’t get a code?{' '}
         <Link href="/forgot-password" className={authLinkClass}>
           Request a new one
         </Link>

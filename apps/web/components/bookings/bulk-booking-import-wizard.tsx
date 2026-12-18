@@ -1,18 +1,8 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import {
-  Upload,
-  FileSpreadsheet,
-  Download,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Loader2,
-  ArrowLeft,
-} from 'lucide-react'
+import { Upload, FileSpreadsheet, Download, CheckCircle2, XCircle, Check } from 'lucide-react'
 import * as XLSX from 'xlsx'
 
 import {
@@ -21,6 +11,15 @@ import {
   BOOKING_BULK_HEADERS,
   BOOKING_REQUIRED_HEADERS,
 } from '@/lib/validation/booking-import'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { StatStrip, Stat } from '@/components/ui/stat'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { FormFooter } from '@/components/ui/form-layout'
+import { formatDateRange } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 const MAX_ROWS = 500
 
@@ -110,6 +109,7 @@ export function BulkBookingImportWizard() {
   const [rows, setRows] = useState<ParsedRow[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [dragging, setDragging] = useState(false)
 
   const stats = useMemo(() => {
     const valid = rows.filter((r) => r.errors.length === 0).length
@@ -232,83 +232,105 @@ export function BulkBookingImportWizard() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
+  const stepIndex = step === 'upload' ? 1 : step === 'preview' ? 2 : 3
+
   // ── Step: upload ────────────────────────────────────────────────
   if (step === 'upload') {
     return (
-      <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-surface p-6">
-          <div className="flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-surface-sunken py-12 px-4 text-center">
-            <FileSpreadsheet className="h-10 w-10 text-text-disabled" />
-            <div>
-              <p className="font-medium text-text-primary">Upload Excel or CSV file</p>
-              <p className="mt-1 text-sm text-text-secondary">
-                Accepted formats: .xlsx, .xls, .csv (max {MAX_ROWS} rows)
-              </p>
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) handleFile(f)
-              }}
-            />
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={parsing}
-              className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shadow-sm disabled:opacity-50"
-            >
-              {parsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {parsing ? 'Parsing…' : 'Choose file'}
-            </button>
-            {fileName && <p className="text-xs text-text-tertiary">{fileName}</p>}
+      <div className="flex flex-col gap-5">
+        <ImportSteps current={stepIndex} />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <div className="flex flex-col gap-5">
+            <section aria-labelledby="bi-template" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div className="flex items-start gap-3">
+                <StepNumber n={1} />
+                <div>
+                  <h2 id="bi-template" className="text-[15px] font-semibold text-text-primary">Download the template</h2>
+                  <p className="mt-0.5 text-[13px] text-text-tertiary">An Excel file with every column and one example row. Fill one booking per row.</p>
+                </div>
+              </div>
+              <Button variant="secondary" leadingIcon={<Download />} onClick={downloadTemplate} className="shrink-0">
+                Download template
+              </Button>
+            </section>
+
+            <section aria-labelledby="bi-upload" className="rounded-lg border border-border bg-surface p-4 sm:p-5">
+              <div className="flex items-start gap-3">
+                <StepNumber n={2} />
+                <div>
+                  <h2 id="bi-upload" className="text-[15px] font-semibold text-text-primary">Upload your file</h2>
+                  <p className="mt-0.5 text-[13px] text-text-tertiary">Excel (.xlsx, .xls) or CSV, up to {MAX_ROWS} rows. Nothing is saved until you review it.</p>
+                </div>
+              </div>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragging(false)
+                  const f = e.dataTransfer.files?.[0]
+                  if (f) handleFile(f)
+                }}
+                className={cn(
+                  'mt-4 flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 py-10 text-center transition-colors duration-fast',
+                  dragging ? 'border-brand bg-brand-subtle' : 'border-border-strong bg-surface-raised',
+                )}
+              >
+                <FileSpreadsheet className="size-9 text-text-tertiary" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium text-text-primary">Drop your file here, or choose one</p>
+                  {fileName ? (
+                    <p className="mt-1 text-[13px] text-text-secondary">{fileName}</p>
+                  ) : (
+                    <p className="mt-1 text-[13px] text-text-tertiary">.xlsx, .xls or .csv</p>
+                  )}
+                </div>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) handleFile(f)
+                  }}
+                />
+                <Button leadingIcon={<Upload />} loading={parsing} onClick={() => fileRef.current?.click()}>
+                  Choose file
+                </Button>
+              </div>
+              {parseError && (
+                <Alert tone="danger" title="We couldn’t read that file" className="mt-4" role="alert">
+                  {parseError}
+                </Alert>
+              )}
+            </section>
           </div>
 
-          {parseError && (
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger/20 bg-danger-subtle p-3 text-sm text-danger">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-              <p>{parseError}</p>
+          <aside className="rounded-lg border border-border bg-surface">
+            <div className="border-b border-border-muted px-4 py-3.5">
+              <h2 className="text-[15px] font-semibold text-text-primary">What the file needs</h2>
+              <p className="mt-0.5 text-[13px] text-text-tertiary">Occupants and rooms must already exist. Imported bookings start as awaiting payment.</p>
             </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between rounded-xl border border-border bg-surface p-4">
-          <div>
-            <p className="text-sm font-medium text-text-primary">Need a template?</p>
-            <p className="text-xs text-text-secondary">
-              Download an Excel template with required columns and example row.
-            </p>
-          </div>
-          <button
-            onClick={downloadTemplate}
-            className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            <Download className="h-4 w-4" />
-            Download template
-          </button>
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-4 text-xs text-text-secondary">
-          <p className="mb-2 font-medium text-text-primary">Required columns</p>
-          <p className="font-mono">room_number, check_in_date, check_out_date, source, AND (occupant_phone OR occupant_student_id)</p>
-          <p className="mt-3 mb-2 font-medium text-text-primary">Allowed values</p>
-          <ul className="space-y-0.5 font-mono">
-            <li>source: walk_in | phone | website | widget | voice_ai | referral</li>
-            <li>dates: YYYY-MM-DD (also accepts DD/MM/YYYY)</li>
-          </ul>
-          <p className="mt-3 text-text-tertiary">Occupants and rooms must exist before import. Bookings created as pending_payment.</p>
-        </div>
-
-        <div>
-          <Link
-            href="/bookings"
-            className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to bookings
-          </Link>
+            <dl className="divide-y divide-border-muted text-[13px]">
+              {[
+                ['Required', 'room_number, check_in_date, check_out_date, source'],
+                ['Occupant', 'occupant_phone or occupant_student_id'],
+                ['Source', 'walk_in, phone, website, widget, voice_ai or referral'],
+                ['Dates', 'YYYY-MM-DD (DD/MM/YYYY also works)'],
+              ].map(([k, v]) => (
+                <div key={k} className="flex flex-col gap-1 px-4 py-3">
+                  <dt className="font-medium text-text-primary">{k}</dt>
+                  <dd className="font-mono text-[13px] leading-5 text-text-secondary">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </aside>
         </div>
       </div>
     )
@@ -318,202 +340,200 @@ export function BulkBookingImportWizard() {
   if (step === 'done' && result) {
     const hasErrors = result.errors.length > 0
     return (
-      <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-surface p-6 text-center">
-          <CheckCircle2 className="mx-auto h-12 w-12 text-success" />
-          <h2 className="mt-3 text-xl font-bold text-text-primary">
-            {result.created} booking{result.created !== 1 ? 's' : ''} created
-          </h2>
-          {hasErrors && (
-            <p className="mt-1 text-sm text-text-secondary">
-              {result.errors.length} row{result.errors.length !== 1 ? 's' : ''} failed. Download the error report to fix and re-import.
-            </p>
-          )}
+      <div className="flex flex-col gap-5">
+        <ImportSteps current={stepIndex} />
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<CheckCircle2 className="text-success" />}
+            title={`${result.created} booking${result.created !== 1 ? 's' : ''} created`}
+            description={
+              hasErrors
+                ? `${result.errors.length} row${result.errors.length !== 1 ? 's' : ''} failed. Download the error report, fix those rows and import them again.`
+                : 'Every selected row was imported.'
+            }
+            action={<Button onClick={() => router.push('/bookings')}>View bookings</Button>}
+            secondaryAction={
+              <Button variant="secondary" onClick={reset}>
+                Import another file
+              </Button>
+            }
+          />
         </div>
 
         {hasErrors && (
-          <div className="rounded-xl border border-border bg-surface">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <p className="text-sm font-medium text-text-primary">Errors ({result.errors.length})</p>
-              <button
-                onClick={downloadErrorReport}
-                className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download report
-              </button>
-            </div>
-            <div className="max-h-64 overflow-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-sunken">
+          <TableCard
+            toolbar={
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-medium text-text-primary">
+                  Failed rows <span className="num text-text-tertiary">{result.errors.length}</span>
+                </p>
+                <Button variant="secondary" size="sm" leadingIcon={<Download />} onClick={downloadErrorReport}>
+                  Download report
+                </Button>
+              </div>
+            }
+          >
+            <div className="max-h-72 overflow-auto">
+              <Table density="compact">
+                <THead>
                   <tr>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Row</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-text-tertiary">Error</th>
+                    <TH className="w-20">Row</TH>
+                    <TH>Error</TH>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+                </THead>
+                <TBody>
                   {result.errors.map((e, i) => (
-                    <tr key={`${e.row}-${i}`}>
-                      <td className="px-4 py-2 ref-number text-xs text-text-secondary">{e.row}</td>
-                      <td className="px-4 py-2 text-text-secondary">{e.message}</td>
-                    </tr>
+                    <TR key={`${e.row}-${i}`}>
+                      <TD className="num text-text-secondary">{e.row}</TD>
+                      <TD className="text-text-secondary">{e.message}</TD>
+                    </TR>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             </div>
-          </div>
+          </TableCard>
         )}
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => router.push('/bookings')}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shadow-sm"
-          >
-            View bookings
-          </button>
-          <button
-            onClick={reset}
-            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            Import another file
-          </button>
-        </div>
       </div>
     )
   }
 
   // ── Step: preview ───────────────────────────────────────────────
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-4">
-        <div className="flex items-center gap-4 text-sm">
-          <div>
-            <p className="text-text-tertiary text-xs">File</p>
-            <p className="font-medium text-text-primary">{fileName}</p>
-          </div>
-          <div>
-            <p className="text-text-tertiary text-xs">Total rows</p>
-            <p className="font-medium text-text-primary">{stats.total}</p>
-          </div>
-          <div>
-            <p className="text-text-tertiary text-xs">Valid</p>
-            <p className="font-medium text-success">{stats.valid}</p>
-          </div>
-          <div>
-            <p className="text-text-tertiary text-xs">Errors</p>
-            <p className="font-medium text-danger">{stats.invalid}</p>
-          </div>
-          <div>
-            <p className="text-text-tertiary text-xs">Selected</p>
-            <p className="font-medium text-text-primary">{stats.selected}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={selectAllValid}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            Select all valid
-          </button>
-          <button
-            onClick={deselectAll}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            Deselect all
-          </button>
-          <button
-            onClick={reset}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <ImportSteps current={stepIndex} />
+
+      <StatStrip columns={4}>
+        <Stat label="Rows in file" value={stats.total} hint={fileName} />
+        <Stat label="Ready to import" value={stats.valid} />
+        <Stat label="With errors" value={stats.invalid} tone={stats.invalid > 0 ? 'danger' : undefined} />
+        <Stat label="Selected" value={stats.selected} />
+      </StatStrip>
 
       {parseError && (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/20 bg-danger-subtle p-3 text-sm text-danger">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <p>{parseError}</p>
-        </div>
+        <Alert tone="danger" title="Import failed" role="alert">
+          {parseError}
+        </Alert>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <TableCard
+        toolbar={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-text-secondary">Rows with errors can’t be imported. Fix them in the file and upload again.</p>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={selectAllValid}>
+                Select all valid
+              </Button>
+              <Button variant="ghost" size="sm" onClick={deselectAll}>
+                Deselect all
+              </Button>
+            </div>
+          </div>
+        }
+      >
         <div className="max-h-[60vh] overflow-auto">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-surface-sunken">
+          <Table density="compact">
+            <THead>
               <tr>
-                <th className="w-10 px-3 py-2 text-left text-xs font-medium text-text-tertiary">#</th>
-                <th className="w-10 px-3 py-2 text-left text-xs font-medium text-text-tertiary"></th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-text-tertiary">Occupant</th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-text-tertiary">Room</th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-text-tertiary">Check-in</th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-text-tertiary">Check-out</th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-text-tertiary">Source</th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-text-tertiary">Status</th>
+                <TH className="w-10">
+                  <span className="sr-only">Select</span>
+                </TH>
+                <TH className="w-12">Row</TH>
+                <TH>Occupant</TH>
+                <TH>Room</TH>
+                <TH>Stay</TH>
+                <TH>Source</TH>
+                <TH>Check</TH>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+            </THead>
+            <TBody>
               {rows.map((r) => {
                 const ok = r.errors.length === 0
                 const occupant = String(r.data.occupant_phone ?? '') || String(r.data.occupant_student_id ?? '') || '—'
+                const ci = String(r.data.check_in_date ?? '')
+                const co = String(r.data.check_out_date ?? '')
+                const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s)
                 return (
-                  <tr key={r.index} className={ok ? '' : 'bg-danger-subtle/40'}>
-                    <td className="px-3 py-2 ref-number text-xs text-text-tertiary">{r.index}</td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="checkbox"
+                  <TR key={r.index} selected={r.selected} className={cn(!ok && 'bg-danger-subtle/40 hover:bg-danger-subtle/60')}>
+                    <TD>
+                      <Checkbox
+                        aria-label={`Include row ${r.index}`}
                         checked={r.selected}
                         disabled={!ok}
-                        onChange={() => toggleRow(r.index)}
-                        className="h-4 w-4 rounded border-border accent-brand"
+                        onCheckedChange={() => toggleRow(r.index)}
                       />
-                    </td>
-                    <td className="px-3 py-2 ref-number text-text-secondary text-xs">{occupant}</td>
-                    <td className="px-3 py-2 text-text-primary">{String(r.data.room_number ?? '')}</td>
-                    <td className="px-3 py-2 text-text-secondary text-xs">{String(r.data.check_in_date ?? '')}</td>
-                    <td className="px-3 py-2 text-text-secondary text-xs">{String(r.data.check_out_date ?? '')}</td>
-                    <td className="px-3 py-2 text-text-secondary capitalize">{String(r.data.source ?? '').replace('_', ' ')}</td>
-                    <td className="px-3 py-2">
+                    </TD>
+                    <TD className="num text-text-tertiary">{r.index}</TD>
+                    <TD className="num text-text-secondary">{occupant}</TD>
+                    <TD className="font-medium">{String(r.data.room_number ?? '')}</TD>
+                    <TD className="num whitespace-nowrap text-text-secondary">
+                      {isIso(ci) && isIso(co) ? formatDateRange(ci, co) : `${ci} – ${co}`}
+                    </TD>
+                    <TD className="capitalize text-text-secondary">{String(r.data.source ?? '').replace('_', ' ')}</TD>
+                    <TD>
                       {ok ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Valid
-                        </span>
+                        <Badge variant="success" dot>Ready</Badge>
                       ) : (
-                        <span
-                          className="inline-flex items-center gap-1 text-xs font-medium text-danger"
-                          title={r.errors.join('\n')}
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          {r.errors[0]}
+                        <span className="inline-flex max-w-[320px] items-start gap-1.5 text-[13px] text-danger" title={r.errors.join('\n')}>
+                          <XCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{r.errors[0]}</span>
                         </span>
                       )}
-                    </td>
-                  </tr>
+                    </TD>
+                  </TR>
                 )
               })}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
         </div>
-      </div>
+      </TableCard>
 
-      <div className="flex items-center justify-end gap-2">
-        <button
-          onClick={reset}
-          disabled={submitting}
-          className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-50"
-        >
-          Back
-        </button>
-        <button
-          onClick={submitImport}
-          disabled={submitting || stats.selected === 0}
-          className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shadow-sm disabled:opacity-50"
-        >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-          {submitting ? 'Importing…' : `Import ${stats.selected} booking${stats.selected !== 1 ? 's' : ''}`}
-        </button>
-      </div>
+      <FormFooter start={fileName ? <span className="truncate">{fileName}</span> : undefined}>
+        <Button variant="secondary" onClick={reset} disabled={submitting}>
+          Start over
+        </Button>
+        <Button leadingIcon={<Upload />} loading={submitting} disabled={stats.selected === 0} onClick={submitImport}>
+          Import {stats.selected} booking{stats.selected !== 1 ? 's' : ''}
+        </Button>
+      </FormFooter>
     </div>
+  )
+}
+
+/* ── Shared import layout pieces ───────────────────────────────────────── */
+
+function StepNumber({ n }: { n: number }) {
+  return (
+    <span aria-hidden="true" className="num flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-[13px] font-semibold text-brand-text">
+      {n}
+    </span>
+  )
+}
+
+const IMPORT_STEPS = ['Get the template', 'Upload', 'Review and import']
+
+function ImportSteps({ current }: { current: number }) {
+  // current: 1 = upload screen (template + upload), 2 = review, 3 = done
+  return (
+    <ol aria-label="Import steps" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
+      {IMPORT_STEPS.map((label, i) => {
+        const n = i + 1
+        const done = current === 3 || (current === 2 && n <= 2)
+        const active = (current === 1 && n <= 2) || (current === 2 && n === 3)
+        return (
+          <li key={label} className="flex items-center gap-2" aria-current={active && !done ? 'step' : undefined}>
+            <span
+              className={cn(
+                'num flex size-6 items-center justify-center rounded-full text-xs font-semibold',
+                done ? 'bg-brand text-brand-fg' : active ? 'bg-brand-subtle text-brand-text ring-1 ring-brand/30' : 'bg-surface-sunken text-text-tertiary',
+              )}
+            >
+              {done ? <Check className="size-3.5" aria-hidden="true" /> : n}
+            </span>
+            <span className={cn(done || active ? 'font-medium text-text-primary' : 'text-text-tertiary')}>{label}</span>
+            {n < IMPORT_STEPS.length && <span aria-hidden="true" className="h-px w-6 bg-border-strong sm:w-10" />}
+          </li>
+        )
+      })}
+    </ol>
   )
 }

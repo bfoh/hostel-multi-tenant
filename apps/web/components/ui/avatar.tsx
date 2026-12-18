@@ -10,8 +10,8 @@ import { cn, initials } from '@/lib/utils'
  * Sizes: xs 20 · sm 24 · md 32 · lg 40 · xl 56.
  */
 const sizes = {
-  xs: 'size-5 text-[9px]',
-  sm: 'size-6 text-[10px]',
+  xs: 'size-6 text-xs tracking-tight',
+  sm: 'size-7 text-xs tracking-tight',
   md: 'size-8 text-xs',
   lg: 'size-10 text-sm',
   xl: 'size-14 text-lg',

@@ -3,7 +3,11 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import QRCode from 'qrcode'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { Download } from 'lucide-react'
 import { PrintButton } from '@/components/invoices/print-button'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/input'
 
 export const metadata: Metadata = { title: 'QR sheet' }
 export const dynamic = 'force-dynamic'
@@ -53,10 +57,10 @@ export default async function QrPrintPage({ params, searchParams }: PageProps) {
     width: 600,
     margin: 1,
     errorCorrectionLevel: 'H',
-    color: { dark: '#0F172A', light: '#FFFFFF' },
+    color: { dark: '#111111', light: '#FFFFFF' },
   })
 
-  const brand = tenant.primary_color ?? '#2563EB'
+  const brand = tenant.primary_color ?? '#173B42'
   const headline =
     isRestaurant ? 'Scan to order food'
   : type === 'gym'      ? 'Scan to enter the gym'
@@ -65,83 +69,71 @@ export default async function QrPrintPage({ params, searchParams }: PageProps) {
                         : 'Scan to pay'
 
   const sub =
-    isRestaurant ? 'Dine in, takeaway or order ahead — all online.'
-                 : 'Mobile Money · Card · Bank Transfer'
+    isRestaurant ? 'Eat in, take away or order ahead from your phone.'
+                 : 'Pay by mobile money, card or bank transfer'
 
   const cards = Array.from({ length: copies })
 
+  const pointName = String((point as any).name)
+
   return (
     <>
-      <div className="mx-auto max-w-5xl space-y-4 px-6 py-6 print:hidden">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold">QR sheet — {(point as any).name}</h1>
-            <p className="mt-0.5 text-sm text-text-secondary">
-              Target URL: <code className="rounded bg-surface-raised px-1 py-0.5">{targetUrl}</code>
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <form className="flex items-center gap-2 text-sm">
-              <label className="text-text-secondary">Copies</label>
-              <select
-                name="copies"
-                defaultValue={String(copies)}
-                className="rounded-md border border-border bg-surface px-2 py-1 text-sm"
-              >
-                {[1, 2, 4, 6, 8, 12, 16, 24].map((n) => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                className="rounded-md border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-sunken transition-colors"
-              >
-                Update
-              </button>
-            </form>
-            <a
-              href={`/api/revenue-points/${id}/qr?size=1024`}
-              download={`qr-${(point as any).id}.png`}
-              className="rounded-md border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium"
-            >
-              Download PNG
-            </a>
-            <PrintButton />
-          </div>
-        </div>
+      <div className="print:hidden">
+        <PageHeader
+          title="Print QR codes"
+          breadcrumbs={[
+            { label: 'Revenue points', href: '/revenue-points' },
+            { label: pointName, href: `/revenue-points/${id}` },
+            { label: 'QR codes' },
+          ]}
+          description={<>Cut these out and put them where customers will see them. The code opens <span className="break-all text-text-primary">{targetUrl.replace(/^https?:\/\//, '')}</span>.</>}
+          actions={
+            <>
+              <Button variant="secondary" leadingIcon={<Download />} asChild>
+                <a href={`/api/revenue-points/${id}/qr?size=1024`} download={`qr-${(point as any).id}.png`}>Download image</a>
+              </Button>
+              <PrintButton />
+            </>
+          }
+        />
+        <form className="mb-6 flex items-center gap-2">
+          <label htmlFor="qr-copies" className="text-sm text-text-secondary">Copies on the sheet</label>
+          <NativeSelect id="qr-copies" name="copies" defaultValue={String(copies)} className="w-24">
+            {[1, 2, 4, 6, 8, 12, 16, 24].map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </NativeSelect>
+          <Button type="submit" variant="secondary">Update</Button>
+        </form>
       </div>
 
-      <main className="mx-auto max-w-5xl p-6 print:p-0">
-        <div className="grid grid-cols-2 gap-4 print:grid-cols-2 print:gap-3">
+      <main className="max-w-5xl print:max-w-none">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2 print:gap-3">
           {cards.map((_, i) => (
             <div
               key={i}
-              className="flex flex-col items-center gap-3 break-inside-avoid rounded-2xl border border-gray-200 bg-white p-6 text-center"
+              className="flex flex-col items-center gap-3 break-inside-avoid rounded-xl border border-border bg-white p-6 text-center text-[#111111]"
               style={{ pageBreakInside: 'avoid' }}
             >
               <div className="flex items-center gap-2">
                 {tenant.logo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={tenant.logo_url} alt="" className="h-8 w-8 rounded-md object-cover" />
+                  <img src={tenant.logo_url} alt="" className="size-8 rounded-md object-cover" />
                 ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-sm font-bold text-gray-700">
+                  <div className="flex size-8 items-center justify-center rounded-md text-sm font-semibold text-white" style={{ background: brand }} aria-hidden="true">
                     {tenant.name[0]}
                   </div>
                 )}
-                <span className="text-sm font-semibold text-gray-900">{tenant.name}</span>
+                <span className="text-sm font-semibold">{tenant.name}</span>
               </div>
 
-              <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: brand }}>
-                {(point as any).name}
-              </p>
-
-              <h2 className="text-base font-bold text-gray-900">{headline}</h2>
+              <h2 className="text-xl font-semibold leading-7">{headline}</h2>
+              <p className="-mt-2 text-sm font-medium" style={{ color: brand }}>{pointName}</p>
 
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt="QR code" className="h-56 w-56" />
+              <img src={qrDataUrl} alt={`QR code for ${pointName}`} className="size-56" />
 
-              <p className="text-xs text-gray-500">{sub}</p>
-              <p className="text-[10px] text-gray-400 break-all">{targetUrl}</p>
+              <p className="text-sm text-[#555555]">{sub}</p>
             </div>
           ))}
         </div>

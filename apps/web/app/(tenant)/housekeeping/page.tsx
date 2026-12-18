@@ -1,31 +1,33 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { headers } from 'next/headers'
+import { BedDouble } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
-import { RoomHKCard } from '@/components/housekeeping/room-hk-card'
-import { HkTaskRow } from '@/components/housekeeping/hk-task-row'
-import { Search } from 'lucide-react'
+import { RoomHkGrid } from '@/components/housekeeping/room-hk-grid'
+import { countHkGroups } from '@/components/housekeeping/hk-groups'
+import { HkTaskBoard } from '@/components/housekeeping/hk-task-board'
+import type { HkTask } from '@/components/housekeeping/hk-task-row'
 import { applySearchTerms, DEFAULT_LIST_PAGE_SIZE, normalisePage } from '@/lib/data/listing'
 import { ListPagination } from '@/components/ui/list-pagination'
+import { PageHeader, SectionHeader } from '@/components/ui/page-header'
+import { LinkTabs } from '@/components/ui/tabs'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatStrip, Stat } from '@/components/ui/stat'
 
 export const metadata: Metadata = { title: 'Housekeeping' }
 
 type HKStatus = 'clean' | 'dirty' | 'inspecting' | 'out_of_order'
 
-const STATUS_FILTERS: { value: string; label: string; dot: string }[] = [
-  { value: 'all',          label: 'All',          dot: 'bg-border' },
-  { value: 'dirty',        label: 'Dirty',        dot: 'bg-warning' },
-  { value: 'inspecting',   label: 'Inspecting',   dot: 'bg-info' },
-  { value: 'clean',        label: 'Clean',        dot: 'bg-success' },
-  { value: 'out_of_order', label: 'Out of Order', dot: 'bg-danger' },
+const STATUS_FILTERS: { value: string; label: string }[] = [
+  { value: 'all',          label: 'All rooms' },
+  { value: 'dirty',        label: 'Dirty' },
+  { value: 'inspecting',   label: 'Inspecting' },
+  { value: 'clean',        label: 'Clean' },
+  { value: 'out_of_order', label: 'Out of order' },
 ]
-
-const PRIORITY_STYLE: Record<string, string> = {
-  urgent: 'text-danger',
-  high:   'text-warning',
-  normal: 'text-text-secondary',
-  low:    'text-text-tertiary',
-}
 
 async function getRooms(filter: string, search: string, requestedPage: number, tenantId: string) {
   if (!tenantId) return { rows: [], total: 0, page: 1, pageSize: DEFAULT_LIST_PAGE_SIZE }
@@ -68,6 +70,20 @@ async function getPendingTasks(tenantId: string) {
   return data ?? []
 }
 
+/** The signed-in person's staff profile, only to offer a "Mine" filter. */
+async function getMyStaffId(tenantId: string): Promise<string | null> {
+  if (!tenantId) return null
+  const auth = await createClient()
+  const { data: { user } } = await auth.auth.getUser()
+  if (!user) return null
+  const { data } = await createTenantAdminClient(tenantId)
+    .from('staff_profiles')
+    .select('id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  return (data as { id: string } | null)?.id ?? null
+}
+
 export default async function HousekeepingPage({
   searchParams,
 }: {
@@ -77,10 +93,12 @@ export default async function HousekeepingPage({
 
   const headersList = await headers()
   const tenantId    = headersList.get('x-tenant-id') ?? ''
+  const role        = headersList.get('x-tenant-role') ?? ''
 
-  const [roomResult, tasks] = await Promise.all([
+  const [roomResult, tasks, myStaffId] = await Promise.all([
     getRooms(status, q, Number.parseInt(pageParam ?? '1', 10), tenantId),
     getPendingTasks(tenantId),
+    getMyStaffId(tenantId).catch(() => null),
   ])
   const { rows: rooms, total: roomTotal, page, pageSize } = roomResult
 
@@ -96,120 +114,89 @@ export default async function HousekeepingPage({
     clean:        allRooms?.filter((r) => r.housekeeping_status === 'clean').length        ?? 0,
     out_of_order: allRooms?.filter((r) => r.housekeeping_status === 'out_of_order').length ?? 0,
   }
+  const totalRooms = allRooms?.length ?? 0
+  const taskCounts = countHkGroups(tasks as { status: string }[])
+
+  const tabHref = (value: string) => {
+    const p = new URLSearchParams()
+    if (value !== 'all') p.set('status', value)
+    if (q) p.set('q', q)
+    const s = p.toString()
+    return s ? `/housekeeping?${s}` : '/housekeeping'
+  }
+  const activeStatus = STATUS_FILTERS.some((f) => f.value === status) ? status : 'all'
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Housekeeping</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">Track and update room cleaning status</p>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        title="Housekeeping"
+        description="What needs cleaning now, and which rooms are ready for guests."
+      />
 
-      <form method="get" className="flex max-w-md gap-2">
-        {status !== 'all' && <input type="hidden" name="status" value={status} />}
-        <div className="relative flex-1">
-          <Search className="text-text-disabled pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search room or block…"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-md border py-2 pl-9 pr-3 text-sm focus:outline-none"
+      {/* Task tiles use the board's own groups, so names and counts match its columns. */}
+      <StatStrip columns={4}>
+        <Stat label="To clean" value={taskCounts.todo} hint="open tasks" tone={taskCounts.todo > 0 ? 'danger' : 'default'} href="#hk-tasks-heading" />
+        <Stat label="In progress" value={taskCounts.doing} hint="being cleaned now" href="#hk-tasks-heading" />
+        <Stat label="Inspecting" value={taskCounts.check} hint="cleaned, to be checked" href="#hk-tasks-heading" />
+        <Stat
+          label="Rooms ready"
+          value={counts.clean}
+          hint={counts.out_of_order > 0 ? `of ${totalRooms} · ${counts.out_of_order} out of order` : `of ${totalRooms} rooms`}
+          tone="success"
+          href={tabHref('clean')}
+        />
+      </StatStrip>
+
+      <HkTaskBoard tasks={tasks as unknown as HkTask[]} myStaffId={myStaffId} defaultMine={role === 'housekeeper'} />
+
+      <section aria-labelledby="hk-rooms-heading" className="space-y-4">
+        <SectionHeader
+          className="mb-0"
+          title={<span id="hk-rooms-heading">Rooms</span>}
+          description="Change a room’s cleaning status as you go."
+        />
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <LinkTabs
+            aria-label="Filter rooms by cleaning status"
+            active={tabHref(activeStatus)}
+            items={STATUS_FILTERS.map((f) => ({
+              href: tabHref(f.value),
+              label: f.label,
+              count: f.value === 'all' ? undefined : counts[f.value as keyof typeof counts],
+            }))}
           />
+          <form method="get" role="search" className="flex w-full gap-2 md:w-72">
+            {status !== 'all' && <input type="hidden" name="status" value={status} />}
+            <SearchInput name="q" defaultValue={q} placeholder="Search room or block" className="flex-1" />
+            <Button type="submit" variant="secondary" className="md:hidden">Search</Button>
+          </form>
         </div>
-        <button className="bg-brand text-brand-fg hover:bg-brand-hover rounded-md px-3 py-2 text-sm font-semibold">Search</button>
-      </form>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-danger/20 bg-danger-subtle p-4">
-          <p className="text-xs text-danger">Needs cleaning</p>
-          <p className="mt-1 text-2xl font-bold text-danger">{counts.dirty}</p>
-          <p className="mt-0.5 text-xs text-danger/70">dirty</p>
-        </div>
-        <div className="rounded-xl border border-info/20 bg-info-subtle p-4">
-          <p className="text-xs text-info">In progress</p>
-          <p className="mt-1 text-2xl font-bold text-info">{counts.inspecting}</p>
-          <p className="mt-0.5 text-xs text-info/70">inspecting</p>
-        </div>
-        <div className="rounded-xl border border-success/20 bg-success-subtle p-4">
-          <p className="text-xs text-success">Ready</p>
-          <p className="mt-1 text-2xl font-bold text-success">{counts.clean}</p>
-          <p className="mt-0.5 text-xs text-success/70">clean</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-text-tertiary">Pending tasks</p>
-          <p className="mt-1 text-2xl font-bold text-text-primary">{tasks.length}</p>
-          <p className="mt-0.5 text-xs text-text-tertiary">to action</p>
-        </div>
-      </div>
-
-      {/* ── Pending tasks ───────────────────────────────────────────── */}
-      {tasks.length > 0 && (
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-surface-raised">
-            <h2 className="text-sm font-semibold text-text-primary">Cleaning Tasks</h2>
-            <span className="text-xs text-text-tertiary">{tasks.length} pending</span>
-          </div>
-          <div className="divide-y divide-border">
-            {tasks.map(task => (
-              <HkTaskRow key={(task as any).id} task={task as any} priorityStyle={PRIORITY_STYLE} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Filter tabs */}
-      <div className="flex flex-wrap gap-2">
-        {STATUS_FILTERS.map((f) => (
-          <Link
-            key={f.value}
-            href={f.value === 'all' ? '/housekeeping' : `/housekeeping?status=${f.value}`}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium transition-colors ${
-              status === f.value || (f.value === 'all' && !status)
-                ? 'bg-brand text-brand-fg'
-                : 'bg-surface-raised text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${f.dot}`} />
-            {f.label}
-            {f.value !== 'all' && (
-              <span className="ml-0.5 opacity-70">
-                ({counts[f.value as keyof typeof counts] ?? 0})
-              </span>
+        {rooms.length === 0 ? (
+          <div className="rounded-lg border border-border bg-surface">
+            {status !== 'all' || q ? (
+              <EmptyState
+                icon={<BedDouble />}
+                title="No rooms match"
+                description={q ? `Nothing matches “${q}”${status !== 'all' ? ' with this status' : ''}.` : 'No rooms have this cleaning status right now.'}
+                action={<Button asChild variant="secondary"><Link href="/housekeeping">Clear filters</Link></Button>}
+              />
+            ) : (
+              <EmptyState
+                icon={<BedDouble />}
+                title="No rooms yet"
+                description="Add rooms to start tracking cleaning."
+                action={<Button asChild><Link href="/rooms/new">Add room</Link></Button>}
+              />
             )}
-          </Link>
-        ))}
-      </div>
-
-      {/* Room grid */}
-      {rooms.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <p className="font-medium text-text-primary">No rooms found</p>
-          <p className="text-sm text-text-secondary">
-            {status !== 'all'
-              ? `No rooms with status "${status}".`
-              : 'Add rooms to start tracking housekeeping.'}
-          </p>
-          {status === 'all' && (
-            <Link
-              href="/rooms/new"
-              className="mt-1 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-            >
-              Add room
-            </Link>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {rooms.map((room) => (
-              <RoomHKCard key={room.id} room={room as any} />
-            ))}
           </div>
-          <ListPagination pathname="/housekeeping" page={page} pageSize={pageSize} total={roomTotal} params={{ status: status === 'all' ? undefined : status, q }} />
-        </>
-      )}
+        ) : (
+          <>
+            <RoomHkGrid rooms={rooms as any} />
+            <ListPagination pathname="/housekeeping" page={page} pageSize={pageSize} total={roomTotal} params={{ status: status === 'all' ? undefined : status, q }} />
+          </>
+        )}
+      </section>
     </div>
   )
 }

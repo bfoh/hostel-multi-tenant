@@ -1,9 +1,56 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Trash2, Loader2, Search } from 'lucide-react'
+import { ChevronRight, ImageIcon, Plus, Trash2, UtensilsCrossed } from 'lucide-react'
 import { PhotoUpload } from './photo-upload'
 import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
+import { Button, IconButton } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert, EmptyState } from '@/components/ui/feedback'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Badge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Sheet, SheetContent, SheetFooter } from '@/components/ui/sheet'
+import { formatDate } from '@/lib/format'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+
+type Availability = 'available' | 'sold_out' | 'hidden'
+
+/** One state from the two stored flags: hidden wins, then sold out. */
+function availabilityOf(it: { is_available: boolean; is_sold_out: boolean }): Availability {
+  if (!it.is_available) return 'hidden'
+  return it.is_sold_out ? 'sold_out' : 'available'
+}
+
+const AVAILABILITY: Record<Availability, { label: string; tone: 'success' | 'warning' | 'neutral'; help: string; patch: { is_available: boolean; is_sold_out?: boolean } }> = {
+  available: { label: 'Available', tone: 'success', help: 'Shown on the menu and can be ordered.', patch: { is_available: true,  is_sold_out: false } },
+  sold_out:  { label: 'Sold out',  tone: 'warning', help: 'Shown on the menu, but can’t be ordered today.', patch: { is_available: true,  is_sold_out: true } },
+  hidden:    { label: 'Hidden',    tone: 'neutral', help: 'Not shown on the menu.', patch: { is_available: false } },
+}
+
+function AvailabilityBadge({ state, className }: { state: Availability; className?: string }) {
+  const a = AVAILABILITY[state]
+  return <Badge tone={a.tone} dot className={className}>{a.label}</Badge>
+}
+
+function DishThumb({ url }: { url: string | null }) {
+  return (
+    <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border-muted bg-surface-sunken text-text-tertiary">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" className="size-full object-cover" />
+      ) : (
+        <ImageIcon className="size-4" aria-hidden="true" />
+      )}
+    </span>
+  )
+}
 
 interface Category { id: string; name: string; sort_order: number; is_active: boolean }
 interface Item {
@@ -19,16 +66,21 @@ interface Item {
   sort_order:   number
 }
 
-export function MenuEditor({ initialCategories, initialItems }: {
+export function MenuEditor({ initialCategories, initialItems, aside }: {
   initialCategories: Category[]
   initialItems:      Item[]
+  /** Extra cards for the side column (e.g. the ordering QR) */
+  aside?:            React.ReactNode
 }) {
+  const confirm = useConfirm()
   const [cats, setCats]   = useState<Category[]>(initialCategories)
   const [items, setItems] = useState<Item[]>(initialItems)
   const [busy, setBusy]   = useState<string | null>(null)
   const [newCat, setNewCat] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const editing = editingId ? items.find(i => i.id === editingId) ?? null : null
 
   const searchTerms = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const categoryNames = new Map(cats.map(category => [category.id, category.name]))
@@ -37,8 +89,7 @@ export function MenuEditor({ initialCategories, initialItems }: {
       item.name,
       item.description,
       item.category_id ? categoryNames.get(item.category_id) : '',
-      item.is_sold_out ? 'sold out' : '',
-      item.is_available ? 'available' : 'unavailable',
+      AVAILABILITY[availabilityOf(item)].label,
     ].filter(Boolean).join(' ').toLowerCase()
     return searchTerms.every(term => haystack.includes(term))
   })
@@ -93,7 +144,13 @@ export function MenuEditor({ initialCategories, initialItems }: {
   }
 
   async function delCat(id: string) {
-    if (!confirm('Delete this category? Items keep their data but lose category.')) return
+    const cat = cats.find(c => c.id === id)
+    if (!(await confirm({
+      title: `Delete the ${cat?.name ?? ''} category?`,
+      description: 'Its items stay on the menu without a category.',
+      confirmLabel: 'Delete category',
+      tone: 'danger',
+    }))) return
     setBusy(`cat-${id}`); setError(null)
     try {
       const res = await fetch(`/api/menu/categories/${id}`, { method: 'DELETE' })
@@ -127,7 +184,13 @@ export function MenuEditor({ initialCategories, initialItems }: {
   }
 
   async function delItem(id: string) {
-    if (!confirm('Delete this item permanently?')) return
+    const item = items.find(i => i.id === id)
+    if (!(await confirm({
+      title: `Delete ${item?.name ?? 'this item'}?`,
+      description: 'It’s removed from the menu for good. To take it off the menu for now, set it to Hidden instead.',
+      confirmLabel: 'Delete item',
+      tone: 'danger',
+    }))) return
     setBusy(`item-${id}`); setError(null)
     try {
       const res = await fetch(`/api/menu/items/${id}`, { method: 'DELETE' })
@@ -145,124 +208,223 @@ export function MenuEditor({ initialCategories, initialItems }: {
     setItems(prev => [...prev, it])
   }
 
+  // Group the visible items under their category, in category order.
+  const groups: { id: string; name: string; items: Item[] }[] = [
+    ...cats.map(c => ({ id: c.id, name: c.name, items: visibleItems.filter(i => i.category_id === c.id) })),
+    { id: 'none', name: 'No category', items: visibleItems.filter(i => !i.category_id || !categoryNames.has(i.category_id)) },
+  ].filter(g => g.items.length > 0)
+
   return (
-    <div className="space-y-6">
-      {error && (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-danger/30 bg-red-50 px-3 py-2 text-xs text-red-800">
-          <span>{error}</span>
-          <button type="button" onClick={() => setError(null)} className="font-semibold">×</button>
-        </div>
-      )}
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        {error && (
+          <Alert tone="danger" action={<Button size="sm" variant="ghost" className="max-md:h-11" onClick={() => setError(null)}>Dismiss</Button>}>
+            {error}
+          </Alert>
+        )}
 
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <h3 className="text-sm font-semibold text-text-primary">Categories</h3>
-        <ul className="mt-3 space-y-2">
-          {cats.map(c => (
-            <li key={c.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-              <span className="text-sm">{c.name}</span>
-              <button type="button" onClick={() => delCat(c.id)} disabled={busy === `cat-${c.id}`} className="text-text-secondary hover:text-danger">
-                {busy === `cat-${c.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              </button>
-            </li>
-          ))}
-          {cats.length === 0 && (
-            <li className="rounded-lg border border-dashed border-border px-3 py-2 text-center text-xs text-text-tertiary">
-              No categories yet — add one below.
-            </li>
-          )}
-        </ul>
-        <div className="mt-3 flex items-center gap-2">
-          <input value={newCat} onChange={e => setNewCat(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCat() } }}
-            placeholder="New category name"
-            className="flex-1 rounded-lg border border-border px-3 py-2 text-sm" />
-          <button type="button" onClick={addCat} disabled={busy === 'add-cat' || !newCat.trim()}
-            className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-fg disabled:opacity-50">
-            {busy === 'add-cat' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
-          </button>
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-text-primary">Items</h3>
-            <p className="mt-0.5 text-xs text-text-secondary">Toggle Sold out / Available without leaving the page. Edit price + name inline. Use the new-item form to add.</p>
-          </div>
-          {items.length > 0 && (
-            <BulkActionBar bulk={bulk} resource="menu_items" itemNoun="item" />
-          )}
-        </div>
         <NewItemForm cats={cats} nextSortOrder={items.length} onCreated={appendItem} onError={setError} />
-        <label className="relative mt-3 block">
-          <span className="sr-only">Search menu items</span>
-          <Search className="text-text-tertiary pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search item, category, description, or availability"
-            className="border-border bg-surface text-text-primary placeholder:text-text-disabled focus:border-brand w-full rounded-lg border py-2.5 pl-9 pr-3 text-sm outline-none"
-          />
-        </label>
-        <ul className="mt-3 divide-y divide-border">
-          {visibleItems.map(it => (
-            <li key={it.id} className="relative flex flex-col gap-3 py-3 md:grid md:grid-cols-12 md:items-center">
-              {bulk.selectMode && (
-                <input
-                  type="checkbox"
-                  checked={bulk.isSelected(it.id)}
-                  onChange={() => bulk.toggle(it.id)}
-                  className="absolute left-0 top-4 z-10 h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                />
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full sm:max-w-sm">
+            <SearchInput
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onClear={() => setSearch('')}
+              placeholder="Search dishes"
+              aria-label="Search menu items"
+            />
+          </div>
+          {items.length > 0 && <BulkActionBar bulk={bulk} resource="menu_items" itemNoun="item" />}
+        </div>
+
+        {visibleItems.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<UtensilsCrossed />}
+              title={searchTerms.length > 0 ? 'No dishes match your search' : 'Your menu is empty'}
+              description={searchTerms.length > 0 ? 'Try another word.' : 'Add your first dish above. Residents can order once it’s marked available.'}
+              action={searchTerms.length > 0 ? <Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button> : undefined}
+            />
+          </Card>
+        ) : groups.map(group => (
+          <section key={group.id} aria-labelledby={`menu-group-${group.id}`} className="overflow-hidden rounded-lg border border-border bg-surface">
+            <h2 id={`menu-group-${group.id}`} className="flex items-center justify-between border-b border-border-muted bg-canvas px-4 py-2.5 text-[15px] font-semibold text-text-primary">
+              {group.name}
+              <span className="num text-[13px] font-normal text-text-tertiary">{group.items.length} {group.items.length === 1 ? 'dish' : 'dishes'}</span>
+            </h2>
+            <ul className="divide-y divide-border-muted">
+              {group.items.map(it => {
+                const state = availabilityOf(it)
+                return (
+                  <li key={it.id} className="flex items-center">
+                    {bulk.selectMode && (
+                      <Checkbox
+                        className="ml-4"
+                        checked={bulk.isSelected(it.id)}
+                        onCheckedChange={() => bulk.toggle(it.id)}
+                        aria-label={`Select ${it.name}`}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(it.id)}
+                      aria-label={`Edit ${it.name}`}
+                      className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-raised active:bg-surface-sunken focus-visible:outline-offset-[-2px]"
+                    >
+                      <DishThumb url={it.photo_url} />
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-[15px] font-medium text-text-primary sm:line-clamp-1">{it.name}</span>
+                        <span className="block truncate text-[13px] text-text-tertiary">
+                          <Money value={it.price_pesewas} className="font-medium text-text-secondary sm:hidden" />
+                          <span className="sm:hidden">{' · '}</span>
+                          {[it.description, it.publish_date ? `Only on ${formatDate(it.publish_date, 'dayMonth')}` : null].filter(Boolean).join(' · ') || 'Every day'}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-4">
+                        <Money value={it.price_pesewas} className="hidden text-sm font-medium text-text-primary sm:inline" />
+                        <AvailabilityBadge state={state} className="sm:w-24 sm:justify-center" />
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-[calc(var(--header-h)+1.5rem)] xl:self-start">
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Categories</CardTitle>
+            <CardDescription>Dishes are grouped by these on the order page.</CardDescription>
+          </CardHeader>
+          <CardContent flush>
+            <ul className="divide-y divide-border-muted border-y border-border-muted">
+              {cats.map(c => (
+                <li key={c.id} className="flex items-center justify-between gap-2 py-1 pl-4 pr-2">
+                  <span className="text-sm text-text-primary">{c.name}</span>
+                  <IconButton
+                    label={`Delete category ${c.name}`}
+                    icon={<Trash2 />}
+                    size="sm"
+                    className="text-text-tertiary hover:text-danger max-md:size-11"
+                    loading={busy === `cat-${c.id}`}
+                    onClick={() => delCat(c.id)}
+                  />
+                </li>
+              ))}
+              {cats.length === 0 && (
+                <li className="px-4 py-4 text-sm text-text-tertiary">No categories yet.</li>
               )}
-              <div className={`md:col-span-2 ${bulk.selectMode ? 'pl-6' : ''}`}><PhotoUpload itemId={it.id} currentUrl={it.photo_url} onUploaded={url => setItems(prev => prev.map(i => i.id === it.id ? { ...i, photo_url: url } : i))} /></div>
-              <div className="md:col-span-4">
-                <input defaultValue={it.name} onBlur={e => e.target.value !== it.name && patchItem(it.id, { name: e.target.value })}
-                  className="w-full rounded border border-border px-2 py-1 text-sm font-medium" />
-                <select value={it.category_id ?? ''} onChange={e => patchItem(it.id, { category_id: e.target.value || null })}
-                  className="mt-1 w-full rounded border border-border px-2 py-1 text-xs">
-                  <option value="">— No category —</option>
-                  {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-              <div className="md:col-span-2">
-                <input type="number" defaultValue={(it.price_pesewas / 100).toFixed(2)}
-                  onBlur={e => {
-                    const cents = Math.round(parseFloat(e.target.value || '0') * 100)
-                    if (cents > 0 && cents !== it.price_pesewas) patchItem(it.id, { price_pesewas: cents })
-                  }}
-                  className="w-full rounded border border-border px-2 py-1 text-sm" />
-                <p className="mt-0.5 text-[10px] text-text-tertiary">GHS</p>
-              </div>
-              <div className="md:col-span-3 space-y-1 text-xs">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={it.is_available} onChange={e => patchItem(it.id, { is_available: e.target.checked })} />
-                  Available
-                </label>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={it.is_sold_out} onChange={e => patchItem(it.id, { is_sold_out: e.target.checked })} />
-                  Sold out
-                </label>
-                <input type="date" value={it.publish_date ?? ''}
-                  onChange={e => patchItem(it.id, { publish_date: e.target.value || null })}
-                  className="w-full rounded border border-border px-2 py-0.5 text-[11px]" />
-              </div>
-              <div className="md:col-span-1 text-right">
-                <button type="button" onClick={() => delItem(it.id)} disabled={busy === `item-${it.id}`}
-                  className="text-text-secondary hover:text-danger">
-                  {busy === `item-${it.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                </button>
-              </div>
-            </li>
-          ))}
-          {visibleItems.length === 0 && (
-            <li className="py-10 text-center text-sm text-text-tertiary">
-              {searchTerms.length > 0 ? 'No menu items match your search.' : 'No menu items yet.'}
-            </li>
-          )}
-        </ul>
-      </section>
+            </ul>
+            <form
+              className="flex items-center gap-2 p-4"
+              onSubmit={e => { e.preventDefault(); addCat() }}
+            >
+              <Input aria-label="New category name" value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="e.g. Snacks" />
+              <Button type="submit" variant="secondary" leadingIcon={<Plus />} loading={busy === 'add-cat'} disabled={!newCat.trim()}>Add</Button>
+            </form>
+          </CardContent>
+        </Card>
+        {aside}
+      </aside>
+
+      <Sheet open={!!editing} onOpenChange={(open) => { if (!open) setEditingId(null) }}>
+        {editing && (
+          <SheetContent side="responsive" title="Edit dish" description="Changes save as you go." bare>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+              {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
+              <DishEditor
+                key={editing.id}
+                item={editing}
+                cats={cats}
+                onPatch={(body) => patchItem(editing.id, body)}
+                onPhoto={(url) => setItems(prev => prev.map(i => i.id === editing.id ? { ...i, photo_url: url } : i))}
+              />
+            </div>
+            <SheetFooter className="sm:justify-between">
+              <Button
+                variant="danger-ghost"
+                leadingIcon={<Trash2 />}
+                loading={busy === `item-${editing.id}`}
+                onClick={() => delItem(editing.id)}
+              >
+                Delete dish
+              </Button>
+              <Button onClick={() => setEditingId(null)}>Done</Button>
+            </SheetFooter>
+          </SheetContent>
+        )}
+      </Sheet>
+    </div>
+  )
+}
+
+function DishEditor({ item, cats, onPatch, onPhoto }: {
+  item:    Item
+  cats:    Category[]
+  onPatch: (body: Partial<Item>) => void
+  onPhoto: (url: string) => void
+}) {
+  const state = availabilityOf(item)
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center gap-4">
+        <PhotoUpload itemId={item.id} itemName={item.name} currentUrl={item.photo_url} onUploaded={onPhoto} />
+        <p className="text-[13px] text-text-secondary">A clear photo helps residents choose. Square images work best.</p>
+      </div>
+
+      <Field label="Name">
+        <Input
+          defaultValue={item.name}
+          onBlur={e => { const v = e.target.value.trim(); if (v && v !== item.name) onPatch({ name: v }) }}
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Price">
+          <MoneyInput
+            defaultValue={(item.price_pesewas / 100).toFixed(2)}
+            onBlur={e => {
+              const cents = Math.round(parseFloat(e.target.value || '0') * 100)
+              if (cents > 0 && cents !== item.price_pesewas) onPatch({ price_pesewas: cents })
+            }}
+          />
+        </Field>
+        <Field label="Category">
+          <NativeSelect
+            value={item.category_id ?? ''}
+            onChange={e => onPatch({ category_id: e.target.value || null })}
+          >
+            <option value="">No category</option>
+            {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </NativeSelect>
+        </Field>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span id={`avail-${item.id}`} className="text-sm font-medium text-text-primary">Availability</span>
+        <SegmentedControl
+          aria-label="Availability"
+          className="w-full [&>button]:flex-1"
+          value={state}
+          onValueChange={v => { if (v !== state) onPatch(AVAILABILITY[v as Availability].patch) }}
+          options={(Object.keys(AVAILABILITY) as Availability[]).map(k => ({ value: k, label: AVAILABILITY[k].label }))}
+        />
+        <p className="text-[13px] text-text-tertiary">{AVAILABILITY[state].help}</p>
+      </div>
+
+      <Field label="Only on this day" optional help="Leave empty to offer it every day.">
+        <DatePicker
+          placeholder="Every day"
+          clearable
+          value={item.publish_date ?? ''}
+          onValueChange={v => onPatch({ publish_date: v || null })}
+        />
+      </Field>
     </div>
   )
 }
@@ -334,16 +496,26 @@ function NewItemForm({ cats, nextSortOrder, onCreated, onError }: {
   }
 
   return (
-    <form onSubmit={submit} className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-dashed border-border p-3 md:grid-cols-12">
-      <input className="col-span-2 rounded border border-border px-2 py-1.5 text-sm md:col-span-5" placeholder="Item name" value={name} onChange={e => setName(e.target.value)} />
-      <input type="number" step="0.01" className="col-span-1 rounded border border-border px-2 py-1.5 text-sm md:col-span-2" placeholder="GHS" value={price} onChange={e => setPrice(e.target.value)} />
-      <select className="col-span-1 rounded border border-border px-2 py-1.5 text-sm md:col-span-3" value={cat} onChange={e => setCat(e.target.value)}>
-        <option value="">— Category —</option>
-        {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-      <button type="submit" disabled={busy || !name.trim() || !price.trim()} className="col-span-2 rounded bg-brand px-3 py-1.5 text-sm font-semibold text-brand-fg disabled:opacity-50 md:col-span-2">
-        {busy ? '…' : 'Add item'}
-      </button>
-    </form>
+    <Card>
+      <form onSubmit={submit} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+        <Field label="New dish" className="sm:flex-1">
+          <Input placeholder="e.g. Jollof rice with chicken" value={name} onChange={e => setName(e.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:items-end">
+          <Field label="Price" className="sm:w-32">
+            <MoneyInput value={price} onChange={e => setPrice(e.target.value)} />
+          </Field>
+          <Field label="Category" className="sm:w-44">
+            <NativeSelect value={cat} onChange={e => setCat(e.target.value)}>
+              <option value="">No category</option>
+              {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </NativeSelect>
+          </Field>
+        </div>
+        <Button type="submit" leadingIcon={<Plus />} loading={busy} disabled={!name.trim() || !price.trim()}>
+          Add dish
+        </Button>
+      </form>
+    </Card>
   )
 }

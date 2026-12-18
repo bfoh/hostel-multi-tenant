@@ -1,13 +1,18 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { CheckCircle2, AlertTriangle } from 'lucide-react'
 
 import { getTrialBalance } from '@/lib/data/accounting'
-import { formatGHS } from '@/lib/utils'
+import { formatDateRange, formatMoney } from '@/lib/format'
 import { PeriodPicker } from '@/components/accounting/period-picker'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
+import {
+  Statement, StatementSection, StatementLine, StatementSubtotal, StatementEmpty,
+} from '@/components/accounting/statement'
+import { PageHeader } from '@/components/ui/page-header'
+import { Alert } from '@/components/ui/feedback'
+import { Card } from '@/components/ui/card'
 
-export const metadata: Metadata = { title: 'Trial Balance' }
+export const metadata: Metadata = { title: 'Trial balance' }
 
 const TYPE_ORDER = ['asset', 'liability', 'equity', 'revenue', 'expense'] as const
 const TYPE_LABELS: Record<string, string> = {
@@ -57,70 +62,81 @@ export default async function TrialBalancePage({
     (l.total_credit / 100).toFixed(2),
   ])
 
+  const SPAN = 3
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-text-primary">Trial Balance</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Debits and credits per account for the selected period
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PeriodPicker from={dateFrom} to={dateTo} />
+    <div className="flex flex-col gap-6">
+      <PageHeader className="mb-0"
+        title="Trial balance"
+        description={<>Debits and credits for each account, {formatDateRange(dateFrom, dateTo)}</>}
+        actions={
           <ExportCsvButton
             filename={`trial-balance-${dateFrom}-to-${dateTo}`}
             headers={['Code', 'Account', 'Type', 'Debit (GHS)', 'Credit (GHS)']}
             rows={csvRows}
           />
-        </div>
-      </div>
+        }
+        toolbar={<PeriodPicker from={dateFrom} to={dateTo} />}
+      />
 
-      <div
-        className={`rounded-xl border px-4 py-3 flex items-center gap-2 text-sm ${
-          balanced
-            ? 'border-success/30 bg-success/5 text-success'
-            : 'border-danger/30 bg-danger/5 text-danger'
-        }`}
-      >
-        {balanced
-          ? <CheckCircle2 className="h-4 w-4" />
-          : <AlertTriangle className="h-4 w-4" />}
-        <span className="font-medium">
-          {balanced
-            ? 'In balance — debits equal credits'
-            : `Out of balance by ${formatGHS(Math.abs(totalDebits - totalCredits))}`}
-        </span>
-      </div>
+      {balanced ? (
+        <Alert tone="success" title="In balance">Total debits equal total credits.</Alert>
+      ) : (
+        <Alert tone="danger" title={`Out of balance by ${formatMoney(Math.abs(totalDebits - totalCredits))}`}>
+          Check for journal entries that were not posted in full.
+        </Alert>
+      )}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-        <table className="w-full min-w-[700px]">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary w-20">Code</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Account</th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-text-tertiary w-36">Debit</th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-text-tertiary w-36">Credit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {grouped.map((group) => (
-              <GroupBlock key={group.type} label={group.label} lines={group.lines} />
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-border bg-surface-raised">
-              <td colSpan={2} className="px-4 py-3 text-sm font-semibold text-text-primary">Totals</td>
-              <td className="px-4 py-3 text-right text-sm font-semibold currency-amount text-text-primary">
-                {formatGHS(totalDebits)}
-              </td>
-              <td className="px-4 py-3 text-right text-sm font-semibold currency-amount text-text-secondary">
-                {formatGHS(totalCredits)}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+      <Card className="hidden overflow-hidden md:block">
+        <Statement caption="Trial balance" columns={['Debit', 'Credit']}>
+          {grouped.length === 0 && <StatementEmpty span={SPAN}>No postings in this period.</StatementEmpty>}
+          {grouped.map((group) => (
+            <GroupBlock key={group.type} label={group.label} lines={group.lines} span={SPAN} />
+          ))}
+          <StatementSubtotal label="Totals" values={[totalDebits, totalCredits]} />
+        </Statement>
+      </Card>
+
+      {/* Phone: stacked rows like the journal, totals at the end */}
+      <Card className="overflow-hidden md:hidden">
+        {grouped.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-text-tertiary">No postings in this period.</p>
+        ) : (
+          grouped.map((group) => (
+            <section key={group.type} aria-label={group.label}>
+              <h2 className="border-b border-border-muted bg-surface-raised px-4 py-2 text-[13px] font-semibold text-text-primary">
+                {group.label}
+              </h2>
+              <ul role="list" className="divide-y divide-border-muted">
+                {group.lines.map((line) => (
+                  <li key={line.account_id}>
+                    <Link
+                      href={`/accounting/journal?account=${line.account_id}`}
+                      className="block px-4 py-3 transition-colors duration-fast active:bg-surface-raised"
+                    >
+                      <span className="block text-sm font-medium text-text-primary [overflow-wrap:anywhere]">
+                        <span className="num mr-2 text-xs font-normal text-text-tertiary">{line.code}</span>
+                        {line.name}
+                      </span>
+                      <span className="num mt-1 block text-[13px] text-text-secondary">
+                        Debit {line.total_debit > 0 ? formatMoney(line.total_debit) : '—'}
+                        <span className="text-text-tertiary"> · </span>
+                        Credit {line.total_credit > 0 ? formatMoney(line.total_credit) : '—'}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border bg-surface-raised px-4 py-3 text-sm">
+          <dt className="font-medium text-text-primary">Total debits</dt>
+          <dd className="num text-right font-semibold text-text-primary">{formatMoney(totalDebits)}</dd>
+          <dt className="font-medium text-text-primary">Total credits</dt>
+          <dd className="num text-right font-semibold text-text-primary">{formatMoney(totalCredits)}</dd>
+        </dl>
+      </Card>
     </div>
   )
 }
@@ -128,35 +144,23 @@ export default async function TrialBalancePage({
 function GroupBlock({
   label,
   lines,
+  span,
 }: {
   label: string
   lines: Awaited<ReturnType<typeof getTrialBalance>>
+  span: number
 }) {
   return (
     <>
-      <tr className="bg-surface-raised">
-        <td colSpan={4} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-text-tertiary">
-          {label}
-        </td>
-      </tr>
+      <StatementSection title={label} span={span} />
       {lines.map((line) => (
-        <tr key={line.account_id} className="border-t border-border/40 hover:bg-surface-raised/50 transition-colors">
-          <td className="px-4 py-2.5 font-mono text-xs text-text-tertiary">{line.code}</td>
-          <td className="px-4 py-2.5 text-sm">
-            <Link
-              href={`/accounting/journal?account=${line.account_id}`}
-              className="text-text-primary hover:text-brand transition-colors"
-            >
-              {line.name}
-            </Link>
-          </td>
-          <td className="px-4 py-2.5 text-right text-sm currency-amount text-text-primary">
-            {line.total_debit > 0 ? formatGHS(line.total_debit) : '—'}
-          </td>
-          <td className="px-4 py-2.5 text-right text-sm currency-amount text-text-secondary">
-            {line.total_credit > 0 ? formatGHS(line.total_credit) : '—'}
-          </td>
-        </tr>
+        <StatementLine
+          key={line.account_id}
+          code={line.code}
+          name={line.name}
+          href={`/accounting/journal?account=${line.account_id}`}
+          values={[line.total_debit > 0 ? line.total_debit : null, line.total_credit > 0 ? line.total_credit : null]}
+        />
       ))}
     </>
   )

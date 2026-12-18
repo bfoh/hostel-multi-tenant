@@ -45,7 +45,7 @@ export function MarketplaceFooter() {
       <div className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-14">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div className="col-span-2 md:col-span-1">
-            <Link href="/" aria-label="Beddilo home" className="bd-focus -m-1 inline-block rounded-md p-1 text-bd-plum">
+            <Link href="/" aria-label="Beddilo home" className="bd-focus -mx-1 inline-flex min-h-[44px] items-center rounded-md px-1 text-bd-plum">
               <BeddiloWordmark className="h-7 w-auto" title="" />
             </Link>
             <BeddiloPronunciation className="mt-1" />
@@ -56,15 +56,15 @@ export function MarketplaceFooter() {
           {COLUMNS.map((col) => (
             <div key={col.heading}>
               <h2 className="text-[14px] font-semibold text-bd-ink">{col.heading}</h2>
-              <ul className="mt-3 space-y-2.5 text-[14px]">
+              <ul className="mt-1 text-[14px] sm:mt-3 sm:space-y-2.5">
                 {col.links.map((l) => (
                   <li key={l.label} className={l.href.endsWith('#pricing') ? 'hide-in-app' : undefined}>
                     {l.href.startsWith('mailto:') ? (
-                      <a href={l.href} className="bd-focus rounded-sm text-bd-slate transition-colors hover:text-bd-ink hover:underline">
+                      <a href={l.href} className="bd-focus block rounded-sm py-3 sm:inline sm:py-0 text-bd-slate transition-colors hover:text-bd-ink hover:underline">
                         {l.label}
                       </a>
                     ) : (
-                      <Link href={l.href} className="bd-focus rounded-sm text-bd-slate transition-colors hover:text-bd-ink hover:underline">
+                      <Link href={l.href} className="bd-focus block rounded-sm py-3 sm:inline sm:py-0 text-bd-slate transition-colors hover:text-bd-ink hover:underline">
                         {l.label}
                       </Link>
                     )}
@@ -77,10 +77,10 @@ export function MarketplaceFooter() {
 
         <div className="mt-10 flex flex-col gap-3 border-t border-bd-ink/10 pt-6 text-[13px] text-bd-slate sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Beddilo</p>
-          <div className="flex gap-6">
-            <Link href="/privacy" className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Privacy</Link>
-            <Link href="/terms" className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Terms</Link>
-            <a href={`mailto:${CONTACT_EMAIL.support}`} className="bd-focus rounded-sm hover:text-bd-ink hover:underline">Support</a>
+          <div className="flex gap-6 max-sm:-my-3">
+            <Link href="/privacy" className="bd-focus inline-block rounded-sm py-3 sm:py-0 hover:text-bd-ink hover:underline">Privacy</Link>
+            <Link href="/terms" className="bd-focus inline-block rounded-sm py-3 sm:py-0 hover:text-bd-ink hover:underline">Terms</Link>
+            <a href={`mailto:${CONTACT_EMAIL.support}`} className="bd-focus inline-block rounded-sm py-3 sm:py-0 hover:text-bd-ink hover:underline">Support</a>
           </div>
         </div>
       </div>

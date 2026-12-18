@@ -1,14 +1,25 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft, Mail, Phone, Building2, Calendar, CreditCard } from 'lucide-react'
+import { CalendarDays, Pencil, Plane } from 'lucide-react'
 
 import { getStaffById } from '@/lib/data/staff'
-import { formatGHS, formatDate, initials } from '@/lib/utils'
+import { formatDate, formatDateRange, formatTime } from '@/lib/format'
 import { computeMonthlyPayroll } from '@/lib/payroll/ghana-tax'
 import { InviteStaffButton } from '@/components/staff/invite-staff-button'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
+import { StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { DescriptionList, type DescriptionItem } from '@/components/ui/description-list'
+import { LinkTabs } from '@/components/ui/tabs'
+import { TableCard, Table, THead, TBody, TR, TH, TD } from '@/components/ui/table'
+import { EmptyState, Alert } from '@/components/ui/feedback'
+import { employmentLabel, humanize, roleLine } from '@/components/staff/format'
 
-export const metadata: Metadata = { title: 'Staff Profile' }
+export const metadata: Metadata = { title: 'Staff profile' }
 
 export default async function StaffProfilePage({
   params,
@@ -29,288 +40,266 @@ export default async function StaffProfilePage({
     staff.is_ssnit_exempt ?? false,
   )
 
+  const fullName = [staff.first_name, staff.other_names, staff.last_name].filter(Boolean).join(' ')
+  const hasAccount = !!(staff as any).user_id
+  const role = roleLine(staff.job_title, staff.department)
+
   const TABS = [
     { id: 'profile',    label: 'Profile' },
     { id: 'attendance', label: 'Attendance' },
     { id: 'leave',      label: 'Leave' },
-    { id: 'payroll',    label: 'Payroll' },
+    { id: 'payroll',    label: 'Pay' },
   ]
 
+  type Field = { label: string; value: React.ReactNode | null | undefined }
+  const sections: { title: string; fields: Field[] }[] = [
+    {
+      title: 'Contact',
+      fields: [
+        { label: 'Email', value: staff.email },
+        { label: 'Phone', value: staff.phone },
+        { label: 'Address', value: [staff.address, staff.city, staff.region].filter(Boolean).join(', ') || null },
+      ],
+    },
+    {
+      title: 'Employment',
+      fields: [
+        { label: 'Job title', value: staff.job_title },
+        { label: 'Department', value: humanize(staff.department) || null },
+        { label: 'Type', value: staff.employment_type ? employmentLabel(staff.employment_type) : null },
+        { label: 'Start date', value: staff.start_date ? formatDate(staff.start_date) : null },
+        { label: 'Employee ID', value: staff.employee_id },
+        { label: 'Basic salary', value: staff.basic_salary ? <><Money value={staff.basic_salary} /> a month</> : null },
+      ],
+    },
+    {
+      title: 'Personal',
+      fields: [
+        { label: 'Gender', value: humanize(staff.gender) || null },
+        { label: 'Date of birth', value: staff.date_of_birth ? formatDate(staff.date_of_birth) : null },
+        { label: 'Ghana Card', value: staff.ghana_card_number },
+        { label: 'TIN', value: staff.tin_number },
+        { label: 'SSNIT number', value: staff.ssnit_number },
+      ],
+    },
+    {
+      title: 'How they’re paid',
+      fields: [
+        { label: 'Bank', value: staff.bank_name },
+        { label: 'Account number', value: staff.bank_account_number },
+        { label: 'Account name', value: staff.bank_account_name },
+        { label: 'MoMo number', value: staff.momo_number },
+        { label: 'MoMo network', value: staff.momo_network ? staff.momo_network.toUpperCase() : null },
+      ],
+    },
+    {
+      title: 'Emergency contact',
+      fields: [
+        { label: 'Name', value: staff.emergency_name },
+        { label: 'Phone', value: staff.emergency_phone },
+        { label: 'Relationship', value: humanize(staff.emergency_relation) || null },
+      ],
+    },
+  ]
+  const filled = (f: Field) => f.value !== null && f.value !== undefined && f.value !== ''
+  const missing = sections.flatMap((sec) => sec.fields.filter((f) => !filled(f)).map((f) => (sec.title === 'Emergency contact' ? `emergency ${f.label.toLowerCase()}` : f.label)))
+
+  const attendance = (Array.isArray(staff.attendance_records) ? [...staff.attendance_records] : [])
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const leave = (Array.isArray(staff.leave_requests) ? [...staff.leave_requests] : [])
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+
   return (
-    <div className="space-y-6">
-      {/* ── Breadcrumb ───────────────────────────────────────────── */}
-      <div className="flex items-center gap-3">
-        <Link href="/staff" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Staff
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm text-text-primary">{staff.first_name} {staff.last_name}</span>
-      </div>
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Staff', href: '/staff' }, { label: fullName }]}
+        title={
+          <span className="flex items-center gap-3">
+            <Avatar name={fullName} src={staff.photo_url ?? undefined} size="lg" />
+            <span className="min-w-0">{fullName}</span>
+          </span>
+        }
+        meta={<StatusBadge status={staff.is_active ? 'active' : 'inactive'} />}
+        description={[role || 'Staff member', staff.start_date ? `joined ${formatDate(staff.start_date)}` : null, hasAccount ? 'has portal access' : null].filter(Boolean).join(' · ')}
+        actions={
+          <>
+            <InviteStaffButton staffId={id} hasEmail={!!staff.email} hasAccount={hasAccount} />
+            <Button asChild leadingIcon={<Pencil />}>
+              <Link href={`/staff/${id}/edit`}>Edit</Link>
+            </Button>
+          </>
+        }
+        toolbar={
+          <LinkTabs
+            aria-label="Profile sections"
+            active={`/staff/${id}?tab=${tab}`}
+            items={TABS.map((t) => ({
+              href: `/staff/${id}?tab=${t.id}`,
+              label: t.label,
+              count: t.id === 'leave' ? leave.filter((l) => l.status === 'pending').length || undefined : undefined,
+            }))}
+          />
+        }
+      />
 
-      {/* ── Hero card ────────────────────────────────────────────── */}
-      <div className="rounded-xl border border-border bg-surface p-6">
-        <div className="flex items-start gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-xl font-bold text-brand">
-            {staff.photo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={staff.photo_url} alt="" className="h-16 w-16 rounded-full object-cover" />
-            ) : (
-              initials(`${staff.first_name} ${staff.last_name}`)
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h1 className="text-xl font-bold text-text-primary">
-                  {staff.first_name} {staff.other_names ? `${staff.other_names} ` : ''}{staff.last_name}
-                </h1>
-                <p className="text-sm text-text-secondary">
-                  {staff.job_title ?? 'Staff member'}
-                  {staff.department ? ` · ${staff.department}` : ''}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${staff.is_active ? 'bg-success-subtle text-success border-success/20' : 'bg-surface-sunken text-text-secondary border-border'}`}>
-                  {staff.is_active ? 'Active' : 'Inactive'}
-                </span>
-                <InviteStaffButton
-                  staffId={id}
-                  hasEmail={!!staff.email}
-                  hasAccount={!!(staff as any).user_id}
-                />
-                <Link href={`/staff/${id}/edit`} className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors">
-                  Edit
-                </Link>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-4 text-sm text-text-secondary">
-              {staff.email && (
-                <span className="flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5" />
-                  {staff.email}
-                </span>
-              )}
-              {staff.phone && (
-                <span className="flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5" />
-                  {staff.phone}
-                </span>
-              )}
-              {staff.start_date && (
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  Joined {formatDate(staff.start_date)}
-                </span>
-              )}
-              {staff.employee_id && (
-                <span className="flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5" />
-                  {staff.employee_id}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Tabs ─────────────────────────────────────────────────── */}
-      <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1">
-        {TABS.map(t => (
-          <Link
-            key={t.id}
-            href={`/staff/${id}?tab=${t.id}`}
-            className={`flex-1 min-w-[92px] rounded-md px-3 py-1.5 text-center text-sm font-medium transition-colors ${
-              tab === t.id
-                ? 'bg-brand text-brand-fg shadow-sm'
-                : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
-
-      {/* ── Tab: Profile ─────────────────────────────────────────── */}
       {tab === 'profile' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Section title="Personal details">
-            <Row label="Full name" value={`${staff.first_name} ${staff.other_names ?? ''} ${staff.last_name}`.trim()} />
-            <Row label="Gender" value={staff.gender?.replace('_', ' ') ?? '—'} />
-            <Row label="Date of birth" value={staff.date_of_birth ? formatDate(staff.date_of_birth) : '—'} />
-            <Row label="Ghana Card" value={staff.ghana_card_number ?? '—'} />
-            <Row label="TIN" value={staff.tin_number ?? '—'} />
-            <Row label="SSNIT" value={staff.ssnit_number ?? '—'} />
-          </Section>
-
-          <Section title="Employment">
-            <Row label="Employment type" value={(staff.employment_type ?? '').replace('_', ' ')} />
-            <Row label="Job title" value={staff.job_title ?? '—'} />
-            <Row label="Department" value={staff.department ?? '—'} />
-            <Row label="Start date" value={staff.start_date ? formatDate(staff.start_date) : '—'} />
-            <Row label="Employee ID" value={staff.employee_id ?? '—'} />
-            <Row label="Basic salary" value={staff.basic_salary ? formatGHS(staff.basic_salary) + '/mo' : '—'} />
-          </Section>
-
-          <Section title="Bank & MoMo">
-            <Row label="Bank name" value={staff.bank_name ?? '—'} />
-            <Row label="Account number" value={staff.bank_account_number ?? '—'} />
-            <Row label="Account name" value={staff.bank_account_name ?? '—'} />
-            <Row label="MoMo number" value={staff.momo_number ?? '—'} />
-            <Row label="Network" value={staff.momo_network?.toUpperCase() ?? '—'} />
-          </Section>
-
-          <Section title="Emergency contact">
-            <Row label="Name" value={staff.emergency_name ?? '—'} />
-            <Row label="Phone" value={staff.emergency_phone ?? '—'} />
-            <Row label="Relationship" value={staff.emergency_relation ?? '—'} />
-            <Row label="Address" value={[staff.address, staff.city, staff.region].filter(Boolean).join(', ') || '—'} />
-          </Section>
+        <div className="flex flex-col gap-4">
+          {missing.length > 0 && (
+            <Alert
+              tone="neutral"
+              title={`${missing.length} detail${missing.length === 1 ? '' : 's'} missing`}
+              action={<Button asChild variant="secondary" size="sm"><Link href={`/staff/${id}/edit`}>Complete profile</Link></Button>}
+            >
+              {missing.slice(0, 6).join(', ')}{missing.length > 6 ? ` and ${missing.length - 6} more` : ''}. Payroll and payslips need the tax, SSNIT and payment details.
+            </Alert>
+          )}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {sections.map((sec) => {
+              const items: DescriptionItem[] = sec.fields.filter(filled).map((f) => ({ label: f.label, value: f.value }))
+              return (
+                <Card key={sec.title}>
+                  <CardHeader><CardTitle as="h2">{sec.title}</CardTitle></CardHeader>
+                  <CardContent>
+                    {items.length > 0 ? (
+                      <DescriptionList items={items} />
+                    ) : (
+                      <p className="text-sm text-text-tertiary">Nothing added yet.</p>
+                    )}
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
         </div>
       )}
 
-      {/* ── Tab: Attendance ──────────────────────────────────────── */}
       {tab === 'attendance' && (
-        <div className="overflow-hidden rounded-xl border border-border bg-surface">
-          {(!staff.attendance_records || staff.attendance_records.length === 0) ? (
-            <div className="py-12 text-center text-sm text-text-secondary">No attendance records yet.</div>
+        <TableCard>
+          {attendance.length === 0 ? (
+            <EmptyState icon={<CalendarDays />} title="No attendance yet" description={`Clock-ins for ${staff.first_name} appear here.`} />
           ) : (
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Date</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Clock in</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Clock out</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Hours</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {(Array.isArray(staff.attendance_records) ? staff.attendance_records : [])
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map(rec => {
-                    const hours = rec.clock_in && rec.clock_out
-                      ? ((new Date(rec.clock_out).getTime() - new Date(rec.clock_in).getTime()) / 3600000).toFixed(1)
-                      : null
-                    return (
-                      <tr key={rec.id} className="hover:bg-surface-raised transition-colors">
-                        <td className="px-4 py-3 text-sm font-medium text-text-primary">{formatDate(rec.date)}</td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {rec.clock_in ? new Date(rec.clock_in).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' }) : '—'}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {rec.clock_out ? new Date(rec.clock_out).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' }) : (
-                            <span className="inline-flex items-center gap-1 text-success text-xs">
-                              <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
-                              On duty
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">{hours ? `${hours}h` : '—'}</td>
-                      </tr>
-                    )
-                  })}
-              </tbody>
-            </table>
+            <>
+              <div className="hidden md:block">
+                <Table caption="Attendance">
+                  <THead>
+                    <TR><TH>Date</TH><TH>Clock in</TH><TH>Clock out</TH><TH align="right">Hours</TH></TR>
+                  </THead>
+                  <TBody>
+                    {attendance.map((rec) => {
+                      const hours = rec.clock_in && rec.clock_out
+                        ? ((new Date(rec.clock_out).getTime() - new Date(rec.clock_in).getTime()) / 3600000).toFixed(1)
+                        : null
+                      return (
+                        <TR key={rec.id}>
+                          <TD className="font-medium">{formatDate(rec.date, 'weekday')}</TD>
+                          <TD muted>{rec.clock_in ? formatTime(rec.clock_in) : '—'}</TD>
+                          <TD muted>{rec.clock_out ? formatTime(rec.clock_out) : <StatusBadge status="active" label="On duty" />}</TD>
+                          <TD align="right">{hours ? `${hours} h` : '—'}</TD>
+                        </TR>
+                      )
+                    })}
+                  </TBody>
+                </Table>
+              </div>
+              <ul role="list" className="divide-y divide-border-muted md:hidden">
+                {attendance.map((rec) => (
+                  <li key={rec.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="text-[15px] font-medium text-text-primary">{formatDate(rec.date, 'weekday')}</p>
+                      <p className="text-[13px] text-text-tertiary">
+                        {rec.clock_in ? formatTime(rec.clock_in) : '—'} to {rec.clock_out ? formatTime(rec.clock_out) : 'now'}
+                      </p>
+                    </div>
+                    {!rec.clock_out && <StatusBadge status="active" label="On duty" size="sm" />}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
-        </div>
+        </TableCard>
       )}
 
-      {/* ── Tab: Leave ───────────────────────────────────────────── */}
       {tab === 'leave' && (
-        <div className="overflow-hidden rounded-xl border border-border bg-surface">
-          {(!staff.leave_requests || staff.leave_requests.length === 0) ? (
-            <div className="py-12 text-center text-sm text-text-secondary">No leave requests yet.</div>
+        <TableCard>
+          {leave.length === 0 ? (
+            <EmptyState icon={<Plane />} title="No leave requests" description={`Leave ${staff.first_name} asks for appears here.`} />
           ) : (
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Type</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Period</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Days</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-text-tertiary">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {(Array.isArray(staff.leave_requests) ? staff.leave_requests : [])
-                  .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                  .map(lr => (
-                    <tr key={lr.id} className="hover:bg-surface-raised transition-colors">
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary capitalize">
-                        {lr.leave_type.replace('_', ' ')}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDate(lr.start_date)} – {formatDate(lr.end_date)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{lr.days ?? '—'}</td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${LEAVE_STATUS_STYLES[lr.status] ?? 'bg-surface-sunken text-text-secondary border-border'}`}>
-                          {lr.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+            <>
+              <div className="hidden md:block">
+                <Table caption="Leave requests">
+                  <THead>
+                    <TR><TH>Type</TH><TH>Dates</TH><TH align="right">Days</TH><TH>Status</TH></TR>
+                  </THead>
+                  <TBody>
+                    {leave.map((lr) => (
+                      <TR key={lr.id}>
+                        <TD className="font-medium">{humanize(lr.leave_type)}</TD>
+                        <TD muted>{formatDateRange(lr.start_date, lr.end_date)}</TD>
+                        <TD align="right">{lr.days ?? '—'}</TD>
+                        <TD><StatusBadge status={lr.status} /></TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
+              <ul role="list" className="divide-y divide-border-muted md:hidden">
+                {leave.map((lr) => (
+                  <li key={lr.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-medium text-text-primary">{humanize(lr.leave_type)}</p>
+                      <p className="text-[13px] text-text-tertiary">{formatDateRange(lr.start_date, lr.end_date)}{lr.days ? ` · ${lr.days} days` : ''}</p>
+                    </div>
+                    <StatusBadge status={lr.status} size="sm" />
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
-        </div>
+        </TableCard>
       )}
 
-      {/* ── Tab: Payroll ─────────────────────────────────────────── */}
       {tab === 'payroll' && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <PayrollCard label="Basic salary" value={formatGHS(payroll.basicSalary)} note="per month" />
-          <PayrollCard label="SSNIT (employee 5.5%)" value={formatGHS(payroll.ssnitEmployee)} note="deducted from gross" highlight="danger" />
-          <PayrollCard label="SSNIT (employer 13%)" value={formatGHS(payroll.ssnitEmployer)} note="employer contribution" />
-          <PayrollCard label="Taxable income" value={formatGHS(payroll.taxableIncome)} note="gross − SSNIT" />
-          <PayrollCard label="PAYE tax" value={formatGHS(payroll.payeTax)} note="Ghana GRA 2024 bands" highlight="danger" />
-          <PayrollCard label="Net salary" value={formatGHS(payroll.netSalary)} note="take-home pay" highlight="success" />
-          {staff.is_ssnit_exempt && (
-            <div className="col-span-full rounded-md bg-warning-subtle border border-warning/20 px-3 py-2 text-sm text-warning-fg">
-              This employee is marked SSNIT exempt — SSNIT deductions are not applied.
-            </div>
-          )}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <Card>
+            <CardHeader><CardTitle as="h2">Monthly pay, estimated</CardTitle></CardHeader>
+            <CardContent>
+              {staff.basic_salary ? (
+                <dl className="text-sm">
+                  <PayRow label="Basic salary" value={<Money value={payroll.basicSalary} />} />
+                  <PayRow label="Employee SSNIT (5.5%)" value={<Money value={-payroll.ssnitEmployee} />} />
+                  <PayRow label="Taxable income" value={<Money value={payroll.taxableIncome} />} muted />
+                  <PayRow label="PAYE (GRA 2024 bands)" value={<Money value={-payroll.payeTax} />} />
+                  <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-border pt-3">
+                    <dt className="font-semibold text-text-primary">Take-home pay</dt>
+                    <dd className="text-base font-semibold"><Money value={payroll.netSalary} /></dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-sm text-text-secondary">
+                  No basic salary set. <Link href={`/staff/${id}/edit`} className="font-medium text-brand-text underline-offset-4 hover:underline">Add one</Link> to see the pay breakdown.
+                </p>
+              )}
+              {staff.is_ssnit_exempt && (
+                <Alert tone="warning" className="mt-4">Marked SSNIT exempt, so no SSNIT is deducted.</Alert>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="p-5">
+            <p className="text-[13px] text-text-secondary">Employer SSNIT (13%)</p>
+            <p className="mt-1 text-xl font-semibold"><Money value={payroll.ssnitEmployer} /></p>
+            <p className="mt-1 text-[13px] text-text-tertiary">Paid by you on top of the salary each month.</p>
+          </Card>
         </div>
       )}
     </div>
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function PayRow({ label, value, muted }: { label: string; value: React.ReactNode; muted?: boolean }) {
   return (
-    <div className="rounded-xl border border-border bg-surface">
-      <div className="border-b border-border px-4 py-3">
-        <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
-      </div>
-      <dl className="divide-y divide-border">{children}</dl>
+    <div className="flex items-baseline justify-between gap-4 py-1.5">
+      <dt className={muted ? 'text-text-tertiary' : 'text-text-secondary'}>{label}</dt>
+      <dd className={muted ? 'text-text-tertiary' : 'text-text-primary'}>{value}</dd>
     </div>
   )
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between px-4 py-2.5 gap-4">
-      <dt className="text-xs text-text-secondary shrink-0">{label}</dt>
-      <dd className="text-sm text-text-primary text-right">{value}</dd>
-    </div>
-  )
-}
-
-function PayrollCard({ label, value, note, highlight }: {
-  label: string; value: string; note: string; highlight?: 'success' | 'danger'
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="text-xs text-text-secondary">{label}</p>
-      <p className={`mt-1 text-xl font-bold currency-amount ${highlight === 'success' ? 'text-success' : highlight === 'danger' ? 'text-danger' : 'text-text-primary'}`}>
-        {value}
-      </p>
-      <p className="text-[11px] text-text-tertiary mt-0.5">{note}</p>
-    </div>
-  )
-}
-
-const LEAVE_STATUS_STYLES: Record<string, string> = {
-  pending:   'bg-warning-subtle text-warning-fg border-warning/20',
-  approved:  'bg-success-subtle text-success border-success/20',
-  rejected:  'bg-danger-subtle text-danger border-danger/20',
-  cancelled: 'bg-surface-sunken text-text-secondary border-border',
 }

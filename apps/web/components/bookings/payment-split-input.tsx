@@ -1,7 +1,12 @@
 'use client'
 
+import { useId } from 'react'
 import { Banknote, Wallet, Clock, Plus, X } from 'lucide-react'
-import { formatGHS } from '@/lib/utils'
+import { cn } from '@/lib/utils'
+import { Button, IconButton } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
+import { MoneyInput } from '@/components/ui/money-input'
+import { Money } from '@/components/ui/money'
 import { PAYMENT_METHOD_OPTIONS, type PaymentMethod } from '@/lib/payments/methods'
 
 export type PaymentType = 'full' | 'part' | 'later'
@@ -48,7 +53,7 @@ const TYPE_OPTIONS: Array<{ value: PaymentType; label: string; icon: typeof Bank
 ]
 
 /**
- * Payment Type (Full / Part / Later) + split-across-methods entry, ported
+ * Payment type (Full / Part / Later) + split-across-methods entry, ported
  * from AMP Lodge's booking form. Shared by the booking-creation form and
  * the extend-stay form so there's one implementation of "how did the guest
  * pay, possibly across several methods" instead of two near-identical ones.
@@ -87,29 +92,48 @@ export function PaymentSplitInput({
     onChange({ ...value, rows: value.rows.filter((_, i) => i !== index) })
   }
 
+  const uid = useId()
   const sum = paymentSplitSum(value)
   const remaining = totalDue - sum
 
+  function onTypeKey(e: React.KeyboardEvent, i: number) {
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!dir) return
+    e.preventDefault()
+    const next = TYPE_OPTIONS[(i + dir + TYPE_OPTIONS.length) % TYPE_OPTIONS.length]
+    setType(next.value)
+    const group = e.currentTarget.parentElement
+    ;(group?.querySelector<HTMLButtonElement>(`[data-value="${next.value}"]`))?.focus()
+  }
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div>
-        <label className="mb-1.5 block text-sm font-medium text-text-primary">Payment Type</label>
-        <div className="grid grid-cols-3 gap-2">
-          {TYPE_OPTIONS.map((opt) => {
+        <p id={`${uid}-type`} className="mb-1.5 text-sm font-medium text-text-primary">
+          How are they paying?
+        </p>
+        <div role="radiogroup" aria-labelledby={`${uid}-type`} className="grid grid-cols-3 gap-2">
+          {TYPE_OPTIONS.map((opt, i) => {
             const Icon = opt.icon
             const active = value.type === opt.value
             return (
               <button
                 key={opt.value}
                 type="button"
+                role="radio"
+                aria-checked={active}
+                tabIndex={active ? 0 : -1}
+                data-value={opt.value}
                 onClick={() => setType(opt.value)}
-                className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+                onKeyDown={(e) => onTypeKey(e, i)}
+                className={cn(
+                  'flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors duration-fast',
                   active
-                    ? 'border-success/50 bg-success-subtle text-success'
-                    : 'border-border bg-surface text-text-secondary hover:text-text-primary'
-                }`}
+                    ? 'border-brand bg-brand-subtle text-brand ring-1 ring-brand'
+                    : 'border-border-input bg-surface text-text-secondary hover:border-text-tertiary hover:text-text-primary',
+                )}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="size-4" aria-hidden="true" />
                 {opt.label}
               </button>
             )
@@ -118,60 +142,51 @@ export function PaymentSplitInput({
       </div>
 
       {value.type !== 'later' && (
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-text-primary">Payment Method</label>
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-sm font-medium text-text-primary">Payment method</legend>
           {value.rows.map((row, i) => (
             <div key={i} className="flex items-center gap-2">
-              <select
+              <Select
                 value={row.method}
-                onChange={(e) => updateRow(i, { method: e.target.value as PaymentMethod })}
-                className="input-base flex-1"
-              >
-                {PAYMENT_METHOD_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-              <div className="relative flex-1">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-text-tertiary">GH₵</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={0.01}
+                onValueChange={(v) => updateRow(i, { method: v as PaymentMethod })}
+                options={PAYMENT_METHOD_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                aria-label={value.rows.length > 1 ? `Method ${i + 1}` : 'Method'}
+                className="min-w-0 flex-1"
+              />
+              <div className="min-w-0 flex-1">
+                <MoneyInput
                   value={row.amountGHS}
                   onChange={(e) => updateRow(i, { amountGHS: e.target.value })}
-                  className="input-base pl-10 font-mono"
-                  placeholder="0.00"
+                  aria-label={value.rows.length > 1 ? `Amount ${i + 1}` : 'Amount'}
                 />
               </div>
               {value.rows.length > 1 && (
-                <button
+                <IconButton
                   type="button"
+                  variant="ghost"
+                  label={`Remove method ${i + 1}`}
+                  icon={<X />}
                   onClick={() => removeRow(i)}
-                  className="shrink-0 text-text-tertiary hover:text-danger"
-                  aria-label="Remove payment method"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                />
               )}
             </div>
           ))}
-          <button
-            type="button"
-            onClick={addRow}
-            className="flex items-center gap-1 text-xs font-medium text-brand hover:text-brand-hover"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add another payment method
-          </button>
-
-          {totalDue > 0 && (
-            <p className={`text-xs ${remaining === 0 ? 'text-success' : remaining < 0 ? 'text-danger' : 'text-text-tertiary'}`}>
-              {remaining > 0 && `Remaining: ${formatGHS(remaining)}`}
-              {remaining < 0 && `Over by ${formatGHS(-remaining)}`}
-              {remaining === 0 && 'Fully covered'}
-            </p>
-          )}
-        </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <Button type="button" variant="ghost" size="sm" leadingIcon={<Plus />} onClick={addRow} className="-ml-2 min-h-11 md:min-h-8">
+              Add another method
+            </Button>
+            {totalDue > 0 && (
+              <p
+                aria-live="polite"
+                className={cn('text-[13px]', remaining === 0 ? 'text-success' : remaining < 0 ? 'text-danger' : 'text-text-tertiary')}
+              >
+                {remaining > 0 && <>Still to pay: <Money value={remaining} /></>}
+                {remaining < 0 && <>Over by <Money value={-remaining} /></>}
+                {remaining === 0 && 'Fully covered'}
+              </p>
+            )}
+          </div>
+        </fieldset>
       )}
     </div>
   )

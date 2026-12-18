@@ -23,15 +23,5 @@ export default async function MarketingPage() {
   const supabase = await createTenantAdminClientFromHeaders()
   const campaigns = await getAllCampaigns(supabase)
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Marketing</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Bulk SMS/email campaigns to your occupants, and a QR code for your public listing
-        </p>
-      </div>
-      <MarketingCampaignsClient initialCampaigns={campaigns as any} />
-    </div>
-  )
+  return <MarketingCampaignsClient initialCampaigns={campaigns as any} />
 }

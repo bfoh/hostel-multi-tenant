@@ -5,7 +5,11 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/client'
-import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { FormSection } from '@/components/ui/form-layout'
+import { toast } from '@/components/ui/toaster'
+import { SettingsCard } from './settings-card'
 import { PasswordInput } from '@/components/ui/password-input'
 
 const schema = z
@@ -25,7 +29,6 @@ const schema = z
 type FormValues = z.infer<typeof schema>
 
 export function PasswordForm() {
-  const [success, setSuccess] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
@@ -46,57 +49,25 @@ export function PasswordForm() {
       return
     }
 
-    setSuccess(true)
+    toast.success('Password changed')
     reset()
-    setTimeout(() => setSuccess(false), 3000)
   }
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          <div className="space-y-1.5">
-            <label htmlFor="newPassword" className="text-sm font-medium text-text-primary">
-              New password
-            </label>
-            <PasswordInput
-              id="newPassword"
-              autoComplete="new-password"
-              {...register('newPassword')}
-              className="input-base"
-            />
-            {errors.newPassword && <p className="text-xs text-danger">{errors.newPassword.message}</p>}
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="confirmPassword" className="text-sm font-medium text-text-primary">
-              Confirm new password
-            </label>
-            <PasswordInput
-              id="confirmPassword"
-              autoComplete="new-password"
-              {...register('confirmPassword')}
-              className="input-base"
-            />
-            {errors.confirmPassword && <p className="text-xs text-danger">{errors.confirmPassword.message}</p>}
-          </div>
-
-          {serverError && (
-            <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">{serverError}</div>
-          )}
-          {success && (
-            <div className="rounded-md bg-success-subtle px-3 py-2 text-sm text-success">Password changed successfully.</div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? 'Updating…' : 'Change password'}
-          </button>
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <SettingsCard
+        hint={serverError ? <span className="text-danger">{serverError}</span> : 'You stay signed in on this device.'}
+        footer={<Button type="submit" loading={isSubmitting}>Change password</Button>}
+      >
+        <FormSection layout="split" title="Password" description="At least 8 characters, with an uppercase letter and a number.">
+          <Field label="New password" error={errors.newPassword?.message}>
+            <PasswordInput autoComplete="new-password" {...register('newPassword')} />
+          </Field>
+          <Field label="Confirm new password" error={errors.confirmPassword?.message}>
+            <PasswordInput autoComplete="new-password" {...register('confirmPassword')} />
+          </Field>
+        </FormSection>
+      </SettingsCard>
+    </form>
   )
 }

@@ -1,33 +1,31 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
-import { ChevronLeft, Download, Printer } from 'lucide-react'
+import { Download } from 'lucide-react'
 
 import { getInvoiceById } from '@/lib/data/invoices'
 import { splitGhanaTax } from '@/lib/tax/ghana'
-import { formatDate } from '@/lib/utils'
-import { PrintButton } from '@/components/invoices/print-button'
+import { formatDate, formatDateRange } from '@/lib/format'
+import { InvoiceMoreMenu } from '@/components/invoices/print-button'
 import { InvoicePayLinkActions } from '@/components/invoices/pay-link-actions'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { calculateInvoiceFinancials } from '@/lib/data/booking-finance'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatusBadge } from '@/components/ui/badge'
+import { Money } from '@/components/ui/money'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { DescriptionList } from '@/components/ui/description-list'
 
 export const metadata: Metadata = { title: 'Invoice' }
 
-// Match the PDF: "GHS 8,000.00" (ISO 4217 code, no cedi glyph).
-function ghs(pesewas: number): string {
-  return `GHS ${(pesewas / 100).toLocaleString('en-GH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
-}
 
 const METHOD_LABEL: Record<string, string> = {
   momo_mtn:        'MTN Mobile Money',
   momo_vodafone:   'Telecel Cash',
   momo_airteltigo: 'AirtelTigo Money',
   cash:            'Cash',
-  bank_transfer:   'Bank Transfer',
+  bank_transfer:   'Bank transfer',
   card:            'Card',
   cheque:          'Cheque',
 }
@@ -37,11 +35,6 @@ function methodLabel(raw: string | null | undefined): string {
   return METHOD_LABEL[raw] ?? raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
-const PAYMENT_BADGE: Record<string, string> = {
-  unpaid:  'bg-danger-subtle text-danger border-danger/20',
-  partial: 'bg-warning-subtle text-warning-fg border-warning/20',
-  paid:    'bg-success-subtle text-success border-success/20',
-}
 
 export default async function InvoicePage({
   params,
@@ -84,282 +77,244 @@ export default async function InvoicePage({
   const invoiceNumber = (inv as any).invoice_number ?? inv.booking_ref
   const isVatReg      = tenant?.is_vat_registered ?? false
 
+  const guestName = [occupant?.first_name, occupant?.last_name, occupant?.other_names].filter(Boolean).join(' ') || 'Guest'
+  const propertyName = tenant?.name ?? tenantName
+  const roomLine = [
+    room?.room_number ? `Room ${room.room_number}` : null,
+    room?.block ? `Block ${room.block}` : null,
+    room?.floor != null ? `Floor ${room.floor}` : null,
+  ].filter(Boolean).join(' · ')
+  const stay = inv.check_in_date && inv.check_out_date ? formatDateRange(inv.check_in_date, inv.check_out_date) : null
+  const label = 'text-xs font-medium text-text-tertiary'
+
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      {/* Nav */}
-      <div className="flex items-center justify-between print:hidden">
-        <Link
-          href="/invoices"
-          className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Invoices
-        </Link>
-        <div className="flex items-center gap-2">
-          <InvoicePayLinkActions
-            bookingId={inv.id}
-            balance={balance}
-            occupantEmail={occupant?.email ?? null}
-            occupantPhone={occupant?.phone ?? null}
-            paystackEnabled={paystackReady}
-          />
-          <Link
-            href={`/bookings/${inv.id}`}
-            className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-raised transition-colors"
-          >
-            View booking
-          </Link>
-          <PrintButton />
-          <a
-            href={`/api/invoices/${id}/pdf`}
-            download
-            className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg hover:bg-brand-hover transition-colors"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Download PDF
-          </a>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        className="print:hidden"
+        breadcrumbs={[{ label: 'Invoices', href: '/invoices' }, { label: inv.booking_ref }]}
+        title={guestName}
+        meta={<StatusBadge status={financials.paymentStatus} />}
+        description={[`Booking ${inv.booking_ref}`, roomLine, stay].filter(Boolean).join(' · ')}
+      />
 
-      {/* Invoice card */}
-      <div className="rounded-xl border border-border bg-white p-8 shadow-sm print:shadow-none print:border-none print:p-0 print:rounded-none">
-
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-gray-200 pb-6">
-          <div className="flex items-start gap-4">
-            {tenant?.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={tenant.logo_url}
-                alt=""
-                className="h-14 w-14 shrink-0 rounded-full object-contain bg-white"
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        {/* Actions */}
+        <aside className="flex flex-col gap-4 print:hidden lg:order-last lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]">
+          <Card className="p-5">
+            <p className="text-[13px] font-medium text-text-secondary">Balance due</p>
+            <p className="mt-1 font-display text-[28px] font-semibold leading-9 tracking-[-0.02em] text-text-primary">
+              <Money value={balance} />
+            </p>
+            <p className="mt-1 text-[13px] text-text-tertiary">
+              {balance > 0 ? <>of <Money value={financials.invoiceTotal} /> invoiced</> : 'Paid in full'}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <InvoicePayLinkActions
+                bookingId={inv.id}
+                balance={balance}
+                occupantEmail={occupant?.email ?? null}
+                occupantPhone={occupant?.phone ?? null}
+                paystackEnabled={paystackReady}
+                block
               />
-            ) : (
-              <div className="h-14 w-14 shrink-0 rounded-lg bg-[#1B4F72] flex items-center justify-center text-white text-xl font-bold">
-                {(tenant?.name ?? tenantName).charAt(0)}
+              <div className="flex gap-2">
+                <Button asChild variant="secondary" leadingIcon={<Download />} className="flex-1">
+                  <a href={`/api/invoices/${id}/pdf`} download>Download PDF</a>
+                </Button>
+                <InvoiceMoreMenu bookingId={inv.id} />
               </div>
-            )}
-            <div>
-              <p className="text-2xl font-bold text-[#1B4F72]">{tenant?.name ?? tenantName}</p>
-              {tenant?.tagline    && <p className="text-sm text-gray-500 mt-0.5">{tenant.tagline}</p>}
-              {tenant?.address_line1 && (
-                <p className="text-sm text-gray-500 mt-1">
-                  {[tenant.address_line1, tenant.address_city].filter(Boolean).join(', ')}
-                </p>
+            </div>
+          </Card>
+          <Card className="hidden p-5 lg:block">
+            <DescriptionList
+              items={[
+                { label: 'Invoice total', value: <Money value={financials.invoiceTotal} /> },
+                { label: 'Paid', value: <Money value={financials.invoiceReceived} /> },
+                ...(financials.customerCredit > 0 ? [{ label: 'Credit', value: <Money value={financials.customerCredit} /> }] : []),
+                { label: 'Issued', value: formatDate(inv.created_at) },
+                { label: 'Payments', value: payments.length ? String(payments.length) : 'None yet' },
+              ]}
+            />
+          </Card>
+        </aside>
+
+        {/* The document */}
+        <article
+          aria-label={`Invoice ${invoiceNumber}`}
+          className="rounded-lg border border-border bg-surface px-5 py-6 sm:px-10 sm:py-10 print:border-none print:p-0"
+        >
+          {/* Letterhead */}
+          <header className="flex flex-col gap-6 border-b border-border pb-6 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4">
+              {tenant?.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={tenant.logo_url} alt="" className="size-12 shrink-0 rounded-md bg-surface object-contain" />
+              ) : (
+                <div aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-md bg-brand font-display text-lg font-semibold text-brand-fg">
+                  {propertyName.charAt(0)}
+                </div>
               )}
-              {tenant?.contact_phone && <p className="text-sm text-gray-500">{tenant.contact_phone}</p>}
-              {tenant?.contact_email && <p className="text-sm text-gray-500">{tenant.contact_email}</p>}
-              {tenant?.tin && (
-                <p className="text-xs text-gray-400 mt-1">TIN: {tenant.tin}</p>
+              <div className="min-w-0 text-[13px] leading-5 text-text-secondary">
+                <p className="font-display text-lg font-semibold leading-6 text-text-primary">{propertyName}</p>
+                {tenant?.tagline && <p>{tenant.tagline}</p>}
+                {tenant?.address_line1 && <p className="mt-1">{[tenant.address_line1, tenant.address_city].filter(Boolean).join(', ')}</p>}
+                {(tenant?.contact_phone || tenant?.contact_email) && (
+                  <p>{[tenant?.contact_phone, tenant?.contact_email].filter(Boolean).join(' · ')}</p>
+                )}
+                {(tenant?.tin || (isVatReg && tenant?.vat_reg_number)) && (
+                  <p className="mt-1 text-xs text-text-tertiary">
+                    {[tenant?.tin && `TIN ${tenant.tin}`, isVatReg && tenant?.vat_reg_number && `VAT reg. ${tenant.vat_reg_number}`].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="sm:text-right">
+              <p className={label}>{isVatReg ? 'VAT invoice' : 'Invoice'}</p>
+              <p className="ref-number mt-0.5 text-[15px] font-semibold text-text-primary">{invoiceNumber}</p>
+              {invoiceNumber !== inv.booking_ref && (
+                <p className="mt-0.5 text-[13px] text-text-secondary">Booking <span className="ref-number">{inv.booking_ref}</span></p>
               )}
-              {isVatReg && tenant?.vat_reg_number && (
-                <p className="text-xs text-gray-400">VAT Reg: {tenant.vat_reg_number}</p>
-              )}
+              <p className="mt-1 text-[13px] text-text-secondary">Issued {formatDate(inv.created_at)}</p>
+            </div>
+          </header>
+
+          {/* Bill to + stay */}
+          <div className="grid gap-6 border-b border-border py-6 sm:grid-cols-2">
+            <div className="text-[13px] leading-5 text-text-secondary">
+              <p className={label}>Bill to</p>
+              <p className="mt-1 text-sm font-semibold text-text-primary">{guestName}</p>
+              {occupant?.student_id  && <p>ID {occupant.student_id}</p>}
+              {occupant?.institution && <p>{occupant.institution}</p>}
+              {occupant?.programme   && <p>{occupant.programme}</p>}
+              {occupant?.phone       && <p className="mt-1">{occupant.phone}</p>}
+              {occupant?.email       && <p>{occupant.email}</p>}
+            </div>
+            <div className="text-[13px] leading-5 text-text-secondary">
+              <p className={label}>Stay</p>
+              <p className="mt-1 text-sm font-semibold text-text-primary">{roomLine || 'Room not assigned'}</p>
+              {cat && <p>{(cat as any).name}</p>}
+              <p className="mt-1">Check-in {formatDate(inv.check_in_date)}</p>
+              <p>Check-out {formatDate(inv.check_out_date)}</p>
+              {inv.semester && <p>Semester: {inv.semester}</p>}
             </div>
           </div>
-          <div className="text-right">
-            <p className="text-xs text-gray-400 uppercase tracking-widest font-medium">
-              {isVatReg ? 'VAT Invoice' : 'Invoice'}
-            </p>
-            <p className="font-mono text-sm font-bold text-gray-900 mt-1">{invoiceNumber}</p>
-            <p className="text-xs text-gray-500 mt-1">Issued: {formatDate(inv.created_at)}</p>
-            <span className={`mt-2 inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${PAYMENT_BADGE[financials.paymentStatus] ?? 'bg-surface-raised text-text-secondary border-border'}`}>
-              {financials.paymentStatus}
-            </span>
-          </div>
-        </div>
 
-        {/* Bill to + Room details */}
-        <div className="mt-6 grid grid-cols-2 gap-8">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">Bill To</p>
-            <p className="font-semibold text-gray-900">
-              {occupant?.first_name} {occupant?.last_name}
-              {occupant?.other_names ? ` ${occupant.other_names}` : ''}
-            </p>
-            {occupant?.student_id  && <p className="text-sm text-gray-500">ID: {occupant.student_id}</p>}
-            {occupant?.institution && <p className="text-sm text-gray-500">{occupant.institution}</p>}
-            {occupant?.programme   && <p className="text-sm text-gray-500">{occupant.programme}</p>}
-            {occupant?.phone       && <p className="text-sm text-gray-500 mt-1">{occupant.phone}</p>}
-            {occupant?.email       && <p className="text-sm text-gray-500">{occupant.email}</p>}
-          </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">Room Details</p>
-            <p className="font-semibold text-gray-900">
-              Room {room?.room_number}
-              {room?.block ? ` — Block ${room.block}` : ''}
-              {room?.floor != null ? `, Floor ${room.floor}` : ''}
-            </p>
-            {cat && <p className="text-sm text-gray-500">{(cat as any).name}</p>}
-            <p className="text-sm text-gray-500 mt-1">Check-in: {formatDate(inv.check_in_date)}</p>
-            <p className="text-sm text-gray-500">Check-out: {formatDate(inv.check_out_date)}</p>
-            {inv.semester && <p className="text-sm text-gray-500">Semester: {inv.semester}</p>}
-          </div>
-        </div>
-
-        {/* Line items */}
-        <div className="mt-8">
-          <table className="w-full text-sm">
+          {/* Line items */}
+          <table className="mt-6 w-full text-sm">
+            <caption className="sr-only">Invoice lines</caption>
             <thead>
-              <tr className="border-b border-gray-200">
-                <th className="pb-2 text-left text-[10px] font-semibold uppercase tracking-widest text-gray-400">Description</th>
-                <th className="pb-2 text-right text-[10px] font-semibold uppercase tracking-widest text-gray-400 w-36">Amount (GHS)</th>
+              <tr className="border-b border-border">
+                <th scope="col" className="pb-2 text-left text-xs font-medium text-text-tertiary">Description</th>
+                <th scope="col" className="w-36 pb-2 text-right text-xs font-medium text-text-tertiary">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
-              {/* Accommodation */}
+            <tbody className="divide-y divide-border-muted">
               <tr>
-                <td className="py-3 text-gray-900">
-                  Room accommodation — {(cat as any)?.name ?? 'Standard'}
-                  <span className="ml-2 text-xs text-gray-400">
-                    ({formatDate(inv.check_in_date)} → {formatDate(inv.check_out_date)})
-                  </span>
+                <td className="py-3 pr-4 align-top">
+                  <p className="text-text-primary">Accommodation · {(cat as any)?.name ?? 'Standard'}</p>
+                  {stay && <p className="text-[13px] text-text-tertiary">{stay}</p>}
                 </td>
-                <td className="py-3 text-right font-mono">{ghs(inv.total_amount)}</td>
+                <td className="py-3 text-right align-top"><Money value={inv.total_amount} /></td>
               </tr>
-
-              {/* Discount */}
               {inv.discount_amount > 0 && (
                 <tr>
-                  <td className="py-3 text-gray-500">
-                    Discount{inv.discount_reason ? ` — ${inv.discount_reason}` : ''}
+                  <td className="py-3 pr-4 align-top text-text-secondary">
+                    Discount{inv.discount_reason ? ` · ${inv.discount_reason}` : ''}
                   </td>
-                  <td className="py-3 text-right font-mono text-green-700">−{ghs(inv.discount_amount)}</td>
+                  <td className="py-3 text-right align-top"><Money value={-inv.discount_amount} /></td>
                 </tr>
               )}
               {charges.map((charge: any) => (
                 <tr key={charge.id}>
-                  <td className="py-3 text-gray-700">
-                    {charge.description}
-                    <span className="ml-2 text-xs text-gray-400">
-                      {charge.quantity} × {ghs(charge.unit_price)}{charge.paid ? ' · paid' : ''}
-                    </span>
+                  <td className="py-3 pr-4 align-top">
+                    <p className="text-text-primary">{charge.description}</p>
+                    <p className="text-[13px] text-text-tertiary">
+                      {charge.quantity} × <Money value={charge.unit_price} />{charge.paid ? ' · paid' : ''}
+                    </p>
                   </td>
-                  <td className="py-3 text-right font-mono">{ghs(charge.amount)}</td>
+                  <td className="py-3 text-right align-top"><Money value={charge.amount} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
 
-        {/* Tax breakdown */}
-        {inv.tax_amount > 0 && (
-          <div className="mt-4 ml-auto w-72 rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 space-y-1.5 text-sm">
-            <div className="flex justify-between text-gray-500">
-              <span>Subtotal (excl. taxes)</span>
-              <span className="font-mono">{ghs(inv.total_amount - inv.discount_amount)}</span>
+          {/* Totals */}
+          <dl className="ml-auto mt-4 w-full max-w-xs border-t border-border pt-3 text-sm">
+            {inv.tax_amount > 0 ? (
+              <>
+                <TotalRow label="Subtotal before tax" value={<Money value={inv.total_amount - inv.discount_amount} />} />
+                <TotalRow label="VAT (15%)" value={<Money value={vatAmt} />} />
+                <TotalRow label="NHIL (2.5%)" value={<Money value={nhilAmt} />} />
+                <TotalRow label="GETFund (2.5%)" value={<Money value={getfundAmt} />} />
+                <TotalRow label="Accommodation total" value={<Money value={inv.final_amount} />} strong />
+              </>
+            ) : (
+              <>
+                {inv.discount_amount > 0 && <TotalRow label="Subtotal" value={<Money value={inv.total_amount} />} />}
+                <TotalRow label="Accommodation total" value={<Money value={inv.final_amount} />} strong />
+              </>
+            )}
+            {financials.chargesAmount > 0 && <TotalRow label="Additional charges" value={<Money value={financials.chargesAmount} />} />}
+            <div className="mt-2 border-t border-border pt-2">
+              <TotalRow label="Invoice total" value={<Money value={financials.invoiceTotal} />} strong />
+              <TotalRow label="Paid" value={<Money value={-financials.invoiceReceived} />} />
+              {financials.customerCredit > 0 && <TotalRow label="Customer credit" value={<Money value={financials.customerCredit} />} />}
             </div>
-            <div className="flex justify-between text-gray-500">
-              <span>VAT (15%)</span>
-              <span className="font-mono">{ghs(vatAmt)}</span>
+            <div className="mt-2 flex items-baseline justify-between gap-4 rounded-md bg-surface-sunken px-3 py-2.5">
+              <dt className="font-semibold text-text-primary">Balance due</dt>
+              <dd><Money value={balance} className="text-base font-semibold" /></dd>
             </div>
-            <div className="flex justify-between text-gray-500">
-              <span>NHIL (2.5%)</span>
-              <span className="font-mono">{ghs(nhilAmt)}</span>
-            </div>
-            <div className="flex justify-between text-gray-500">
-              <span>GETFund (2.5%)</span>
-              <span className="font-mono">{ghs(getfundAmt)}</span>
-            </div>
-            <div className="flex justify-between border-t border-gray-200 pt-1.5 font-semibold text-gray-900">
-              <span>Accommodation total</span>
-              <span className="font-mono">{ghs(inv.final_amount)}</span>
-            </div>
-          </div>
-        )}
+          </dl>
 
-        {/* No-tax totals block */}
-        {inv.tax_amount === 0 && (
-          <div className="mt-4 flex justify-end">
-            <table className="text-sm w-64">
-              <tbody>
-                {inv.discount_amount > 0 && (
-                  <tr>
-                    <td className="pr-8 text-gray-500">Subtotal</td>
-                    <td className="text-right font-mono">{ghs(inv.total_amount)}</td>
-                  </tr>
-                )}
-                <tr className="border-t border-gray-300">
-                  <td className="pr-8 pt-2 font-bold text-gray-900 text-base">Accommodation total</td>
-                  <td className="pt-2 text-right font-mono font-bold text-base">{ghs(inv.final_amount)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Paid / Balance */}
-        <div className="mt-3 flex justify-end">
-          <table className="text-sm w-64">
-            <tbody>
-              {financials.chargesAmount > 0 && (
-                <tr>
-                  <td className="pr-8 text-gray-500">Additional charges</td>
-                  <td className="text-right font-mono">{ghs(financials.chargesAmount)}</td>
-                </tr>
-              )}
-              <tr className="border-b border-gray-200">
-                <td className="pr-8 pb-2 font-semibold text-gray-900">Invoice total</td>
-                <td className="pb-2 text-right font-mono font-semibold">{ghs(financials.invoiceTotal)}</td>
-              </tr>
-              <tr>
-                <td className="pr-8 text-green-700">Amount paid</td>
-                <td className="text-right font-mono text-green-700">{ghs(financials.invoiceReceived)}</td>
-              </tr>
-              {financials.customerCredit > 0 && (
-                <tr>
-                  <td className="pr-8 text-blue-700">Customer credit</td>
-                  <td className="text-right font-mono text-blue-700">{ghs(financials.customerCredit)}</td>
-                </tr>
-              )}
-              {balance > 0 && (
-                <tr>
-                  <td className="pr-8 font-semibold text-red-600">Balance due</td>
-                  <td className="text-right font-mono font-bold text-red-600">{ghs(balance)}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Payment history */}
-        {payments.length > 0 && (
-          <div className="mt-8 border-t border-gray-200 pt-5">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-3">Payment History</p>
-            <div className="space-y-2">
-              {payments.map((p: any) => (
-                <div key={p.id} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-3">
-                    <span className="text-gray-400">{p.paid_at ? formatDate(p.paid_at) : '—'}</span>
-                    <span className="text-gray-700">{methodLabel(p.method)}</span>
-                    {p.reference && (
-                      <span className="font-mono text-xs text-gray-400">Ref: {p.reference}</span>
-                    )}
-                  </div>
-                  <span className="font-mono font-medium text-green-700">{ghs(p.amount)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* GRA compliance note */}
-        <div className="mt-8 border-t border-gray-100 pt-5 space-y-1 text-center text-xs text-gray-400">
-          {isVatReg ? (
-            <p>
-              VAT/NHIL/GETFund charged at 15% / 2.5% / 2.5% respectively per GRA guidelines.
-              VAT Reg. No. {tenant?.vat_reg_number} · TIN: {tenant?.tin}
-            </p>
-          ) : (
-            <p>
-              This invoice includes NHIL (2.5%) and GETFund (2.5%) levies as required by Ghana law.
-              {tenant?.tin && ` TIN: ${tenant.tin}.`}
-            </p>
+          {/* Payment history */}
+          {payments.length > 0 && (
+            <section className="mt-8 border-t border-border pt-5" aria-labelledby="inv-payments">
+              <h2 id="inv-payments" className={label}>Payments received</h2>
+              <ul className="mt-2 divide-y divide-border-muted">
+                {payments.map((p: any) => (
+                  <li key={p.id} className="flex items-center justify-between gap-4 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <p className="text-text-primary">{methodLabel(p.method)}</p>
+                      <p className="truncate text-[13px] text-text-tertiary">
+                        {p.paid_at ? formatDate(p.paid_at) : 'Date not recorded'}
+                        {p.reference ? <> · Ref <span className="ref-number">{p.reference}</span></> : null}
+                      </p>
+                    </div>
+                    <Money value={p.amount} className="font-medium" />
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-          <p>Thank you for choosing {tenant?.name ?? tenantName}.</p>
-          <p>This is a computer-generated document and does not require a signature.</p>
-        </div>
+
+          {/* GRA compliance note */}
+          <footer className="mt-8 space-y-1 border-t border-border-muted pt-5 text-center text-xs leading-5 text-text-tertiary">
+            {isVatReg ? (
+              <p>
+                VAT, NHIL and GETFund charged at 15%, 2.5% and 2.5% under GRA guidelines.
+                VAT reg. {tenant?.vat_reg_number} · TIN {tenant?.tin}
+              </p>
+            ) : (
+              <p>
+                Includes the NHIL (2.5%) and GETFund (2.5%) levies required by Ghana law.
+                {tenant?.tin && ` TIN ${tenant.tin}.`}
+              </p>
+            )}
+            <p>Thank you for staying with {propertyName}. This is a computer-generated document and needs no signature.</p>
+          </footer>
+        </article>
+
       </div>
+
+    </div>
+  )
+}
+
+function TotalRow({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-1">
+      <dt className={strong ? 'font-medium text-text-primary' : 'text-text-secondary'}>{label}</dt>
+      <dd className={strong ? 'font-medium text-text-primary' : 'text-text-primary'}>{value}</dd>
     </div>
   )
 }

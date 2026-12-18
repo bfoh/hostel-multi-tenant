@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId, getServerBusinessType } from '@/lib/auth/tenant'
 import {
@@ -12,7 +14,7 @@ import { BillingClient } from '@/components/settings/billing-client'
 import { PlanStatusInApp } from '@/components/settings/plan-status-in-app'
 import { isNativeApp } from '@/lib/native/in-app'
 
-export const metadata: Metadata = { title: 'Billing' }
+export const metadata: Metadata = { title: 'Plan and billing' }
 export const dynamic = 'force-dynamic'
 
 export default async function BillingPage() {
@@ -152,50 +154,49 @@ export default async function BillingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/settings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Settings
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm font-medium text-text-primary">Billing</span>
-      </div>
-
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Billing</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Your Beddilo platform subscription. This is separate from the payout account that
-          receives guest payments — configure that under Settings → Payouts.
-        </p>
-      </div>
-
-      {inApp ? (
-        <PlanStatusInApp
-          planLabel={plans.find((p) => p.name === (subscription?.plan_name ?? tenantPlan))?.displayName ?? tenantPlan}
-          status={subscription?.status ?? tenantStatus}
-          trialEndsAt={trialEndsAt}
-          renewsAt={subscription?.next_payment_at ?? null}
-        />
-      ) : (
-      <BillingClient
-        plans={plans}
-        pricing={pricing}
-        intervals={intervals}
-        subscription={subscription}
-        currentPlan={tenantPlan}
-        tenantStatus={tenantStatus}
-        trialEndsAt={trialEndsAt}
+    <>
+      <PageHeader
+        title="Plan and billing"
+        description="Your Beddilo subscription. It’s separate from the payout account that receives guest payments."
+        actions={
+          <Button asChild variant="secondary" className="hide-in-app">
+            <Link href="/settings/payouts">Payout account</Link>
+          </Button>
+        }
       />
-      )}
+      <div className="flex flex-col gap-8">
+        {inApp ? (
+          <PlanStatusInApp
+            planLabel={plans.find((p) => p.name === (subscription?.plan_name ?? tenantPlan))?.displayName ?? tenantPlan}
+            status={subscription?.status ?? tenantStatus}
+            trialEndsAt={trialEndsAt}
+            renewsAt={subscription?.next_payment_at ?? null}
+          />
+        ) : (
+          <BillingClient
+            plans={plans}
+            pricing={pricing}
+            intervals={intervals}
+            subscription={subscription}
+            currentPlan={tenantPlan}
+            tenantStatus={tenantStatus}
+            trialEndsAt={trialEndsAt}
+          />
+        )}
 
-      <div className="hide-in-app rounded-xl border border-border bg-surface-sunken p-5 text-xs text-text-secondary space-y-2">
-        <p className="font-medium text-text-primary">Billing notes</p>
-        <ul className="space-y-1 list-disc pl-4">
-          <li>Subscriptions are billed by card through Paystack on your chosen cycle — monthly, quarterly, every 6 months, or yearly. Longer cycles are discounted up to 15%.</li>
-          <li>Cancelling keeps access until the current period ends.</li>
-          <li>Update your card anytime via the Paystack-hosted manage link — we never see your card details.</li>
-        </ul>
+        <Card className="hide-in-app">
+          <CardHeader>
+            <CardTitle as="h2">About billing</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-text-secondary marker:text-text-placeholder">
+              <li>Plans are billed by card through Paystack, monthly, quarterly, every 6 months or yearly. Longer cycles cost up to 15% less.</li>
+              <li>Cancelling keeps your access until the current period ends.</li>
+              <li>Update your card at any time from the Paystack link. We never see your card details.</li>
+            </ul>
+          </CardContent>
+        </Card>
       </div>
-    </div>
+    </>
   )
 }

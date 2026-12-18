@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Alert } from '@/components/ui/feedback'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { PayoutsForm } from '@/components/settings/payouts-form'
@@ -47,41 +48,33 @@ export default async function PayoutsPage() {
   const isManager = (await headers()).get('x-tenant-role') === 'manager'
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/settings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" /> Settings
-        </Link>
-        <span className="text-text-disabled">/</span>
-        <span className="text-sm font-medium text-text-primary">Payouts</span>
-      </div>
-
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Payouts</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">
-          Connect the bank account that receives online guest and occupant payments.
-          Transfers settle directly from Paystack to your bank — the platform never holds your funds.
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface p-6">
+    <>
+      <PageHeader
+        title="Payouts"
+        description="The bank account that receives online guest and occupant payments. Paystack pays it directly; Beddilo never holds your money."
+      />
+      <div className="flex flex-col gap-6">
         {!state ? (
-          <p className="text-sm text-danger">Could not load tenant configuration.</p>
+          <Alert tone="danger" title="We couldn’t load your payout settings">Refresh the page to try again.</Alert>
         ) : (
           <PayoutsForm initial={state} canEdit={!isManager} />
         )}
-      </div>
 
-      <div className="rounded-xl border border-border bg-surface-sunken p-5 text-xs text-text-secondary space-y-2">
-        <p className="font-medium text-text-primary">How it works</p>
-        <ul className="space-y-1 list-disc pl-4">
-          <li>You keep 100% of each guest payment. Paystack deducts only its own processing fee (~1.95% + GHS 0.50 cap).</li>
-          <li>MoMo (MTN, Vodafone, AirtelTigo), card, and bank transfer all route to this account.</li>
-          <li>Paystack settles T+1 to your Ghana bank for GHS transactions.</li>
-          <li>Moving payouts to a different account takes 72 hours. Owners are told by email at once and can cancel it here.</li>
-          <li>The Beddilo subscription is billed separately on your owner account.</li>
-        </ul>
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">How payouts work</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-text-secondary marker:text-text-placeholder">
+              <li>You receive each guest payment minus Paystack’s processing fee (about 1.95%, capped at GH₵0.50). Beddilo takes nothing from it.</li>
+              <li>MoMo (MTN, Vodafone, AirtelTigo), card and bank transfer all go to this account.</li>
+              <li>Paystack pays cedi transactions into your Ghana bank account the next working day.</li>
+              <li>Moving payouts to a different account takes 72 hours. Owners are told by email at once and can cancel it here.</li>
+              <li>Your Beddilo subscription is billed separately, on your owner account.</li>
+            </ul>
+          </CardContent>
+        </Card>
       </div>
-    </div>
+    </>
   )
 }

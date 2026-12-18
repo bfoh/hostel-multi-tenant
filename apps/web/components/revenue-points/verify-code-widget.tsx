@@ -1,7 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle, XCircle, Loader2, KeyRound } from 'lucide-react'
+import { CheckCircle2, XCircle } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Money } from '@/components/ui/money'
+import { Alert } from '@/components/ui/feedback'
+import { DescriptionList } from '@/components/ui/description-list'
+import { formatDateTime } from '@/lib/format'
 
 interface Sale {
   id:               string
@@ -16,9 +24,6 @@ interface Sale {
   payment_method:   string
 }
 
-function ghs(p: number) {
-  return `GH₵ ${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
-}
 
 export function VerifyCodeWidget({
   pointId,
@@ -60,98 +65,55 @@ export function VerifyCodeWidget({
     setToken(''); setResult(null)
   }
 
+  const what = pointType === 'laundry' ? 'pickup' : 'entry'
+
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-      <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
-          <KeyRound className="h-4 w-4" />
-          Verify entry code
-        </h2>
-        <p className="mt-0.5 text-xs text-text-secondary">
-          Enter the {pointType === 'laundry' ? 'pickup' : 'entry'} code printed on the customer&apos;s receipt or SMS.
-        </p>
-      </div>
-
-      <div className="flex gap-2">
-        <input
-          value={token}
-          onChange={(e) => setToken(e.target.value.toUpperCase())}
-          onKeyDown={(e) => { if (e.key === 'Enter') verify() }}
-          placeholder="ABCDEF"
-          maxLength={8}
-          className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-base font-mono tracking-[0.2em] uppercase focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-        <button
-          onClick={verify}
-          disabled={loading || token.trim().length < 4}
-          className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50 transition-colors"
+    <Card>
+      <CardHeader>
+        <CardTitle as="h2">Check a {what} code</CardTitle>
+        <CardDescription>Type the code from the customer’s receipt or text message.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => { e.preventDefault(); verify() }}
         >
-          {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          Verify
-        </button>
-      </div>
+          <Input
+            aria-label={`${what} code`}
+            value={token}
+            onChange={(e) => setToken(e.target.value.toUpperCase())}
+            placeholder="ABCDEF"
+            maxLength={8}
+            autoComplete="off"
+            className="ref-number text-base tracking-[0.2em]"
+          />
+          <Button type="submit" loading={loading} disabled={token.trim().length < 4}>Check</Button>
+        </form>
 
-      {result && (
-        <div
-          className={`rounded-lg border px-3 py-3 ${
-            result.valid
-              ? 'border-success/30 bg-success-subtle'
-              : 'border-danger/30 bg-danger-subtle'
-          }`}
-        >
-          <div className="flex items-start gap-2">
-            {result.valid
-              ? <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-              : <XCircle    className="mt-0.5 h-4 w-4 shrink-0 text-danger" />}
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <p className={`text-sm font-semibold ${result.valid ? 'text-success' : 'text-danger'}`}>
-                {result.valid ? 'Valid' : 'Not valid'}
-              </p>
-              {result.reason && (
-                <p className="text-xs text-text-secondary">{result.reason}</p>
-              )}
-              {result.sale && (
-                <div className="space-y-0.5 text-xs text-text-secondary">
-                  <p>
-                    <span className="text-text-tertiary">Customer: </span>
-                    {result.sale.customer_name ?? '—'}
-                  </p>
-                  <p>
-                    <span className="text-text-tertiary">Service: </span>
-                    {result.sale.description}
-                  </p>
-                  <p>
-                    <span className="text-text-tertiary">Amount: </span>
-                    {ghs(result.sale.total_amount)}
-                  </p>
-                  <p>
-                    <span className="text-text-tertiary">Paid: </span>
-                    {new Date(result.sale.sold_at).toLocaleString()}
-                  </p>
-                  {result.sale.weight_kg != null && (
-                    <p>
-                      <span className="text-text-tertiary">Weight: </span>
-                      {result.sale.weight_kg} kg
-                    </p>
-                  )}
-                  {result.sale.duration_minutes != null && (
-                    <p>
-                      <span className="text-text-tertiary">Duration: </span>
-                      {result.sale.duration_minutes} min
-                    </p>
-                  )}
-                </div>
-              )}
-              <button
-                onClick={reset}
-                className="text-xs font-medium text-brand hover:underline"
-              >
-                Check another
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+        {result && (
+          <Alert
+            tone={result.valid ? 'success' : 'danger'}
+            icon={result.valid ? <CheckCircle2 /> : <XCircle />}
+            title={result.valid ? 'Code is valid' : 'Code is not valid'}
+            action={<Button size="sm" variant="ghost" className="max-md:h-11" onClick={reset}>Check another</Button>}
+          >
+            {result.reason && <p>{result.reason}</p>}
+            {result.sale && (
+              <DescriptionList
+                className="mt-2"
+                items={[
+                  { label: 'Customer', value: result.sale.customer_name ?? '—' },
+                  { label: 'Service', value: result.sale.description },
+                  { label: 'Amount', value: <Money value={result.sale.total_amount} /> },
+                  { label: 'Paid', value: formatDateTime(result.sale.sold_at) },
+                  ...(result.sale.weight_kg != null ? [{ label: 'Weight', value: `${result.sale.weight_kg} kg` }] : []),
+                  ...(result.sale.duration_minutes != null ? [{ label: 'Duration', value: `${result.sale.duration_minutes} min` }] : []),
+                ]}
+              />
+            )}
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
   )
 }

@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import { Upload, Loader2 } from 'lucide-react'
+import { ImagePlus, Loader2 } from 'lucide-react'
 
-export function PhotoUpload({ itemId, currentUrl, onUploaded }: {
+export function PhotoUpload({ itemId, currentUrl, onUploaded, itemName }: {
   itemId:     string
   currentUrl: string | null
   onUploaded: (url: string) => void
+  itemName?:  string
 }) {
   const [busy, setBusy] = useState(false)
   const [err,  setErr]  = useState<string | null>(null)
@@ -29,24 +30,30 @@ export function PhotoUpload({ itemId, currentUrl, onUploaded }: {
     if (ref.current) ref.current.value = ''
   }
 
+  const label = `${currentUrl ? 'Change' : 'Add'} photo${itemName ? ` for ${itemName}` : ''}`
+
   return (
-    <div className="space-y-1">
-      <div className="flex items-center gap-2">
+    <div className="flex shrink-0 flex-col items-center gap-1">
+      <button
+        type="button"
+        onClick={() => ref.current?.click()}
+        disabled={busy}
+        aria-label={label}
+        title={label}
+        className="group relative flex size-14 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-sunken text-text-tertiary transition-colors hover:border-border-strong hover:text-text-secondary disabled:opacity-60"
+      >
         {currentUrl
-          ? <img src={currentUrl} alt="" className="h-10 w-10 rounded object-cover" />
-          : <div className="h-10 w-10 rounded bg-surface-sunken" />}
-        <button
-          type="button"
-          onClick={() => ref.current?.click()}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-surface-raised disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-          {currentUrl ? 'Replace' : 'Upload'}
-        </button>
-        <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPick} />
-      </div>
-      {err && <p className="text-[11px] text-danger">{err}</p>}
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={currentUrl} alt="" className="size-full object-cover" />
+          : <ImagePlus className="size-5" aria-hidden="true" />}
+        {busy && (
+          <span className="absolute inset-0 flex items-center justify-center bg-surface/70">
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          </span>
+        )}
+      </button>
+      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPick} />
+      {err && <p role="alert" className="max-w-[7rem] text-center text-xs text-danger">{err}</p>}
     </div>
   )
 }

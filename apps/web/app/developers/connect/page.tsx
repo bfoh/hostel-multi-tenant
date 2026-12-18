@@ -1,8 +1,6 @@
 import type { Metadata } from 'next'
-import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
-import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
-import { PageHero } from '@/components/marketplace/page-hero'
-import { Section, Bullets } from '@/components/public/legal-layout'
+import { LegalLayout, Section, Bullets } from '@/components/public/legal-layout'
+import { CodeBlock } from '@/components/public/code-block'
 import { CONTACT_EMAIL, SITE_URL } from '@/lib/brand'
 import { INDEX } from '@/lib/seo'
 
@@ -16,13 +14,6 @@ export const metadata: Metadata = {
 
 const BASE = `${SITE_URL}/api/connect/v1`
 
-function Code({ children }: { children: string }) {
-  return (
-    <pre className="overflow-x-auto rounded-2xl bg-bd-plum px-4 py-3.5 text-[13px] leading-relaxed text-white/90">
-      <code>{children.trim()}</code>
-    </pre>
-  )
-}
 
 const ENDPOINTS: Array<[string, string, string]> = [
   ['GET', '/property', 'The property this key belongs to, and its room types. Use it to test a key.'],
@@ -41,74 +32,62 @@ const ENDPOINTS: Array<[string, string, string]> = [
 
 export default function ConnectGuidePage() {
   return (
-    <div className="min-h-screen bg-white text-bd-ink antialiased">
-      <MarketplaceNav />
-      <main>
-        <PageHero
-          id="connect-heading"
-          size="compact"
-          title="Beddilo Connect API"
-          lead="Connect a property management system to Beddilo."
-        />
+    <LegalLayout
+      id="connect-heading"
+      eyebrow="Developers"
+      title="Beddilo Connect API"
+      lead="Connect a property management system to Beddilo: keep a property’s prices, offers and rooms free in step, and receive its Beddilo bookings as they happen."
+    >
+      <Section heading="How a connection works">
+        <Bullets items={[
+          <><strong>The owner creates an API key</strong> in Beddilo under Settings → Integrations and gives it to you. A key belongs to one property and reaches only that property.</>,
+          <><strong>You push the calendar.</strong> Rooms free, nightly price, closed dates and minimum stay per room type, plus offers (discounts and seasonal prices) that guests see with the usual price crossed out.</>,
+          <><strong>Beddilo sends each booking to you</strong> by webhook, signed, within about a minute. You fetch the guest&apos;s details, add the booking to your system and acknowledge it with your reference. If you don&apos;t, the owner is told by SMS and email.</>,
+          <><strong>Cancellations go both ways:</strong> a cancellation on Beddilo arrives as a webhook, and you can cancel a Beddilo booking that was cancelled in your system.</>,
+        ]} />
+        <p>
+          The owner chooses who decides which rooms are free. With <strong>&ldquo;My own system&rdquo;</strong>, guests can only book nights you have opened, at your prices, and you assign the room. With <strong>&ldquo;Beddilo&rdquo;</strong>, Beddilo&apos;s own rooms decide, and you can still set prices and offers.
+        </p>
+      </Section>
 
-        <div className="mx-auto max-w-6xl px-4 pb-16 pt-28 sm:px-6 sm:pb-24 sm:pt-44">
-          <div className="max-w-3xl space-y-9 px-1 sm:space-y-11 sm:px-0">
-            <p className="text-[18px] leading-relaxed text-bd-ink">
-              Keep a property&apos;s prices, offers and rooms free in step on Beddilo, and receive its Beddilo bookings as they happen.
-            </p>
-            <Section heading="How a connection works">
-              <Bullets items={[
-                <><strong>The owner creates an API key</strong> in Beddilo under Settings → Integrations and gives it to you. A key belongs to one property and reaches only that property.</>,
-                <><strong>You push the calendar.</strong> Rooms free, nightly price, closed dates and minimum stay per room type, plus offers (discounts and seasonal prices) that guests see with the usual price crossed out.</>,
-                <><strong>Beddilo sends each booking to you</strong> by webhook, signed, within about a minute. You fetch the guest&apos;s details, add the booking to your system and acknowledge it with your reference. If you don&apos;t, the owner is told by SMS and email.</>,
-                <><strong>Cancellations go both ways:</strong> a cancellation on Beddilo arrives as a webhook, and you can cancel a Beddilo booking that was cancelled in your system.</>,
-              ]} />
-              <p>
-                The owner chooses who decides which rooms are free. With <strong>&ldquo;My own system&rdquo;</strong>, guests can only book nights you have opened, at your prices, and you assign the room. With <strong>&ldquo;Beddilo&rdquo;</strong>, Beddilo&apos;s own rooms decide, and you can still set prices and offers.
-              </p>
-            </Section>
-
-            <Section heading="Requests">
-              <p>Base URL: <code className="font-mono text-[14px] text-bd-ink">{BASE}</code></p>
-              <p>Send the key as a bearer token on every request, over HTTPS only. Never put it in a web page or app a guest can see.</p>
-              <Code>{`
+      <Section heading="Requests">
+        <p>Base URL: <code className="break-all">{BASE}</code></p>
+        <p>Send the key as a bearer token on every request, over HTTPS only. Never put it in a web page or app a guest can see.</p>
+        <CodeBlock label={`Test a key`}>{`
 curl ${BASE}/property \\
   -H "Authorization: Bearer bdl_live_…"
-`}</Code>
-              <Bullets items={[
-                <><strong>Money</strong> is in pesewas (GH₵1 = 100), as whole numbers. Currency is always GHS.</>,
-                <><strong>Dates</strong> are <code>YYYY-MM-DD</code> in Ghana time (GMT). Ranges include both ends.</>,
-                <><strong>Room types</strong> are named by Beddilo id or by the code the owner sets for each one in Settings → Integrations (not case-sensitive).</>,
-                <><strong>Responses</strong> are <code>{'{ "data": … }'}</code>, or <code>{'{ "error": { "code", "message", "details" } }'}</code> with a 4xx or 5xx status. Codes include <code>unauthorized</code>, <code>invalid_body</code>, <code>unknown_room_type</code>, <code>booking_not_found</code>, <code>already_acknowledged</code>, <code>cannot_cancel</code> and <code>rate_limited</code>.</>,
-                <><strong>Limits:</strong> 120 requests a minute per key. Over that you get 429 with a <code>Retry-After</code> header. Batch calendar changes into one request.</>,
-                <>Every change and every failed request is listed for the owner under Settings → Integrations.</>,
-              ]} />
-            </Section>
+`}</CodeBlock>
+        <Bullets items={[
+          <><strong>Money</strong> is in pesewas (GH₵1 = 100), as whole numbers. Currency is always GHS.</>,
+          <><strong>Dates</strong> are <code>YYYY-MM-DD</code> in Ghana time (GMT). Ranges include both ends.</>,
+          <><strong>Room types</strong> are named by Beddilo id or by the code the owner sets for each one in Settings → Integrations (not case-sensitive).</>,
+          <><strong>Responses</strong> are <code>{'{ "data": … }'}</code>, or <code>{'{ "error": { "code", "message", "details" } }'}</code> with a 4xx or 5xx status. Codes include <code>unauthorized</code>, <code>invalid_body</code>, <code>unknown_room_type</code>, <code>booking_not_found</code>, <code>already_acknowledged</code>, <code>cannot_cancel</code> and <code>rate_limited</code>.</>,
+          <><strong>Limits:</strong> 120 requests a minute per key. Over that you get 429 with a <code>Retry-After</code> header. Batch calendar changes into one request.</>,
+          <>Every change and every failed request is listed for the owner under Settings → Integrations.</>,
+        ]} />
+      </Section>
 
-            <Section heading="Endpoints">
-              <div className="overflow-x-auto rounded-2xl border border-bd-ink/10">
-                <table className="w-full min-w-[560px] text-left text-[14px]">
-                  <thead className="bg-bd-lilac text-bd-ink">
-                    <tr><th className="px-4 py-2.5 font-semibold">Method</th><th className="px-4 py-2.5 font-semibold">Path</th><th className="px-4 py-2.5 font-semibold">What it does</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-bd-ink/10">
-                    {ENDPOINTS.map(([m, p, d]) => (
-                      <tr key={m + p}>
-                        <td className="px-4 py-2.5 font-mono text-[13px] font-semibold text-bd-ink">{m}</td>
-                        <td className="px-4 py-2.5 font-mono text-[13px] text-bd-ink">{p}</td>
-                        <td className="px-4 py-2.5">{d}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Section>
-
-            <Section heading="Calendar: rooms free and prices">
-              <p>
-                Each update covers one room type and a date range, and changes only the fields you send. Send up to 100 updates and 5,000 room-nights a request, for dates from yesterday up to two years ahead.
+      <Section heading="Endpoints">
+        <ul className="divide-y divide-bd-ink/[0.08] border-y border-bd-ink/[0.08]">
+          {ENDPOINTS.map(([m, p, d]) => (
+            <li key={m + p} className="grid gap-1.5 py-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-6">
+              <p className="flex min-w-0 items-start gap-2.5">
+                <span className="mt-px inline-flex h-6 w-[62px] shrink-0 items-center justify-center rounded-md bg-bd-lilac font-mono text-[12px] font-semibold text-bd-ink ring-1 ring-inset ring-bd-ink/10">
+                  {m}
+                </span>
+                <span className="min-w-0 break-words font-mono text-[13px] leading-6 text-bd-ink">{p}</span>
               </p>
-              <Code>{`
+              <p className="text-[15px] leading-relaxed">{d}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section heading="Calendar: rooms free and prices">
+        <p>
+          Each update covers one room type and a date range, and changes only the fields you send. Send up to 100 updates and 5,000 room-nights a request, for dates from yesterday up to two years ahead.
+        </p>
+        <CodeBlock label={`PUT /availability`}>{`
 PUT ${BASE}/availability
 {
   "updates": [
@@ -120,19 +99,19 @@ PUT ${BASE}/availability
       "closed": true }
   ]
 }
-`}</Code>
-              <Bullets items={[
-                <><code>units_available</code>: rooms (or beds) you will sell on Beddilo that night. <code>null</code> means no limit. A night you send for the first time without it starts at 0, so a price-only update never opens rooms by accident.</>,
-                <><code>price</code>: the usual price per rate unit (per night for hotels) in pesewas. <code>null</code> goes back to the room type&apos;s base price. Offers apply on top.</>,
-                <><code>closed</code>: stop sales on those nights. <code>min_stay</code>: nights a stay starting that night must last.</>,
-                <>When the owner has chosen &ldquo;My own system&rdquo;, a stay can be booked only if every night was sent, isn&apos;t closed and has a room free. Each booking takes one unit from each night at once, and a cancellation gives it back, so two guests can&apos;t book the last room.</>,
-                <>Semester and monthly rooms use the check-in date only.</>,
-              ]} />
-            </Section>
+`}</CodeBlock>
+        <Bullets items={[
+          <><code>units_available</code>: rooms (or beds) you will sell on Beddilo that night. <code>null</code> means no limit. A night you send for the first time without it starts at 0, so a price-only update never opens rooms by accident.</>,
+          <><code>price</code>: the usual price per rate unit (per night for hotels) in pesewas. <code>null</code> goes back to the room type&apos;s base price. Offers apply on top.</>,
+          <><code>closed</code>: stop sales on those nights. <code>min_stay</code>: nights a stay starting that night must last.</>,
+          <>When the owner has chosen &ldquo;My own system&rdquo;, a stay can be booked only if every night was sent, isn&apos;t closed and has a room free. Each booking takes one unit from each night at once, and a cancellation gives it back, so two guests can&apos;t book the last room.</>,
+          <>Semester and monthly rooms use the check-in date only.</>,
+        ]} />
+      </Section>
 
-            <Section heading="Offers and seasonal prices">
-              <p>Use your own id in the path. Sending the same id again replaces the offer.</p>
-              <Code>{`
+      <Section heading="Offers and seasonal prices">
+        <p>Use your own id in the path. Sending the same id again replaces the offer.</p>
+        <CodeBlock label={`PUT /offers/xmas-2026`}>{`
 PUT ${BASE}/offers/xmas-2026
 {
   "name": "Christmas offer",
@@ -142,19 +121,19 @@ PUT ${BASE}/offers/xmas-2026
   "starts_on": "2026-12-20",
   "ends_on": "2026-12-31"
 }
-`}</Code>
-              <Bullets items={[
-                <><code>type</code>: <code>percent_off</code> (a discount; guests see the usual price crossed out and the offer&apos;s name), <code>percent_add</code> (a peak-season increase) or <code>fixed_price</code> (<code>value</code> in pesewas).</>,
-                <>Leave out <code>room_type</code> for every room type. Set <code>&quot;active&quot;: false</code> to pause an offer.</>,
-                <>Offers don&apos;t stack: on a given night, an offer for that room type wins over one for every room type, then the newest wins.</>,
-              ]} />
-            </Section>
+`}</CodeBlock>
+        <Bullets items={[
+          <><code>type</code>: <code>percent_off</code> (a discount; guests see the usual price crossed out and the offer&apos;s name), <code>percent_add</code> (a peak-season increase) or <code>fixed_price</code> (<code>value</code> in pesewas).</>,
+          <>Leave out <code>room_type</code> for every room type. Set <code>&quot;active&quot;: false</code> to pause an offer.</>,
+          <>Offers don&apos;t stack: on a given night, an offer for that room type wins over one for every room type, then the newest wins.</>,
+        ]} />
+      </Section>
 
-            <Section heading="Receiving bookings">
-              <p>
-                Ask the owner to add your URL under Settings → Webhooks, with the booking events and <code>enquiry.created</code>. Each delivery is a POST like this:
-              </p>
-              <Code>{`
+      <Section heading="Receiving bookings">
+        <p>
+          Ask the owner to add your URL under Settings → Webhooks, with the booking events and <code>enquiry.created</code>. Each delivery is a POST like this:
+        </p>
+        <CodeBlock label={`Webhook delivery`}>{`
 POST https://your-system.example/beddilo
 X-Beddilo-Event: booking.created
 X-Beddilo-Signature: sha256=5d1c…
@@ -172,53 +151,49 @@ X-Beddilo-Signature: sha256=5d1c…
     "payment_status": "unpaid"
   }
 }
-`}</Code>
-              <Bullets items={[
-                <><strong>Check the signature:</strong> HMAC-SHA256 of the raw body with the endpoint&apos;s secret, in hex, after <code>sha256=</code>. Reject anything that doesn&apos;t match.</>,
-                <><strong>Events:</strong> <code>booking.created</code>, <code>booking.confirmed</code>, <code>booking.cancelled</code>, <code>booking.checked_in</code>, <code>booking.checked_out</code>, <code>payment.received</code>, <code>enquiry.created</code>.</>,
-                <>Delivery is at least once and retried with back-off: use <code>booking_id</code> to ignore repeats, and answer with any 2xx quickly.</>,
-                <>A booking waiting for online payment is <code>pending_payment</code> and holds the room for 30 minutes; it becomes <code>confirmed</code> when paid, or is cancelled if not. Pay-at-property bookings start <code>confirmed</code>.</>,
-              ]} />
-              <p>Then fetch the booking for the guest&apos;s name and contact details, add it to your system, and acknowledge it:</p>
-              <Code>{`
+`}</CodeBlock>
+        <Bullets items={[
+          <><strong>Check the signature:</strong> HMAC-SHA256 of the raw body with the endpoint&apos;s secret, in hex, after <code>sha256=</code>. Reject anything that doesn&apos;t match.</>,
+          <><strong>Events:</strong> <code>booking.created</code>, <code>booking.confirmed</code>, <code>booking.cancelled</code>, <code>booking.checked_in</code>, <code>booking.checked_out</code>, <code>payment.received</code>, <code>enquiry.created</code>.</>,
+          <>Delivery is at least once and retried with back-off: use <code>booking_id</code> to ignore repeats, and answer with any 2xx quickly.</>,
+          <>A booking waiting for online payment is <code>pending_payment</code> and holds the room for 30 minutes; it becomes <code>confirmed</code> when paid, or is cancelled if not. Pay-at-property bookings start <code>confirmed</code>.</>,
+        ]} />
+        <p>Then fetch the booking for the guest&apos;s name and contact details, add it to your system, and acknowledge it:</p>
+        <CodeBlock label={`Fetch and acknowledge`}>{`
 GET ${BASE}/bookings/BK-7Q2X
 
 POST ${BASE}/bookings/BK-7Q2X/acknowledge
 { "external_ref": "RES-104233" }
-`}</Code>
-              <p>
-                Acknowledging again with the same reference is fine. If a confirmed booking isn&apos;t acknowledged within the time the owner chose (10 minutes unless changed), the owner gets an SMS and email to add it by hand.
-              </p>
-              <p>
-                No webhooks? Poll <code>GET /bookings?acknowledged=false</code>, or <code>GET /bookings?updated_since=…</code> with the last <code>updated_at</code> you saw (the response gives <code>next_updated_since</code> when there are more).
-              </p>
-            </Section>
+`}</CodeBlock>
+        <p>
+          Acknowledging again with the same reference is fine. If a confirmed booking isn&apos;t acknowledged within the time the owner chose (10 minutes unless changed), the owner gets an SMS and email to add it by hand.
+        </p>
+        <p>
+          No webhooks? Poll <code>GET /bookings?acknowledged=false</code>, or <code>GET /bookings?updated_since=…</code> with the last <code>updated_at</code> you saw (the response gives <code>next_updated_since</code> when there are more).
+        </p>
+      </Section>
 
-            <Section heading="Cancelling from your system">
-              <Code>{`
+      <Section heading="Cancelling from your system">
+        <CodeBlock label={`POST /bookings/BK-7Q2X/cancel`}>{`
 POST ${BASE}/bookings/BK-7Q2X/cancel
 { "reason": "Guest cancelled by phone" }
-`}</Code>
-              <p>
-                The booking is cancelled on Beddilo as if staff did it: the guest and owner are told, <code>booking.cancelled</code> is sent, and the nights go back on the calendar. Bookings already checked in or out can&apos;t be cancelled. Refunds of online payments are handled by the owner.
-              </p>
-            </Section>
+`}</CodeBlock>
+        <p>
+          The booking is cancelled on Beddilo as if staff did it: the guest and owner are told, <code>booking.cancelled</code> is sent, and the nights go back on the calendar. Bookings already checked in or out can&apos;t be cancelled. Refunds of online payments are handled by the owner.
+        </p>
+      </Section>
 
-            <Section heading="Before you go live">
-              <Bullets items={[
-                <>Call <code>GET /property</code> with the key and match each room type to yours (or ask the owner to set your codes).</>,
-                <>Send the calendar for at least the next 12 months, then send changes as they happen.</>,
-                <>Set up the webhook, check signatures, and acknowledge a test booking.</>,
-                <>Only then should the owner switch &ldquo;Who decides which rooms are free&rdquo; to their own system.</>,
-              ]} />
-              <p>
-                Questions, or a system you&apos;d like us to support out of the box? Email <a href={`mailto:${CONTACT_EMAIL.support}`}>{CONTACT_EMAIL.support}</a>.
-              </p>
-            </Section>
-          </div>
-        </div>
-      </main>
-      <MarketplaceFooter />
-    </div>
+      <Section heading="Before you go live">
+        <Bullets items={[
+          <>Call <code>GET /property</code> with the key and match each room type to yours (or ask the owner to set your codes).</>,
+          <>Send the calendar for at least the next 12 months, then send changes as they happen.</>,
+          <>Set up the webhook, check signatures, and acknowledge a test booking.</>,
+          <>Only then should the owner switch &ldquo;Who decides which rooms are free&rdquo; to their own system.</>,
+        ]} />
+        <p>
+          Questions, or a system you&apos;d like us to support out of the box? Email <a href={`mailto:${CONTACT_EMAIL.support}`}>{CONTACT_EMAIL.support}</a>.
+        </p>
+      </Section>
+    </LegalLayout>
   )
 }

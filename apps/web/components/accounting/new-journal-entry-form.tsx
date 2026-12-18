@@ -2,7 +2,18 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2, Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { Plus, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Combobox } from '@/components/ui/combobox'
+import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
+import { Alert } from '@/components/ui/feedback'
+import { Money } from '@/components/ui/money'
+import { toast } from '@/components/ui/toaster'
+import { formatMoney, toISODate } from '@/lib/format'
 
 interface AccountOption {
   id:    string
@@ -18,6 +29,10 @@ interface Line {
   description: string
 }
 
+const TYPE_LABEL: Record<AccountOption['type'], string> = {
+  asset: 'Asset', liability: 'Liability', equity: 'Equity', revenue: 'Income', expense: 'Expense',
+}
+
 function emptyLine(side: 'debit' | 'credit' = 'debit'): Line {
   return { account_id: '', side, amount: '', description: '' }
 }
@@ -28,13 +43,9 @@ function toPesewas(ghs: string): number {
   return Math.round(n * 100)
 }
 
-function fmtPesewas(p: number): string {
-  return (p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
 export function NewJournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
   const router = useRouter()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toISODate(new Date())
 
   const [entryDate, setEntryDate]     = useState(today)
   const [description, setDescription] = useState('')
@@ -43,6 +54,11 @@ export function NewJournalEntryForm({ accounts }: { accounts: AccountOption[] })
   const [submitting, setSubmitting]   = useState(false)
   const [error, setError]             = useState<string | null>(null)
 
+  const accountOptions = useMemo(
+    () => accounts.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}`, description: TYPE_LABEL[a.type] })),
+    [accounts],
+  )
+
   const totals = useMemo(() => {
     let d = 0, c = 0
     for (const l of lines) {
@@ -50,15 +66,16 @@ export function NewJournalEntryForm({ accounts }: { accounts: AccountOption[] })
       if (l.side === 'debit')  d += p
       else                     c += p
     }
-    return { debit: d, credit: c, balanced: d === c && d > 0 }
+    return { debit: d, credit: c, balanced: d === c && d > 0, empty: d === 0 && c === 0 }
   }, [lines])
 
   const updateLine = (i: number, patch: Partial<Line>) => {
     setLines((prev) => prev.map((l, idx) => idx === i ? { ...l, ...patch } : l))
   }
 
-  const addLine = (side: 'debit' | 'credit') => {
-    setLines((prev) => [...prev, emptyLine(side)])
+  const addLine = () => {
+    // New line defaults to whichever side is short, so it usually balances.
+    setLines((prev) => [...prev, emptyLine(totals.debit > totals.credit ? 'credit' : 'debit')])
   }
 
   const removeLine = (i: number) => {
@@ -78,20 +95,20 @@ export function NewJournalEntryForm({ accounts }: { accounts: AccountOption[] })
     setError(null)
 
     if (!description.trim()) {
-      setError('Description is required')
+      setError('Add a description')
       return
     }
     if (!totals.balanced) {
-      setError(`Debits (${fmtPesewas(totals.debit)}) must equal credits (${fmtPesewas(totals.credit)})`)
+      setError(`Debits (${formatMoney(totals.debit)}) must equal credits (${formatMoney(totals.credit)})`)
       return
     }
     for (const [i, l] of lines.entries()) {
       if (!l.account_id) {
-        setError(`Line ${i + 1}: select an account`)
+        setError(`Line ${i + 1}: choose an account`)
         return
       }
       if (toPesewas(l.amount) <= 0) {
-        setError(`Line ${i + 1}: amount must be greater than 0`)
+        setError(`Line ${i + 1}: enter an amount above zero`)
         return
       }
     }
@@ -119,6 +136,7 @@ export function NewJournalEntryForm({ accounts }: { accounts: AccountOption[] })
         setSubmitting(false)
         return
       }
+      toast.success('Entry posted')
       router.push('/accounting/journal')
       router.refresh()
     } catch (err) {
@@ -127,179 +145,131 @@ export function NewJournalEntryForm({ accounts }: { accounts: AccountOption[] })
     }
   }
 
+  const diff = Math.abs(totals.debit - totals.credit)
+
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
-        <div className="grid gap-4 sm:grid-cols-3">
+    <form onSubmit={submit} className="flex max-w-[56rem] flex-col gap-5">
+      <FormSection title="Entry details">
+        <FormGrid>
+          <Field label="Date" required>
+            <DatePicker value={entryDate} onValueChange={setEntryDate} max={today} required />
+          </Field>
+          <Field label="Reference" optional help="Receipt or invoice number, if there is one.">
+            <Input value={reference} onChange={(e) => setReference(e.target.value)} />
+          </Field>
+        </FormGrid>
+        <Field label="Description" required>
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} required placeholder="What is this entry for?" />
+        </Field>
+      </FormSection>
+
+      <section aria-labelledby="lines-title" className="rounded-lg border border-border bg-surface [container-type:inline-size]">
+        <div className="flex items-center justify-between gap-4 border-b border-border-muted px-4 py-3.5 sm:px-5">
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Entry date</label>
-            <input
-              type="date"
-              value={entryDate}
-              max={today}
-              onChange={(e) => setEntryDate(e.target.value)}
-              required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-text-secondary mb-1">Reference (optional)</label>
-            <input
-              type="text"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="e.g. INV-001, RCT-2026-05"
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-            />
+            <h2 id="lines-title" className="text-[15px] font-semibold text-text-primary">Lines</h2>
+            <p className="mt-0.5 text-[13px] text-text-tertiary">Fill either the debit or the credit on each line.</p>
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Description</label>
-          <input
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-            placeholder="What is this entry for?"
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="border-b border-border bg-surface-raised px-4 py-2.5 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-text-secondary">Lines</h2>
-          <span className="text-xs text-text-tertiary">{lines.length} line{lines.length === 1 ? '' : 's'}</span>
+        {/* Column labels (desktop) */}
+        <div className="hidden gap-x-4 border-b border-border-muted bg-surface-raised px-5 py-2 text-xs font-medium text-text-secondary [@container(min-width:640px)]:grid [@container(min-width:640px)]:grid-cols-[minmax(0,1.6fr)_128px_128px_minmax(0,1fr)_36px]">
+          <span>Account</span>
+          <span className="text-right">Debit</span>
+          <span className="text-right">Credit</span>
+          <span>Memo</span>
+          <span className="sr-only">Remove</span>
         </div>
 
-        <div className="divide-y divide-border/40">
+        <ol className="divide-y divide-border-muted">
           {lines.map((line, i) => (
-            <div key={i} className="grid grid-cols-12 gap-2 items-start p-3">
-              <select
-                value={line.account_id}
-                onChange={(e) => updateLine(i, { account_id: e.target.value })}
-                required
-                className="col-span-5 rounded-lg border border-border bg-surface px-2.5 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-              >
-                <option value="">Select account…</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.code} · {a.name}
-                  </option>
-                ))}
-              </select>
-
-              <div className="col-span-2 flex rounded-lg border border-border overflow-hidden text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => updateLine(i, { side: 'debit' })}
-                  className={`flex-1 py-2 transition-colors ${line.side === 'debit' ? 'bg-brand text-white' : 'bg-surface text-text-secondary hover:bg-surface-raised'}`}
-                >
-                  Debit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateLine(i, { side: 'credit' })}
-                  className={`flex-1 py-2 transition-colors ${line.side === 'credit' ? 'bg-brand text-white' : 'bg-surface text-text-secondary hover:bg-surface-raised'}`}
-                >
-                  Credit
-                </button>
+            <li key={i} className="grid grid-cols-2 gap-2 px-4 py-3 [@container(min-width:640px)]:grid-cols-[minmax(0,1.6fr)_128px_128px_minmax(0,1fr)_36px] [@container(min-width:640px)]:items-center [@container(min-width:640px)]:gap-x-4 [@container(min-width:640px)]:px-5">
+              <div className="col-span-2 [@container(min-width:640px)]:col-span-1">
+                <Combobox
+                  aria-label={`Line ${i + 1} account`}
+                  options={accountOptions}
+                  value={line.account_id}
+                  onValueChange={(v) => updateLine(i, { account_id: v })}
+                  placeholder="Choose an account"
+                  searchPlaceholder="Search by code or name"
+                  required
+                />
               </div>
-
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={line.amount}
-                onChange={(e) => updateLine(i, { amount: e.target.value })}
-                placeholder="0.00"
-                required
-                className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-right text-sm text-text-primary tabular-nums focus:border-brand focus:outline-none"
-              />
-
-              <input
-                type="text"
-                value={line.description}
-                onChange={(e) => updateLine(i, { description: e.target.value })}
-                placeholder="Memo (optional)"
-                className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-sm text-text-primary focus:border-brand focus:outline-none"
-              />
-
-              <button
-                type="button"
-                onClick={() => removeLine(i)}
-                disabled={lines.length <= 2}
-                aria-label="Remove line"
-                className="col-span-1 flex items-center justify-center rounded-lg border border-border bg-surface p-2 text-text-tertiary hover:bg-danger/10 hover:text-danger disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+              <div>
+                <span className="mb-1 block text-xs text-text-secondary [@container(min-width:640px)]:hidden">Debit</span>
+                <MoneyInput
+                  aria-label={`Line ${i + 1} debit`}
+                  value={line.side === 'debit' ? line.amount : ''}
+                  onChange={(e) => updateLine(i, { side: 'debit', amount: e.target.value })}
+                />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs text-text-secondary [@container(min-width:640px)]:hidden">Credit</span>
+                <MoneyInput
+                  aria-label={`Line ${i + 1} credit`}
+                  value={line.side === 'credit' ? line.amount : ''}
+                  onChange={(e) => updateLine(i, { side: 'credit', amount: e.target.value })}
+                />
+              </div>
+              <div className="col-span-2 flex items-center gap-2 [@container(min-width:640px)]:contents">
+                <Input
+                  aria-label={`Line ${i + 1} memo`}
+                  value={line.description}
+                  onChange={(e) => updateLine(i, { description: e.target.value })}
+                  placeholder="Memo"
+                  className="flex-1"
+                />
+                <IconButton
+                  label={`Remove line ${i + 1}`}
+                  icon={<Trash2 />}
+                  size="sm"
+                  onClick={() => removeLine(i)}
+                  disabled={lines.length <= 2}
+                />
+              </div>
+            </li>
           ))}
+        </ol>
+
+        <div className="border-t border-border-muted px-4 py-2.5 sm:px-5">
+          <Button type="button" variant="ghost" size="sm" leadingIcon={<Plus />} onClick={addLine}>
+            Add line
+          </Button>
         </div>
 
-        <div className="border-t border-border bg-surface-raised px-3 py-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => addLine('debit')}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface hover:text-text-primary transition-colors"
-          >
-            <Plus className="h-3 w-3" /> Add debit
-          </button>
-          <button
-            type="button"
-            onClick={() => addLine('credit')}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface hover:text-text-primary transition-colors"
-          >
-            <Plus className="h-3 w-3" /> Add credit
-          </button>
-        </div>
-
-        <div className="border-t border-border bg-surface px-4 py-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-3 rounded-b-[inherit] border-t border-border bg-surface-raised px-4 py-3 text-sm sm:grid-cols-3 sm:px-5">
           <div>
-            <p className="text-xs text-text-tertiary">Total debits</p>
-            <p className="mt-1 font-semibold text-text-primary tabular-nums">GH₵ {fmtPesewas(totals.debit)}</p>
+            <dt className="text-[13px] text-text-tertiary">Total debits</dt>
+            <dd className="mt-0.5 font-semibold text-text-primary"><Money value={totals.debit} /></dd>
           </div>
           <div>
-            <p className="text-xs text-text-tertiary">Total credits</p>
-            <p className="mt-1 font-semibold text-text-primary tabular-nums">GH₵ {fmtPesewas(totals.credit)}</p>
+            <dt className="text-[13px] text-text-tertiary">Total credits</dt>
+            <dd className="mt-0.5 font-semibold text-text-primary"><Money value={totals.credit} /></dd>
           </div>
-          <div>
-            <p className="text-xs text-text-tertiary">Difference</p>
-            <p className={`mt-1 font-semibold tabular-nums flex items-center gap-1 ${totals.balanced ? 'text-success' : 'text-danger'}`}>
-              {totals.balanced
-                ? <><CheckCircle2 className="h-3.5 w-3.5" /> Balanced</>
-                : <><AlertTriangle className="h-3.5 w-3.5" /> GH₵ {fmtPesewas(Math.abs(totals.debit - totals.credit))}</>}
-            </p>
+          <div className="col-span-2 sm:col-span-1">
+            <dt className="text-[13px] text-text-tertiary">Difference</dt>
+            <dd className="mt-0.5 font-medium" aria-live="polite">
+              {totals.empty ? (
+                <span className="text-text-tertiary">Enter amounts to check the balance</span>
+              ) : totals.balanced ? (
+                <span className="inline-flex items-center gap-1 text-success"><CheckCircle2 className="size-4" aria-hidden="true" /> Balanced</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-warning">
+                  <AlertTriangle className="size-4" aria-hidden="true" /> Out by <Money value={diff} />
+                </span>
+              )}
+            </dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </section>
 
-      {error && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-          {error}
-        </div>
-      )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="submit"
-          disabled={submitting || !totals.balanced}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
-        >
-          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Post entry
-        </button>
-        <button
-          type="button"
-          onClick={reset}
-          disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-        >
-          Clear form
-        </button>
-      </div>
+      <FormFooter
+        start={totals.balanced ? 'Ready to post' : 'Debits and credits must match before you can post.'}
+      >
+        <Button type="button" variant="ghost" onClick={reset} disabled={submitting}>Clear form</Button>
+        <Button type="submit" loading={submitting} disabled={!totals.balanced}>Post entry</Button>
+      </FormFooter>
     </form>
   )
 }

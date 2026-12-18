@@ -2,10 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import {
-  Loader2, Check, CreditCard, AlertTriangle,
-  ArrowUpRight, ArrowDownRight, Gift, Clock,
-} from 'lucide-react'
+import { Check, CreditCard } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Alert } from '@/components/ui/feedback'
+import { DescriptionList } from '@/components/ui/description-list'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { NativeSelect } from '@/components/ui/input'
+import { Money } from '@/components/ui/money'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { formatDate, formatMoney } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 type IntervalId = 'monthly' | 'quarterly' | 'biannual' | 'annual'
 
@@ -57,14 +65,6 @@ const INTERVAL_LABEL: Record<string, string> = {
   monthly: 'month', quarterly: 'quarter', biannual: '6 months', annual: 'year',
 }
 
-const STATUS_STYLE: Record<string, string> = {
-  active:     'bg-success/10 text-success border-success/30',
-  trialing:   'bg-brand/10 text-brand border-brand/30',
-  past_due:   'bg-warning/10 text-warning border-warning/30',
-  canceled:   'bg-surface-sunken text-text-secondary border-border',
-  incomplete: 'bg-warning/10 text-warning border-warning/30',
-}
-
 const PLAN_ORDER: Record<string, number> = { starter: 0, growth: 1, hotel_starter: 0, hotel_growth: 1 }
 
 export function BillingClient({ plans, pricing, intervals, subscription, currentPlan, tenantStatus, trialEndsAt }: Props) {
@@ -73,6 +73,7 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
   const flash  = search.get('sub')
 
   const [busy, setBusy]   = useState<string | null>(null)
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
 
   // Selected billing interval. Seed from URL (?billing=) then the live sub.
@@ -87,8 +88,6 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
 
   const priceFor = (tier: string): PriceCell =>
     pricing[tier]?.[interval] ?? { amountPesewas: 0, monthlyPesewas: 0, discountPercent: 0, available: false }
-
-  const ghs = (pesewas: number) => (pesewas / 100).toLocaleString('en-GH')
 
   // Auto-fire subscribe when user arrives with ?autosubscribe=<plan>
   const autosubscribeFired = useRef(false)
@@ -128,12 +127,14 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
     const cell = priceFor(plan)
     const cycle = INTERVAL_LABEL[interval] ?? 'month'
 
-    if (!confirm(
-      `${isUpgrade ? 'Upgrade' : 'Downgrade'} to ${target.displayName}?\n\n` +
-      `Your current subscription will be cancelled and a new ${target.displayName} ` +
-      `subscription (GH₵ ${ghs(cell.amountPesewas)} / ${cycle}) will be created.\n\n` +
-      `You'll be redirected to Paystack to complete payment.`
-    )) return
+    if (!(await confirm({
+      title: `${isUpgrade ? 'Upgrade' : 'Downgrade'} to ${target.displayName}?`,
+      description:
+        `Your current subscription will be cancelled and a new ${target.displayName} ` +
+        `subscription (${formatMoney(cell.amountPesewas)} per ${cycle}) will be created. ` +
+        `You’ll go to Paystack to complete the payment.`,
+      confirmLabel: isUpgrade ? 'Upgrade' : 'Downgrade',
+    }))) return
 
     setBusy(`switch-${plan}`); setError(null)
     try {
@@ -151,7 +152,13 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
   }
 
   async function cancel() {
-    if (!confirm('Cancel subscription? Access continues until the current period ends.')) return
+    if (!(await confirm({
+      title: 'Cancel your subscription?',
+      description: 'Your access continues until the current period ends.',
+      confirmLabel: 'Cancel subscription',
+      cancelLabel: 'Keep subscription',
+      tone: 'danger',
+    }))) return
     setBusy('cancel'); setError(null)
     try {
       const res = await fetch('/api/billing/cancel', { method: 'POST' })
@@ -196,161 +203,108 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
   // Active plan from subscription (if live) or tenant.plan
   const activePlanName = isLive ? subscription.plan_name : currentPlan
 
+  const planName = (name: string) =>
+    plans.find((p) => p.name === name)?.displayName ?? name.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+  const subStatus = subscription?.status === 'trialing' ? 'trialing' : subscription?.status === 'canceled' ? 'canceled' : subscription?.status
+
   return (
-    <div className="space-y-6">
-      {/* Flash from callback */}
+    <div className="flex flex-col gap-8">
       {flash === 'success' && (
-        <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">
-          Payment confirmed. Your subscription is being activated — refresh in a moment.
-        </div>
+        <Alert tone="success" title="Payment confirmed">Your subscription is being switched on. Refresh in a moment to see it.</Alert>
       )}
       {flash === 'failed' && (
-        <div className="rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
-          The payment did not complete. Please try again.
-        </div>
+        <Alert tone="danger" title="The payment didn’t go through">Nothing was charged. Please try again.</Alert>
       )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      {/* ── Current plan banner ───────────────────────────────────────── */}
+      {/* ── Current plan ─────────────────────────────────────────────── */}
       {isTrial && !isLive && (
-        <div
-          className={[
-            'rounded-xl border p-5 space-y-2',
+        <Card>
+          <CardHeader actions={
             trialExpired
-              ? 'border-danger/40 bg-danger/5'
-              : trialUrgent
-                ? 'border-warning/40 bg-warning/5'
-                : 'border-brand/30 bg-brand/5',
-          ].join(' ')}
-        >
-          <div className="flex items-center gap-2">
-            {trialExpired ? (
-              <Clock className="h-5 w-5 text-danger" />
-            ) : (
-              <Gift className="h-5 w-5 text-brand" />
-            )}
-            <h3 className={`text-base font-semibold ${trialExpired ? 'text-danger' : 'text-text-primary'}`}>
-              {trialExpired ? 'Trial expired' : 'Free trial'}
-            </h3>
-            <span className={`ml-auto rounded-md border px-2 py-0.5 text-xs font-medium ${
-              trialExpired
-                ? 'bg-danger/10 text-danger border-danger/30'
-                : trialUrgent
-                  ? 'bg-warning/10 text-warning border-warning/30'
-                  : 'bg-brand/10 text-brand border-brand/30'
-            }`}>
+              ? <Badge tone="danger" dot>Ended</Badge>
+              : trialDaysLeft !== null
+                ? <Badge tone={trialUrgent ? 'warning' : 'info'} dot>{trialDaysLeft} day{trialDaysLeft === 1 ? '' : 's'} left</Badge>
+                : undefined
+          }>
+            <CardTitle as="h2">{trialExpired ? 'Your free trial has ended' : 'Free trial'}</CardTitle>
+            <CardDescription>
               {trialExpired
-                ? 'Expired'
-                : `${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'} left`}
-            </span>
-          </div>
-          <p className="text-sm text-text-secondary">
-            {trialExpired
-              ? 'Your trial has ended. Choose a plan below to keep everything running.'
-              : `You're on a free trial${trialEndsAt ? ` until ${new Date(trialEndsAt).toLocaleDateString('en-GH', { dateStyle: 'medium' })}` : ''}. Pick a plan below to continue after the trial.`}
-          </p>
-        </div>
+                ? 'Choose a plan below to keep everything running.'
+                : `You’re on a free trial${trialEndsAt ? ` until ${formatDate(trialEndsAt)}` : ''}. Pick a plan below to carry on after it ends.`}
+            </CardDescription>
+          </CardHeader>
+          <div className="pb-4 sm:pb-5" />
+        </Card>
       )}
 
-      {/* Active subscription card */}
       {isLive && subscription && (
-        <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-text-primary capitalize">
-                  {subscription.plan_name} plan
-                </h2>
-                <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[subscription.status] ?? ''}`}>
-                  {subscription.status}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-text-secondary">
-                {(subscription.amount / 100).toLocaleString('en-GH', { style: 'currency', currency: subscription.currency })}
-                {' '} / {INTERVAL_LABEL[subscription.billing_interval ?? 'monthly'] ?? 'month'}
-              </p>
+        <Card>
+          <CardHeader actions={
+            <Button variant="secondary" size="sm" leadingIcon={<CreditCard />} loading={busy === 'manage'} onClick={openManageLink}>
+              Update card
+            </Button>
+          }>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle as="h2">{planName(subscription.plan_name)} plan</CardTitle>
+              <StatusBadge status={subStatus ?? 'active'} />
             </div>
-
-            <div className="flex gap-2">
-              <button
-                onClick={openManageLink}
-                disabled={busy === 'manage'}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm hover:bg-surface-sunken disabled:opacity-50"
-              >
-                {busy === 'manage' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-                Update card
-              </button>
-              <button
-                onClick={cancel}
-                disabled={busy === 'cancel'}
-                className="inline-flex items-center rounded-lg border border-danger/30 px-3 py-1.5 text-sm text-danger hover:bg-danger/5 disabled:opacity-50"
-              >
-                {busy === 'cancel' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cancel'}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            {subscription.next_payment_at && (
-              <div className="rounded-lg border border-border bg-surface-sunken p-3">
-                <p className="text-xs text-text-tertiary">Next payment</p>
-                <p className="mt-0.5 font-medium text-text-primary">
-                  {new Date(subscription.next_payment_at).toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-                </p>
-              </div>
+            <CardDescription>
+              You pay <Money value={subscription.amount} className="font-medium text-text-primary" /> per {INTERVAL_LABEL[subscription.billing_interval ?? 'monthly'] ?? 'month'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DescriptionList
+              layout="grid"
+              items={[
+                ...(subscription.next_payment_at ? [{ label: 'Next payment', value: formatDate(subscription.next_payment_at) }] : []),
+                ...(subscription.current_period_end ? [{ label: 'Current period ends', value: formatDate(subscription.current_period_end) }] : []),
+              ]}
+            />
+            {subscription.status === 'past_due' && (
+              <Alert tone="warning" className="mt-4">Your last payment failed. Update your card to keep access.</Alert>
             )}
-            {subscription.current_period_end && (
-              <div className="rounded-lg border border-border bg-surface-sunken p-3">
-                <p className="text-xs text-text-tertiary">Period ends</p>
-                <p className="mt-0.5 font-medium text-text-primary">
-                  {new Date(subscription.current_period_end).toLocaleDateString('en-GH', { dateStyle: 'medium' })}
-                </p>
-              </div>
-            )}
-          </div>
-
-          {subscription.status === 'past_due' && (
-            <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-              <p className="text-text-secondary">
-                Your last payment failed. Update your card to keep access.
-              </p>
-            </div>
-          )}
-        </div>
+          </CardContent>
+        </Card>
       )}
 
-      {/* ── Plan grid — always visible ────────────────────────────────── */}
-      <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-text-primary">
+      {/* ── Plans ────────────────────────────────────────────────────── */}
+      <section aria-labelledby="plans-heading" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 id="plans-heading" className="text-base font-semibold text-text-primary">
             {isLive ? 'Switch plan' : 'Choose a plan'}
-          </h3>
-          {/* Billing-interval toggle */}
-          <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-surface-sunken p-1">
-            {intervals.map((iv) => {
-              const active = iv.id === interval
-              return (
-                <button
-                  key={iv.id}
-                  type="button"
-                  onClick={() => setInterval(iv.id)}
-                  className={[
-                    'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-                    active ? 'bg-brand text-white' : 'text-text-secondary hover:text-text-primary',
-                  ].join(' ')}
-                >
+          </h2>
+          <NativeSelect
+            aria-label="Billing cycle"
+            className="sm:hidden"
+            value={interval}
+            onChange={(e) => setInterval(e.target.value as IntervalId)}
+          >
+            {intervals.map((iv) => (
+              <option key={iv.id} value={iv.id}>
+                {iv.label}{iv.discountPercent > 0 ? ` (save ${iv.discountPercent}%)` : ''}
+              </option>
+            ))}
+          </NativeSelect>
+          <div className="hidden sm:block">
+          <SegmentedControl
+            aria-label="Billing cycle"
+            value={interval}
+            onValueChange={(v) => setInterval(v as IntervalId)}
+            options={intervals.map((iv) => ({
+              value: iv.id,
+              label: (
+                <>
                   {iv.label}
-                  {iv.discountPercent > 0 && (
-                    <span className={active ? 'ml-1 opacity-90' : 'ml-1 text-success'}>
-                      −{iv.discountPercent}%
-                    </span>
-                  )}
-                </button>
-              )
-            })}
+                  {iv.discountPercent > 0 && <span className="text-text-secondary">−{iv.discountPercent}%</span>}
+                </>
+              ),
+            }))}
+          />
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {plans.map((p) => {
             const cell      = priceFor(p.name)
             const sameTier  = p.name === activePlanName
@@ -362,22 +316,22 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
             const months    = intervals.find((iv) => iv.id === interval)?.months ?? 1
             const cycleWord = INTERVAL_LABEL[interval] ?? 'month'
 
-            let buttonLabel = 'Subscribe'
+            let buttonLabel = 'Choose ' + p.displayName
             let buttonAction = () => subscribe(p.name)
-            let ButtonIcon: typeof ArrowUpRight | null = null
+            let primary = true
 
             if (isActiveExact) {
-              buttonLabel = 'Current plan'
+              buttonLabel = 'Your current plan'
             } else if (isLive) {
               // Has an active sub — switching tier and/or billing interval
               if (sameTier) {
-                buttonLabel = 'Switch billing'
+                buttonLabel = `Switch to ${cycleWord === 'month' ? 'monthly' : `every ${cycleWord}`}`
+                primary = false
               } else if (isHigher) {
-                buttonLabel = 'Upgrade'
-                ButtonIcon = ArrowUpRight
+                buttonLabel = `Upgrade to ${p.displayName}`
               } else {
-                buttonLabel = 'Downgrade'
-                ButtonIcon = ArrowDownRight
+                buttonLabel = `Downgrade to ${p.displayName}`
+                primary = false
               }
               buttonAction = () => switchPlan(p.name)
             }
@@ -385,72 +339,76 @@ export function BillingClient({ plans, pricing, intervals, subscription, current
             return (
               <div
                 key={p.name}
-                className={[
-                  'rounded-xl border p-5 flex flex-col transition-colors',
-                  highlight
-                    ? 'border-brand/50 bg-brand/5 ring-1 ring-brand/20'
-                    : 'border-border bg-surface hover:border-border/80',
-                ].join(' ')}
+                className={cn(
+                  'flex flex-col rounded-lg border bg-surface p-5',
+                  highlight ? 'border-brand ring-1 ring-brand' : 'border-border',
+                )}
               >
                 <div className="flex items-center gap-2">
-                  <h3 className="text-base font-semibold text-text-primary">{p.displayName}</h3>
-                  {highlight && (
-                    <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand uppercase tracking-wide">
-                      {isActiveExact ? 'Current' : 'Trial'}
-                    </span>
-                  )}
+                  <h3 className="text-[15px] font-semibold text-text-primary">{p.displayName}</h3>
+                  {highlight && <Badge tone="brand">{isActiveExact ? 'Current plan' : 'Your trial'}</Badge>}
                 </div>
-                <p className="mt-1 text-xs text-text-secondary">{p.description}</p>
-                <p className="mt-4 text-2xl font-bold text-text-primary">
-                  GH₵ {ghs(cell.monthlyPesewas)}
-                  <span className="text-sm font-normal text-text-secondary"> / mo</span>
+                <p className="mt-1 text-[13px] text-text-secondary">{p.description}</p>
+                <p className="mt-4 flex items-baseline gap-1">
+                  <Money value={cell.monthlyPesewas} className="text-2xl font-semibold tracking-[-0.015em] text-text-primary" />
+                  <span className="text-sm text-text-secondary">/ month</span>
                 </p>
-                <p className="mt-1 text-xs text-text-secondary">
+                <p className="mt-1 text-[13px] text-text-secondary">
                   {months > 1 ? (
                     <>
-                      GH₵ {ghs(cell.amountPesewas)} billed every {cycleWord}
-                      {cell.discountPercent > 0 && (
-                        <span className="text-success"> · save {cell.discountPercent}%</span>
-                      )}
+                      <Money value={cell.amountPesewas} /> billed every {cycleWord}
+                      {cell.discountPercent > 0 && <> · you save {cell.discountPercent}%</>}
                     </>
                   ) : (
                     'Billed monthly'
                   )}
                 </p>
+                {isActiveExact && subscription && subscription.amount !== cell.amountPesewas && (
+                  <p className="mt-1 text-[13px] font-medium text-text-primary">
+                    Your price: <Money value={subscription.amount} /> per {cycleWord}. The price above is today’s list price.
+                  </p>
+                )}
 
-                <ul className="mt-4 space-y-1.5 text-xs text-text-secondary flex-1">
+                <ul className="mt-4 flex flex-1 flex-col gap-2 text-sm text-text-secondary">
                   {p.features.map((f) => (
-                    <li key={f} className="flex items-start gap-1.5">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-success mt-0.5" />
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className="mt-0.5 size-4 shrink-0 text-text-secondary" aria-hidden="true" />
                       <span>{f}</span>
                     </li>
                   ))}
                 </ul>
 
-                <button
-                  onClick={buttonAction}
-                  disabled={isActiveExact || !cell.available || !!planBusy}
-                  className={[
-                    'mt-5 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50',
-                    isActiveExact
-                      ? 'bg-brand/10 text-brand cursor-default'
-                      : isHigher || !isLive
-                        ? 'bg-brand text-white hover:bg-brand-hover'
-                        : 'bg-surface border border-border text-text-primary hover:bg-surface-sunken',
-                  ].join(' ')}
-                  title={!cell.available ? 'Plan is not yet configured. Run admin bootstrap first.' : undefined}
-                >
-                  {planBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {ButtonIcon && !planBusy && <ButtonIcon className="h-4 w-4" />}
-                  {!cell.available ? 'Unavailable' : buttonLabel}
-                </button>
+                <div className="mt-5">
+                  {!cell.available ? (
+                    <p className="flex min-h-11 items-center text-[13px] text-text-secondary md:min-h-9">
+                      {isActiveExact ? 'This is your plan.' : 'You can’t switch to this plan online yet. Contact Beddilo support to change plans.'}
+                    </p>
+                  ) : (
+                    <Button
+                      block
+                      variant={isActiveExact ? 'soft' : primary ? 'primary' : 'secondary'}
+                      onClick={buttonAction}
+                      disabled={isActiveExact || !!busy}
+                      loading={planBusy}
+                    >
+                      {buttonLabel}
+                    </Button>
+                  )}
+                </div>
               </div>
             )
           })}
         </div>
-      </div>
+      </section>
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {isLive && subscription && subscription.status !== 'canceled' && (
+        <div className="flex flex-col gap-1 border-t border-border-muted pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[13px] text-text-secondary">Cancelling keeps your access until the current period ends.</p>
+          <Button variant="danger-ghost" size="sm" loading={busy === 'cancel'} onClick={cancel} className="self-start sm:self-auto">
+            Cancel subscription
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

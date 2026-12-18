@@ -1,8 +1,11 @@
 'use client'
 
-import Link from 'next/link'
-
 import { useBulkSelect, BulkActionBar } from '@/components/ui/bulk-select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { StatusBadge } from '@/components/ui/badge'
+import { RowLink, TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/table'
+import { ListGroup, ListRow } from '@/components/ui/list-row'
+import { formatDate } from '@/lib/format'
 
 export interface LfRow {
   id:             string
@@ -14,83 +17,80 @@ export interface LfRow {
   occupantName:   string | null
 }
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  unclaimed: { label: 'Unclaimed', cls: 'bg-warning/10 text-warning' },
-  claimed:   { label: 'Claimed',   cls: 'bg-success/10 text-success' },
-  disposed:  { label: 'Disposed',  cls: 'bg-surface-raised text-text-tertiary' },
-  donated:   { label: 'Donated',   cls: 'bg-brand/10 text-brand' },
-}
+const category = (c: string | null | undefined) => (c ? c.charAt(0).toUpperCase() + c.slice(1).replace(/_/g, ' ') : '—')
 
 export function LostFoundTable({ items }: { items: LfRow[] }) {
   const bulk = useBulkSelect(items.map((i) => i.id))
 
   return (
-    <div className="space-y-3">
-      <div className="flex justify-end">
-        <BulkActionBar bulk={bulk} resource="lost_found" itemNoun="item" />
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="border-b border-border bg-surface-raised">
-            <tr>
+    <>
+      <TableCard
+        className="hidden md:block"
+        toolbar={
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] text-text-tertiary">
+              <span className="num">{items.length}</span> {items.length === 1 ? 'item' : 'items'} on this page
+            </p>
+            <BulkActionBar bulk={bulk} resource="lost_found" itemNoun="item" />
+          </div>
+        }
+      >
+        <Table caption="Lost and found items">
+          <THead>
+            <TR>
               {bulk.selectMode && (
-                <th className="px-4 py-3 w-8">
-                  <input
-                    type="checkbox"
+                <TH className="w-10">
+                  <Checkbox
                     checked={bulk.allSelected}
-                    onChange={bulk.toggleAll}
-                    className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                    aria-label="Select all"
+                    onCheckedChange={() => bulk.toggleAll()}
+                    aria-label="Select all items"
                   />
-                </th>
+                </TH>
               )}
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Item</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden sm:table-cell">Category</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Found</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary hidden md:table-cell">Location</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-tertiary">Status</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {items.map((item) => {
-              const badge = STATUS_BADGE[item.status] ?? { label: item.status, cls: 'bg-surface-raised text-text-tertiary' }
-              return (
-                <tr key={item.id} className="hover:bg-surface-raised transition-colors">
-                  {bulk.selectMode && (
-                    <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        checked={bulk.isSelected(item.id)}
-                        onChange={() => bulk.toggle(item.id)}
-                        className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
-                      />
-                    </td>
-                  )}
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-text-primary line-clamp-2">{item.description}</p>
-                    {item.occupantName && (
-                      <p className="text-xs text-text-tertiary">{item.occupantName}</p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-text-secondary hidden sm:table-cell capitalize">{item.category}</td>
-                  <td className="px-4 py-3 text-text-secondary">{item.found_date}</td>
-                  <td className="px-4 py-3 text-text-secondary hidden md:table-cell text-xs">{item.found_location ?? '—'}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
-                      {badge.label}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link href={`/lost-found/${item.id}`} className="text-xs text-brand hover:underline">View</Link>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+              <TH>Item</TH>
+              <TH>Category</TH>
+              <TH>Found</TH>
+              <TH>Where</TH>
+              <TH>Status</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {items.map((item) => (
+              <TR key={item.id} href={bulk.selectMode ? undefined : `/lost-found/${item.id}`} selected={bulk.isSelected(item.id)}>
+                {bulk.selectMode && (
+                  <TD>
+                    <Checkbox
+                      checked={bulk.isSelected(item.id)}
+                      onCheckedChange={() => bulk.toggle(item.id)}
+                      aria-label={`Select ${item.description}`}
+                    />
+                  </TD>
+                )}
+                <TD className="max-w-[28rem]">
+                  <RowLink href={`/lost-found/${item.id}`} className="line-clamp-1">{item.description}</RowLink>
+                  {item.occupantName && <span className="block text-[13px] text-text-tertiary">Belongs to {item.occupantName}</span>}
+                </TD>
+                <TD muted>{category(item.category)}</TD>
+                <TD muted className="whitespace-nowrap">{item.found_date ? formatDate(item.found_date) : '—'}</TD>
+                <TD muted>{item.found_location ?? '—'}</TD>
+                <TD><StatusBadge status={item.status} /></TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      </TableCard>
+
+      <ListGroup inset className="md:hidden">
+        {items.map((item) => (
+          <ListRow
+            key={item.id}
+            href={`/lost-found/${item.id}`}
+            title={item.description}
+            subtitle={[category(item.category), item.found_location, item.found_date ? formatDate(item.found_date) : null].filter(Boolean).join(' · ')}
+            meta={<StatusBadge status={item.status} />}
+          />
+        ))}
+      </ListGroup>
+    </>
   )
 }

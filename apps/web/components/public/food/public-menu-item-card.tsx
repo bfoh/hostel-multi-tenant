@@ -1,6 +1,7 @@
 'use client'
 
 import { Plus, Minus } from 'lucide-react'
+import { formatMoney } from '@/lib/format'
 
 interface Props {
   id:            string
@@ -11,49 +12,73 @@ interface Props {
   is_sold_out:   boolean
   qty:           number
   onChange:      (id: string, qty: number) => void
-  color:         string
 }
 
-function ghs(pesewas: number) {
-  return new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(pesewas / 100)
-}
-
-export function PublicMenuItemCard({ id, name, description, price_pesewas, photo_url, is_sold_out, qty, onChange, color }: Props) {
+/** One dish: photo (or a calm placeholder), name, price, and an Add
+ *  button that turns into a − 1 + stepper once it's in the cart. */
+export function PublicMenuItemCard({ id, name, description, price_pesewas, photo_url, is_sold_out, qty, onChange }: Props) {
   const update = (next: number) => {
     if (next < 0 || next > 10) return
     onChange(id, next)
   }
 
   return (
-    <div className={`flex gap-3 rounded-2xl border border-slate-200 bg-white p-3 ${is_sold_out ? 'opacity-60' : ''}`}>
-      {photo_url
-        ? <img src={photo_url} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" />
-        : <div className="h-20 w-20 shrink-0 rounded-xl bg-slate-100" />}
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-slate-900">{name}</p>
-        {description && <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">{description}</p>}
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-sm font-bold text-slate-900">{ghs(price_pesewas)}</span>
-          {is_sold_out
-            ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-500">Sold out</span>
-            : qty === 0
-              ? <button type="button" onClick={() => update(1)}
-                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-white"
-                  style={{ backgroundColor: color }}>
-                  <Plus className="h-3 w-3" /> Add
-                </button>
-              : <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-1 py-0.5">
-                  <button type="button" onClick={() => update(qty - 1)} className="rounded-full p-1 hover:bg-slate-100">
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className="min-w-[1.25rem] text-center text-xs font-semibold">{qty}</span>
-                  <button type="button" onClick={() => update(qty + 1)} disabled={qty >= 10} className="rounded-full p-1 hover:bg-slate-100">
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-          }
+    <li
+      className={`flex gap-4 rounded-[20px] bg-white p-4 ring-1 transition-shadow sm:p-4 ${
+        qty > 0 ? 'ring-2 ring-prop' : 'ring-bd-ink/[0.08]'
+      }`}
+    >
+      {/* Photo only when there is one: no empty placeholder boxes */}
+      {photo_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photo_url}
+          alt=""
+          loading="lazy"
+          className={`h-24 w-24 shrink-0 rounded-2xl object-cover sm:h-28 sm:w-28 ${is_sold_out ? 'grayscale' : ''}`}
+        />
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <h3 className={`text-[16px] font-semibold leading-snug ${is_sold_out ? 'text-bd-slate' : 'text-bd-ink'}`}>{name}</h3>
+        {description && <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-bd-slate">{description}</p>}
+
+        <div className="mt-auto flex items-center justify-between gap-3 pt-3">
+          <span className={`bd-num text-[16px] font-semibold ${is_sold_out ? 'text-bd-slate line-through' : 'text-bd-ink'}`}>
+            {formatMoney(price_pesewas)}
+          </span>
+
+          {is_sold_out ? (
+            <span className="bd-badge">Sold out</span>
+          ) : qty === 0 ? (
+            <button
+              type="button"
+              onClick={() => update(1)}
+              aria-label={`Add ${name}`}
+              className="prop-btn prop-btn-sm prop-ring"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add
+            </button>
+          ) : (
+            <div className="bd-qty bg-white" role="group" aria-label={`${name} quantity`}>
+              <button type="button" onClick={() => update(qty - 1)} aria-label={`Remove one ${name}`} className="prop-ring">
+                <Minus className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <output aria-live="polite">{qty}</output>
+              <button
+                type="button"
+                onClick={() => update(qty + 1)}
+                disabled={qty >= 10}
+                aria-label={`Add one ${name}`}
+                className="prop-ring"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </li>
   )
 }

@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import type { DomainState } from '@/lib/domains/records'
+import { Badge } from '@/components/ui/badge'
 
-const LABEL: Record<DomainState, { text: string; className: string }> = {
-  connected: { text: 'Connected',      className: 'text-success' },
-  not_ready: { text: 'Almost there',   className: 'text-warning' },
-  no_dns:    { text: 'Not connected',  className: 'text-danger' },
-  elsewhere: { text: 'Not connected',  className: 'text-danger' },
+const LABEL: Record<DomainState, { text: string; tone: 'success' | 'warning' | 'danger' }> = {
+  connected: { text: 'Connected',      tone: 'success' },
+  not_ready: { text: 'Almost there',   tone: 'warning' },
+  no_dns:    { text: 'Not connected',  tone: 'danger' },
+  elsewhere: { text: 'Not connected',  tone: 'danger' },
 }
 
-/** The Settings card's line for the custom domain, with its live status. */
+/** Live status badge for the custom domain on the Settings index. */
 export function DomainStatusLine({ domain }: { domain: string }) {
   const [state, setState] = useState<DomainState | null>(null)
 
@@ -24,13 +25,7 @@ export function DomainStatusLine({ domain }: { domain: string }) {
   }, [domain])
 
   const label = state ? LABEL[state] : null
-  return (
-    <span>
-      <span className="font-mono text-text-primary">{domain}</span>
-      {' · '}
-      <span className={label ? `font-medium ${label.className}` : 'text-text-tertiary'}>
-        {label ? label.text : 'Checking…'}
-      </span>
-    </span>
-  )
+  return label
+    ? <Badge tone={label.tone} dot>{label.text}</Badge>
+    : <Badge dot>Checking…</Badge>
 }

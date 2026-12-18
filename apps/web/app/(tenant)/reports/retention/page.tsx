@@ -13,7 +13,18 @@ import { Avatar } from '@/components/ui/avatar'
 import { Legend, REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 import { calculateInvoiceFinancials } from '@/lib/data/booking-finance'
 
-export const metadata: Metadata = { title: 'Retention Analytics' }
+export const metadata: Metadata = { title: 'Retention' }
+
+/** "about 4 months", "2 weeks", "5 nights": stay length in words people use. */
+function stayLength(days: number) {
+  const d = Math.round(days)
+  if (d < 14) return `${d} night${d === 1 ? '' : 's'}`
+  if (d < 60) return `about ${Math.round(d / 7)} weeks`
+  const m = Math.round(d / 30.4)
+  return `about ${m} month${m === 1 ? '' : 's'}`
+}
+
+const todayIso = () => new Date().toISOString().slice(0, 10)
 
 async function getRetentionData(tenantId: string) {
   const supabase = createAdminClient()
@@ -123,13 +134,13 @@ export default async function RetentionPage() {
       {header}
 
       <StatStrip columns={4}>
-        <Stat label="Unique guests" value={summary.totalUniqueOccupants} hint="Ever booked" />
-        <Stat label="Repeat guests" value={summary.totalRepeat} hint="2 or more stays" />
-        <Stat label="Retention rate" value={`${summary.retentionRate}%`} hint="Of guests come back" />
-        <Stat label="Average stays per repeat guest" value={`${summary.avgStaysPerRepeat}×`} />
+        <Stat label="Guests" info="Everyone who has booked at least once (cancelled and no-show bookings aren’t counted)." value={summary.totalUniqueOccupants} hint="Ever booked" />
+        <Stat label="Returning guests" value={summary.totalRepeat} hint="2 or more stays" />
+        <Stat label="Come back" info="Returning guests ÷ all guests." value={`${summary.retentionRate}%`} hint="Of guests book again" />
+        <Stat label="Stays per returning guest" value={`${summary.avgStaysPerRepeat}`} hint="On average" />
       </StatStrip>
 
-      <ReportCard title="Guest mix" actions={<span className="num text-xl font-semibold text-text-primary">{summary.retentionRate}%</span>}>
+      <ReportCard title="New and returning guests">
         <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
           <div className="h-full bg-chart-1" style={{ width: `${summary.retentionRate}%` }} />
         </div>
@@ -142,25 +153,34 @@ export default async function RetentionPage() {
       </ReportCard>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <ReportCard title="Top spenders" description="By total payments made" flush>
+        <ReportCard title="Top spenders" description="By total paid, all stays" flush>
           {summary.topSpenders.length === 0 ? (
             <EmptyState size="sm" title="No payments yet" />
           ) : (
             <ol className="divide-y divide-border-muted">
               {summary.topSpenders.map((g, i) => (
-                <li key={i} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <li key={i} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                   <span className="num w-5 shrink-0 text-right text-[13px] font-medium text-text-tertiary">{i + 1}</span>
                   <Avatar name={name(g)} size="md" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-text-primary">{name(g)}</p>
+                    {/* Names wrap rather than cut off; details sit on their own lines. */}
+                    <p className="text-sm font-medium text-text-primary">{name(g)}</p>
                     <p className="text-xs text-text-tertiary">
-                      {g.stayCount} stay{g.stayCount !== 1 ? 's' : ''} · average {g.avgStayDays.toFixed(1)} days
+                      {g.stayCount} stay{g.stayCount !== 1 ? 's' : ''} · {g.stayCount > 1 ? 'usually ' : ''}{stayLength(g.avgStayDays)}
+                    </p>
+                    <p className="text-xs text-text-tertiary">
+                      {/* lastStay is the latest check-in date, so it is when that stay starts. */}
+                      {g.lastStay === todayIso() ? (
+                        'Latest stay starts today'
+                      ) : (
+                        <>
+                          {g.lastStay > todayIso() ? 'Next stay starts ' : 'Latest stay started '}
+                          <span className="whitespace-nowrap">{formatDate(g.lastStay)}</span>
+                        </>
+                      )}
                     </p>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <Money value={g.totalSpent} className="block text-sm font-semibold text-text-primary" />
-                    <p className="text-xs text-text-tertiary">Last stay {formatDate(g.lastStay)}</p>
-                  </div>
+                  <Money value={g.totalSpent} className="shrink-0 self-start text-right text-sm font-semibold text-text-primary" />
                 </li>
               ))}
             </ol>
@@ -173,17 +193,17 @@ export default async function RetentionPage() {
           ) : (
             <ul className="divide-y divide-border-muted">
               {summary.repeatGuests.map((g, i) => (
-                <li key={i} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <li key={i} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                   <Avatar name={name(g)} size="md" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-text-primary">{name(g)}</p>
-                    <p className="truncate text-xs text-text-tertiary">
+                    <p className="text-sm font-medium text-text-primary">{name(g)}</p>
+                    <p className="text-xs text-text-tertiary">
                       {[g.occ?.institution ?? g.occ?.type, g.occ?.phone].filter(Boolean).join(' · ') || '—'}
                     </p>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Badge tone="brand">{g.stayCount} stays</Badge>
-                    <Money value={g.totalSpent} className="text-xs text-text-tertiary" />
+                  <div className="flex shrink-0 flex-col items-end gap-1 self-start">
+                    <Money value={g.totalSpent} className="text-sm font-semibold text-text-primary" />
+                    <Badge tone="neutral">{g.stayCount} stays</Badge>
                   </div>
                 </li>
               ))}

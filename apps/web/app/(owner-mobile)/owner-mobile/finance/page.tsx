@@ -1,21 +1,24 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { resolveMobileContext } from '@/lib/auth/mobile-context'
-import { Wallet, ChevronRight, BarChart3, Receipt, CreditCard, FileText } from 'lucide-react'
+import { Wallet, BarChart3, BookOpen, CreditCard, FileText } from 'lucide-react'
 import { getDailyReport, getTenantToday, listDailyReports, rollupReports, deltaVs } from '@/lib/reports/daily'
-import { formatGHS } from '@/lib/utils'
+import { Money, MoneyDelta, PercentDelta } from '@/components/ui/money'
+import { Stat, StatStrip } from '@/components/ui/stat'
+import { ListRow } from '@/components/ui/list-row'
+import { formatDateRange } from '@/lib/format'
+import { MobilePageTitle, MobileGroup } from '@/components/owner-mobile/mobile-shell'
 
 export const metadata: Metadata = { title: 'Finance · Owner' }
 export const dynamic = 'force-dynamic'
 
 const LINKS = [
-  { href: '/reports',            label: 'Reports',        sub: 'Occupancy, revenue & retention trends', icon: BarChart3 },
-  { href: '/accounting',         label: 'Accounting',      sub: 'Ledger, expenses & reconciliation',      icon: Receipt },
-  { href: '/invoices',           label: 'Invoices',        sub: 'Outstanding balances & receipts',        icon: FileText },
-  { href: '/payments/drafts',    label: 'Bank drafts',     sub: 'Pending drafts to review',                icon: CreditCard },
-  { href: '/settings/billing',   label: 'Subscription',    sub: 'Plan, billing & payout account',          icon: Wallet },
+  { href: '/reports',          label: 'Reports',      sub: 'Occupancy, revenue and retention',  icon: BarChart3 },
+  { href: '/accounting',       label: 'Accounting',   sub: 'Ledger, expenses, reconciliation',  icon: BookOpen },
+  { href: '/invoices',         label: 'Invoices',     sub: 'Balances and receipts',             icon: FileText },
+  { href: '/payments/drafts',  label: 'Bank drafts',  sub: 'Drafts waiting for review',         icon: CreditCard },
+  { href: '/settings/billing', label: 'Subscription', sub: 'Plan, billing and payout account',  icon: Wallet },
 ]
 
 function isoMinus(iso: string, days: number): string {
@@ -47,72 +50,85 @@ export default async function OwnerMobileFinancePage() {
   const thisWeek = rollupReports(thisWeekRows)
   const lastWeek = rollupReports(lastWeekRows)
   const revenueDelta = deltaVs(thisWeek.revenue_total, lastWeek.revenue_total)
+  const outstanding = todayReport?.outstanding_balance ?? 0
+
+  const sources = [
+    { label: 'Rooms',   value: thisWeek.revenue_rooms },
+    { label: 'Food',    value: thisWeek.revenue_food },
+    { label: 'Shop and bar', value: thisWeek.revenue_pos },
+    { label: 'Walk-in', value: thisWeek.revenue_walkin },
+  ]
+  const sourceTotal = sources.reduce((s, x) => s + (x.value ?? 0), 0)
+  // Whole-number shares that add up to exactly 100 (largest remainder).
+  const shares = (() => {
+    if (sourceTotal <= 0) return sources.map(() => 0)
+    const raw = sources.map((x) => ((x.value ?? 0) / sourceTotal) * 100)
+    const out = raw.map(Math.floor)
+    let left = 100 - out.reduce((a, b) => a + b, 0)
+    raw.map((r, i) => ({ i, rem: r - Math.floor(r) }))
+      .sort((a, b) => b.rem - a.rem)
+      .forEach(({ i }) => { if (left > 0) { out[i]++; left-- } })
+    return out
+  })()
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-bold text-slate-800">Finance</h1>
-        <p className="mt-0.5 text-xs text-slate-500">Last 7 days vs. the 7 before</p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <MobilePageTitle className="mb-0" title="Finance" description={`Last 7 days · ${formatDateRange(weekStart, today)}`} />
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Revenue this week</p>
-        <p className="mt-1 text-2xl font-bold text-slate-900">{formatGHS(thisWeek.revenue_total)}</p>
-        {lastWeek.days > 0 && (
-          <p className={`mt-0.5 text-xs ${revenueDelta.delta >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-            {revenueDelta.delta >= 0 ? '+' : '−'}{formatGHS(Math.abs(revenueDelta.delta))} ({revenueDelta.pct.toFixed(0)}%) vs. previous week
+      <section aria-label="Earned this week" className="rounded-lg border border-border bg-surface px-4 py-4">
+        <p className="text-[13px] font-medium text-text-secondary">Earned this week</p>
+        <Money value={thisWeek.revenue_total} className="mt-1 block text-[32px] font-semibold leading-10 tracking-[-0.02em] text-text-primary" />
+        {lastWeek.days > 0 ? (
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px] text-text-tertiary">
+            <MoneyDelta value={revenueDelta.delta} />
+            {lastWeek.revenue_total > 0 && <PercentDelta value={revenueDelta.pct} />}
+            <span>vs the previous 7 days</span>
           </p>
+        ) : (
+          <p className="mt-1 text-[13px] text-text-tertiary">No data for the previous 7 days yet</p>
         )}
-
-        <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Outstanding</p>
-            <p className="mt-1 text-lg font-semibold text-red-600">
-              {formatGHS(todayReport?.outstanding_balance ?? 0)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Occupancy avg</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{thisWeek.occupancy_pct_avg.toFixed(0)}%</p>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 pt-4 text-sm">
-          <KV k="Rooms"    v={formatGHS(thisWeek.revenue_rooms)} />
-          <KV k="Food"     v={formatGHS(thisWeek.revenue_food)} />
-          <KV k="POS"      v={formatGHS(thisWeek.revenue_pos)} />
-          <KV k="Walk-in"  v={formatGHS(thisWeek.revenue_walkin)} />
-        </div>
-      </div>
-
-      <section className="space-y-2.5">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Manage</p>
-        {LINKS.map((l) => (
-          <Link
-            key={l.href}
-            href={l.href}
-            className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors active:bg-slate-50"
-          >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50">
-              <l.icon className="h-4.5 w-4.5 text-slate-500" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-800">{l.label}</p>
-              <p className="text-xs text-slate-500">{l.sub}</p>
-            </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-          </Link>
-        ))}
       </section>
-    </div>
-  )
-}
 
-function KV({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex items-baseline justify-between">
-      <span className="text-slate-500">{k}</span>
-      <span className="font-medium text-slate-900">{v}</span>
+      <StatStrip columns={2}>
+        <Stat
+          label="Total owed"
+          value={<Money value={outstanding} />}
+          hint={outstanding > 0 ? 'Left to pay by guests, as of today' : 'Nothing owed'}
+          href="/invoices"
+        />
+        <Stat
+          label="Average occupancy"
+          value={`${thisWeek.occupancy_pct_avg.toFixed(0)}%`}
+          hint="Across the 7 days"
+          href="/reports"
+        />
+      </StatStrip>
+
+      <MobileGroup title="Where it came from">
+        {sources.map((s, i) => {
+          const share = shares[i]
+          return (
+            <li key={s.label} className="flex min-h-14 flex-col justify-center gap-1.5 px-4 py-2.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[15px] text-text-primary">{s.label}</span>
+                <span className="flex items-baseline gap-3">
+                  <Money value={s.value} className="text-right text-[15px] font-medium text-text-primary" />
+                  <span className="num w-11 shrink-0 text-right text-[13px] text-text-tertiary">{share === 0 && (s.value ?? 0) > 0 ? '<1%' : `${share}%`}</span>
+                </span>
+              </div>
+              <div className="h-1 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+                <div className="h-full rounded-full bg-brand" style={{ width: share === 0 && (s.value ?? 0) > 0 ? '2px' : `${share}%` }} />
+              </div>
+            </li>
+          )
+        })}
+      </MobileGroup>
+
+      <MobileGroup title="Manage">
+        {LINKS.map((l) => (
+          <ListRow key={l.href} href={l.href} leading={<l.icon />} title={l.label} subtitle={l.sub} />
+        ))}
+      </MobileGroup>
     </div>
   )
 }

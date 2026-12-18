@@ -2,7 +2,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Trash2, Loader2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
+import { RowMenu } from '@/components/accounting/row-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 export function DeleteRecurringButton({
   id, kind, name,
@@ -12,18 +15,26 @@ export function DeleteRecurringButton({
   name: string
 }) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
 
   async function remove() {
-    if (!confirm(`Delete recurring template "${name}"? Already-generated entries are not affected.`)) return
+    const ok = await confirm({
+      title: 'Delete this template?',
+      description: `“${name}” stops repeating. Bills and entries it already created are kept.`,
+      confirmLabel: 'Delete template',
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const res = await fetch(`/api/accounting/recurring/${kind}/${id}`, { method: 'DELETE' })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        alert(data.error ?? `Failed (${res.status})`)
+        toast.error('Couldn’t delete the template', data.error ?? `Failed (${res.status})`)
         return
       }
+      toast.success('Template deleted')
       router.refresh()
     } finally {
       setBusy(false)
@@ -31,14 +42,10 @@ export function DeleteRecurringButton({
   }
 
   return (
-    <button
-      type="button"
-      onClick={remove}
-      disabled={busy}
-      aria-label="Delete"
-      className="rounded p-1 text-text-tertiary hover:bg-danger/10 hover:text-danger disabled:opacity-50 transition-colors"
-    >
-      {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-    </button>
+    <RowMenu
+      label={`Actions for ${name}`}
+      busy={busy}
+      items={[{ label: 'Delete template…', icon: <Trash2 />, tone: 'danger', onSelect: remove }]}
+    />
   )
 }

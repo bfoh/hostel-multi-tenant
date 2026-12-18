@@ -14,19 +14,9 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { PasswordInput } from '@/components/ui/password-input'
-import {
-  AuthAlert,
-  AuthHeading,
-  AuthLoading,
-  AuthPage,
-  authInputClass,
-  authLabelClass,
-  authPasswordToggleClass,
-  authPrimaryButtonClass,
-} from '@/components/auth/auth-ui'
+import { AuthLoading } from '@/components/auth/auth-ui'
+import { SetPasswordView } from '@/components/auth/set-password-view'
 
 export default function SetPasswordPage() {
   const router       = useRouter()
@@ -83,58 +73,15 @@ export default function SetPasswordPage() {
   if (!ready) return <AuthLoading />
 
   return (
-    <AuthPage>
-      <div className="space-y-6">
-        <AuthHeading
-          title="Set a password"
-          subtitle={
-            <>
-              You&apos;re signed in as <span className="font-semibold text-bd-ink">{email}</span>. Pick a
-              password so you can log in directly next time.
-            </>
-          }
-        />
-
-        <form onSubmit={submit} className="space-y-5" noValidate>
-          <div>
-            <label htmlFor="password" className={`${authLabelClass} mb-2`}>New password</label>
-            <PasswordInput
-              buttonClassName={authPasswordToggleClass}
-              id="password"
-              autoComplete="new-password"
-              autoFocus
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="Create a password"
-              aria-describedby="password-hint"
-              className={authInputClass}
-            />
-            <p id="password-hint" className="mt-2 text-[14px] leading-snug text-bd-slate">
-              At least 8 characters, with one uppercase letter and one number.
-            </p>
-          </div>
-
-          <div>
-            <label htmlFor="confirm" className={`${authLabelClass} mb-2`}>Confirm password</label>
-            <PasswordInput
-              buttonClassName={authPasswordToggleClass}
-              id="confirm"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={e => setConfirm(e.target.value)}
-              placeholder="Re-enter your password"
-              className={authInputClass}
-            />
-          </div>
-
-          {error && <AuthAlert>{error}</AuthAlert>}
-
-          <button type="submit" disabled={busy} className={authPrimaryButtonClass}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-            {busy ? 'Saving…' : 'Save password and continue'}
-          </button>
-        </form>
-      </div>
-    </AuthPage>
+    <SetPasswordView
+      email={email}
+      password={password}
+      confirm={confirm}
+      error={error}
+      busy={busy}
+      onPassword={setPassword}
+      onConfirm={setConfirm}
+      onSubmit={submit}
+    />
   )
 }

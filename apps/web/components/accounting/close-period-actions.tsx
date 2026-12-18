@@ -2,24 +2,46 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Lock, Unlock, Loader2 } from 'lucide-react'
+import { Lock, Unlock } from 'lucide-react'
+
+import { formatDate } from '@/lib/format'
+import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { RowMenu } from '@/components/accounting/row-menu'
 
 export function ClosePeriodActions({
-  year, month, status,
+  year, month, status, primary = false,
 }: {
   year: number
   month: number
   status: 'open' | 'closed'
+  /** The page gives the primary look to the one month that should be closed next */
+  primary?: boolean
 }) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [busy, setBusy]   = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const label = new Date(year, month - 1, 1).toLocaleDateString('en-GH', { month: 'long', year: 'numeric' })
+  const label = formatDate(new Date(Date.UTC(year, month - 1, 1)), 'month')
 
   async function action(kind: 'close' | 'reopen') {
-    if (kind === 'close' && !confirm(`Close ${label}? This posts the closing entry to retained earnings and locks the period.`)) return
-    if (kind === 'reopen' && !confirm(`Reopen ${label}? This deletes the closing entry and reopens the period for edits.`)) return
+    const ok = await confirm(
+      kind === 'close'
+        ? {
+            title: `Close ${label}?`,
+            description: 'Revenue and expenses for the month move to retained earnings, and no more entries can be posted to it.',
+            confirmLabel: `Close ${label}`,
+          }
+        : {
+            title: `Reopen ${label}?`,
+            description: 'The closing entry is removed and the month can be changed again. Usually only your accountant should do this.',
+            confirmLabel: 'Reopen',
+            tone: 'danger',
+          },
+    )
+    if (!ok) return
 
     setBusy(true); setError(null)
     try {
@@ -29,10 +51,12 @@ export function ClosePeriodActions({
         body: JSON.stringify({ year, month }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setBusy(false); return }
+      if (!res.ok) { setError(data.error ?? `Couldn’t ${kind} (${res.status})`); setBusy(false); return }
+      toast.success(kind === 'close' ? `${label} closed` : `${label} reopened`)
+      setBusy(false)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      setError(e instanceof Error ? e.message : `Couldn’t ${kind}`)
       setBusy(false)
     }
   }
@@ -40,27 +64,26 @@ export function ClosePeriodActions({
   return (
     <div className="flex flex-col items-end gap-1">
       {status === 'open' ? (
-        <button
+        <Button
           type="button"
+          size="sm"
+          variant={primary ? 'primary' : 'secondary'}
           onClick={() => action('close')}
-          disabled={busy}
-          className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+          loading={busy}
+          leadingIcon={<Lock />}
+          aria-label={`Close ${label}`}
         >
-          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Lock className="h-3 w-3" />}
-          Close period
-        </button>
+          Close month
+        </Button>
       ) : (
-        <button
-          type="button"
-          onClick={() => action('reopen')}
-          disabled={busy}
-          className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary disabled:opacity-50 transition-colors"
-        >
-          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Unlock className="h-3 w-3" />}
-          Reopen
-        </button>
+        // Reopening is rare and undoes a close, so it sits in the row's "…" menu
+        <RowMenu
+          label={`Actions for ${label}`}
+          busy={busy}
+          items={[{ label: 'Reopen month…', icon: <Unlock />, onSelect: () => action('reopen') }]}
+        />
       )}
-      {error && <p className="text-[10px] text-danger">{error}</p>}
+      {error && <p role="alert" className="max-w-[14rem] text-right text-xs text-danger">{error}</p>}
     </div>
   )
 }

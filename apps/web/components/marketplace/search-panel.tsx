@@ -29,14 +29,14 @@ export function SearchPanel({
 }) {
   const noun = (n: number) => (n === 1 ? 'place to stay' : 'places to stay')
   return (
-    <div className={`rounded-[24px] bg-white p-2 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-2.5 ${className}`}>
+    <div className={`bd-float rounded-[24px] bg-white p-2 ring-1 ring-bd-ink/[0.06] sm:p-2.5 ${className}`}>
       <div className="sm:flex sm:items-center sm:gap-2">
         <form
           action="/browse"
           method="get"
           role="search"
           aria-label="Search places to stay"
-          className="flex flex-1 items-center gap-2 rounded-2xl bg-bd-lilac pl-4 pr-1.5 sm:bg-transparent"
+          className="flex flex-1 items-center gap-2 rounded-2xl bg-bd-lilac pl-4 pr-1.5 ring-bd-violet transition-shadow focus-within:ring-2 sm:bg-transparent"
         >
           <input type="hidden" name="type" value={stay} />
           <Search className="h-5 w-5 shrink-0 text-bd-violet" aria-hidden="true" />
@@ -44,7 +44,7 @@ export function SearchPanel({
             name="where"
             defaultValue={defaultWhere}
             aria-label="Where are you going? Town or property name"
-            placeholder="Town or property name"
+            placeholder="Town or property"
             autoComplete="off"
             enterKeyHint="search"
             list={towns.length > 0 ? 'stay-towns' : undefined}
@@ -85,16 +85,16 @@ export function SearchPanel({
       </div>
 
       {showTowns && towns.length > 1 && (
-        <ul aria-label="Towns" className="-mx-2 mt-1 flex gap-2 overflow-x-auto px-2 pb-0.5 pt-1 sm:mx-0 sm:mt-2 sm:flex-wrap sm:border-t sm:border-bd-ink/[0.07] sm:px-2 sm:pt-2.5">
+        <ul aria-label="Towns" className="-mx-2 mt-1 flex gap-2 overflow-x-auto px-2 pb-0.5 pt-1 [mask-image:linear-gradient(to_right,#000_85%,transparent)] [scrollbar-width:none] sm:mx-0 sm:[mask-image:none] sm:mt-2 sm:flex-wrap sm:border-t sm:border-bd-ink/[0.07] sm:px-2 sm:pt-2.5">
           {towns.map((t) => (
             <li key={t.town} className="shrink-0">
               <Link
                 href={townSearchHref(t.town, stay)}
-                className="bd-focus inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-bd-lilac pl-3 pr-1.5 text-[14px] font-semibold text-bd-ink transition-colors hover:bg-bd-violet-100"
+                className="bd-focus inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-bd-lilac pl-3.5 pr-2 text-[14px] font-semibold text-bd-ink transition-colors hover:bg-bd-violet-100"
               >
                 <MapPin className="h-3.5 w-3.5 text-bd-violet" aria-hidden="true" />
                 {t.town}
-                <span className="grid h-6 min-w-[1.5rem] place-items-center rounded-full bg-white px-1.5 text-[12px] tabular-nums text-bd-violet">
+                <span className="grid h-7 min-w-[1.75rem] place-items-center rounded-full bg-white px-1.5 text-[12px] tabular-nums text-bd-violet">
                   <span className="sr-only">, </span>{t.count}<span className="sr-only"> {noun(t.count)}</span>
                 </span>
               </Link>

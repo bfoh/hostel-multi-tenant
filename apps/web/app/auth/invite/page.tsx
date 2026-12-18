@@ -17,16 +17,16 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { AlertCircle } from 'lucide-react'
 import {
-  AuthHeading,
   AuthLoading,
   AuthPage,
-  AuthStatusIcon,
+  StatusCard,
+  statusSecondaryClass,
   authPrimaryButtonClass,
 } from '@/components/auth/auth-ui'
 
 export default function InvitePage() {
   const router = useRouter()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ title: string; body: string } | null>(null)
 
   useEffect(() => {
     const fullHash = window.location.hash
@@ -41,15 +41,15 @@ export default function InvitePage() {
       const code = params.get('error_code') ?? params.get('error') ?? ''
       const desc = params.get('error_description')?.replace(/\+/g, ' ')
       if (code === 'otp_expired' || /expired/i.test(desc ?? '')) {
-        setError('This invite link has expired. Ask your hostel manager to resend it (links are valid for 1 hour).')
+        setError({ title: 'This invite has expired', body: 'Invite links work for 1 hour. Ask whoever invited you to send a new one.' })
       } else {
-        setError(desc ?? 'This invite link is invalid or has already been used. Please ask your hostel manager to resend it.')
+        setError({ title: 'This invite link doesn’t work', body: 'It may have been used already. Ask whoever invited you to send a new one.' })
       }
       return
     }
 
     if (!accessToken || !refreshToken) {
-      setError('This invite link is missing required tokens. Please ask your hostel manager to resend the invite.')
+      setError({ title: 'This invite link is incomplete', body: 'Part of the link is missing, perhaps cut off when it was copied. Open it again from the email, or ask for a new one.' })
       return
     }
 
@@ -58,7 +58,7 @@ export default function InvitePage() {
     supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
       .then(async ({ data: { session }, error: sessionError }) => {
         if (sessionError || !session) {
-          setError('This invite link has expired or has already been used. Please ask your hostel manager to resend the invite.')
+          setError({ title: 'This invite link doesn’t work', body: 'It has expired or has been used already. Ask whoever invited you to send a new one.' })
           return
         }
 
@@ -139,15 +139,25 @@ export default function InvitePage() {
   if (error) {
     return (
       <AuthPage>
-        <div className="space-y-5 text-center">
-          <AuthStatusIcon tone="danger">
-            <AlertCircle className="h-7 w-7" aria-hidden="true" />
-          </AuthStatusIcon>
-          <AuthHeading title="Invite link expired" subtitle={error} />
-          <a href="/login" className={authPrimaryButtonClass}>
-            Back to sign in
-          </a>
-        </div>
+        <StatusCard
+          tone="danger"
+          icon={<AlertCircle className="h-7 w-7" aria-hidden="true" />}
+          title={error.title}
+          // Someone opening an invite has no password yet, so "sign in" is
+          // the wrong first step: help them ask whoever invited them for a
+          // new one (their own mail app; we don't know that address).
+          primary={
+            <a
+              href={`mailto:?subject=${encodeURIComponent('Please send me a new invite')}&body=${encodeURIComponent('Hi, my invite link to Beddilo didn’t work. Could you send me a new one? Thanks.')}`}
+              className={authPrimaryButtonClass}
+            >
+              Ask for a new invite
+            </a>
+          }
+          secondary={<a href="/login" className={statusSecondaryClass()}>Already set a password? Sign in</a>}
+        >
+          {error.body}
+        </StatusCard>
       </AuthPage>
     )
   }

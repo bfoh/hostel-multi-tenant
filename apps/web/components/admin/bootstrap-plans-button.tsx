@@ -28,9 +28,9 @@ export function BootstrapPlansButton() {
     const ok = await confirm(
       force
         ? {
-            title: 'Force-recreate all Paystack plans?',
+            title: 'Recreate all Paystack plans?',
             description:
-              'Old plan codes become orphaned. You must paste the new codes into the env vars and redeploy before subscriptions use the new amounts.',
+              'Paystack gets a new copy of every plan and the old ones stop being used. Subscriptions only charge the new amounts after the new plan codes are added to the server settings and the app is redeployed.',
             confirmLabel: 'Recreate plans',
             tone: 'danger',
           }
@@ -67,6 +67,11 @@ export function BootstrapPlansButton() {
         <Button variant="secondary" leadingIcon={<Zap />} onClick={() => run(false)} disabled={busy !== null} loading={busy === 'idempotent'}>
           Create missing plans
         </Button>
+      </div>
+
+      {/* The destructive action sits apart from the safe one, with its reason. */}
+      <div className="flex flex-col items-start gap-1 border-t border-border-muted pt-3">
+        <p className="text-[13px] text-text-secondary">Only after a price change: makes a new copy of every plan, and the old ones stop being used.</p>
         <Button
           variant="danger-ghost"
           leadingIcon={<RefreshCcw />}
@@ -75,7 +80,7 @@ export function BootstrapPlansButton() {
           loading={busy === 'force'}
           title="Recreate plans from scratch (use after price changes)"
         >
-          Force-recreate
+          Recreate all plans
         </Button>
       </div>
 

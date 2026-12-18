@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MessageSquare } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { MessageBubble } from './message-bubble'
 import { StaffMessageForm } from './staff-message-form'
@@ -26,7 +27,8 @@ export function ConversationView({
 }) {
   const [messages, setMessages] = useState<Message[]>(initialThread)
   const [status, setStatus]     = useState<string>(initialStatus)
-  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const firstScroll = useRef(true)
 
   useEffect(() => {
     const sb = createClient()
@@ -47,23 +49,41 @@ export function ConversationView({
     return () => { sb.removeChannel(ch) }
   }, [requestId, tenantId])
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages.length])
+  // Keep the newest message in view by scrolling the message list only.
+  // (scrollIntoView used to scroll the whole page and hide the header.)
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: firstScroll.current ? 'auto' : 'smooth' })
+    firstScroll.current = false
+  }, [messages.length])
 
   const isClosed = status === 'completed' || status === 'cancelled'
 
   return (
-    <div className="flex h-[600px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2">
-        <h3 className="text-sm font-semibold text-slate-700">Conversation</h3>
+    <section aria-label="Conversation with the resident" className="flex max-h-[min(640px,75vh)] flex-col overflow-hidden rounded-lg lg:h-[min(640px,calc(100dvh-14rem))] border border-border bg-surface">
+      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border-muted px-4 py-2">
+        <h2 className="font-sans text-[15px] font-semibold text-text-primary">Conversation</h2>
         {isClosed && <ReopenButton requestId={requestId} onReopened={() => setStatus('open')} />}
       </div>
-      <div className="flex-1 space-y-2 overflow-y-auto p-4">
-        {messages.length === 0
-          ? <p className="py-10 text-center text-xs text-slate-400">No messages yet.</p>
-          : messages.map(m => <MessageBubble key={m.id} msg={m} scope="staff" viewerKind="staff" />)}
-        <div ref={bottomRef} />
+      <div ref={listRef} className="min-h-[220px] flex-1 space-y-3 overflow-y-auto bg-surface-raised p-4" aria-live="polite">
+        {messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+            <MessageSquare className="h-5 w-5 text-text-tertiary" aria-hidden="true" />
+            <p className="text-sm font-medium text-text-primary">No messages yet</p>
+            <p className="max-w-xs text-[13px] text-text-secondary">Updates you send here reach the resident who reported it.</p>
+          </div>
+        ) : (
+          messages.map(m => <MessageBubble key={m.id} msg={m} scope="staff" viewerKind="staff" />)
+        )}
       </div>
-      {!isClosed && <StaffMessageForm requestId={requestId} />}
-    </div>
+      {isClosed ? (
+        <p className="border-t border-border bg-surface px-4 py-3 text-[13px] text-text-secondary">
+          This work order is closed. Reopen it to reply.
+        </p>
+      ) : (
+        <StaffMessageForm requestId={requestId} />
+      )}
+    </section>
   )
 }

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PublicOrderTracker } from '@/components/public/food/public-order-tracker'
+import { PropertyShell } from '@/components/public/property-shell'
 
 export const metadata: Metadata = { title: 'Track order · Food' }
 
@@ -20,7 +21,7 @@ export default async function PublicTrackerPage({
   const admin = createAdminClient() as any
   const { data: tenant } = await admin
     .from('tenants')
-    .select('id, name, primary_color')
+    .select('id, name, primary_color, logo_url')
     .eq('slug', slug)
     .eq('is_active', true)
     .maybeSingle()
@@ -35,14 +36,17 @@ export default async function PublicTrackerPage({
     .maybeSingle()
   if (!order) notFound()
 
-  const color = tenant.primary_color ?? '#2563EB'
-
   return (
-    <div className="mx-auto max-w-2xl px-4 py-5 pb-12 sm:px-6 space-y-3">
-      <Link href={`/order/${slug}`} className="inline-flex items-center gap-1 text-xs text-slate-500">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to menu
-      </Link>
-      <PublicOrderTracker initial={order} slug={slug} token={token} color={color} />
-    </div>
+    <PropertyShell
+      tenant={tenant}
+      title="Your order"
+      back={
+        <Link href={`/order/${slug}`} className="prop-ring inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-[14px] font-semibold text-prop-text hover:bg-prop-soft">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to menu
+        </Link>
+      }
+    >
+      <PublicOrderTracker initial={order} slug={slug} token={token} />
+    </PropertyShell>
   )
 }

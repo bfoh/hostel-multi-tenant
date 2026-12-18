@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
+import { Users } from 'lucide-react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
 import { BookingForm } from '@/components/bookings/booking-form'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId, getServerBusinessType } from '@/lib/auth/tenant'
 
-export const metadata: Metadata = { title: 'New Booking' }
+export const metadata: Metadata = { title: 'New booking' }
 export const dynamic = 'force-dynamic'
 
 async function getFormData() {
@@ -68,21 +70,19 @@ export default async function NewBookingPage({
   ])
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <Link href="/bookings" className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" />
-          Bookings
-        </Link>
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-text-primary">New Booking</h1>
-          {isHotel && (
-            <Link href="/bookings/new/group" className="text-sm text-brand hover:underline">
-              Booking multiple rooms? Create a group booking →
-            </Link>
-          )}
-        </div>
-      </div>
+    <div className="w-full max-w-[65rem]">
+      <PageHeader
+        title="New booking"
+        description={isHotel ? 'Book a room for a guest and record any payment now.' : 'Book a bed or room for an occupant and record any payment now.'}
+        breadcrumbs={[{ label: 'Bookings', href: '/bookings' }, { label: 'New booking' }]}
+        actions={
+          isHotel ? (
+            <Button asChild variant="secondary" leadingIcon={<Users />}>
+              <Link href="/bookings/new/group">Group booking</Link>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <BookingForm
         rooms={rooms}

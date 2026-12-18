@@ -2,18 +2,24 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { headers } from 'next/headers'
-import { ChevronLeft } from 'lucide-react'
+import { Banknote, Building2, ChevronRight, Mail, Phone, CreditCard, ReceiptText, Smartphone, StickyNote, Wallet } from 'lucide-react'
 
 import { getBookingById } from '@/lib/data/bookings'
-import { formatGHS, formatDate, initials } from '@/lib/utils'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatDate, formatDateRange } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader } from '@/components/ui/page-header'
+import { StatusBadge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+import { Money } from '@/components/ui/money'
+import { DescriptionList } from '@/components/ui/description-list'
+import { ListRow } from '@/components/ui/list-row'
+import { Alert, Progress } from '@/components/ui/feedback'
+import { StickyActionBar } from '@/components/ui/mobile-nav'
 import { BookingActions } from '@/components/bookings/booking-actions'
-import { RecordPaymentForm } from '@/components/bookings/record-payment-form'
+import { RecordPaymentDialog } from '@/components/bookings/record-payment-form'
 import { ReversePaymentButton } from '@/components/bookings/reverse-payment-button'
 import { PaymentPlanCard } from '@/components/bookings/payment-plan-card'
-import { InvoicePdfButton } from '@/components/bookings/invoice-pdf-button'
-import { LeasePdfButton } from '@/components/bookings/lease-pdf-button'
-import { RoomTransferButton } from '@/components/bookings/room-transfer-button'
 import { DepositCard } from '@/components/bookings/deposit-card'
 import { BookingChargesCard } from '@/components/bookings/booking-charges-card'
 import { ExtendStayCard } from '@/components/bookings/extend-stay-card'
@@ -31,13 +37,27 @@ export async function generateMetadata({
   return { title: b ? `Booking ${b.booking_ref}` : 'Booking not found' }
 }
 
-const STATUS_BADGE: Record<string, string> = {
-  pending_payment: 'bg-warning-subtle text-warning-fg border-warning/20',
-  confirmed: 'bg-brand-subtle text-brand border-brand/20',
-  checked_in: 'bg-success-subtle text-success border-success/20',
-  checked_out: 'bg-surface-sunken text-text-secondary border-border',
-  cancelled: 'bg-danger-subtle text-danger border-danger/20',
-  no_show: 'bg-danger-subtle text-danger border-danger/20',
+const SOURCE_LABEL: Record<string, string> = {
+  online: 'Online',
+  direct: 'Direct',
+  walk_in: 'Walk-in',
+  phone: 'Phone',
+  referral: 'Referral',
+  agent: 'Agent',
+  marketplace: 'Marketplace',
+}
+
+const sentence = (s: string) => {
+  const t = s.replace(/_/g, ' ').trim()
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()
+}
+
+function methodIcon(method: string) {
+  if (method.startsWith('momo')) return <Smartphone aria-hidden="true" />
+  if (method === 'cash') return <Banknote aria-hidden="true" />
+  if (method === 'card') return <CreditCard aria-hidden="true" />
+  if (method === 'bank_transfer' || method === 'bank_draft' || method === 'cheque') return <Building2 aria-hidden="true" />
+  return <Wallet aria-hidden="true" />
 }
 
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -115,216 +135,264 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
     .reduce((s: number, c: any) => s + c.amount, 0)
   const balance = booking.final_amount - booking.paid_amount + chargesOwed
 
+  // ── Presentation only ─────────────────────────────────────────
+  const guestName = occupant
+    ? [occupant.first_name, occupant.last_name].filter(Boolean).join(' ')
+    : null
+  const canRecordPayment = balance > 0 && booking.status !== 'cancelled'
+  const hasBarAction =
+    canRecordPayment || ['pending_payment', 'confirmed', 'checked_in'].includes(booking.status)
+  const paidPct = booking.final_amount > 0
+    ? Math.min(100, (booking.paid_amount / booking.final_amount) * 100)
+    : 0
+  const received = successPayments.reduce((s, p) => s + p.amount, 0)
+  const roomLabel = room
+    ? `Room ${room.room_number}`
+    : connectType?.name ?? null
+
+  const actionProps = {
+    bookingId: id,
+    status: booking.status,
+    paymentStatus: booking.payment_status,
+    paidAmount: booking.paid_amount,
+    canCancel: canCancelBooking,
+    currentRoomId: room?.id ?? '',
+    balance,
+    paystackEnabled: paystackReady,
+  }
+
+  const moneyRows = [
+    {
+      label: 'Rate',
+      value: (
+        <>
+          <Money value={booking.rate_per_unit} />
+          <span className="text-text-tertiary"> / {booking.rate_unit}</span>
+        </>
+      ),
+    },
+    ...(booking.total_amount !== booking.final_amount || booking.discount_amount > 0 || booking.tax_amount > 0
+      ? [{ label: 'Subtotal', value: <Money value={booking.total_amount} /> }]
+      : []),
+    ...(booking.discount_amount > 0
+      ? [{
+          label: booking.discount_reason ? `Discount · ${booking.discount_reason}` : 'Discount',
+          value: <Money value={-booking.discount_amount} />,
+        }]
+      : []),
+    ...(booking.tax_amount > 0 ? [{ label: 'Tax', value: <Money value={booking.tax_amount} /> }] : []),
+    { label: 'Total', value: <Money value={booking.final_amount} className="font-medium" /> },
+    { label: 'Paid', value: <Money value={booking.paid_amount} /> },
+    ...(isHotel && chargesOwed > 0
+      ? [{ label: 'Unpaid charges', value: <Money value={chargesOwed} /> }]
+      : []),
+  ]
+
+  // Rows that go somewhere are whole-row links (44 px), not small inline text links.
+  const stayLinkRows: LinkRowItem[] = room
+    ? [{ label: 'Room', value: `${room.room_number}${room.block ? ` · Block ${room.block}` : ''}`, href: `/rooms/${room.id}` }]
+    : []
+  const stayRows = [
+    ...(!room ? [{ label: 'Room', value: connectType?.name ?? 'Not assigned' }] : []),
+    ...(category
+      ? [{
+          label: 'Room type',
+          value: category.capacity != null ? `${category.name} · sleeps ${category.capacity}` : category.name,
+        }]
+      : []),
+    ...(room?.floor != null ? [{ label: 'Floor', value: room.floor }] : []),
+    { label: 'Check-in', value: formatDate(booking.check_in_date) },
+    { label: 'Check-out', value: booking.check_out_date ? formatDate(booking.check_out_date) : 'Open-ended' },
+    ...(booking.actual_check_in ? [{ label: 'Checked in', value: formatDate(booking.actual_check_in) }] : []),
+    ...(booking.actual_check_out ? [{ label: 'Checked out', value: formatDate(booking.actual_check_out) }] : []),
+    ...(!isHotel && booking.semester ? [{ label: 'Semester', value: sentence(booking.semester) }] : []),
+    ...(!isHotel && booking.academic_year ? [{ label: 'Academic year', value: booking.academic_year }] : []),
+    { label: 'Source', value: SOURCE_LABEL[booking.source] ?? sentence(booking.source) },
+    ...(booking.created_at ? [{ label: 'Booked', value: formatDate(booking.created_at) }] : []),
+  ]
+
+  const guestLinkRows: LinkRowItem[] = occupant
+    ? [
+        ...(occupant.phone ? [{ label: 'Phone', value: occupant.phone, href: `tel:${occupant.phone.replace(/\s/g, '')}`, external: true, icon: 'phone' as const }] : []),
+        ...(occupant.email ? [{ label: 'Email', value: occupant.email, href: `mailto:${occupant.email}`, external: true, icon: 'mail' as const }] : []),
+      ]
+    : []
+  const guestRows = occupant
+    ? [
+        ...(occupant.student_id ? [{ label: 'Student ID', value: <span className="num">{occupant.student_id}</span> }] : []),
+        ...(occupant.institution ? [{ label: 'School', value: occupant.institution }] : []),
+        ...(occupant.programme ? [{ label: 'Programme', value: occupant.year_of_study ? `${occupant.programme} · year ${occupant.year_of_study}` : occupant.programme }] : []),
+      ]
+    : []
+
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between">
-        <div className="space-y-1">
-          <Link
-            href="/bookings"
-            className="text-text-secondary hover:text-text-primary flex items-center gap-1 text-sm transition-colors"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Bookings
-          </Link>
-          <div className="flex items-center gap-3">
-            <h1 className="font-display text-text-primary ref-number text-xl font-bold">
-              {booking.booking_ref}
-            </h1>
-            <span
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE[booking.status] ?? 'bg-surface-sunken text-text-secondary border-border'}`}
-            >
-              {booking.status.replace('_', ' ')}
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: 'Bookings', href: '/bookings' }, { label: booking.booking_ref }]}
+        title={guestName ?? booking.booking_ref}
+        meta={
+          <>
+            <StatusBadge status={booking.status} />
+            {booking.status !== 'cancelled' &&
+              !(booking.status === 'pending_payment' && booking.payment_status === 'unpaid') && (
+                <StatusBadge status={booking.payment_status} domain="payment" />
+              )}
+          </>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-1.5">
+            <span className="font-mono text-[13px] text-text-secondary">{booking.booking_ref}</span>
+            {roomLabel && <><span aria-hidden="true" className="text-text-placeholder">·</span><span>{roomLabel}</span></>}
+            <span aria-hidden="true" className="text-text-placeholder">·</span>
+            <span>
+              {booking.check_out_date
+                ? formatDateRange(booking.check_in_date, booking.check_out_date)
+                : `From ${formatDate(booking.check_in_date)}`}
             </span>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <InvoicePdfButton bookingId={id} />
-          <LeasePdfButton bookingId={id} />
-          <RoomTransferButton
-            bookingId={id}
-            currentRoomId={room?.id ?? ''}
-            bookingStatus={booking.status}
-          />
-          <BookingActions
-            bookingId={id}
-            status={booking.status}
-            paymentStatus={booking.payment_status}
-            paidAmount={booking.paid_amount}
-            canCancel={canCancelBooking}
-          />
-        </div>
-      </div>
+          </span>
+        }
+        actions={<BookingActions {...actionProps} placement="header" />}
+      />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* ── Left column ──────────────────────────────────────── */}
-        <div className="space-y-4">
-          {/* Occupant */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Occupant</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {occupant ? (
-                <Link href={`/occupants/${occupant.id}`} className="group flex items-center gap-3">
-                  <div className="bg-brand-subtle text-brand flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold">
-                    {occupant.photo_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={occupant.photo_url}
-                        alt=""
-                        className="h-10 w-10 rounded-full object-cover"
-                      />
-                    ) : (
-                      initials(`${occupant.first_name} ${occupant.last_name}`)
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-text-primary group-hover:text-brand font-medium transition-colors">
-                      {occupant.first_name} {occupant.last_name}
-                    </p>
-                    <p className="text-text-tertiary text-xs">{occupant.phone ?? occupant.email}</p>
-                    {occupant.student_id && (
-                      <p className="ref-number text-text-disabled text-[11px]">
-                        {occupant.student_id}
-                      </p>
-                    )}
-                  </div>
-                </Link>
-              ) : (
-                <p className="text-text-tertiary text-sm">No occupant linked</p>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr]">
+        {/* ── Money summary: top on phones, top of the side panel on desktop ── */}
+        <Card className="lg:col-start-2 lg:row-start-1">
+          <CardContent className="space-y-4">
+            <div>
+              <p className="text-[13px] text-text-secondary">
+                {balance > 0 ? 'Balance due' : balance < 0 ? 'Overpaid' : 'Balance'}
+              </p>
+              <p className="mt-0.5 font-display text-[28px] font-semibold leading-9 tracking-[-0.02em] text-text-primary">
+                <Money value={Math.abs(balance)} />
+              </p>
+              {balance <= 0 && booking.final_amount > 0 && (
+                <p className="text-[13px] text-text-tertiary">Paid in full</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+            {booking.final_amount > 0 && (
+              <div className="space-y-1.5">
+                <Progress value={paidPct} tone={balance <= 0 ? 'success' : 'brand'} size="sm" />
+                <p className="text-[13px] text-text-tertiary">
+                  <Money value={booking.paid_amount} className="text-text-secondary" /> of{' '}
+                  <Money value={booking.final_amount} className="text-text-secondary" /> paid
+                </p>
+              </div>
+            )}
+            <div className="border-t border-border-muted pt-4">
+              <DescriptionList items={moneyRows} />
+            </div>
+          </CardContent>
+        </Card>
 
-          {/* Room */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Room</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 pt-0">
-              {room ? (
-                <Link href={`/rooms/${room.id}`} className="group block">
-                  <p className="text-text-primary group-hover:text-brand font-medium transition-colors">
-                    Room {room.room_number}
-                    {room.block ? ` · Block ${room.block}` : ''}
-                    {room.floor != null ? ` · Floor ${room.floor}` : ''}
-                  </p>
-                  {category && (
-                    <p className="text-text-secondary text-sm">
-                      {category.name} · Capacity {category.capacity}
-                    </p>
-                  )}
-                </Link>
-              ) : connectRow?.connect_status ? (
-                <div className="space-y-1">
-                  {connectType && <p className="text-text-primary font-medium">{connectType.name}</p>}
-                  <p className="text-text-secondary text-sm">
-                    {connectRow.connect_status === 'acknowledged'
-                      ? `In your booking system${connectRow.external_ref ? ` as ${connectRow.external_ref}` : ''}. The room is assigned there.`
-                      : 'Waiting for your booking system to take this booking. The room is assigned there.'}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-text-tertiary text-sm">No room assigned</p>
-              )}
-            </CardContent>
-          </Card>
+        {/* ── Main column ── */}
+        <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          {booking.cancellation_reason && (
+            <Alert tone="neutral" title={`Cancelled${booking.cancelled_at ? ` on ${formatDate(booking.cancelled_at)}` : ''}`}>
+              {booking.cancellation_reason}
+            </Alert>
+          )}
 
-          {/* Dates */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Dates</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 pt-0">
-              <Row label="Check-in">{formatDate(booking.check_in_date)}</Row>
-              <Row label="Check-out">
-                {booking.check_out_date ? formatDate(booking.check_out_date) : '—'}
-              </Row>
-              {!isHotel && booking.semester && (
-                <Row label="Semester" className="capitalize">
-                  {booking.semester}
-                </Row>
-              )}
-              {booking.actual_check_in && (
-                <Row label="Actual check-in">{formatDate(booking.actual_check_in)}</Row>
-              )}
-              {booking.actual_check_out && (
-                <Row label="Actual check-out">{formatDate(booking.actual_check_out)}</Row>
-              )}
-              <Row label="Source">
-                <span className="capitalize">{booking.source.replace('_', ' ')}</span>
-              </Row>
-            </CardContent>
-          </Card>
-        </div>
+          {!room && connectRow?.connect_status && (
+            <Alert tone="info" title={connectType?.name ?? 'Room assigned in your booking system'}>
+              {connectRow.connect_status === 'acknowledged'
+                ? `In your booking system${connectRow.external_ref ? ` as ${connectRow.external_ref}` : ''}. The room is assigned there.`
+                : 'Waiting for your booking system to take this booking. The room is assigned there.'}
+            </Alert>
+          )}
 
-        {/* ── Right column ─────────────────────────────────────── */}
-        <div className="space-y-4 lg:col-span-2">
-          {/* Financial summary */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Financial Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 pt-0">
-              <Row label="Rate">
-                <span className="currency-amount">
-                  {formatGHS(booking.rate_per_unit)}/{booking.rate_unit}
+          {/* Payments */}
+          {successPayments.length === 0 ? (
+            <Card>
+              <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text-tertiary">
+                  <ReceiptText className="size-4" aria-hidden="true" />
                 </span>
-              </Row>
-              <Row label="Subtotal">
-                <span className="currency-amount">{formatGHS(booking.total_amount)}</span>
-              </Row>
-              {booking.discount_amount > 0 && (
-                <Row
-                  label={`Discount${booking.discount_reason ? ` (${booking.discount_reason})` : ''}`}
-                >
-                  <span className="currency-amount text-success">
-                    −{formatGHS(booking.discount_amount)}
-                  </span>
-                </Row>
-              )}
-              {booking.tax_amount > 0 && (
-                <Row label="Tax">
-                  <span className="currency-amount">{formatGHS(booking.tax_amount)}</span>
-                </Row>
-              )}
-              <div className="border-border border-t pt-3">
-                <Row label="Total">
-                  <span className="currency-amount text-text-primary text-base font-bold">
-                    {formatGHS(booking.final_amount)}
-                  </span>
-                </Row>
-                <Row label="Paid">
-                  <span className="currency-amount text-success">
-                    {formatGHS(booking.paid_amount)}
-                  </span>
-                </Row>
-                {isHotel && chargesOwed > 0 && (
-                  <Row label="Unpaid charges">
-                    <span className="currency-amount text-warning-fg">
-                      {formatGHS(chargesOwed)}
-                    </span>
-                  </Row>
-                )}
-                {balance > 0 && (
-                  <Row label="Balance due">
-                    <span className="currency-amount text-danger font-semibold">
-                      {formatGHS(balance)}
-                    </span>
-                  </Row>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-medium text-text-primary">No payments yet</h2>
+                  <p className="text-[13px] text-text-tertiary">Payments you record or receive online show here.</p>
+                </div>
+                {canRecordPayment && (
+                  <RecordPaymentDialog
+                    bookingId={id}
+                    balance={balance}
+                    paystackEnabled={paystackReady}
+                    variant="secondary"
+                    size="sm"
+                    label="Record"
+                    className="max-md:h-11"
+                  />
                 )}
               </div>
-            </CardContent>
-          </Card>
+            </Card>
+          ) : (
+            <Card>
+              <CardHeader
+                actions={canRecordPayment ? (
+                  <RecordPaymentDialog
+                    bookingId={id}
+                    balance={balance}
+                    paystackEnabled={paystackReady}
+                    variant="secondary"
+                    size="sm"
+                    className="max-md:h-11"
+                    label={<><span className="sm:hidden">Record</span><span className="max-sm:hidden">Record payment</span></>}
+                  />
+                ) : undefined}
+              >
+                <CardTitle as="h2">Payments</CardTitle>
+                <CardDescription>
+                  {successPayments.length} {successPayments.length === 1 ? 'payment' : 'payments'} ·{' '}
+                  <Money value={received} /> received
+                </CardDescription>
+              </CardHeader>
+              <ul role="list" className="mt-3 divide-y divide-border-muted border-t border-border-muted">
+                {successPayments.map((p) => (
+                  <ListRow
+                    key={p.id}
+                    className="sm:px-5"
+                    leading={
+                      <span className="flex size-9 items-center justify-center rounded-full bg-surface-sunken text-text-secondary [&>svg]:size-4">
+                        {methodIcon(p.method)}
+                      </span>
+                    }
+                    title={PAYMENT_METHOD_LABEL[p.method as keyof typeof PAYMENT_METHOD_LABEL] ?? sentence(p.method)}
+                    subtitle={
+                      <>
+                        {p.paid_at ? formatDate(p.paid_at) : 'Date not recorded'}
+                        {p.reference && (
+                          <span className="max-sm:hidden">
+                            {' · '}
+                            <span className="font-mono text-[13px]">{p.reference}</span>
+                          </span>
+                        )}
+                      </>
+                    }
+                    trailing={<Money value={p.amount} />}
+                    control={canManagePayments ? (
+                      <ReversePaymentButton bookingId={id} paymentId={p.id} amount={p.amount} />
+                    ) : undefined}
+                  />
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {/* Payment plan */}
+          <PaymentPlanCard
+            bookingId={id}
+            balance={balance}
+            initialPlan={paymentPlan as any}
+            paystackEnabled={paystackReady}
+          />
 
           {/* Additional charges — hotel-only folio (minibar, laundry, etc.) */}
           {isHotel && (
             <Card>
               <CardHeader>
-                <CardTitle>Additional Charges</CardTitle>
+                <CardTitle as="h2">Additional charges</CardTitle>
+                <CardDescription>Minibar, laundry and other extras on the guest’s bill.</CardDescription>
               </CardHeader>
-              <CardContent className="pt-0">
+              <CardContent>
                 <BookingChargesCard
                   bookingId={id}
                   initialCharges={(charges ?? []) as any}
@@ -338,9 +406,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
           {isHotel && ['confirmed', 'checked_in'].includes(booking.status) && (
             <Card>
               <CardHeader>
-                <CardTitle>Extend Stay</CardTitle>
+                <CardTitle as="h2">Extend stay</CardTitle>
               </CardHeader>
-              <CardContent className="pt-0">
+              <CardContent>
                 <ExtendStayCard
                   bookingId={id}
                   currentCheckOut={booking.check_out_date}
@@ -352,138 +420,111 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </Card>
           )}
 
-          {/* Payment history */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle>Payments</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {successPayments.length === 0 ? (
-                <p className="text-text-tertiary py-4 text-center text-sm">
-                  No payments recorded yet
-                </p>
-              ) : (
-                <div className="divide-border divide-y">
-                  {successPayments.map((p) => (
-                    <div key={p.id} className="flex items-center justify-between py-3">
-                      <div>
-                        <p className="text-text-primary text-sm font-medium">
-                          {PAYMENT_METHOD_LABEL[p.method as keyof typeof PAYMENT_METHOD_LABEL] ??
-                            p.method}
-                        </p>
-                        {p.reference && (
-                          <p className="ref-number text-text-tertiary text-[11px]">{p.reference}</p>
-                        )}
-                        {p.paid_at && (
-                          <p className="text-text-tertiary text-xs">{formatDate(p.paid_at)}</p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <p className="currency-amount text-success text-sm font-semibold">
-                          +{formatGHS(p.amount)}
-                        </p>
-                        {canManagePayments && (
-                          <ReversePaymentButton bookingId={id} paymentId={p.id} amount={p.amount} />
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Record payment form (shown when balance > 0) */}
-              {balance > 0 && booking.status !== 'cancelled' && (
-                <div className="border-border mt-4 border-t pt-4">
-                  <RecordPaymentForm
-                    bookingId={id}
-                    balance={balance}
-                    paystackEnabled={paystackReady}
-                  />
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Payment plan */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Payment Plan</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <PaymentPlanCard
-                bookingId={id}
-                balance={balance}
-                initialPlan={paymentPlan as any}
-                paystackEnabled={paystackReady}
-              />
-            </CardContent>
-          </Card>
-
           {/* Damage deposit */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Damage Deposit</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <DepositCard
-                bookingId={id}
-                occupantId={occupant?.id ?? ''}
-                initialDeposit={deposit as any}
-                paystackEnabled={paystackReady}
-              />
-            </CardContent>
-          </Card>
+          <DepositCard
+            bookingId={id}
+            occupantId={occupant?.id ?? ''}
+            initialDeposit={deposit as any}
+            paystackEnabled={paystackReady}
+          />
 
           {/* Notes */}
           {booking.notes && (
             <Card>
               <CardHeader>
-                <CardTitle>Notes</CardTitle>
+                <CardTitle as="h2" className="flex items-center gap-2">
+                  <StickyNote className="size-4 text-text-tertiary" aria-hidden="true" />
+                  Notes
+                </CardTitle>
               </CardHeader>
-              <CardContent className="pt-0">
-                <p className="text-text-secondary text-sm">{booking.notes}</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Cancellation info */}
-          {booking.cancellation_reason && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Cancellation</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 pt-0">
-                <Row label="Cancelled">
-                  {booking.cancelled_at ? formatDate(booking.cancelled_at) : '—'}
-                </Row>
-                <div>
-                  <p className="text-text-tertiary text-xs">Reason</p>
-                  <p className="text-text-secondary mt-0.5 text-sm">
-                    {booking.cancellation_reason}
-                  </p>
-                </div>
+              <CardContent className="pt-2 sm:pt-2">
+                <p className="whitespace-pre-line text-sm leading-6 text-text-secondary">{booking.notes}</p>
               </CardContent>
             </Card>
           )}
         </div>
+
+        {/* ── Side panel: guest and stay ── */}
+        <div className="space-y-6 lg:col-start-2 lg:row-start-2 lg:self-start">
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Guest</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {occupant ? (
+                <>
+                  <Link
+                    href={`/occupants/${occupant.id}`}
+                    className="group -mx-2 flex min-h-12 items-center gap-3 rounded-md px-2 py-1 transition-colors duration-fast hover:bg-surface-raised focus-visible:outline-offset-[-2px]"
+                  >
+                    <Avatar name={guestName ?? ''} src={occupant.photo_url} size="lg" />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-text-primary group-hover:underline underline-offset-4">
+                        {guestName}
+                      </span>
+                      <span className="block text-[13px] text-brand-text">View profile</span>
+                    </span>
+                  </Link>
+                  {(guestLinkRows.length > 0 || guestRows.length > 0) && (
+                    <div className="divide-y divide-border-muted">
+                      {guestLinkRows.map((r) => <LinkRow key={r.label} {...r} />)}
+                      {guestRows.length > 0 && <DescriptionList items={guestRows} className="pt-2.5" />}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-text-tertiary">No guest linked to this booking.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Stay</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="divide-y divide-border-muted">
+                {stayLinkRows.map((r) => <LinkRow key={r.label} {...r} />)}
+                <DescriptionList items={stayRows} className={stayLinkRows.length > 0 ? 'pt-2.5' : undefined} />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-    </div>
+
+      {hasBarAction && (
+        <>
+          <div className="h-20 sm:hidden" aria-hidden="true" />
+          <div className="sm:hidden">
+            <StickyActionBar aboveTabBar>
+              <BookingActions {...actionProps} placement="bar" />
+            </StickyActionBar>
+          </div>
+        </>
+      )}
+    </>
   )
 }
 
-function Row({
-  label,
-  children,
-  className,
-}: {
-  label: string
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <div className="flex items-start justify-between gap-2">
-      <p className="text-text-tertiary shrink-0 text-xs">{label}</p>
-      <div className={`text-text-primary text-right text-sm ${className ?? ''}`}>{children}</div>
-    </div>
+type LinkRowItem = { label: string; value: string; href: string; external?: boolean; icon?: 'phone' | 'mail' }
+
+/** A detail row that is itself the link: label left, value right, 44 px tall. */
+function LinkRow({ label, value, href, external, icon }: LinkRowItem) {
+  const Icon = icon === 'phone' ? Phone : icon === 'mail' ? Mail : ChevronRight
+  const cls =
+    'group -mx-2 flex min-h-11 items-center justify-between gap-4 rounded-md px-2 py-1.5 text-sm transition-colors duration-fast hover:bg-surface-raised focus-visible:outline-offset-[-2px]'
+  const inner = (
+    <>
+      <span className="shrink-0 text-text-tertiary">{label}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-right font-medium text-brand-text">
+        <span className={cn('min-w-0 break-all', icon === 'phone' && 'num')}>{value}</span>
+        <Icon className="size-4 shrink-0 text-text-tertiary group-hover:text-brand-text" aria-hidden="true" />
+      </span>
+    </>
+  )
+  return external ? (
+    <a href={href} className={cls}>{inner}</a>
+  ) : (
+    <Link href={href} className={cls}>{inner}</Link>
   )
 }

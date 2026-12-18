@@ -2,9 +2,12 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Play, Loader2 } from 'lucide-react'
+import { Play } from 'lucide-react'
 
-import { formatGHS } from '@/lib/utils'
+import { formatDate, formatMoney } from '@/lib/format'
+import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 export function FxRevalRunButton({
   asOf,
@@ -20,14 +23,28 @@ export function FxRevalRunButton({
   netAdjustment:  number
 }) {
   const router = useRouter()
+  const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const disabled = alreadyPosted || missingRates.length > 0 || !hasRows || netAdjustment === 0
+  const reason = alreadyPosted
+    ? 'Already posted for this date'
+    : missingRates.length > 0
+    ? 'Add the missing rates first'
+    : !hasRows
+    ? 'No open foreign-currency bills'
+    : netAdjustment === 0
+    ? 'Nothing to adjust'
+    : null
 
   async function run() {
-    const msg = `Post FX revaluation for ${asOf}? Net adjustment ${netAdjustment >= 0 ? '+' : '−'}${formatGHS(Math.abs(netAdjustment))}. This creates a journal entry that cannot be edited.`
-    if (!confirm(msg)) return
+    const ok = await confirm({
+      title: `Post the revaluation for ${formatDate(asOf)}?`,
+      description: `This adds a journal entry for ${formatMoney(netAdjustment, { sign: 'always' })}. Journal entries can’t be edited afterwards.`,
+      confirmLabel: 'Post revaluation',
+    })
+    if (!ok) return
     setBusy(true); setError(null)
     try {
       const res = await fetch('/api/accounting/fx/revalue', {
@@ -36,26 +53,22 @@ export function FxRevalRunButton({
         body: JSON.stringify({ as_of_date: asOf }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? `Failed (${res.status})`); setBusy(false); return }
+      if (!res.ok) { setError(data.error ?? `Couldn’t post (${res.status})`); setBusy(false); return }
+      toast.success('Revaluation posted')
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed')
+      setError(e instanceof Error ? e.message : 'Couldn’t post')
       setBusy(false)
     }
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <button
-        type="button"
-        onClick={run}
-        disabled={busy || disabled}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+    <div className="flex flex-col gap-1 sm:items-end">
+      <Button type="button" onClick={run} loading={busy} disabled={disabled} leadingIcon={<Play />}>
         Post revaluation
-      </button>
-      {error && <p className="text-[11px] text-danger max-w-xs text-right">{error}</p>}
+      </Button>
+      {disabled && reason && <p className="text-[13px] text-text-tertiary">{reason}</p>}
+      {error && <p role="alert" className="max-w-xs text-[13px] text-danger sm:text-right">{error}</p>}
     </div>
   )
 }

@@ -2,44 +2,33 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Play, Loader2, CheckCircle2 } from 'lucide-react'
+import { Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toaster'
 
+/** Creates this schedule's work order now, without waiting for the due date. */
 export function RunNowButton({ scheduleId }: { scheduleId: string }) {
   const router  = useRouter()
-  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
-  const [msg,   setMsg]   = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function run() {
-    setState('loading')
-    setMsg('')
+    setBusy(true)
     try {
       const res  = await fetch(`/api/pm-schedules/${scheduleId}/run`, { method: 'POST' })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed')
-      setState('done')
-      setMsg('Work order created')
+      toast.success('Work order created')
       router.refresh()
-      setTimeout(() => setState('idle'), 3000)
     } catch (e: any) {
-      setState('error')
-      setMsg(e.message)
-      setTimeout(() => setState('idle'), 4000)
+      toast.error('Couldn’t create the work order', e.message)
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <button
-        onClick={run}
-        disabled={state === 'loading' || state === 'done'}
-        className="flex items-center gap-2 rounded-xl border border-brand px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/5 transition-colors disabled:opacity-50"
-      >
-        {state === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : state === 'done' ? <CheckCircle2 className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-        {state === 'loading' ? 'Creating…' : state === 'done' ? 'Done' : 'Run now'}
-      </button>
-      {msg && (
-        <p className={`text-xs ${state === 'error' ? 'text-danger' : 'text-success'}`}>{msg}</p>
-      )}
-    </div>
+    <Button variant="secondary" leadingIcon={<Play />} loading={busy} onClick={run}>
+      Run now
+    </Button>
   )
 }

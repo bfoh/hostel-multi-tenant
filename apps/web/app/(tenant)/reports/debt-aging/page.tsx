@@ -1,20 +1,18 @@
 import type { Metadata } from 'next'
 import { CheckCircle2 } from 'lucide-react'
 import { getServerTenantId } from '@/lib/auth/tenant'
-import { formatDate } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
 import { Stat, StatStrip } from '@/components/ui/stat'
 import { Money } from '@/components/ui/money'
-import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/feedback'
 import { Table, THead, TBody, TFoot, TR, TH, TD, RowLink } from '@/components/ui/table'
 import { ListGroup, ListRow } from '@/components/ui/list-row'
-import { REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
+import { EMPTY, REPORTS_CRUMB, ReportCard } from '@/components/reports/report-ui'
 import { notFound } from 'next/navigation'
 import { getBookingAgingRows } from '@/lib/data/booking-finance'
 
-export const metadata: Metadata = { title: 'Debt Aging Report' }
+export const metadata: Metadata = { title: 'Debt aging' }
 
 const BUCKETS = [
   { label: '0–30 days',  min: 0,  max: 30 },
@@ -69,94 +67,123 @@ export default async function DebtAgingPage() {
         className="mb-0"
         breadcrumbs={[REPORTS_CRUMB, { label: 'Debt aging' }]}
         title="Debt aging"
-        description="Outstanding balances grouped by how long they’ve been overdue."
+        description="Overdue balances, grouped by how long ago the guest checked in."
       />
 
-      <StatStrip columns={5}>
+      {/* Overdue spans the strip; the four age buckets sit below it, so no grid cell is ever empty. */}
+      <StatStrip columns={4}>
         <Stat
-          className="col-span-full md:col-span-1"
-          label="Total outstanding"
-          value={<Money value={grandTotal} />}
+          className="col-span-full"
+          label="Overdue now"
+          info="Overdue now: unpaid balances on bookings whose check-in date has passed. Same figure on Reports, Debt aging and Intelligence."
+          value={<Money value={grandTotal} tone={grandTotal === 0 ? 'muted' : 'default'} />}
           tone={grandTotal > 0 ? 'danger' : 'default'}
-          hint={`${rows.length} overdue booking${rows.length !== 1 ? 's' : ''}`}
+          hint={`${rows.length} booking${rows.length !== 1 ? 's' : ''}`}
         />
         {bucketData.map((b) => (
           <Stat
             key={b.label}
             label={b.label}
-            value={<Money value={b.total} />}
-            hint={`${b.count} booking${b.count !== 1 ? 's' : ''}`}
+            value={<Money value={b.total} tone={b.total === 0 ? 'muted' : 'default'} />}
+            hint={b.count === 0 ? 'None' : `${b.count} booking${b.count !== 1 ? 's' : ''}`}
           />
         ))}
       </StatStrip>
 
-      {rows.length === 0 && (
+      {rows.length === 0 ? (
         <Card>
-          <EmptyState icon={<CheckCircle2 />} title="No overdue balances" description="All active occupants are up to date." />
+          <EmptyState icon={<CheckCircle2 />} title="No overdue balances" description="Every guest past check-in is paid up." />
         </Card>
-      )}
-
-      {bucketData.filter((b) => b.count > 0).map((bucket) => (
-        <ReportCard
-          key={bucket.label}
-          title={bucket.label}
-          description={`${bucket.count} booking${bucket.count !== 1 ? 's' : ''}`}
-          actions={<Money value={bucket.total} className="text-[15px] font-semibold text-danger" />}
-          flush
-        >
+      ) : (
+        <ReportCard title="Overdue by age" description="Grouped by days since check-in" flush>
+          {/* One table, shared column widths, a header row per age group */}
           <div className="hidden md:block">
-            <Table caption={`Overdue ${bucket.label}`}>
+            <Table caption="Overdue balances by age" className="table-fixed" stack={false}>
+              <colgroup>
+                <col />
+                <col className="w-[16%]" />
+                <col className="hidden w-[16%] lg:table-column" />
+                <col className="w-[13%]" />
+                <col className="w-[13%]" />
+                <col className="w-[13%]" />
+              </colgroup>
               <THead>
                 <TR>
-                  <TH>Occupant</TH>
+                  <TH>Guest</TH>
                   <TH>Room</TH>
                   <TH className="hidden lg:table-cell">Phone</TH>
-                  <TH align="right">Days</TH>
                   <TH align="right">Billed</TH>
                   <TH align="right">Paid</TH>
                   <TH align="right">Balance</TH>
                 </TR>
               </THead>
-              <TBody>
-                {bucket.items.map((b) => (
-                  <TR key={b.id} href={`/bookings/${b.id}`}>
-                    <TD>
-                      <RowLink href={`/bookings/${b.id}`}>{b.occupant?.first_name} {b.occupant?.last_name}</RowLink>
-                      {b.occupant?.student_id && <p className="text-xs text-text-tertiary">{b.occupant.student_id}</p>}
-                    </TD>
-                    <TD muted>Room {b.room?.room_number}{b.room?.block ? ` · ${b.room.block}` : ''}</TD>
-                    <TD muted className="hidden lg:table-cell">{b.occupant?.phone ?? '—'}</TD>
-                    <TD align="right"><Badge tone={b.daysOverdue > 30 ? 'danger' : 'warning'}>{b.daysOverdue} days</Badge></TD>
-                    <TD align="right" muted><Money value={b.final_amount} /></TD>
-                    <TD align="right" muted><Money value={b.paid_amount} /></TD>
-                    <TD align="right" className="font-semibold"><Money value={b.balance} className="text-danger" /></TD>
-                  </TR>
-                ))}
-              </TBody>
+              {bucketData.filter((b) => b.count > 0).map((bucket) => (
+                <TBody key={bucket.label} className="[&_tr:last-child]:border-b">
+                  <tr className="border-b border-border-muted bg-surface-raised">
+                    <th scope="colgroup" colSpan={3} className="h-9 pl-4 pr-3 text-left text-[13px] font-semibold text-text-primary sm:pl-5 lg:hidden">
+                      {bucket.label} <span className="font-normal text-text-tertiary">· {bucket.count}</span>
+                    </th>
+                    <th scope="colgroup" colSpan={4} className="hidden h-9 pl-4 pr-3 text-left text-[13px] font-semibold text-text-primary sm:pl-5 lg:table-cell">
+                      {bucket.label} <span className="font-normal text-text-tertiary">· {bucket.count} booking{bucket.count !== 1 ? 's' : ''}</span>
+                    </th>
+                    <td colSpan={2} className="num h-9 px-3 pr-5 text-right text-[13px] font-semibold text-text-primary">
+                      <span className="sr-only">Subtotal </span>
+                      <Money value={bucket.total} className={bucket.min > 90 ? 'text-danger' : undefined} />
+                    </td>
+                  </tr>
+                  {bucket.items.map((b) => (
+                    <TR key={b.id} href={`/bookings/${b.id}`}>
+                      <TD className="truncate">
+                        <RowLink href={`/bookings/${b.id}`}>{b.occupant?.first_name} {b.occupant?.last_name}</RowLink>
+                        <span className="ml-2 text-xs text-text-tertiary">{b.daysOverdue} days</span>
+                      </TD>
+                      <TD muted className="truncate">{b.room?.room_number ?? EMPTY}</TD>
+                      <TD muted className="hidden truncate lg:table-cell">{b.occupant?.phone ?? EMPTY}</TD>
+                      <TD align="right" muted><Money value={b.final_amount} /></TD>
+                      <TD align="right" muted><Money value={b.paid_amount} tone={Number(b.paid_amount) === 0 ? 'muted' : 'default'} /></TD>
+                      <TD align="right" className="font-medium"><Money value={b.balance} /></TD>
+                    </TR>
+                  ))}
+                </TBody>
+              ))}
               <TFoot>
                 <TR>
-                  <TD colSpan={6} className="text-right">Total</TD>
-                  <TD align="right"><Money value={bucket.total} className="text-danger" /></TD>
+                  <TD colSpan={3} className="lg:hidden">Total overdue now</TD>
+                  <TD colSpan={4} className="hidden pl-4 sm:pl-5 lg:table-cell">Total overdue now</TD>
+                  <TD colSpan={2} align="right"><Money value={grandTotal} className="text-danger" /></TD>
                 </TR>
               </TFoot>
             </Table>
           </div>
+
           <div className="md:hidden">
-            <ListGroup inset={false} className="[&>ul]:border-0">
-              {bucket.items.map((b) => (
-                <ListRow
-                  key={b.id}
-                  href={`/bookings/${b.id}`}
-                  title={`${b.occupant?.first_name ?? ''} ${b.occupant?.last_name ?? ''}`}
-                  subtitle={`Room ${b.room?.room_number ?? '—'} · since ${formatDate(b.check_in_date, "dayMonth")}`}
-                  trailing={<Money value={b.balance} className="text-danger" />}
-                  meta={<Badge tone={b.daysOverdue > 30 ? 'danger' : 'warning'}>{b.daysOverdue} days</Badge>}
-                />
-              ))}
-            </ListGroup>
+            {bucketData.filter((b) => b.count > 0).map((bucket) => (
+              <section key={bucket.label} aria-label={bucket.label}>
+                <div className="flex items-baseline justify-between border-b border-border-muted bg-surface-raised py-2 pl-4 pr-11 text-[13px] font-semibold text-text-primary">
+                  <span>{bucket.label} <span className="font-normal text-text-tertiary">· {bucket.count}</span></span>
+                  <Money value={bucket.total} className={bucket.min > 90 ? 'text-danger' : undefined} />
+                </div>
+                <ListGroup inset={false} className="[&>ul]:border-0">
+                  {bucket.items.map((b) => (
+                    <ListRow
+                      key={b.id}
+                      href={`/bookings/${b.id}`}
+                      title={`${b.occupant?.first_name ?? ''} ${b.occupant?.last_name ?? ''}`}
+                      subtitle={`Room ${b.room?.room_number ?? EMPTY} · ${b.daysOverdue} days in`}
+                      trailing={<Money value={b.balance} />}
+                    />
+                  ))}
+                </ListGroup>
+              </section>
+            ))}
+            {/* pr-11 lines totals up with row amounts, which sit left of each row's chevron. */}
+            <div className="flex items-center justify-between border-t border-border py-3 pl-4 pr-11 text-sm font-semibold">
+              <span>Total overdue now</span>
+              <Money value={grandTotal} className="text-danger" />
+            </div>
           </div>
         </ReportCard>
-      ))}
+      )}
     </div>
   )
 }

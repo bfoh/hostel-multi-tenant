@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { BedDouble, Building2, Home, ArrowRight } from 'lucide-react'
+import { BedDouble, Building2, Home, ArrowRight, Check } from 'lucide-react'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { PageHero } from '@/components/marketplace/page-hero'
@@ -72,82 +72,119 @@ export default function ListYourPropertyPage() {
       <MarketplaceNav />
 
       <main>
-        {/* ── The homepage's slanted band; the chooser sits on a white
-               panel that overlaps its edge, as the search does there ── */}
+        {/* ── The homepage's slanted band; the three choices ride up over
+               its edge as the search does on the homepage ── */}
         <PageHero
           id="list-heading"
           size="compact"
           title="List your property on Beddilo"
           lead="Reach guests and students looking for a place to stay, and run bookings, rooms and payments from one dashboard."
         >
-          <div className="rounded-[24px] bg-white p-4 shadow-[0_24px_48px_-20px_rgba(34,20,48,0.35),0_0_0_1px_rgba(34,20,48,0.06)] sm:p-7">
-            <h2 id="property-type-heading" className="bd-h3 px-1 sm:px-0 sm:text-[22px]">
-              What would you like to list?
-            </h2>
-            <ul aria-labelledby="property-type-heading" className="mt-4 grid gap-3 sm:mt-5 sm:grid-cols-3 sm:gap-4">
-              {OPTIONS.map((opt) => {
-                const Icon = opt.icon
-                const card = (
-                  <div className="flex h-full items-center gap-4 p-4 sm:flex-col sm:items-start sm:gap-0 sm:p-6">
-                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-bd-lilac text-bd-violet transition-colors group-hover:bg-bd-violet-100 sm:h-14 sm:w-14">
-                      <Icon className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={1.7} aria-hidden="true" />
+          <h2 id="property-type-heading" className="sr-only">What would you like to list?</h2>
+          <ul aria-labelledby="property-type-heading" className="grid gap-3 sm:grid-cols-3 sm:gap-5">
+            {OPTIONS.map((opt) => {
+              const Icon = opt.icon
+              const card = (
+                <div className="flex h-full items-center gap-4 p-5 sm:flex-col sm:items-stretch sm:gap-0 sm:p-7">
+                  <div className="min-w-0 flex-1 sm:flex-none">
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-5 w-5 shrink-0 text-bd-violet sm:h-6 sm:w-6" strokeWidth={1.8} aria-hidden="true" />
+                      <span className="font-display text-[19px] font-bold tracking-[-0.02em] text-bd-ink sm:text-[22px]">{opt.label}</span>
+                      {!opt.enabled && <span className="bd-badge">Coming soon</span>}
                     </span>
-                    <div className="min-w-0 flex-1 sm:mt-5 sm:flex-none">
-                      <span className="flex items-center gap-2">
-                        <span className="font-display text-[18px] font-bold tracking-[-0.02em] text-bd-ink sm:text-[20px]">{opt.label}</span>
-                        {!opt.enabled && (
-                          <span className="rounded-full bg-bd-lilac px-2.5 py-0.5 text-[12px] font-semibold text-bd-slate">
-                            Coming soon
-                          </span>
-                        )}
-                      </span>
-                      <p className="mt-0.5 text-[14px] leading-snug text-bd-slate sm:mt-1.5 sm:text-[15px] sm:leading-relaxed">{opt.description}</p>
-                    </div>
-                    {opt.enabled && (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[15px] font-semibold text-bd-violet sm:mt-auto sm:pt-5">
-                        <span className="hidden sm:inline">Get started</span>
-                        <span className="grid h-10 w-10 place-items-center rounded-full bg-bd-violet text-white transition-colors group-hover:bg-bd-violet-700 sm:h-auto sm:w-auto sm:bg-transparent sm:text-bd-violet sm:group-hover:bg-transparent">
-                          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
-                        </span>
-                      </span>
-                    )}
+                    <p className="mt-1 text-[15px] leading-snug text-bd-slate sm:mt-2 sm:leading-relaxed">{opt.description}</p>
                   </div>
-                )
+                  {opt.enabled && (
+                    <span className="inline-flex shrink-0 items-center gap-2 text-[15px] font-semibold text-bd-violet sm:mt-auto sm:pt-8">
+                      <span className="hidden sm:inline">Get started</span>
+                      <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
+                    </span>
+                  )}
+                </div>
+              )
 
-                return (
-                  <li key={opt.key}>
-                    {opt.enabled && opt.href ? (
-                      <Link
-                        href={opt.href}
-                        aria-label={`List ${opt.label.toLowerCase()} — get started`}
-                        className="bd-card-link bd-focus group block h-full"
-                      >
-                        {card}
-                      </Link>
-                    ) : (
-                      <div className="bd-card h-full cursor-default opacity-70">{card}</div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
+              return (
+                <li key={opt.key}>
+                  {opt.enabled && opt.href ? (
+                    <Link
+                      href={opt.href}
+                      aria-label={`List ${opt.label.toLowerCase()} — get started`}
+                      className="bd-card-link bd-float bd-focus group block h-full sm:min-h-[220px]"
+                    >
+                      {card}
+                    </Link>
+                  ) : (
+                    <div className="bd-card bd-float h-full cursor-default opacity-70">{card}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
         </PageHero>
 
-        <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-8">
-          <p className="flex items-center gap-2.5 px-1 text-[15px] text-bd-slate sm:px-0">
-            <span className="h-2 w-4 shrink-0 rounded-full bg-bd-peach" aria-hidden="true" />
-            <span>
-              Already have an account?{' '}
-              <Link href="/login" className="bd-focus rounded-sm font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet">
-                Sign in
-              </Link>
-            </span>
-          </p>
-        </div>
+        {/* ── How it works and what you get ── */}
+        <section aria-labelledby="how-heading" className="mx-auto max-w-6xl px-5 pb-16 pt-14 sm:px-6 sm:pb-24 sm:pt-20">
+          <div className="grid gap-12 lg:grid-cols-[1.25fr_1fr] lg:gap-20">
+            <div>
+              <h2 id="how-heading" className="bd-h2">How it works</h2>
+              <ol className="mt-8 space-y-7">
+                {STEPS.map((step, i) => (
+                  <li key={step.title} className="grid grid-cols-[40px_minmax(0,1fr)] gap-4">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-bd-lilac font-display text-[16px] font-bold text-bd-violet" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <div className="pt-1.5">
+                      <h3 className="text-[17px] font-semibold text-bd-ink">{step.title}</h3>
+                      <p className="mt-1 text-[15px] leading-relaxed text-bd-slate">{step.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="bd-panel self-start p-6 sm:p-8">
+              <h2 className="bd-h3">What you get</h2>
+              <ul className="mt-5 space-y-3.5">
+                {OWNER_POINTS.map((point) => (
+                  <li key={point} className="flex items-start gap-3 text-[15px] leading-snug text-bd-ink">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" strokeWidth={2.5} aria-hidden="true" />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-7 flex flex-col gap-3 border-t border-bd-ink/[0.08] pt-6">
+                <Link href="/for-owners#pricing" className="bd-btn-secondary bd-btn-sm bd-focus self-start">
+                  See plans and pricing
+                </Link>
+                <p className="text-[14px] text-bd-slate">
+                  Already have an account?{' '}
+                  <Link href="/login" className="bd-focus rounded-sm font-semibold text-bd-violet underline decoration-bd-violet/30 underline-offset-4 hover:decoration-bd-violet">
+                    Sign in
+                  </Link>
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
       <MarketplaceFooter />
     </div>
   )
 }
+
+/* Each step is something the product does today (see /for-owners: the
+   30-day trial with no card, CSV import, the listing on Beddilo). */
+const STEPS = [
+  { title: 'Choose your property type', body: 'Hostels, hotels or apartments. Hotels and apartments get hotel defaults: nightly billing and guest terms.' },
+  { title: 'Start your 30-day free trial', body: 'Every Growth feature, no credit card needed. Pick a plan only when you’re ready.' },
+  { title: 'Add your rooms and prices', body: 'Set them up in the dashboard or import existing records from CSV, then take bookings and payments.' },
+] as const
+
+/* The same owner offer as on the homepage and /for-owners. */
+const OWNER_POINTS = [
+  'Free for 30 days, no card needed',
+  'MoMo and card payments through Paystack',
+  'Bookings, rooms and payments in one dashboard',
+  'Your listing stays up after the trial',
+] as const

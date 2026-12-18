@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
 import { OccupantForm } from '@/components/occupants/occupant-form'
 import { getServerBusinessType } from '@/lib/auth/tenant'
+import { PageHeader } from '@/components/ui/page-header'
+import { FormPage } from '@/components/ui/form-layout'
 
-export const metadata: Metadata = { title: 'Add Occupant' }
+export const metadata: Metadata = { title: 'Add occupant' }
 
 export default async function NewOccupantPage({
   searchParams,
@@ -15,23 +15,17 @@ export default async function NewOccupantPage({
   const isHotel = (await getServerBusinessType()) === 'hotel'
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <Link
-          href={returnTo ?? '/occupants'}
-          className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          {returnTo ? 'Back to booking' : 'Occupants'}
-        </Link>
-        <h1 className="text-2xl font-bold text-text-primary">Add Occupant</h1>
-        {returnTo && (
-          <p className="text-sm text-text-secondary">
-            Save the occupant and you&apos;ll return to complete the booking.
-          </p>
-        )}
-      </div>
+    <FormPage>
+      <PageHeader
+        breadcrumbs={returnTo
+          ? [{ label: 'Back to booking', href: returnTo }, { label: 'Add occupant' }]
+          : [{ label: 'Occupants', href: '/occupants' }, { label: 'Add occupant' }]}
+        title="Add occupant"
+        description={returnTo
+          ? 'Save the occupant and you’ll go straight back to finish the booking.'
+          : 'Only name and phone are required. You can fill in the rest later.'}
+      />
       <OccupantForm returnTo={returnTo} isHotel={isHotel} />
-    </div>
+    </FormPage>
   )
 }

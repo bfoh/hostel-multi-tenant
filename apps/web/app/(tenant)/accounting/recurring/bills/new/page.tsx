@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
 
 import { getChartOfAccounts } from '@/lib/data/accounting'
 import { getSuppliers } from '@/lib/data/suppliers'
 import { NewRecurringBillForm } from '@/components/accounting/new-recurring-bill-form'
+import { PageHeader } from '@/components/ui/page-header'
 
-export const metadata: Metadata = { title: 'New Recurring Bill' }
+export const metadata: Metadata = { title: 'New recurring bill' }
 
 export default async function NewRecurringBillPage() {
   const [accounts, suppliers] = await Promise.all([
@@ -15,17 +14,12 @@ export default async function NewRecurringBillPage() {
   ])
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link href="/accounting/recurring" className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors">
-          <ChevronLeft className="h-4 w-4" />
-          Back to Recurring
-        </Link>
-        <h1 className="mt-3 text-xl font-semibold text-text-primary">New recurring bill</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Used for predictable monthly costs like utilities, internet, rent, insurance premiums.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: 'Recurring', href: '/accounting/recurring' }, { label: 'New recurring bill' }]}
+        title="New recurring bill"
+        description="For costs that arrive on a schedule, such as electricity, internet, rent or insurance."
+      />
 
       <NewRecurringBillForm
         suppliers={suppliers.map((s) => ({

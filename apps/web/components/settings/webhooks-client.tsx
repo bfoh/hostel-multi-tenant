@@ -1,8 +1,23 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Loader2, Trash2, ToggleLeft, ToggleRight, CheckCircle2, XCircle, Clock, KeyRound } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Plus, Trash2, KeyRound, Webhook, MoreHorizontal } from 'lucide-react'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { Badge, StatusBadge } from '@/components/ui/badge'
+import { Field, Fieldset } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { CheckboxField } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { EmptyState, Alert } from '@/components/ui/feedback'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
+import { formatDateTime } from '@/lib/format'
+import { SettingsGuide } from '@/components/settings/settings-guide'
+import { CopyField } from '@/components/settings/copy-field'
 
 interface Endpoint {
   id: string; url: string; events: string[]; description: string | null
@@ -14,7 +29,7 @@ interface WebhookEvent {
 }
 
 const AVAILABLE_EVENTS = [
-  { value: '*',                      label: 'All events (wildcard)' },
+  { value: '*',                      label: 'All events' },
   { value: 'booking.created',        label: 'Booking created' },
   { value: 'booking.confirmed',      label: 'Booking confirmed' },
   { value: 'booking.checked_in',     label: 'Guest checked in' },
@@ -27,15 +42,12 @@ const AVAILABLE_EVENTS = [
   { value: 'enquiry.created',        label: 'Enquiry received' },
 ]
 
-const STATUS_ICON: Record<string, React.ReactNode> = {
-  delivered: <CheckCircle2 className="h-3.5 w-3.5 text-success" />,
-  failed:    <XCircle className="h-3.5 w-3.5 text-danger" />,
-  pending:   <Clock className="h-3.5 w-3.5 text-text-tertiary" />,
-}
+const EVENT_LABEL: Record<string, string> = Object.fromEntries(AVAILABLE_EVENTS.map((e) => [e.value, e.label]))
 
 export function WebhooksClient({
   initialEndpoints, initialEvents,
 }: { initialEndpoints: Endpoint[]; initialEvents: WebhookEvent[] }) {
+  const confirm = useConfirm()
   const [endpoints, setEndpoints] = useState(initialEndpoints)
   const [events]                  = useState(initialEvents)
   const [showForm, setShowForm]   = useState(false)
@@ -44,7 +56,6 @@ export function WebhooksClient({
   const [error, setError]         = useState<string | null>(null)
   const [secrets, setSecrets]     = useState<Record<string, string>>({})
   const [secretError, setSecretError] = useState<string | null>(null)
-  const [copiedId, setCopiedId]   = useState<string | null>(null)
 
   const [url, setUrl]             = useState('')
   const [desc, setDesc]           = useState('')
@@ -70,6 +81,7 @@ export function WebhooksClient({
       if (!res.ok) throw new Error(data.error ?? 'Failed')
       setEndpoints((prev) => [data, ...prev])
       setShowForm(false); setUrl(''); setDesc(''); setSelEvents(['booking.created'])
+      toast.success('Endpoint added')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
     } finally {
@@ -84,10 +96,11 @@ export function WebhooksClient({
       body: JSON.stringify({ is_active: !ep.is_active }),
     })
     if (res.ok) setEndpoints((prev) => prev.map((e) => e.id === ep.id ? { ...e, is_active: !e.is_active } : e))
+    else toast.error('Couldn’t change the endpoint')
   }
 
   async function remove(id: string) {
-    if (!confirm('Delete this webhook endpoint?')) return
+    if (!(await confirm({ title: 'Delete this endpoint?', description: 'Beddilo stops sending events to it. This can’t be undone.', confirmLabel: 'Delete endpoint', tone: 'danger' }))) return
     setDeletingId(id)
     await fetch(`/api/webhooks/${id}`, { method: 'DELETE' })
     setEndpoints((prev) => prev.filter((e) => e.id !== id))
@@ -103,161 +116,145 @@ export function WebhooksClient({
     setSecrets((prev) => ({ ...prev, [id]: data.secret }))
   }
 
-  async function copySecret(id: string) {
-    try {
-      await navigator.clipboard.writeText(secrets[id])
-      setCopiedId(id)
-      setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 2000)
-    } catch { /* the secret stays on screen to copy by hand */ }
-  }
-
   const endpointEvents = (epId: string) => events.filter((ev) => ev.endpoint_id === epId).slice(0, 5)
 
+  const addButton = <Button leadingIcon={<Plus />} onClick={() => { setError(null); setShowForm(true) }}>Add endpoint</Button>
+
   return (
-    <div className="space-y-6">
-      <div className="flex justify-end">
-        <button onClick={() => setShowForm((v) => !v)}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors">
-          <Plus className="h-4 w-4" />
-          Add endpoint
-        </button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="mb-0"
+        title="Webhooks"
+        description="Send signed events to other systems when things happen in Beddilo, usually within a minute. Failed deliveries are retried."
+        actions={addButton}
+      />
 
-      {/* Form */}
-      {showForm && (
+      {endpoints.length === 0 ? (
         <Card>
-          <CardHeader><CardTitle>New webhook endpoint</CardTitle></CardHeader>
-          <CardContent className="pt-0">
-            <form onSubmit={submit} className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Endpoint URL</label>
-                <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required
-                  placeholder="https://example.com/webhook"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-brand" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-text-tertiary">Description (optional)</label>
-                <input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={200}
-                  placeholder="e.g. Zapier integration"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand" />
-              </div>
-              <div>
-                <label className="mb-2 block text-xs text-text-tertiary">Events to subscribe to</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {AVAILABLE_EVENTS.map((ev) => (
-                    <label key={ev.value} className="flex items-center gap-2 text-sm cursor-pointer">
-                      <input type="checkbox" checked={selEvents.includes(ev.value)}
-                        onChange={() => toggleEvent(ev.value)}
-                        className="h-4 w-4 rounded border-border accent-brand" />
-                      <span className="text-text-secondary">{ev.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              {error && <p className="text-xs text-danger">{error}</p>}
-              <div className="flex gap-2">
-                <button type="submit" disabled={saving}
-                  className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:bg-brand-hover transition-colors disabled:opacity-60">
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Save endpoint
-                </button>
-                <button type="button" onClick={() => setShowForm(false)}
-                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-raised transition-colors">
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardContent>
+          <EmptyState
+            icon={<Webhook />}
+            title="No endpoints yet"
+            description="Add the web address of a system that should hear about new bookings, payments and more."
+            action={addButton}
+          />
         </Card>
-      )}
-
-      {/* Endpoints */}
-      {endpoints.length === 0 && !showForm && (
-        <p className="py-10 text-center text-sm text-text-tertiary">No webhook endpoints configured</p>
-      )}
-      <div className="space-y-4">
-        {endpoints.map((ep) => (
-          <Card key={ep.id} className={!ep.is_active ? 'opacity-60' : ''}>
-            <CardContent className="py-4 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-mono text-sm font-medium text-text-primary truncate">{ep.url}</p>
-                  {ep.description && <p className="text-xs text-text-tertiary mt-0.5">{ep.description}</p>}
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {ep.events.map((ev) => (
-                      <span key={ev} className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-text-secondary">{ev}</span>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button onClick={() => toggleActive(ep)} title={ep.is_active ? 'Disable' : 'Enable'}
-                    className="text-text-tertiary hover:text-brand transition-colors">
-                    {ep.is_active
-                      ? <ToggleRight className="h-5 w-5 text-success" />
-                      : <ToggleLeft className="h-5 w-5" />}
-                  </button>
-                  <button onClick={() => remove(ep.id)} disabled={deletingId === ep.id}
-                    className="p-1 text-text-disabled hover:text-danger transition-colors">
-                    {deletingId === ep.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Signing secret */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => showSecret(ep.id)}
-                  className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-text-secondary hover:bg-surface-raised transition-colors">
-                  <KeyRound className="h-3.5 w-3.5" />
-                  {secrets[ep.id] ? 'Hide signing secret' : 'Signing secret'}
-                </button>
-                {secrets[ep.id] && (
-                  <>
-                    <code className="min-w-0 break-all rounded bg-surface-sunken px-2 py-1 font-mono text-xs text-text-primary">{secrets[ep.id]}</code>
-                    <button type="button" onClick={() => copySecret(ep.id)}
-                      className="rounded-lg px-2 py-1 text-xs font-medium text-brand hover:underline">
-                      {copiedId === ep.id ? 'Copied' : 'Copy'}
-                    </button>
-                  </>
-                )}
-                {secretError === ep.id && <span className="text-xs text-danger">Couldn&apos;t load the secret. Try again.</span>}
-              </div>
-              {secrets[ep.id] && (
-                <p className="text-xs text-text-tertiary">Give it only to the system at this URL. It checks the signature on each delivery with it.</p>
-              )}
-
-              {/* Recent delivery log */}
-              {endpointEvents(ep.id).length > 0 && (
-                <div className="border-t border-border pt-2 space-y-1">
-                  <p className="text-[11px] font-medium text-text-disabled uppercase tracking-wide">Recent deliveries</p>
-                  {endpointEvents(ep.id).map((ev) => (
-                    <div key={ev.id} className="flex items-center gap-2 text-xs text-text-secondary">
-                      {STATUS_ICON[ev.status] ?? STATUS_ICON.pending}
-                      <span className="font-mono">{ev.event_type}</span>
-                      {ev.response_status && <span className="text-text-disabled">HTTP {ev.response_status}</span>}
-                      <span className="ml-auto text-text-disabled">
-                        {new Date(ev.created_at).toLocaleTimeString('en-GH', { timeStyle: 'short' })}
-                      </span>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {endpoints.map((ep) => {
+            const recent = endpointEvents(ep.id)
+            return (
+              <Card key={ep.id}>
+                <CardContent className="flex flex-col gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className={`truncate font-mono text-sm font-medium ${ep.is_active ? 'text-text-primary' : 'text-text-tertiary'}`}>{ep.url}</p>
+                        {!ep.is_active && <Badge tone="neutral">Paused</Badge>}
+                      </div>
+                      {ep.description && <p className="mt-0.5 text-[13px] text-text-secondary">{ep.description}</p>}
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {ep.events.map((ev) => (
+                          <Badge key={ev} tone="neutral">{EVENT_LABEL[ev] ?? ev}</Badge>
+                        ))}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Switch
+                        checked={ep.is_active}
+                        onCheckedChange={() => toggleActive(ep)}
+                        aria-label={ep.is_active ? 'Pause this endpoint' : 'Resume this endpoint'}
+                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton label="Endpoint actions" icon={<MoreHorizontal />} size="sm" variant="ghost" loading={deletingId === ep.id} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem icon={<Trash2 />} tone="danger" onSelect={() => remove(ep.id)}>
+                            Delete endpoint…
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
 
-      {/* Info box */}
-      <Card>
-        <CardContent className="py-4">
-          <p className="text-xs font-medium text-text-tertiary mb-2">Signature verification</p>
-          <p className="text-xs text-text-secondary">
-            Every request is signed with <span className="font-mono bg-surface-sunken px-1 rounded">HMAC-SHA256</span> using your endpoint&apos;s secret (&ldquo;Signing secret&rdquo; on each endpoint).
-            Verify the <span className="font-mono bg-surface-sunken px-1 rounded">X-Beddilo-Signature</span> header (<span className="font-mono">sha256=</span> and the HMAC-SHA256 of the raw body with your endpoint secret) to confirm authenticity.
-            The event name is in <span className="font-mono bg-surface-sunken px-1 rounded">X-Beddilo-Event</span>.
-            Receivers built for the older <span className="font-mono">X-GH-Hostels-Sig</span> and <span className="font-mono">X-GH-Hostels-Event</span> headers keep working: both are still sent.
-          </p>
-        </CardContent>
-      </Card>
+                  <div className="flex flex-col gap-2">
+                    <div>
+                      <Button size="sm" variant="secondary" leadingIcon={<KeyRound />} onClick={() => showSecret(ep.id)}>
+                        {secrets[ep.id] ? 'Hide signing secret' : 'Show signing secret'}
+                      </Button>
+                    </div>
+                    {secrets[ep.id] && (
+                      <>
+                        <CopyField value={secrets[ep.id]} label="Copy secret" />
+                        <p className="text-[13px] text-text-secondary">Give it only to the system at this address. It checks the signature on each delivery with it.</p>
+                      </>
+                    )}
+                    {secretError === ep.id && <Alert tone="danger">Couldn&apos;t load the secret. Try again.</Alert>}
+                  </div>
+                </CardContent>
+
+                {recent.length > 0 && (
+                  <CardFooter className="flex-col items-stretch gap-1 py-3">
+                    <p className="mb-1 text-[13px] font-medium text-text-secondary">Recent deliveries</p>
+                    <ul className="flex flex-col divide-y divide-border-muted">
+                      {recent.map((ev) => (
+                        <li key={ev.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-2 text-[13px] sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+                          <StatusBadge status={ev.status === 'delivered' ? 'success' : ev.status} label={ev.status === 'delivered' ? 'Delivered' : undefined} />
+                          <span className="min-w-0 truncate text-text-primary">{EVENT_LABEL[ev.event_type] ?? ev.event_type}</span>
+                          <span className="col-start-2 text-text-secondary sm:col-start-auto">
+                            {ev.response_status ? <span className="num">HTTP {ev.response_status}</span> : null}
+                            <span className="sm:hidden">{ev.response_status ? ' · ' : ''}{formatDateTime(ev.created_at)}</span>
+                          </span>
+                          <span className="hidden text-text-secondary sm:inline">{formatDateTime(ev.created_at)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardFooter>
+                )}
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <SettingsGuide title="For developers: checking that a delivery came from Beddilo">
+        <p>
+          Every request is signed with <code className="font-mono text-[13px]">HMAC-SHA256</code> using the endpoint&apos;s signing secret.
+          Check the <code className="font-mono text-[13px]">X-Beddilo-Signature</code> header (<code className="font-mono text-[13px]">sha256=</code> followed by the HMAC-SHA256 of the raw body) to confirm it is genuine.
+          The event name is in <code className="font-mono text-[13px]">X-Beddilo-Event</code>.
+          Systems built for the older <code className="font-mono text-[13px]">X-GH-Hostels-Sig</code> and <code className="font-mono text-[13px]">X-GH-Hostels-Event</code> headers keep working: both are still sent.
+        </p>
+      </SettingsGuide>
+
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent size="lg" title="Add an endpoint" description="Beddilo sends a signed request to this address for each event you pick.">
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <Field label="Endpoint address" required>
+              <Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="https://example.com/webhook" className="font-mono text-[13px]" />
+            </Field>
+            <Field label="Description" optional>
+              <Input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={200} placeholder="Zapier" />
+            </Field>
+            <Fieldset legend="Events to send">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                {AVAILABLE_EVENTS.map((ev) => (
+                  <CheckboxField
+                    key={ev.value}
+                    label={ev.label}
+                    checked={selEvents.includes(ev.value)}
+                    onCheckedChange={() => toggleEvent(ev.value)}
+                  />
+                ))}
+              </div>
+            </Fieldset>
+            {error && <Alert tone="danger">{error}</Alert>}
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+              <Button type="submit" loading={saving}>Add endpoint</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -16,18 +16,25 @@ import '@/app/globals.css'
 // Bundled variable fonts (app/fonts, see LICENSES.md there), subset to Latin
 // and Latin Extended so the cedi sign is included. Local files mean a build
 // never fails because Google Fonts didn't answer.
+// Both are preloaded. Inter swaps onto a metric-matched Arial fallback (no
+// layout shift). Lexend is only used for headings, so it blocks briefly
+// instead of flashing the heading in a system font (round-2 login flash).
 const fontSans = localFont({
   src: './fonts/Inter.woff2',
   weight: '100 900',
   variable: '--font-sans',
   display: 'swap',
+  preload: true,
+  adjustFontFallback: 'Arial',
 })
 
 const fontDisplay = localFont({
   src: './fonts/Lexend.woff2',
   weight: '100 900',
   variable: '--font-display',
-  display: 'swap',
+  display: 'block',
+  preload: true,
+  adjustFontFallback: 'Arial',
 })
 
 const fontMono = localFont({

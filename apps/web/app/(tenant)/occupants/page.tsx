@@ -1,11 +1,17 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Plus, Users, Search, Upload } from 'lucide-react'
+import { Plus, Users, Upload, ShieldCheck, MoreHorizontal } from 'lucide-react'
 
 import { getOccupantsPage } from '@/lib/data/occupants'
 import { OccupantsTable, type OccupantRow } from '@/components/occupants/occupants-table'
 import { getServerBusinessType } from '@/lib/auth/tenant'
 import { ListPagination } from '@/components/ui/list-pagination'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button, IconButton } from '@/components/ui/button'
+import { SearchInput } from '@/components/ui/filter-bar'
+import { EmptyState } from '@/components/ui/empty-state'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { formatNumber } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Occupants' }
 
@@ -21,80 +27,76 @@ export default async function OccupantsPage({
   ])
   const { rows: occupants, total, page, pageSize } = result
 
+  const searchForm = (
+    <form method="get" role="search" className="w-full sm:max-w-sm">
+      <SearchInput
+        name="q"
+        defaultValue={q}
+        placeholder={isHotel ? 'Search name or phone' : 'Search name, phone or student ID'}
+        aria-label="Search occupants"
+      />
+    </form>
+  )
+
   return (
-    <div className="space-y-6">
-      {/* ── Header ───────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Occupants</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            {total} resident{total !== 1 ? 's' : ''} found
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/occupants/id-verification"
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors whitespace-nowrap"
-          >
-            ID Verification
-          </Link>
-          <Link
-            href="/occupants/bulk-import"
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-raised transition-colors whitespace-nowrap"
-          >
-            <Upload className="h-4 w-4" />
-            Import
-          </Link>
-          <Link
-            href="/occupants/new"
-            className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity whitespace-nowrap shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            Add occupant
-          </Link>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Occupants"
+        description={q ? <><span className="num">{formatNumber(total)}</span> {total === 1 ? 'match' : 'matches'} for “{q}”</> : <><span className="num">{formatNumber(total)}</span> {total === 1 ? 'person' : 'people'} on record</>}
+        actions={
+          <>
+            <Button variant="secondary" asChild leadingIcon={<ShieldCheck />}>
+              <Link href="/occupants/id-verification">ID checks</Link>
+            </Button>
+            <Button variant="secondary" asChild leadingIcon={<Upload />}>
+              <Link href="/occupants/bulk-import">Import</Link>
+            </Button>
+            <Button asChild leadingIcon={<Plus />}>
+              <Link href="/occupants/new">Add occupant</Link>
+            </Button>
+          </>
+        }
+        mobileActions={
+          <>
+            <Button asChild leadingIcon={<Plus />} className="flex-1">
+              <Link href="/occupants/new">Add occupant</Link>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton variant="secondary" label="More actions" icon={<MoreHorizontal />} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild>
+                  <Link href="/occupants/id-verification"><ShieldCheck />ID checks</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/occupants/bulk-import"><Upload />Import occupants</Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
 
-      {/* ── Search ───────────────────────────────────────────────── */}
-      <form method="get" className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-disabled" />
-        <input
-          name="q"
-          type="search"
-          defaultValue={q}
-          placeholder={isHotel ? 'Search by name, phone…' : 'Search by name, phone, student ID…'}
-          className="w-full rounded-md border border-border bg-surface py-2 pl-9 pr-4 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand transition-colors sm:max-w-sm"
-        />
-      </form>
-
-      {/* ── Table ────────────────────────────────────────────────── */}
-      {occupants.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-          <Users className="h-10 w-10 text-text-disabled" />
-          <div>
-            <p className="font-medium text-text-primary">
-              {q ? 'No occupants match your search' : 'No occupants yet'}
-            </p>
-            {!q && (
-              <p className="mt-0.5 text-sm text-text-secondary">
-                Add your first occupant to start managing residents.
-              </p>
-            )}
-          </div>
-          {!q && (
-            <Link
-              href="/occupants/new"
-              className="mt-2 flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity shadow-sm"
-            >
-              <Plus className="h-4 w-4" />
-              Add first occupant
-            </Link>
-          )}
+      {occupants.length === 0 && !q ? (
+        <div className="rounded-lg border border-border bg-surface">
+          <EmptyState
+            icon={<Users />}
+            title="No occupants yet"
+            description="Add people one at a time, or import a spreadsheet of your residents."
+            action={<Button asChild leadingIcon={<Plus />}><Link href="/occupants/new">Add occupant</Link></Button>}
+            secondaryAction={<Button asChild variant="secondary" leadingIcon={<Upload />}><Link href="/occupants/bulk-import">Import</Link></Button>}
+          />
         </div>
       ) : (
         <>
           <OccupantsTable
             isHotel={isHotel}
+            query={q}
+            toolbar={searchForm}
+            footer={total > pageSize ? (
+              <ListPagination bare pathname="/occupants" page={page} pageSize={pageSize} total={total} params={{ q }} />
+            ) : undefined}
             occupants={occupants.map((o): OccupantRow => {
             // Pick the most relevant booking with a room:
             // checked_in > confirmed > pending_payment, prefer one that
@@ -132,15 +134,8 @@ export default async function OccupantsPage({
             }
             })}
           />
-          <ListPagination
-            pathname="/occupants"
-            page={page}
-            pageSize={pageSize}
-            total={total}
-            params={{ q }}
-          />
         </>
       )}
-    </div>
+    </>
   )
 }

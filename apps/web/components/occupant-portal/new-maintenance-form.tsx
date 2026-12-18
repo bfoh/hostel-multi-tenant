@@ -2,13 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  Loader2, CheckCircle2, Camera, ImagePlus, X,
-  Droplets, Zap, Wind, Building2, Sofa, Cpu, SprayCan, Bug, Shield, MoreHorizontal,
-} from 'lucide-react'
+import { CheckCircle2, Camera, ImagePlus, Loader2, X } from 'lucide-react'
 import { haptics } from '@/lib/native/haptics'
 import { useNativeCamera } from '@/lib/native/use-camera'
 import { downscaleImage } from '@/lib/downscale-image'
+import { cn } from '@/lib/utils'
+import { Field } from '@/components/ui/field'
+import { Input, Textarea } from '@/components/ui/input'
+import { Alert } from '@/components/ui/feedback'
+import { PriorityIcon } from '@/components/ui/badge'
+import { StickyActionBar } from '@/components/ui/mobile-nav'
+import { toast } from '@/components/ui/toaster'
+import { MAINTENANCE_CATEGORIES } from '@/app/(occupant-portal)/occupant-portal/maintenance/_lib/categories'
 
 // Same limits the attachment route enforces (lib/maintenance/attachments.ts).
 const MAX_PHOTOS = 5
@@ -16,8 +21,6 @@ const MAX_BYTES  = 5 * 1024 * 1024
 const UPLOADABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'])
 
 interface Photo { file: File; url: string }
-
-const PICK_CLS = 'flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-4 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 disabled:opacity-60'
 
 /** Shrinks a phone photo to a JPEG well under the 5 MB limit. Keeps the
  *  original when the browser can't decode it but it is already uploadable. */
@@ -32,31 +35,44 @@ async function preparePhoto(file: File): Promise<File | string> {
   return file
 }
 
-const CATEGORIES = [
-  { value: 'plumbing',    label: 'Plumbing',     Icon: Droplets    },
-  { value: 'electrical',  label: 'Electrical',   Icon: Zap         },
-  { value: 'hvac',        label: 'HVAC / AC',    Icon: Wind        },
-  { value: 'structural',  label: 'Structural',   Icon: Building2   },
-  { value: 'furniture',   label: 'Furniture',    Icon: Sofa        },
-  { value: 'appliance',   label: 'Appliance',    Icon: Cpu         },
-  { value: 'cleaning',    label: 'Cleaning',     Icon: SprayCan    },
-  { value: 'pest_control',label: 'Pest Control', Icon: Bug         },
-  { value: 'security',    label: 'Security',     Icon: Shield      },
-  { value: 'other',       label: 'Other',        Icon: MoreHorizontal },
-]
-
 const PRIORITIES = [
-  { value: 'low',    label: 'Low',    desc: 'Minor inconvenience',     cls: 'border-slate-200 text-slate-600' },
-  { value: 'medium', label: 'Medium', desc: 'Needs attention soon',    cls: 'border-blue-200 text-blue-600'   },
-  { value: 'high',   label: 'High',   desc: 'Causing daily difficulty', cls: 'border-orange-200 text-orange-600' },
-  { value: 'urgent', label: 'Urgent', desc: 'Safety or health risk',   cls: 'border-red-200 text-red-600'     },
+  { value: 'low',    label: 'Low',    desc: 'No rush. A loose hinge, a dim bulb.' },
+  { value: 'medium', label: 'Normal', desc: 'In a day or two. A slow drain, one socket out.' },
+  { value: 'high',   label: 'High',   desc: 'Today. No hot water, toilet won’t flush.' },
+  { value: 'urgent', label: 'Urgent', desc: 'Right now. No water, sparks, flooding, door won’t lock.' },
 ]
 
-export function NewMaintenanceForm({ color }: { color: string }) {
+const CATEGORY_ERROR = 'Please select a category.'
+const TITLE_ERROR    = 'Please enter a title.'
+
+/** Chip and segment styles built on native radios: keyboard and screen-reader
+ *  support come for free, the look follows the property colour. */
+const chip = cn(
+  'relative inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-full border border-border-strong bg-surface px-3.5 text-sm font-medium text-text-secondary transition-colors duration-fast',
+  'hover:border-border-input hover:text-text-primary',
+  'has-[:checked]:border-prop has-[:checked]:bg-prop-soft has-[:checked]:text-prop-text',
+  'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-prop-text',
+  '[&_svg]:size-4 [&_svg]:shrink-0',
+)
+const levelCard = cn(
+  'relative flex min-h-16 cursor-pointer select-none flex-col justify-center gap-0.5 rounded-lg border border-border-strong bg-surface px-3 py-2.5 transition-colors duration-fast',
+  'hover:border-border-input',
+  'has-[:checked]:border-prop has-[:checked]:bg-prop-soft has-[:checked]:shadow-[inset_0_0_0_2px_rgb(var(--prop))]',
+  'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-prop-text',
+)
+
+/** 2 px solid focus ring in the property colour (1 px border + 1 px shadow),
+ *  instead of the kit's soft 3 px halo, which is too faint on white. */
+const PORTAL_FOCUS = 'focus:border-[rgb(var(--prop-text))] focus:ring-0 focus:shadow-[0_0_0_2px_rgb(var(--prop-text))] aria-[invalid=true]:focus:border-danger aria-[invalid=true]:focus:shadow-[0_0_0_2px_hsl(var(--color-danger))]'
+
+export function NewMaintenanceForm(_props: { color: string }) {
   const router = useRouter()
+  const titleRef = useRef<HTMLInputElement>(null)
 
   const [category,    setCategory]    = useState('')
-  const [priority,    setPriority]    = useState('medium')
+  // Nothing is preselected. If the guest skips it, the request is sent
+  // without a level and is saved as Normal, the same as before.
+  const [priority,    setPriority]    = useState('')
   const [title,       setTitle]       = useState('')
   const [description, setDescription] = useState('')
   const [submitting,  setSubmitting]  = useState(false)
@@ -67,8 +83,12 @@ export function NewMaintenanceForm({ color }: { color: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!category) { setError('Please select a category.'); return }
-    if (!title.trim()) { setError('Please enter a title.'); return }
+    if (!category) {
+      setError(CATEGORY_ERROR)
+      document.getElementById('category-group')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    if (!title.trim()) { setError(TITLE_ERROR); titleRef.current?.focus(); return }
 
     setSubmitting(true)
     setError('')
@@ -76,7 +96,7 @@ export function NewMaintenanceForm({ color }: { color: string }) {
       const res = await fetch('/api/occupant/maintenance', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ title: title.trim(), category, priority, description: description.trim() || null }),
+        body:    JSON.stringify({ title: title.trim(), category, priority: priority || undefined, description: description.trim() || null }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to submit request')
@@ -99,6 +119,7 @@ export function NewMaintenanceForm({ color }: { color: string }) {
       setTimeout(() => router.push(next), next === '/occupant-portal/maintenance' ? 2000 : 4000)
     } catch (e: any) {
       setError(e.message)
+      toast.error('Couldn’t send your request', e.message)
       haptics.error()
     } finally {
       setSubmitting(false)
@@ -107,128 +128,125 @@ export function NewMaintenanceForm({ color }: { color: string }) {
 
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 py-14 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
-          <CheckCircle2 className="h-7 w-7 text-emerald-600" />
+      <div role="status" className="flex flex-col items-center gap-3 rounded-lg border border-border bg-surface px-6 py-12 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-success-subtle text-success">
+          <CheckCircle2 className="size-6" aria-hidden="true" />
+        </span>
+        <div className="max-w-sm space-y-1">
+          <p className="text-[17px] font-semibold text-text-primary">Request sent</p>
+          <p className="text-sm text-text-secondary">The team has been told and will be in touch here. Taking you back to your requests…</p>
         </div>
-        <div>
-          <p className="text-base font-semibold text-emerald-800">Request submitted!</p>
-          <p className="mt-1 text-sm text-emerald-600">Our team will attend to it shortly. Redirecting…</p>
-          {doneNote && <p className="mx-6 mt-3 text-sm text-amber-700">{doneNote}</p>}
-        </div>
+        {doneNote && <Alert tone="warning" className="mt-2 text-left">{doneNote}</Alert>}
       </div>
     )
   }
 
+  const categoryError = error === CATEGORY_ERROR ? error : undefined
+  const titleError    = error === TITLE_ERROR ? error : undefined
+  const otherError    = error && !categoryError && !titleError ? error : undefined
+  
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={submit} noValidate data-report-form="" className="space-y-7 pb-4 lg:pb-0">
+      {/* The tab bar is hidden here; the Send bar (72 px + safe area) takes
+          its place, so keep focused fields 16 px clear of it (WCAG 2.4.11). */}
+      <style>{`@media (max-width:1023.98px){html:has([data-report-form]){scroll-padding-bottom:calc(73px + env(safe-area-inset-bottom) + 16px)}}`}</style>
 
-      {/* Category grid */}
-      <div>
-        <p className="mb-2.5 text-sm font-semibold text-slate-700">Category <span className="text-red-500">*</span></p>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          {CATEGORIES.map(c => {
-            const selected = category === c.value
-            return (
-              <button
-                key={c.value}
-                type="button"
-                onClick={() => setCategory(c.value)}
-                className={`flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-all ${
-                  selected
-                    ? 'border-transparent shadow-sm'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-                style={selected ? { borderColor: color, backgroundColor: `${color}12` } : {}}
-              >
-                <c.Icon
-                  className="h-5 w-5"
-                  style={{ color: selected ? color : '#94a3b8' }}
-                  strokeWidth={selected ? 2.5 : 1.8}
-                />
-                <span
-                  className="text-[10px] font-semibold leading-tight"
-                  style={{ color: selected ? color : '#64748b' }}
-                >
-                  {c.label}
-                </span>
-              </button>
-            )
-          })}
+      {/* What kind of problem */}
+      <fieldset id="category-group" aria-describedby={categoryError ? 'category-error' : undefined}>
+        <legend className="mb-3 text-sm font-medium text-text-primary">What needs fixing?</legend>
+        <div className="flex flex-wrap gap-2">
+          {MAINTENANCE_CATEGORIES.map(c => (
+            <label key={c.value} className={chip}>
+              <input
+                type="radio"
+                name="category"
+                value={c.value}
+                checked={category === c.value}
+                onChange={() => { setCategory(c.value); if (error === CATEGORY_ERROR) setError('') }}
+                className="sr-only"
+              />
+              <c.Icon aria-hidden="true" strokeWidth={1.75} />
+              {c.label}
+            </label>
+          ))}
         </div>
-      </div>
+        {categoryError && (
+          <p id="category-error" className="mt-2 text-[13px] font-medium text-danger">Choose the kind of problem.</p>
+        )}
+      </fieldset>
 
-      {/* Priority */}
-      <div>
-        <p className="mb-2.5 text-sm font-semibold text-slate-700">Priority</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PRIORITIES.map(p => {
-            const selected = priority === p.value
-            return (
-              <button
-                key={p.value}
-                type="button"
-                onClick={() => setPriority(p.value)}
-                className={`rounded-xl border p-3 text-left transition-all ${
-                  selected ? 'border-transparent shadow-sm' : 'border-slate-200 bg-white'
-                }`}
-                style={selected ? { borderColor: color, backgroundColor: `${color}12` } : {}}
-              >
-                <p className="text-xs font-bold" style={{ color: selected ? color : '#334155' }}>{p.label}</p>
-                <p className="mt-0.5 text-[10px] text-slate-400">{p.desc}</p>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Title */}
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor="title">
-          Brief title <span className="text-red-500">*</span>
-        </label>
-        <input
+      <Field htmlFor="title" label="Short title" required error={titleError ? 'Give the problem a short title.' : undefined} help="A few words, like what you’d say to reception.">
+        <Input
+          ref={titleRef}
           id="title"
           type="text"
           value={title}
-          onChange={e => setTitle(e.target.value)}
+          onChange={e => { setTitle(e.target.value); if (error === TITLE_ERROR) setError('') }}
           placeholder="e.g. Tap leaking in bathroom"
           maxLength={200}
-          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition-colors focus:border-slate-400"
+          autoComplete="off"
+          className={PORTAL_FOCUS}
         />
-      </div>
+      </Field>
 
-      {/* Description */}
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor="desc">
-          Details <span className="text-slate-400 font-normal">(optional)</span>
-        </label>
-        <textarea
+      <Field
+        htmlFor="desc"
+        label="Details"
+        optional
+        labelAction={<span className="num text-xs text-text-tertiary">{description.length}/1000</span>}
+      >
+        <Textarea
           id="desc"
           value={description}
           onChange={e => setDescription(e.target.value)}
-          placeholder="Describe the issue in more detail so we can prepare…"
+          placeholder="Where exactly is it, and when did it start?"
           rows={4}
+          autoGrow
           maxLength={1000}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition-colors focus:border-slate-400"
+          className={cn('resize-none', PORTAL_FOCUS)}
         />
-        <p className="mt-1 text-right text-[10px] text-slate-400">{description.length}/1000</p>
-      </div>
+      </Field>
 
       <PhotoPicker photos={photos} setPhotos={setPhotos} setError={setError} disabled={submitting} />
 
-      {error && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
-      )}
+      {/* Urgency */}
+      <fieldset>
+        <legend className="mb-1 text-sm font-medium text-text-primary">
+          How urgent is it? <span className="font-normal text-text-tertiary">(optional)</span>
+        </legend>
+        <p className="mb-3 text-[13px] text-text-tertiary">Leave it blank and it’s sent as Normal.</p>
+        <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+          {PRIORITIES.map(p => (
+            <label key={p.value} className={levelCard}>
+              <input
+                type="radio"
+                name="priority"
+                value={p.value}
+                checked={priority === p.value}
+                onChange={() => setPriority(p.value)}
+                className="sr-only"
+              />
+              <span className="flex items-center gap-2">
+                <PriorityIcon level={p.value} />
+                <span className={cn('text-[15px] font-medium', p.value === 'urgent' ? 'text-danger' : p.value === 'high' ? 'text-warning' : 'text-text-primary')}>{p.label}</span>
+              </span>
+              <span className="text-[13px] leading-[18px] text-text-secondary [text-wrap:pretty]">{p.desc}</span>
+            </label>
+          ))}
+        </div>
+        <p aria-live="polite" className="mt-2 text-[13px] font-medium text-danger empty:hidden">
+          {priority === 'urgent' ? 'If anyone could get hurt, call reception as well.' : ''}
+        </p>
+      </fieldset>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-sm transition-opacity hover:opacity-90 disabled:opacity-60"
-        style={{ backgroundColor: color }}
-      >
-        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit request'}
-      </button>
+      {otherError && <Alert tone="danger" role="alert">{otherError}</Alert>}
+
+      <StickyActionBar>
+        <button type="submit" disabled={submitting} aria-busy={submitting || undefined} className="prop-btn prop-ring w-full lg:w-auto lg:min-w-48">
+          {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {submitting ? 'Sending…' : 'Send request'}
+        </button>
+      </StickyActionBar>
     </form>
   )
 }
@@ -277,63 +295,75 @@ function PhotoPicker({
   }
 
   const full = photos.length >= MAX_PHOTOS
+  const tile = cn(
+    'flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border-strong bg-surface text-[13px] font-medium text-text-secondary transition-colors duration-fast',
+    'hover:border-prop hover:text-prop-text',
+    (disabled || busy) && 'pointer-events-none opacity-60',
+  )
+  const tileBody = (
+    <>
+      {busy
+        ? <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+        : isNative ? <Camera className="size-5" aria-hidden="true" /> : <ImagePlus className="size-5" aria-hidden="true" />}
+      {photos.length === 0 ? 'Add photo' : 'Add more'}
+    </>
+  )
 
   return (
     <div>
-      <p className="mb-2.5 text-sm font-semibold text-slate-700">
-        Photos <span className="font-normal text-slate-400">(optional, up to {MAX_PHOTOS})</span>
-      </p>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <p className="text-sm font-medium text-text-primary">
+          Photos <span className="font-normal text-text-tertiary">(optional)</span>
+        </p>
+        <span className="num text-xs text-text-tertiary">{photos.length}/{MAX_PHOTOS}</span>
+      </div>
 
-      {photos.length > 0 && (
-        <div className="mb-2 grid grid-cols-4 gap-2 sm:grid-cols-5">
-          {photos.map((p, i) => (
-            <div key={p.url} className="relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
-              <img src={p.url} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
-              <button
-                type="button"
-                onClick={() => remove(i)}
-                disabled={disabled}
-                aria-label={`Remove photo ${i + 1}`}
-                className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {photos.map((p, i) => (
+          <div key={p.url} className="relative aspect-square overflow-hidden rounded-lg border border-border bg-surface-sunken">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
+            <img src={p.url} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => remove(i)}
+              disabled={disabled}
+              aria-label={`Remove photo ${i + 1}`}
+              className="absolute right-0 top-0 flex size-11 items-start justify-end p-1.5"
+            >
+              <span className="flex size-7 items-center justify-center rounded-full bg-black/60 text-white">
+                <X className="size-3.5" aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+        ))}
+
+        {!full && (isNative ? (
+          <button type="button" onClick={snap} disabled={disabled || busy} className={tile}>
+            {tileBody}
+          </button>
+        ) : (
+          // A real <label> tap opens the picker everywhere, including the iOS
+          // app's WebView (Take Photo / Photo Library), with no scripted click.
+          <label className={cn(tile, 'cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-prop-text')}>
+            {tileBody}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              disabled={disabled || busy}
+              onChange={e => {
+                const files = Array.from(e.target.files ?? [])
+                e.target.value = ''
+                if (files.length) add(files)
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      {photos.length === 0 && (
+        <p className="mt-2 text-[13px] text-text-tertiary">A photo helps the team bring the right tools first time.</p>
       )}
-
-      {!full && (isNative ? (
-        <button
-          type="button"
-          onClick={snap}
-          disabled={disabled || busy}
-          className={PICK_CLS}
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-          {photos.length === 0 ? 'Add a photo of the issue' : 'Add another photo'}
-        </button>
-      ) : (
-        // A real <label> tap opens the picker everywhere, including the iOS
-        // app's WebView (Take Photo / Photo Library), with no scripted click.
-        <label className={`${PICK_CLS} cursor-pointer ${disabled || busy ? 'pointer-events-none opacity-60' : ''}`}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
-          {photos.length === 0 ? 'Add a photo of the issue' : 'Add another photo'}
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            className="sr-only"
-            disabled={disabled || busy}
-            onChange={e => {
-              const files = Array.from(e.target.files ?? [])
-              e.target.value = ''
-              if (files.length) add(files)
-            }}
-          />
-        </label>
-      ))}
     </div>
   )
 }

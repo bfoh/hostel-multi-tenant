@@ -6,9 +6,9 @@ import { formatDateTime, formatNumber } from '@/lib/format'
 import { PageHeader, SectionHeader } from '@/components/ui/page-header'
 import { StatusBadge, Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
-import { Alert, EmptyState } from '@/components/ui/feedback'
+import { EmptyState } from '@/components/ui/feedback'
 
-export const metadata: Metadata = { title: 'Anomaly Alerts' }
+export const metadata: Metadata = { title: 'Alerts' }
 
 const SEVERITY_ICON: Record<string, { icon: React.ElementType; cls: string }> = {
   critical: { icon: AlertCircle,   cls: 'text-danger' },
@@ -50,20 +50,32 @@ export default async function AnomalyAlertsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         className="mb-0"
-        breadcrumbs={[{ label: 'Intelligence', href: '/intelligence' }, { label: 'Anomaly alerts' }]}
-        title="Anomaly alerts"
-        description="Unusual patterns in revenue, occupancy and payments, spotted automatically."
+        breadcrumbs={[{ label: 'Intelligence', href: '/intelligence' }, { label: 'Alerts' }]}
+        title="Alerts"
+        description="Unusual changes in earnings, occupancy and payments, and the rules that spot them."
         meta={criticalCount > 0 ? <Badge tone="danger" dot>{criticalCount} critical</Badge> : undefined}
       />
+
+      {alertList.length === 0 && ruleList.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<ShieldCheck />}
+            title="No alerts yet"
+            description="When earnings, occupancy or payments change in an unusual way, you’ll see it here. Your alert rules will be listed here too."
+          />
+        </Card>
+      ) : (
+      <>
 
       <section aria-labelledby="alert-history" className="flex flex-col gap-3">
         <SectionHeader title={<span id="alert-history">Alert history</span>} description={alertList.length > 0 ? `Latest ${formatNumber(alertList.length)}` : undefined} />
         {alertList.length === 0 ? (
           <Card>
             <EmptyState
+              size="sm"
               icon={<ShieldCheck />}
               title="No alerts yet"
-              description="Alerts appear here when something unusual is detected."
+              description="Nothing unusual so far."
             />
           </Card>
         ) : (
@@ -98,28 +110,33 @@ export default async function AnomalyAlertsPage() {
           description={ruleList.length > 0 ? `${enabledCount} of ${ruleList.length} switched on` : undefined}
         />
         {ruleList.length === 0 ? (
-          <Alert tone="neutral" title="No rules set up">
-            Default rules are added when your workspace is set up. Contact support if this list stays empty.
-          </Alert>
+          <Card>
+            <EmptyState size="sm" icon={<ShieldCheck />} title="No rules yet" description="Contact support to add alert rules." />
+          </Card>
         ) : (
           <Card>
-            <ul className="grid divide-y divide-border-muted sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
+            {/* One column: name and what it checks, then its severity, then whether it is on. */}
+            <ul className="divide-y divide-border-muted">
               {ruleList.map((r) => (
-                <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:border-b sm:border-border-muted sm:px-5">
-                  <div className="min-w-0">
+                <li key={r.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <div className="min-w-0 flex-1">
                     <p className={`text-sm font-medium ${r.is_enabled ? 'text-text-primary' : 'text-text-tertiary'}`}>{r.name}</p>
-                    <p className="text-xs text-text-tertiary">Looks back {r.window_days} days · {r.is_enabled ? 'On' : 'Paused'}</p>
+                    <p className="text-xs text-text-tertiary">
+                      {humanMetric(r.metric) ? `${humanMetric(r.metric)} · ` : ''}compares the last {r.window_days} days
+                    </p>
                   </div>
                   <StatusBadge status={r.severity ?? 'info'} size="sm" />
+                  <Badge tone={r.is_enabled ? 'success' : 'neutral'} size="sm" className="w-16 justify-center">
+                    {r.is_enabled ? 'On' : 'Paused'}
+                  </Badge>
                 </li>
               ))}
             </ul>
           </Card>
         )}
-        <p className="text-xs text-text-tertiary">
-          Rules are checked every 15 minutes once the server&apos;s scheduled check is switched on.
-        </p>
       </section>
+      </>
+      )}
     </div>
   )
 }

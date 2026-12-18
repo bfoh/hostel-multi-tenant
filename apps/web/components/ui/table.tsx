@@ -20,9 +20,13 @@ import { cn } from '@/lib/utils'
  *     <TableEmpty …/>   (instead of the table when there are no rows)
  *   </TableCard>
  *
- * Phones: render a <ListGroup> of <ListRow>s instead (see list-row.tsx) —
- *   <div className="hidden md:block"><Table…/></div>
- *   <div className="md:hidden"><ListGroup>…</ListGroup></div>
+ * Phones (below 640 px) — tables stack by default: each row becomes a block,
+ * the first cell is its title, and every other cell shows its `label`:
+ *   <TD label="Due">15 Dec 2026</TD>  →  "Due ........ 15 Dec 2026"
+ * Give every cell after the first a `label` (usually the column header).
+ * Row actions move to the top-right corner. Pass `stack={false}` only for
+ * tables that are genuinely readable when scrolled sideways (rare).
+ * For a richer phone layout you can still render a <ListGroup> instead.
  *
  * Header 36 px, 12/500 sentence case; rows 48 px (density="compact" 40,
  * "comfortable" 56). Numbers: align="right" gives even-width digits.
@@ -41,9 +45,9 @@ export function TableCard({
 }) {
   return (
     <div className={cn('overflow-hidden rounded-lg border border-border bg-surface', className)}>
-      {toolbar && <div className="border-b border-border-muted px-3 py-2.5 sm:px-4">{toolbar}</div>}
+      {toolbar && <div className="border-b border-border-muted px-4 py-2.5 sm:px-5">{toolbar}</div>}
       {children}
-      {footer && <div className="border-t border-border-muted px-3 py-2.5 sm:px-4">{footer}</div>}
+      {footer && <div className="border-t border-border-muted px-4 py-2.5 sm:px-5">{footer}</div>}
     </div>
   )
 }
@@ -53,11 +57,14 @@ export function Table({
   density = 'default',
   stickyHeader = true,
   caption,
+  stack = true,
   children,
   ...props
 }: React.TableHTMLAttributes<HTMLTableElement> & {
   density?: 'compact' | 'default' | 'comfortable'
   stickyHeader?: boolean
+  /** Stack rows below 640 px (default true). Cells use their `label`. */
+  stack?: boolean
   /** Screen-reader caption describing the table */
   caption?: string
 }) {
@@ -68,6 +75,7 @@ export function Table({
           'w-full caption-bottom border-collapse text-sm',
           density === 'compact' ? '[&_tbody_td]:h-10' : density === 'comfortable' ? '[&_tbody_td]:h-14' : '[&_tbody_td]:h-12',
           stickyHeader && '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10',
+          stack && STACK,
           className,
         )}
         {...props}
@@ -78,6 +86,24 @@ export function Table({
     </div>
   )
 }
+
+// Phone stacking (below 640 px). Kept as one string so every table behaves the same.
+const STACK = [
+  'max-sm:block max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tfoot]:block',
+  'max-sm:[&_tr]:relative max-sm:[&_tr]:flex max-sm:[&_tr]:flex-col max-sm:[&_tr]:gap-1 max-sm:[&_tr]:px-4 max-sm:[&_tr]:py-3',
+  'max-sm:[&_td]:flex max-sm:[&_td]:h-auto max-sm:[&_td]:min-h-0 max-sm:[&_td]:items-baseline max-sm:[&_td]:justify-between max-sm:[&_td]:gap-3 max-sm:[&_td]:whitespace-normal max-sm:[&_td]:p-0 max-sm:[&_td]:text-right',
+  'max-sm:[&_tbody_td]:h-auto max-sm:[&_td:empty]:hidden',
+  // beat the cells' own first:/last: padding (same specificity + one element)
+  'max-sm:[&_td:first-child]:pl-0 max-sm:[&_td:last-child]:pr-0',
+  // first cell = the row title, left-aligned and a touch stronger
+  'max-sm:[&_td:first-child]:justify-start max-sm:[&_td:first-child]:pr-10 max-sm:[&_td:first-child]:text-left max-sm:[&_td:first-child]:font-medium',
+  // labelled cells: label on the left, value on the right
+  'max-sm:[&_td[data-label]]:before:shrink-0 max-sm:[&_td[data-label]]:before:text-left max-sm:[&_td[data-label]]:before:font-normal max-sm:[&_td[data-label]]:before:text-text-secondary max-sm:[&_td[data-label]]:before:content-[attr(data-label)]',
+  // unlabelled cells after the first just flow left
+  'max-sm:[&_td:not([data-label]):not(:first-child)]:justify-start max-sm:[&_td:not([data-label]):not(:first-child)]:text-left',
+  // row actions: top-right corner of the row
+  'max-sm:[&_td[data-actions]]:absolute max-sm:[&_td[data-actions]]:right-2 max-sm:[&_td[data-actions]]:top-1.5 max-sm:[&_td[data-actions]]:w-auto',
+].join(' ')
 
 export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return <thead className={cn('[&_tr]:border-b [&_tr]:border-border', className)} {...props} />
@@ -155,7 +181,7 @@ export function TH({
       scope="col"
       aria-sort={sort?.dir === 'asc' ? 'ascending' : sort?.dir === 'desc' ? 'descending' : undefined}
       className={cn(
-        'h-9 whitespace-nowrap bg-surface-raised px-3 align-middle text-xs font-medium text-text-secondary first:pl-4 last:pr-4',
+        'h-9 whitespace-nowrap bg-surface-raised px-3 align-middle text-xs font-medium text-text-secondary first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5',
         alignClass[align],
         className,
       )}
@@ -172,8 +198,11 @@ export function TD({
   numeric,
   actions,
   muted,
+  label,
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement> & {
+  /** Column name shown before the value when the table stacks on phones */
+  label?: string
   align?: 'left' | 'right' | 'center'
   /** Even-width digits, no wrap (implied by align="right") */
   numeric?: boolean
@@ -184,13 +213,15 @@ export function TD({
   return (
     <td
       className={cn(
-        'px-3 py-2 align-middle text-text-primary first:pl-4 last:pr-4',
+        'px-3 py-2 align-middle text-text-primary first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5',
         alignClass[actions ? 'right' : align],
         (numeric || align === 'right') && 'num',
         actions && 'relative z-[1] w-px whitespace-nowrap',
         muted && 'text-text-secondary',
         className,
       )}
+      data-label={label || undefined}
+      data-actions={actions || undefined}
       {...props}
     />
   )

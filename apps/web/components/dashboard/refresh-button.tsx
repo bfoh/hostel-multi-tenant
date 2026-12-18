@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { RefreshCw, Loader2 } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 export function RefreshButton({ date }: { date: string }) {
   const router = useRouter()
@@ -28,15 +29,10 @@ export function RefreshButton({ date }: { date: string }) {
 
   return (
     <div className="flex items-center gap-2">
-      {err && <span className="text-[11px] text-danger">{err}</span>}
-      <button
-        onClick={refresh}
-        disabled={busy}
-        className="flex items-center gap-1.5 rounded-md border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-sunken transition-colors disabled:opacity-60"
-      >
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-        {busy ? 'Refreshing…' : 'Refresh now'}
-      </button>
+      {err && <span role="alert" className="text-xs text-danger">{err}</span>}
+      <Button variant="secondary" size="sm" className="max-md:h-11" onClick={refresh} loading={busy} leadingIcon={<RefreshCw />}>
+        Refresh
+      </Button>
     </div>
   )
 }

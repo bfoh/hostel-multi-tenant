@@ -1,8 +1,24 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import { useRouter } from 'next/navigation'
-import { Upload, FileText, Trash2, ExternalLink, Loader2, FolderOpen } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ExternalLink, FileText, FolderOpen, MoreHorizontal, Trash2, Upload } from 'lucide-react'
+
+import { formatDate } from '@/lib/format'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button, IconButton } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { Alert } from '@/components/ui/alert'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { toast } from '@/components/ui/toaster'
 
 interface Document {
   id: string
@@ -25,12 +41,19 @@ const DOC_TYPE_LABELS: Record<string, string> = {
   other:              'Other',
 }
 
-const DOC_TYPE_ICON: Record<string, string> = {
-  ghana_card: '🪪',
-  passport:   '📘',
-  photo:      '📷',
-  tenancy_agreement: '📄',
-  offer_letter: '✉️',
+/** Labels for types saved by other flows too (e.g. the guest portal). */
+export function docTypeLabel(type: string | null | undefined) {
+  if (!type) return 'Document'
+  const known: Record<string, string> = {
+    ...DOC_TYPE_LABELS,
+    tenancy_agreement: 'Tenancy agreement',
+    offer_letter: 'Offer letter',
+    admission_letter: 'Admission letter',
+    student_id: 'Student ID card',
+  }
+  if (known[type]) return known[type]
+  const words = type.replace(/[_-]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 function formatBytes(bytes: number) {
@@ -46,21 +69,27 @@ export function DocumentsCard({
   occupantId: string
   initialDocs: Document[]
 }) {
-  const router = useRouter()
+  const confirm = useConfirm()
   const fileRef = useRef<HTMLInputElement>(null)
   const [docs, setDocs]         = useState(initialDocs)
+  const [open, setOpen]         = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [docType, setDocType]   = useState('ghana_card')
   const [notes, setNotes]       = useState('')
+  const [file, setFile]         = useState<File | null>(null)
   const [error, setError]       = useState<string | null>(null)
 
-  async function upload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-
+  function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0] ?? null
+    setError(null)
     const MAX = 10 * 1024 * 1024 // 10 MB
-    if (file.size > MAX) { setError('File must be under 10 MB'); return }
+    if (f && f.size > MAX) { setError('File must be under 10 MB'); setFile(null); e.target.value = ''; return }
+    setFile(f)
+  }
+
+  async function upload(e: React.FormEvent) {
+    e.preventDefault()
+    if (!file) { setError('Choose a file to upload'); return }
 
     setUploading(true)
     setError(null)
@@ -78,7 +107,10 @@ export function DocumentsCard({
       if (!res.ok) throw new Error(data.error ?? 'Upload failed')
       setDocs((prev) => [data, ...prev])
       setNotes('')
+      setFile(null)
       if (fileRef.current) fileRef.current.value = ''
+      setOpen(false)
+      toast.success(`${docTypeLabel(docType)} uploaded`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed')
     } finally {
@@ -86,101 +118,102 @@ export function DocumentsCard({
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm('Delete this document?')) return
-    setDeletingId(id)
-    await fetch(`/api/occupants/documents/${id}`, { method: 'DELETE' })
-    setDocs((prev) => prev.filter((d) => d.id !== id))
-    setDeletingId(null)
+  async function remove(doc: Document) {
+    const ok = await confirm({
+      title: `Delete ${docTypeLabel(doc.document_type).toLowerCase()}?`,
+      description: 'The file is removed from this profile for good.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    })
+    if (!ok) return
+    await fetch(`/api/occupants/documents/${doc.id}`, { method: 'DELETE' })
+    setDocs((prev) => prev.filter((d) => d.id !== doc.id))
+    toast.success('Document deleted')
   }
 
+  const uploadButton = (
+    <Button variant="secondary" size="sm" leadingIcon={<Upload />} onClick={() => setOpen(true)}>
+      Upload
+    </Button>
+  )
+
   return (
-    <div className="space-y-4">
-      {/* Upload section */}
-      <div className="rounded-lg border border-dashed border-border bg-surface-raised p-4 space-y-3">
-        <div className="flex items-center gap-3">
-          <select
-            value={docType}
-            onChange={(e) => setDocType(e.target.value)}
-            className="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
-          >
-            {Object.entries(DOC_TYPE_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>{l}</option>
-            ))}
-          </select>
-          <input
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Notes (optional)"
-            className="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+    <Card>
+      <CardHeader actions={docs.length > 0 ? uploadButton : undefined}>
+        <CardTitle>Documents</CardTitle>
+        {docs.length > 0 && <CardDescription>IDs, letters and agreements on file</CardDescription>}
+      </CardHeader>
+      <CardContent flush={docs.length > 0} className={docs.length ? 'pb-1' : undefined}>
+        {docs.length === 0 ? (
+          <EmptyState
+            size="sm"
+            icon={<FolderOpen />}
+            title="No documents yet"
+            description="Keep a copy of their ID card and tenancy agreement here."
+            action={uploadButton}
           />
-        </div>
-
-        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface py-2.5 text-sm font-medium text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors">
-          {uploading ? (
-            <><Loader2 className="h-4 w-4 animate-spin" /> Uploading…</>
-          ) : (
-            <><Upload className="h-4 w-4" /> Choose file to upload</>
-          )}
-          <input
-            ref={fileRef}
-            type="file"
-            className="hidden"
-            accept=".pdf,.jpg,.jpeg,.png,.webp,.heic"
-            onChange={upload}
-            disabled={uploading}
-          />
-        </label>
-        <p className="text-[11px] text-text-tertiary text-center">PDF, JPG, PNG up to 10 MB</p>
-
-        {error && <p className="text-xs text-danger">{error}</p>}
-      </div>
-
-      {/* Documents list */}
-      {docs.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-6 text-center">
-          <FolderOpen className="h-8 w-8 text-text-disabled" />
-          <p className="text-sm text-text-tertiary">No documents uploaded yet</p>
-        </div>
-      ) : (
-        <div className="divide-y divide-border">
-          {docs.map((doc) => (
-            <div key={doc.id} className="flex items-center gap-3 py-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-lg">
-                {DOC_TYPE_ICON[doc.document_type] ?? '📎'}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-text-primary truncate">{doc.file_name}</p>
-                <div className="flex items-center gap-2 text-xs text-text-tertiary mt-0.5">
-                  <span>{DOC_TYPE_LABELS[doc.document_type] ?? doc.document_type}</span>
-                  {doc.file_size && <span>{formatBytes(doc.file_size)}</span>}
-                  <span>{new Date(doc.created_at).toLocaleDateString('en-GH', { dateStyle: 'medium' })}</span>
-                  {doc.notes && <span className="truncate max-w-[120px]">{doc.notes}</span>}
+        ) : (
+          <ul role="list" className="divide-y divide-border-muted border-t border-border-muted">
+            {docs.map((doc) => (
+              <li key={doc.id} className="flex min-h-14 items-center gap-3 px-4 py-2.5 sm:px-5">
+                <FileText className="size-5 shrink-0 text-text-tertiary" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-text-primary">{docTypeLabel(doc.document_type)}</p>
+                  <p className="truncate text-[13px] text-text-tertiary">
+                    {[doc.file_name, doc.file_size ? formatBytes(doc.file_size) : null, formatDate(doc.created_at), doc.notes].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <a
-                  href={doc.file_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-1.5 text-text-tertiary hover:text-brand transition-colors"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-                <button
-                  onClick={() => remove(doc.id)}
-                  disabled={deletingId === doc.id}
-                  className="p-1.5 text-text-tertiary hover:text-danger transition-colors"
-                >
-                  {deletingId === doc.id
-                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    : <Trash2 className="h-3.5 w-3.5" />}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton size="sm" label={`Actions for ${docTypeLabel(doc.document_type)}`} icon={<MoreHorizontal />} />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {doc.file_url && (
+                      <DropdownMenuItem asChild>
+                        <a href={doc.file_url} target="_blank" rel="noopener noreferrer"><ExternalLink />Open file</a>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem tone="danger" icon={<Trash2 />} onSelect={() => remove(doc)}>
+                      Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+
+      <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setError(null) }}>
+        <DialogContent title="Upload a document" description="PDF, JPG or PNG, up to 10 MB.">
+          <form id="doc-upload" onSubmit={upload} className="flex flex-col gap-4">
+            <Field label="Document">
+              <NativeSelect value={docType} onChange={(e) => setDocType(e.target.value)}>
+                {Object.entries(DOC_TYPE_LABELS).map(([v]) => (
+                  <option key={v} value={v}>{docTypeLabel(v)}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="File">
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,.heic"
+                onChange={pick}
+                className="block w-full text-sm text-text-secondary file:mr-3 file:h-9 file:cursor-pointer file:rounded-md file:border file:border-border-input file:bg-surface file:px-3 file:text-sm file:font-medium file:text-text-primary hover:file:bg-surface-raised"
+              />
+            </Field>
+            <Field label="Note" optional>
+              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Front and back" />
+            </Field>
+            {error && <Alert tone="danger">{error}</Alert>}
+          </form>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" form="doc-upload" loading={uploading} leadingIcon={<Upload />}>Upload</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   )
 }

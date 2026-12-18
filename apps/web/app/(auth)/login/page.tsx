@@ -12,12 +12,11 @@ import { createClient } from '@/lib/supabase/client'
 import { PasswordInput } from '@/components/ui/password-input'
 import {
   AuthAlert,
-  AuthDivider,
   AuthHeading,
   FieldError,
   authInputClass,
   authLabelClass,
-  authLinkClass,
+  authLinkBaseClass,
   authPasswordToggleClass,
   authPrimaryButtonClass,
   fieldA11y,
@@ -127,17 +126,18 @@ export default function LoginPage() {
             {...register('email')}
             {...fieldA11y('email', !!errors.email)}
             className={authInputClass}
-            placeholder="you@example.com"
+            placeholder="e.g. ama@example.com"
           />
           <FieldError id="email" message={errors.email?.message} />
         </div>
 
         <div>
-          <div className="mb-1 flex items-center justify-between gap-3">
+          {/* The row is the link's own 44 px box, so its tap area ends above the field */}
+          <div className="mb-0.5 flex min-h-11 items-center justify-between gap-3">
             <label htmlFor="password" className={authLabelClass}>
               Password
             </label>
-            <Link href="/forgot-password" className={`${authLinkClass} -my-2 inline-flex min-h-[40px] items-center text-[14px]`}>
+            <Link href="/forgot-password" className={`${authLinkBaseClass} inline-flex min-h-11 items-center text-[14px]`}>
               Forgot password?
             </Link>
           </div>
@@ -148,7 +148,6 @@ export default function LoginPage() {
             {...register('password')}
             {...fieldA11y('password', !!errors.password)}
             className={authInputClass}
-            placeholder="Your password"
           />
           <FieldError id="password" message={errors.password?.message} />
         </div>
@@ -161,7 +160,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={resendConfirmation}
                 disabled={resendState !== 'idle'}
-                className="bd-focus -mx-1 mt-1 inline-flex min-h-[40px] items-center rounded-full px-1 text-[14px] font-semibold underline underline-offset-4 disabled:opacity-70"
+                className="bd-focus -mx-1 mt-1 inline-flex min-h-[44px] items-center rounded-full px-1 text-[14px] font-semibold underline underline-offset-4 disabled:opacity-70"
               >
                 {resendState === 'sending'
                   ? 'Sending…'
@@ -175,15 +174,13 @@ export default function LoginPage() {
 
         <button type="submit" disabled={isSubmitting} className={authPrimaryButtonClass}>
           {isSubmitting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-          {isSubmitting ? 'Signing in…' : 'Log in'}
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
 
-      <AuthDivider />
-
       <p className="text-center text-[15px] text-bd-slate">
-        Don&apos;t have an account?{' '}
-        <Link href="/signup" className={authLinkClass}>
+        Don’t have an account?{' '}
+        <Link href="/signup" className={`${authLinkBaseClass} inline-flex min-h-11 items-center align-middle`}>
           Sign up
         </Link>
       </p>
@@ -199,7 +196,7 @@ export default function LoginPage() {
         </summary>
         <p className="px-4 pb-4 pl-[60px] text-[15px] leading-relaxed text-bd-slate">
           Sign in here with the details your property manager sent you &mdash;
-          you&apos;ll be taken to your portal automatically.
+          you’ll be taken to your portal automatically.
         </p>
       </details>
     </div>
