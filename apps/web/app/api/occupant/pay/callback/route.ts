@@ -7,9 +7,21 @@ import {
   notifyOnlinePayment,
 } from '@/lib/payments/record-online-payment'
 import { checkVerifiedBookingCharge, isStillProcessing } from '@/lib/payments/verified-charge'
+import { PENDING_CHARGE_COOKIE, PENDING_CHARGE_COOKIE_PATH } from '@/lib/payments/pending-charge-guard'
 
 // GET /api/occupant/pay/callback — Paystack redirects here after payment
 export async function GET(req: NextRequest) {
+  const res = await handle(req)
+  // The charge is settled one way or the other, so the guest may start a new
+  // one. Keep the guard while it's still pending, or when we couldn't tell.
+  const outcome = new URL(res.headers.get('location') ?? '/', 'http://x').searchParams.get('pay')
+  if (outcome === 'success' || outcome === 'resolution' || outcome === 'failed') {
+    res.cookies.set(PENDING_CHARGE_COOKIE, '', { path: PENDING_CHARGE_COOKIE_PATH, maxAge: 0 })
+  }
+  return res
+}
+
+async function handle(req: NextRequest): Promise<NextResponse> {
   const { searchParams } = req.nextUrl
   const reference = searchParams.get('reference') ?? searchParams.get('trxref')
   const bookingId = searchParams.get('booking_id')
