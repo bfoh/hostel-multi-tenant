@@ -207,7 +207,11 @@ export async function startTestDb(opts?: {
     // suite creates many short-lived clusters, so use Postgres' mmap-backed
     // implementation and avoid exhausting SHMMNI after interrupted runs.
     initdbFlags: ['--set', 'shared_memory_type=mmap'],
-    postgresFlags: ['-c', 'shared_memory_type=mmap'],
+    // Run in UTC like the live (Supabase) database. Otherwise the cluster
+    // takes the machine's zone, and near midnight `current_date` and
+    // `paid_at::date` fall on a different day from the Africa/Accra (UTC+0)
+    // day windows the finance functions use, so date-bound tests fail.
+    postgresFlags: ['-c', 'shared_memory_type=mmap', '-c', 'timezone=UTC'],
     onLog: () => {},
     onError: () => {},
   })
