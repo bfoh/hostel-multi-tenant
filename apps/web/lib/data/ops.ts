@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { countMaintenance, mrDisplayStatus, mrIsDone } from '@/components/maintenance/status-word'
+import { byPriority } from '@/components/mobile-portal/task-utils'
 
 export interface ScheduledArrival {
   booking_id:    string
@@ -28,8 +30,11 @@ export interface HkBucket {
 }
 
 export interface MaintBucket {
+  /** Status "open", the same rule as the Maintenance page's Open tab. */
   open:           number
   in_progress:    number
+  /** Not done yet (open, in progress, on hold): the queue's rule. */
+  unfinished:     number
   done_today:     number
   overdue7d:      number   // open > 7 days
   byPriority:     Record<string, number>
@@ -178,7 +183,8 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
   const departureOverdue = departures.filter((d) => d.daysOver > 0).length
 
   /* ── Housekeeping ────────────────────────────────────────────────────── */
-  const hkRows = (hkRes?.data ?? []) as any[]
+  // Most urgent first, ranked (the query's order sorts priority as text).
+  const hkRows = ((hkRes?.data ?? []) as any[]).sort(byPriority)
   const hk: HkBucket = {
     pending:     0,
     in_progress: 0,
@@ -204,19 +210,19 @@ export async function getOpsOverview(): Promise<OpsOverview | null> {
 
   /* ── Maintenance ─────────────────────────────────────────────────────── */
   const maintRows = (maintRes?.data ?? []) as any[]
+  const counts = countMaintenance(maintRows)
   const maint: MaintBucket = {
-    open:        0,
-    in_progress: 0,
+    open:        counts.open,
+    in_progress: counts.in_progress,
+    unfinished:  counts.unfinished,
     done_today:  0,
     overdue7d:   0,
     byPriority:  {},
     list:        [],
   }
   for (const m of maintRows) {
-    if (m.status === 'open')            maint.open += 1
-    if (m.status === 'in_progress')     maint.in_progress += 1
-    if (m.status === 'completed' && m.completed_at && String(m.completed_at).startsWith(today)) maint.done_today += 1
-    if (m.status !== 'completed' && m.status !== 'cancelled') {
+    if (mrDisplayStatus(m.status) === 'completed' && m.completed_at && String(m.completed_at).startsWith(today)) maint.done_today += 1
+    if (!mrIsDone(m.status)) {
       const ageMs = Date.now() - new Date(m.created_at).getTime()
       if (ageMs > 7 * 24 * 60 * 60 * 1000) maint.overdue7d += 1
       const p = String(m.priority ?? 'normal')

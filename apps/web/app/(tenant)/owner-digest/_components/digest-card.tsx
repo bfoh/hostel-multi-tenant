@@ -120,7 +120,7 @@ export function DigestCard({ report, yesterday, links = false, stackNarrow = fal
               { key: 'Occupied', n: report.rooms_occupied, swatch: 'bg-brand', href: links ? '/rooms' : undefined },
               { key: 'Reserved', n: report.rooms_reserved, swatch: 'bg-info-solid', href: links ? '/bookings?status=confirmed' : undefined },
               { key: 'Repair', n: report.rooms_maintenance, swatch: 'bg-warning-solid', href: links ? '/rooms?view=out' : undefined },
-              { key: 'Dirty', n: report.rooms_dirty, swatch: 'bg-danger-solid', href: links ? '/housekeeping' : undefined },
+              { key: 'Needs cleaning', n: report.rooms_dirty, swatch: 'bg-danger-solid', href: links ? '/housekeeping' : undefined },
               { key: 'Free', n: roomsFree, swatch: 'bg-success-solid', href: links ? '/rooms?view=empty' : undefined },
             ]}
           />

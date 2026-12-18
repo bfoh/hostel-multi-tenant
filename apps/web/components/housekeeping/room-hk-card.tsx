@@ -20,8 +20,8 @@ type HKStatus = 'clean' | 'dirty' | 'inspecting' | 'out_of_order'
 /** Same transitions as before: the first is the button, the second the menu. */
 const NEXT_ACTIONS: Record<HKStatus, { status: HKStatus; label: string }[]> = {
   dirty:        [{ status: 'inspecting', label: 'Start cleaning' }, { status: 'out_of_order', label: 'Mark out of order' }],
-  inspecting:   [{ status: 'clean', label: 'Mark clean' }, { status: 'dirty', label: 'Back to dirty' }],
-  clean:        [{ status: 'dirty', label: 'Mark dirty' }, { status: 'inspecting', label: 'Inspect' }],
+  inspecting:   [{ status: 'clean', label: 'Mark clean' }, { status: 'dirty', label: 'Mark needs cleaning' }],
+  clean:        [{ status: 'dirty', label: 'Mark needs cleaning' }, { status: 'inspecting', label: 'Inspect' }],
   out_of_order: [{ status: 'dirty', label: 'Ready to clean' }, { status: 'clean', label: 'Mark clean' }],
 }
 

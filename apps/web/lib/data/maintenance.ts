@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { applySearchTerms, DEFAULT_LIST_PAGE_SIZE, normalisePage } from '@/lib/data/listing'
+import { countMaintenance } from '@/components/maintenance/status-word'
 
 export async function getMaintenanceRequestsPage(filter?: { status?: string; priority?: string; search?: string; page?: number }) {
   const tenantId = await getServerTenantId()
@@ -14,7 +15,12 @@ export async function getMaintenanceRequestsPage(filter?: { status?: string; pri
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
 
-  if (filter?.status && filter.status !== 'all') {
+  if (filter?.status === 'completed') {
+    // Older rows may say "resolved"; they belong under Completed too. Written
+    // as "not one of the other statuses" so the filter never names a value
+    // the status type might not have.
+    query = query.not('status', 'in', '(open,in_progress,on_hold,cancelled)')
+  } else if (filter?.status && filter.status !== 'all') {
     query = query.eq('status', filter.status as 'open')
   }
 
@@ -86,10 +92,6 @@ export async function getMaintenanceStats() {
 
   if (error || !data) return { open: 0, in_progress: 0, completed: 0, urgent: 0 }
 
-  return {
-    open:        data.filter(r => r.status === 'open').length,
-    in_progress: data.filter(r => r.status === 'in_progress').length,
-    completed:   data.filter(r => r.status === 'completed').length,
-    urgent:      data.filter(r => r.priority === 'urgent').length,
-  }
+  const c = countMaintenance(data as { status: string; priority: string | null }[])
+  return { open: c.open, in_progress: c.in_progress, completed: c.completed, urgent: c.urgent }
 }

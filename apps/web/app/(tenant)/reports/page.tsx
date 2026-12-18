@@ -50,7 +50,7 @@ const SOURCE_LABEL: Record<string, string> = {
 
 const HK_LABEL: Record<string, string> = {
   clean:        'Clean',
-  dirty:        'Dirty',
+  dirty:        'Needs cleaning',
   inspecting:   'Inspecting',
   out_of_order: 'Out of order',
 }

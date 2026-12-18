@@ -32,7 +32,7 @@ type Step = { status: string; label: string; done: string; icon: React.ReactNode
 const START: Step = { status: 'in_progress', label: 'Start cleaning', done: 'cleaning started', icon: <Play /> }
 const DONE: Step = { status: 'done', label: 'Mark done', done: 'marked done', icon: <CheckCircle2 /> }
 const PASS: Step = { status: 'done', label: 'Pass inspection', done: 'passed inspection', icon: <CheckCircle2 /> }
-const BACK: Step = { status: 'pending', label: 'Move back to to-do', done: 'moved back to to-do', icon: <RotateCcw /> }
+const BACK: Step = { status: 'pending', label: 'Move back to Needs cleaning', done: 'moved back to Needs cleaning', icon: <RotateCcw /> }
 const SKIP: Step = { status: 'skipped', label: 'Skip this task', done: 'skipped', icon: <SkipForward /> }
 
 /** One big button for the likely next step; the other statuses the old row
@@ -122,7 +122,7 @@ export function HkTaskRow({
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          {showStatus && <StatusBadge status={task.status} />}
+          {showStatus && <StatusBadge status={task.status} domain="housekeeping" />}
           <PriorityIndicator level={task.priority} />
         </div>
       </div>

@@ -30,7 +30,7 @@ const PRIORITIES = [
   { value: 'all',    label: 'Any' },
   { value: 'urgent', label: 'Urgent' },
   { value: 'high',   label: 'High' },
-  { value: 'medium', label: 'Medium' },
+  { value: 'medium', label: 'Normal' },
   { value: 'low',    label: 'Low' },
 ]
 

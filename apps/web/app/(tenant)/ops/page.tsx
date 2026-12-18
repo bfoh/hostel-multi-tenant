@@ -51,7 +51,9 @@ export default async function OpsDashboardPage() {
       `${o.maintenance.overdue7d} maintenance ticket${o.maintenance.overdue7d === 1 ? ' has' : 's have'} been open more than 7 days`,
   ].filter(Boolean) as string[]
 
-  const maintOpen = o.maintenance.open + o.maintenance.in_progress
+  // "Maintenance open" uses the Maintenance page's Open-tab rule (status open),
+  // so both pages show the same number.
+  const maintOpen = o.maintenance.open
   const foodActive = o.food.preparing + o.food.ready
 
   return (
@@ -74,14 +76,14 @@ export default async function OpsDashboardPage() {
         <Stat
           label="Cleaning in progress"
           value={formatNumber(o.housekeeping.in_progress)}
-          hint={<>{formatNumber(o.housekeeping.pending)} waiting{o.housekeeping.urgent_open > 0 && <span className="text-warning"> · {formatNumber(o.housekeeping.urgent_open)} urgent</span>}</>}
+          hint={<>{formatNumber(o.housekeeping.pending)} {o.housekeeping.pending === 1 ? 'needs' : 'need'} cleaning{o.housekeeping.urgent_open > 0 && <span className="text-warning"> · {formatNumber(o.housekeeping.urgent_open)} urgent</span>}</>}
           href="/housekeeping"
         />
         <Stat
           label="Maintenance open"
           value={formatNumber(maintOpen)}
-          hint={o.maintenance.overdue7d > 0 ? <span className="text-warning">{formatNumber(o.maintenance.overdue7d)} older than 7 days</span> : 'None older than 7 days'}
-          href="/maintenance"
+          hint={o.maintenance.overdue7d > 0 ? <span className="text-warning">{formatNumber(o.maintenance.overdue7d)} older than 7 days</span> : `${formatNumber(o.maintenance.in_progress)} in progress`}
+          href="/maintenance?status=open"
         />
         <Stat
           label="Food orders active"
@@ -174,7 +176,7 @@ export default async function OpsDashboardPage() {
               title={roomText(t.room_label)}
               subtitle={dueText(t.due_by, o.asOf)}
               trailing={<PriorityIndicator level={t.priority} />}
-              meta={<StatusBadge status={t.status} size="sm" />}
+              meta={<StatusBadge status={t.status} domain="housekeeping" size="sm" />}
             />
           ))}
         </QueueCard>
@@ -182,7 +184,7 @@ export default async function OpsDashboardPage() {
         <QueueCard
           title="Maintenance"
           description="Open tickets, newest first"
-          total={maintOpen}
+          total={o.maintenance.unfinished}
           shown={o.maintenance.list.length}
           viewAll={{ href: '/maintenance', label: 'All tickets' }}
           empty={{ icon: <Wrench />, title: 'Nothing to fix', description: 'No maintenance tickets are open.' }}

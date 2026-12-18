@@ -9,6 +9,18 @@ export function taskPriority(p: string | null | undefined): 'urgent' | 'high' | 
   return 'normal'
 }
 
+const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 } as const
+
+/** Sort rank for a priority: urgent 0, high 1, medium/normal 2, low 3 (never sorted as text). */
+export function priorityRank(p: string | null | undefined): number {
+  return PRIORITY_RANK[taskPriority(p)]
+}
+
+/** Comparator: most urgent first. Array.sort is stable, so ties keep their order. */
+export function byPriority(a: { priority?: string | null }, b: { priority?: string | null }): number {
+  return priorityRank(a.priority) - priorityRank(b.priority)
+}
+
 /** Display state of a task; "completed" is the same as done. */
 export function taskState(status: string): 'pending' | 'in_progress' | 'inspecting' | 'done' | 'skipped' {
   const s = status.toLowerCase()

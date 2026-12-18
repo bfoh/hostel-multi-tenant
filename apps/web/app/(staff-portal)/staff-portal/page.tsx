@@ -3,6 +3,8 @@ import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { byPriority } from '@/components/mobile-portal/task-utils'
+import { PRIORITY_MAP, type PriorityLevel } from '@/lib/status'
 import {
   BedDouble, ClipboardList, Wrench, Users,
   CheckCircle2, Clock, AlertCircle, CalendarCheck,
@@ -23,11 +25,10 @@ async function getStaffDashboardData(tenantId: string, staffUserId: string) {
     // Housekeeping tasks assigned to this staff member
     supabase
       .from('housekeeping_tasks')
-      .select('id, room_id, status, priority, notes, due_date, rooms(room_number, block)')
+      .select('id, room_id, status, priority, notes, due_date:due_by, rooms(room_number, block)')
       .eq('tenant_id', tenantId)
       .eq('assigned_to', staffUserId)
       .neq('status', 'done')
-      // hk_task_priority is ordered urgent, high, normal, low: ascending puts urgent first.
       .order('priority', { ascending: true })
       .limit(20),
 
@@ -67,7 +68,12 @@ async function getStaffDashboardData(tenantId: string, staffUserId: string) {
       .single(),
   ])
 
-  return { tasks, maintenance, todayCheckins, todayCheckouts, staffRecord }
+  // Most urgent first, ranked (not sorted as text).
+  return {
+    tasks:       tasks ? [...tasks].sort(byPriority) : tasks,
+    maintenance: maintenance ? [...maintenance].sort(byPriority) : maintenance,
+    todayCheckins, todayCheckouts, staffRecord,
+  }
 }
 
 const PRIORITY_COLOR: Record<string, string> = {
@@ -157,7 +163,7 @@ export default async function StaffPortalPage() {
                 return (
                   <div key={task.id} className="flex items-start gap-3 px-5 py-3.5">
                     <div className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${PRIORITY_COLOR[task.priority as string] ?? PRIORITY_COLOR.low}`}>
-                      {task.priority}
+                      {PRIORITY_MAP[task.priority as PriorityLevel]?.label ?? task.priority}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-slate-800">
