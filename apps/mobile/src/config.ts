@@ -2,7 +2,7 @@
 export const PORTAL_BASE = 'https://app.gh-hostels.com'
 
 /** Matches android versionName / iOS MARKETING_VERSION; sent with push tokens. */
-export const APP_VERSION = '1.0.1'
+export const APP_VERSION = '1.0.2'
 
 /**
  * Set by the native code before main.js runs (MainActivity /
