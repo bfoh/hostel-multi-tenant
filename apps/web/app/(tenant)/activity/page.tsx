@@ -18,6 +18,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/feedback'
 import { cn } from '@/lib/utils'
+import { pendingPaymentWording } from '@/lib/audit-wording'
 
 export const metadata: Metadata = { title: 'Activity log' }
 
@@ -110,7 +111,7 @@ export default async function ActivityPage({
 
   let query = supabase
     .from('audit_log')
-    .select('id, actor_name, actor_role, action, entity_type, entity_id, description, occurred_at', { count: 'exact' })
+    .select('id, actor_name, actor_role, action, entity_type, entity_id, description, occurred_at, new_values', { count: 'exact' })
     .order('occurred_at', { ascending: false })
 
   if (filter !== 'all') {
@@ -210,8 +211,13 @@ export default async function ActivityPage({
                   {g.label}
                 </h2>
                 <ol className="divide-y divide-border-muted">
-                  {g.items.map((entry) => {
-                    const cfg  = getConfig(entry.action)
+                  {g.items.map((raw) => {
+                    // A bank transfer waiting for approval is logged by the
+                    // database as "Payment recorded"; show it as submitted.
+                    const pending = pendingPaymentWording(raw)
+                    const entry = pending ? { ...raw, description: pending.description } : raw
+                    const baseCfg = getConfig(entry.action)
+                    const cfg  = pending ? { ...baseCfg, label: pending.label } : baseCfg
                     const Icon = cfg.icon
                     const entityLink = entry.entity_type && entry.entity_id
                       ? ENTITY_LINKS[entry.entity_type]?.(entry.entity_id)

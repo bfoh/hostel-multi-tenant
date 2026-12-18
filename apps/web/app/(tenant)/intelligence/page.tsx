@@ -8,6 +8,7 @@ import {
   getCashFlowForecast,
 } from '@/lib/data/intelligence'
 import { formatDate, formatMoney, formatRelative } from '@/lib/format'
+import { pendingPaymentWording } from '@/lib/audit-wording'
 import { PageHeader } from '@/components/ui/page-header'
 import { Stat, StatStrip } from '@/components/ui/stat'
 import { Money } from '@/components/ui/money'
@@ -174,7 +175,7 @@ export default async function IntelligencePage() {
                   <li key={entry.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                     <Avatar name={entry.actor_name ?? 'System'} size="md" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm leading-snug text-text-primary">{entry.description}</p>
+                      <p className="text-sm leading-snug text-text-primary">{pendingPaymentWording(entry)?.description ?? entry.description}</p>
                       {(entry.actor_name || entry.actor_role) && (
                         <p className="mt-0.5 text-xs text-text-tertiary">
                           {[entry.actor_name, entry.actor_role ? humanRole(entry.actor_role) : null].filter(Boolean).join(' · ')}
