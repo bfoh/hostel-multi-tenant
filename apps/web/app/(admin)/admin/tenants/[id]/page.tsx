@@ -16,6 +16,7 @@ import { TBody, TD, TH, THead, TR, Table, TableCard } from '@/components/ui/tabl
 import { ListGroup, ListRow } from '@/components/ui/list-row'
 import { formatDate, formatNumber } from '@/lib/format'
 import { humanizeStatus } from '@/lib/status'
+import { memberIdentity, type MemberIdentity } from '@/lib/admin/member-identity'
 
 export const metadata: Metadata = { title: 'Property — Platform admin' }
 
@@ -47,6 +48,18 @@ async function getTenant(id: string) {
 
   const totalRevenue = Number(totalRevenueData ?? 0)
 
+  // tenant_members has no name or email: read them from each member's
+  // sign-in account. A failed lookup just leaves the account ID showing.
+  const identities = new Map<string, MemberIdentity>()
+  await Promise.all((members ?? []).slice(0, 100).map(async (m) => {
+    try {
+      const { data } = await admin.auth.admin.getUserById(m.user_id)
+      identities.set(m.user_id, memberIdentity(data?.user))
+    } catch {
+      // leave unnamed
+    }
+  }))
+
   return {
     tenant,
     stats: {
@@ -56,7 +69,10 @@ async function getTenant(id: string) {
       revenue: totalRevenue,
       activeCategories: activeCategoryCount ?? 0,
     },
-    members: members ?? [],
+    members: (members ?? []).map((m) => ({
+      ...m,
+      ...(identities.get(m.user_id) ?? { name: null, email: null }),
+    })),
   }
 }
 
@@ -199,11 +215,11 @@ export default async function TenantAdminPage({
                 <TBody>
                   {members.map((m) => (
                     <TR key={m.user_id}>
-                      {/* Names and emails aren't loaded here; role plus a short account ID tells rows apart. */}
+                      {/* Name and email from the member's account; the short account ID when neither is known. */}
                       <TD>
-                        <span className="block font-medium">{humanizeStatus(m.role)}</span>
-                        <span className="ref-number block text-text-tertiary" title={m.user_id}>
-                          Account {shortId(m.user_id)}
+                        <span className="block font-medium">{m.name ?? m.email ?? humanizeStatus(m.role)}</span>
+                        <span className="block text-text-tertiary" title={m.user_id}>
+                          {[(m.name || m.email) ? humanizeStatus(m.role) : null, m.name ? m.email : null].filter(Boolean).join(' · ') || <span className="ref-number">Account {shortId(m.user_id)}</span>}
                         </span>
                       </TD>
                       <TD muted className="whitespace-nowrap" label="Joined">
@@ -222,8 +238,8 @@ export default async function TenantAdminPage({
                 {members.map((m) => (
                   <ListRow
                     key={m.user_id}
-                    title={`${humanizeStatus(m.role)} · ${shortId(m.user_id)}`}
-                    subtitle={`Joined ${m.joined_at ? formatDate(m.joined_at) : '—'}`}
+                    title={m.name ?? m.email ?? `${humanizeStatus(m.role)} · ${shortId(m.user_id)}`}
+                    subtitle={[(m.name || m.email) ? humanizeStatus(m.role) : null, m.name ? m.email : null, `Joined ${m.joined_at ? formatDate(m.joined_at) : '—'}`].filter(Boolean).join(' · ')}
                     meta={<StatusBadge status={m.is_active ? 'active' : 'inactive'} />}
                   />
                 ))}
