@@ -46,7 +46,7 @@ export default async function AssetsPage({
         <Stat label="All assets" value={summary.total} />
         <Stat label="In use" value={summary.active} href={status === 'active' ? undefined : '/assets?status=active'} />
         <Stat label="In repair" value={summary.maintenance} tone={summary.maintenance > 0 ? 'warning' : undefined} href={summary.maintenance > 0 ? '/assets?status=maintenance' : undefined} />
-        <Stat label="Value when bought" value={<Money value={summary.totalValue} />} hint="Incl. disposed and lost items" />
+        <Stat label="Value when bought" value={<Money value={summary.totalValue} />} hint="Not counting disposed or lost items" />
       </StatStrip>
 
       <form method="GET" className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">

@@ -125,7 +125,7 @@ export default async function InvoicesPage({
                 <THead>
                   <TR>
                     <TH>Guest</TH>
-                    <TH>Booking</TH>
+                    <TH>Invoice</TH>
                     <TH className="hidden lg:table-cell">Room</TH>
                     <TH className="hidden xl:table-cell">Issued</TH>
                     <TH align="right">Total</TH>
@@ -141,7 +141,7 @@ export default async function InvoicesPage({
                           <RowLink href={`/invoices/${inv.id}`}>{name}</RowLink>
                           {studentId && <p className="whitespace-nowrap text-xs text-text-tertiary">ID {studentId}</p>}
                         </TD>
-                        <TD muted className="whitespace-nowrap"><span className="ref-number">{inv.booking_ref}</span></TD>
+                        <TD muted className="whitespace-nowrap"><span className="ref-number">{inv.invoice_number ?? inv.booking_ref}</span></TD>
                         <TD muted className="hidden lg:table-cell">{roomLabel}</TD>
                         <TD muted className="hidden whitespace-nowrap xl:table-cell">{formatDate(inv.created_at)}</TD>
                         <TD align="right"><Money value={financials.invoiceTotal} /></TD>
@@ -169,7 +169,7 @@ export default async function InvoicesPage({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-medium text-text-primary">{name}</span>
                           <span className="block truncate text-[13px] text-text-tertiary">
-                            <span className="ref-number whitespace-nowrap">{inv.booking_ref}</span> · {roomLabel}
+                            <span className="ref-number whitespace-nowrap">{inv.invoice_number ?? inv.booking_ref}</span> · {roomLabel}
                           </span>
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1">

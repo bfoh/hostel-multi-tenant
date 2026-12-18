@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 import { getPnL } from '@/lib/data/accounting'
-import { formatDateRange, formatPercent } from '@/lib/format'
+import { formatDateRange, formatPercent, toISODate } from '@/lib/format'
 import { PeriodPicker } from '@/components/accounting/period-picker'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import {
@@ -20,11 +20,11 @@ export default async function PnLPage({
   searchParams: Promise<{ from?: string; to?: string }>
 }) {
   const { from, to } = await searchParams
-  const now   = new Date()
-  const year  = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const dateFrom = from ?? `${year}-${month}-01`
-  const dateTo   = to   ?? now.toISOString().slice(0, 10)
+  // Accra calendar day: local year/month mixed with a UTC day could pair
+  // 1 Jan with 31 Dec on a server ahead of UTC.
+  const today    = toISODate(new Date())
+  const dateFrom = from ?? `${today.slice(0, 7)}-01`
+  const dateTo   = to   ?? today
 
   const report = await getPnL(dateFrom, dateTo)
   const margin = report.totalRevenue > 0

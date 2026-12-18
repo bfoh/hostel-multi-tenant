@@ -71,7 +71,7 @@ export default async function AccountingDashboardPage() {
     attention.push({
       href: '/accounting/cash-flow',
       title: 'Cash is running low',
-      detail: <>Covers about {formatNumber(h.cashRunwayMonths, 1)} months of average spending (last 3 months)</>,
+      detail: <>Covers about {formatNumber(h.cashRunwayMonths, 1)} months of average spending (last 3 full months)</>,
       icon: <AlertTriangle />,
     })
   }
@@ -146,9 +146,9 @@ export default async function AccountingDashboardPage() {
 
       <StatStrip columns={4}>
         <Stat
-          label="Cash on hand"
+          label="Cash and bank"
           value={<Money value={h.cashPosition} tone="auto" />}
-          hint={h.cashRunwayMonths !== null ? `About ${formatNumber(h.cashRunwayMonths, 1)} months of average monthly spending (last 3 months)` : 'No spending in the last 3 months'}
+          hint={h.cashRunwayMonths !== null ? `About ${formatNumber(h.cashRunwayMonths, 1)} months of average monthly spending (last 3 full months)` : 'No spending in the last 3 full months'}
           href="/accounting/cash-flow"
         />
         <Stat

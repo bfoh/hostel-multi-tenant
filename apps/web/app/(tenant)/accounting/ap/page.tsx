@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { FileText, Plus } from 'lucide-react'
 
-import { getBills, getApSummary, getVendorBalances, type BillStatus } from '@/lib/data/ap'
+import { getBills, getApSummary, getVendorBalances, openBillTabCount, type BillStatus } from '@/lib/data/ap'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import { PageHeader, SectionHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
@@ -66,7 +66,8 @@ export default async function AccountsPayablePage({
 
   const countFor = (id: string): number | undefined => {
     if (!summary) return undefined
-    if (id === 'open') return summary.totalOpenBills
+    // Count what the Open tab lists (drafts included), not only approved bills.
+    if (id === 'open') return openBillTabCount(summary.byStatus)
     if (id === 'all') return undefined
     return summary.byStatus[id as BillStatus]?.count
   }
@@ -224,7 +225,7 @@ export default async function AccountsPayablePage({
         <section aria-labelledby="who-you-owe" className="mt-8">
           <SectionHeader
             title={<span id="who-you-owe">Who you owe</span>}
-            description="Open bills only, including drafts, largest balance first."
+            description="Approved bills not yet paid in full, largest balance first."
           />
           <ul role="list" className="divide-y divide-border-muted overflow-hidden rounded-lg border border-border bg-surface">
             {vendors.slice(0, 10).map((v) => (

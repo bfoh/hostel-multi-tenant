@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Package } from 'lucide-react'
 
 import { getAssetRegister } from '@/lib/data/asset-reports'
+import { isHeldAsset } from '@/lib/data/assets'
 import { formatDate } from '@/lib/format'
 import { ExportCsvButton } from '@/components/accounting/export-csv-button'
 import { PageHeader } from '@/components/ui/page-header'
@@ -30,8 +31,10 @@ export default async function AssetRegisterPage() {
     )
   }
 
-  const totalCost  = rows.reduce((s, r) => s + (r.purchase_price ?? 0), 0)
-  const totalAccum = rows.reduce((s, r) => s + r.accumulated_depreciation, 0)
+  // Totals cover assets still held; disposed and lost rows stay listed but don't count.
+  const held       = rows.filter((r) => isHeldAsset(r.status))
+  const totalCost  = held.reduce((s, r) => s + (r.purchase_price ?? 0), 0)
+  const totalAccum = held.reduce((s, r) => s + r.accumulated_depreciation, 0)
   const totalNbv   = Math.max(0, totalCost - totalAccum)
 
   const csvRows = rows.map((r) => [
@@ -87,7 +90,7 @@ export default async function AssetRegisterPage() {
       ) : (
         <>
           <StatStrip columns={3}>
-            <Stat label="Cost" value={<Money value={totalCost} />} hint={`${rows.length} asset${rows.length === 1 ? '' : 's'}`} />
+            <Stat label="Cost" value={<Money value={totalCost} />} hint={`${held.length} asset${held.length === 1 ? '' : 's'} held`} />
             <Stat label="Written off" value={<Money value={totalAccum} />} />
             <Stat label="Book value" value={<Money value={totalNbv} />} />
           </StatStrip>
@@ -124,7 +127,7 @@ export default async function AssetRegisterPage() {
               </TBody>
               <TFoot>
                 <TR>
-                  <TD colSpan={2}>Totals</TD>
+                  <TD colSpan={2}>Totals (assets held)</TD>
                   <TD align="right"><Money value={totalCost} /></TD>
                   <TD align="right"><Money value={totalAccum} /></TD>
                   <TD align="right"><Money value={totalNbv} /></TD>

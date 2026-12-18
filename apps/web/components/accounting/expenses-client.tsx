@@ -133,10 +133,20 @@ export function ExpensesClient({
     })
     if (!ok) return
     setDeletingId(exp.id)
-    await fetch(`/api/expenses/${exp.id}`, { method: 'DELETE' })
-    setExpenses((prev) => prev.filter((e) => e.id !== exp.id))
-    setDeletingId(null)
-    toast.success('Expense deleted')
+    try {
+      const res = await fetch(`/api/expenses/${exp.id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        toast.error('Couldn’t delete the expense', typeof data.error === 'string' ? data.error : 'Please try again in a moment.')
+        return
+      }
+      setExpenses((prev) => prev.filter((e) => e.id !== exp.id))
+      toast.success('Expense deleted')
+    } catch {
+      toast.error('Couldn’t delete the expense', 'Check your connection and try again.')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const filtered = useMemo(() => expenses.filter((e) => {

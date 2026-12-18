@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { getTrialBalance, type AccountType } from '@/lib/data/accounting'
+import { toISODate } from '@/lib/format'
 
 export interface ReportDefinition {
   accountTypes:    AccountType[]           // e.g. ['revenue', 'expense']
@@ -71,33 +72,38 @@ export async function getCustomReportById(id: string): Promise<CustomReport | nu
   return data as CustomReport | null
 }
 
-function resolvePeriod(def: ReportDefinition['period']): { from: string; to: string; label: string } {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = now.getMonth()
-  const fmt = (d: Date) => d.toISOString().slice(0, 10)
+/** YYYY-MM-DD from UTC parts, so the result never shifts with the server's time zone. */
+const ymd = (d: Date) => d.toISOString().slice(0, 10)
+const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d))
+
+/**
+ * Resolves a report period to date-only strings. `today` is the Accra
+ * calendar day (YYYY-MM-DD). Building dates with local `new Date(y, m, d)`
+ * and then calling toISOString moved every start back a day on machines
+ * east of UTC ("year to date" began on 31 Dec).
+ */
+export function resolvePeriod(
+  def: ReportDefinition['period'],
+  today: string = toISODate(new Date()),
+): { from: string; to: string; label: string } {
+  const [y, m1] = today.split('-').map(Number)
+  const m = m1 - 1
 
   switch (def.kind) {
     case 'mtd':
-      return { from: fmt(new Date(y, m, 1)), to: fmt(now), label: 'Month to date' }
+      return { from: ymd(utc(y, m, 1)), to: today, label: 'Month to date' }
     case 'qtd':
-      return { from: fmt(new Date(y, Math.floor(m / 3) * 3, 1)), to: fmt(now), label: 'Quarter to date' }
+      return { from: ymd(utc(y, Math.floor(m / 3) * 3, 1)), to: today, label: 'Quarter to date' }
     case 'ytd':
-      return { from: fmt(new Date(y, 0, 1)), to: fmt(now), label: 'Year to date' }
-    case 'last_month': {
-      const start = new Date(y, m - 1, 1)
-      const end   = new Date(y, m, 0)
-      return { from: fmt(start), to: fmt(end), label: 'Last month' }
-    }
-    case 'last_year': {
-      const start = new Date(y - 1, 0, 1)
-      const end   = new Date(y - 1, 11, 31)
-      return { from: fmt(start), to: fmt(end), label: `${y - 1} full year` }
-    }
+      return { from: ymd(utc(y, 0, 1)), to: today, label: 'Year to date' }
+    case 'last_month':
+      return { from: ymd(utc(y, m - 1, 1)), to: ymd(utc(y, m, 0)), label: 'Last month' }
+    case 'last_year':
+      return { from: ymd(utc(y - 1, 0, 1)), to: ymd(utc(y - 1, 11, 31)), label: `${y - 1} full year` }
     case 'custom':
       return {
-        from:  def.from ?? fmt(new Date(y, m, 1)),
-        to:    def.to   ?? fmt(now),
+        from:  def.from ?? ymd(utc(y, m, 1)),
+        to:    def.to   ?? today,
         label: `${def.from} → ${def.to}`,
       }
   }
@@ -108,20 +114,20 @@ function resolvePeriod(def: ReportDefinition['period']): { from: string; to: str
  * matches the current one and ends the day before it starts. For prior_year
  * the same calendar window shifts back 12 months.
  */
-function priorWindow(
+export function priorWindow(
   current: { from: string; to: string },
   kind:    'prior_period' | 'prior_year',
 ): { from: string; to: string; label: string } {
-  const fmt = (d: Date) => d.toISOString().slice(0, 10)
+  // Bare YYYY-MM-DD parses as UTC midnight; keep all arithmetic in UTC.
   const fromDate = new Date(current.from)
   const toDate   = new Date(current.to)
 
   if (kind === 'prior_year') {
     const start = new Date(fromDate)
     const end   = new Date(toDate)
-    start.setFullYear(start.getFullYear() - 1)
-    end.setFullYear(end.getFullYear() - 1)
-    return { from: fmt(start), to: fmt(end), label: 'Prior year — same window' }
+    start.setUTCFullYear(start.getUTCFullYear() - 1)
+    end.setUTCFullYear(end.getUTCFullYear() - 1)
+    return { from: ymd(start), to: ymd(end), label: 'Prior year — same window' }
   }
 
   // prior_period — equal length ending the day before current.from
@@ -129,7 +135,7 @@ function priorWindow(
   const lengthMs = toDate.getTime() - fromDate.getTime()
   const priorEnd   = new Date(fromDate.getTime() - dayMs)
   const priorStart = new Date(priorEnd.getTime() - lengthMs)
-  return { from: fmt(priorStart), to: fmt(priorEnd), label: 'Prior period — same length' }
+  return { from: ymd(priorStart), to: ymd(priorEnd), label: 'Prior period — same length' }
 }
 
 export async function runCustomReport(definition: ReportDefinition): Promise<ReportResult | null> {

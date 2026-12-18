@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/input'
 import { Money } from '@/components/ui/money'
 import { EmptyState } from '@/components/ui/feedback'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { toast } from '@/components/ui/toaster'
 import type { StatementRow } from '@/lib/data/reconciliation'
 
 type Tab = 'all' | 'unmatched' | 'matched' | 'excluded' | 'manual'
@@ -43,11 +44,21 @@ export function ReconReviewTable({ rows }: Props) {
   }
 
   async function patch(id: string, status: StatementRow['status'], noteText?: string) {
-    await fetch(`/api/reconcile/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, notes: noteText ?? null }),
-    })
+    try {
+      const res = await fetch(`/api/reconcile/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, notes: noteText ?? null }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        toast.error('Couldn’t update this line', typeof data.error === 'string' ? data.error : 'Please try again in a moment.')
+        return
+      }
+    } catch {
+      toast.error('Couldn’t update this line', 'Check your connection and try again.')
+      return
+    }
     // Reload to reflect updated data
     start(() => { window.location.reload() })
   }

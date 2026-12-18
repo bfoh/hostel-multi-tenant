@@ -4,7 +4,7 @@ import { normalisePage, paginateRows } from '@/lib/data/listing'
 import { calculateInvoiceFinancials } from '@/lib/data/booking-finance'
 
 const INVOICE_QUERY = `
-  id, booking_ref, status, payment_status,
+  id, booking_ref, invoice_number, status, payment_status,
   check_in_date, check_out_date, created_at,
   rate_per_unit, rate_unit, total_amount,
   discount_amount, discount_reason,
@@ -63,6 +63,7 @@ export async function getInvoicesPage(filter?: { payment_status?: string; search
     const room = Array.isArray(invoice.room) ? invoice.room[0] : invoice.room
     const haystack = [
       invoice.booking_ref,
+      invoice.invoice_number,
       occupant?.first_name,
       occupant?.last_name,
       occupant?.other_names,

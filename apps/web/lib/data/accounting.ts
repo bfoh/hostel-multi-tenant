@@ -385,14 +385,6 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
   const vatPayable = ['2100', '2110', '2120'].reduce((s, c) => s + byCodePrefix(c), 0)
   const payeAndSsnitPayable = ['2200', '2210', '2220'].reduce((s, c) => s + byCodePrefix(c), 0)
 
-  // Current = codes 10xx/11xx/12xx (assets), 20xx/21xx/22xx/23xx (liabilities)
-  const currentAssets = tb
-    .filter((a) => a.type === 'asset' && /^1[012]/.test(a.code))
-    .reduce((s, a) => s + a.balance, 0)
-  const currentLiabilities = tb
-    .filter((a) => a.type === 'liability' && /^2[0123]/.test(a.code))
-    .reduce((s, a) => s + a.balance, 0)
-
   const totalAssets      = tb.filter((a) => a.type === 'asset')    .reduce((s, a) => s + a.balance, 0)
   const totalLiabilities = tb.filter((a) => a.type === 'liability').reduce((s, a) => s + a.balance, 0)
   const currentEarnings = tb
@@ -405,15 +397,12 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
     .filter((a) => a.type === 'equity')
     .reduce((sum, account) => sum + account.balance, 0) + currentEarnings
 
-  // Quick ratio = (current assets − inventory) / current liabilities
-  const inventoryBalance = byCodePrefix('1300')
+  const { currentAssets, currentLiabilities, currentRatio, quickRatio } = liquidityRatios(tb)
 
   const ratios = {
     netMargin: ytdPnL.totalRevenue > 0 ? ytdPnL.netProfit / ytdPnL.totalRevenue : null,
-    currentRatio: currentLiabilities > 0 ? currentAssets / currentLiabilities : null,
-    quickRatio: currentLiabilities > 0
-      ? Math.max(0, currentAssets - inventoryBalance) / currentLiabilities
-      : null,
+    currentRatio,
+    quickRatio,
     debtToEquity: totalEquity > 0 ? totalLiabilities / totalEquity : null,
   }
 
@@ -432,21 +421,17 @@ export async function getFinancialHealth(): Promise<FinancialHealth | null> {
   }
 
   const monthlyTrend: MonthlyTrendPoint[] = Array.from(monthlyMap.entries()).map(([month, v]) => {
-    const d = new Date(month + '-01T00:00:00Z')
     return {
       month,
-      label:    d.toLocaleDateString('en-GH', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
+      label:    monthLabel(month),
       revenue:  v.revenue,
       expenses: v.expenses,
       netProfit: v.revenue - v.expenses,
     }
   })
 
-  // Cash runway: average monthly burn over the last 3 months (only months with burn)
-  const recentBurns = monthlyTrend.slice(-3).map((p) => p.expenses).filter((e) => e > 0)
-  const avgBurn = recentBurns.length > 0
-    ? recentBurns.reduce((s, n) => s + n, 0) / recentBurns.length
-    : 0
+  // Cash runway: average monthly spending over the last 3 completed months
+  const avgBurn = averageMonthlyBurn(monthlyTrend)
   const cashRunwayMonths = avgBurn > 0 ? cashPosition / avgBurn : null
 
   const topRevenueMtd = [...mtdPnL.revenue].sort((a, b) => b.amount - a.amount).slice(0, 5)
@@ -524,4 +509,58 @@ export async function getAccountingKpis() {
 export function monthKeyUtc(now: Date, offset: number): string {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1))
   return d.toISOString().slice(0, 7)
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** 'YYYY-MM' → 'Sep 26'. Fixed names: ICU's en-GB/en-GH give 'Sept'. */
+export function monthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-')
+  return `${SHORT_MONTHS[Number(m) - 1]} ${y.slice(2)}`
+}
+
+/**
+ * Average monthly spending for the cash runway. The last point is the
+ * current, unfinished month, so it is left out: a few days of spending
+ * would drag the average down and make the runway look longer. Uses the
+ * last 3 completed months that had any spending.
+ */
+export function averageMonthlyBurn(trend: { expenses: number }[]): number {
+  const burns = trend.slice(0, -1).slice(-3).map((p) => p.expenses).filter((e) => e > 0)
+  return burns.length > 0 ? burns.reduce((s, n) => s + n, 0) / burns.length : 0
+}
+
+/**
+ * Current ratio and quick ratio from trial-balance lines.
+ * Current assets are codes below 1500 (cash, receivables, prepaid,
+ * inventory 1300, input VAT 1400); 15xx is fixed assets.
+ * Current liabilities are 20xx–23xx.
+ * Quick ratio = (current assets − inventory 1300) / current liabilities.
+ */
+export function liquidityRatios(tb: { code: string; type: AccountType; balance: number }[]) {
+  const currentAssets = tb
+    .filter((a) => a.type === 'asset' && /^1[0-4]/.test(a.code))
+    .reduce((s, a) => s + a.balance, 0)
+  const currentLiabilities = tb
+    .filter((a) => a.type === 'liability' && /^2[0-3]/.test(a.code))
+    .reduce((s, a) => s + a.balance, 0)
+  const inventory = tb
+    .filter((a) => a.type === 'asset' && a.code.startsWith('13'))
+    .reduce((s, a) => s + a.balance, 0)
+  return {
+    currentAssets,
+    currentLiabilities,
+    currentRatio: currentLiabilities > 0 ? currentAssets / currentLiabilities : null,
+    quickRatio: currentLiabilities > 0 ? Math.max(0, currentAssets - inventory) / currentLiabilities : null,
+  }
+}
+
+/**
+ * A trial balance shows each account's net balance once, in the debit
+ * column when debits exceed credits and in the credit column otherwise
+ * (never gross turnover in both). Column totals still agree.
+ */
+export function netTrialBalanceColumns(line: { total_debit: number; total_credit: number }): { debit: number; credit: number } {
+  const net = line.total_debit - line.total_credit
+  return net >= 0 ? { debit: net, credit: 0 } : { debit: 0, credit: -net }
 }

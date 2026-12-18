@@ -1,7 +1,7 @@
 import {
   Document, Page, Text, View, StyleSheet, Image,
 } from '@react-pdf/renderer'
-import { splitGhanaTax } from '@/lib/tax/ghana'
+import { invoiceTaxNote, splitGhanaTax } from '@/lib/tax/ghana'
 
 /* ── Styles ─────────────────────────────────────────────────────────── */
 
@@ -200,6 +200,7 @@ export function InvoicePDF({
   const paidPayments    = payments.filter((p) => p.paid_at)
   const invoiceNumber   = inv.invoice_number ?? inv.booking_ref
   const hasTax          = inv.tax_amount > 0
+  const taxNote         = invoiceTaxNote(inv.tax_amount, !!isVatRegistered)
 
   // Resolve itemised tax — prefer stored fields, fall back to split
   const vatAmt     = inv.vat_amount     > 0 ? inv.vat_amount     : splitGhanaTax(inv.tax_amount).vat
@@ -390,16 +391,21 @@ export function InvoicePDF({
 
         {/* ── GRA compliance notice ── */}
         <View style={s.graBox}>
-          {isVatRegistered ? (
+          {taxNote === 'vat' ? (
             <Text style={s.graText}>
               VAT, NHIL and GETFund are charged at 15%, 2.5% and 2.5% respectively on the taxable supply
               value, as required by the Value Added Tax Act 2013 (Act 870), the NHIL Act 2003 and the
               Ghana Education Trust Fund Act 2000. VAT Reg. No. {vatRegNumber ?? '—'} · TIN: {tin ?? '—'}.
             </Text>
-          ) : (
+          ) : taxNote === 'levies' ? (
             <Text style={s.graText}>
               NHIL (2.5%) and GETFund (2.5%) levies are included where applicable in accordance with
               Ghana Revenue Authority guidelines. {tin ? `TIN: ${tin}.` : ''}
+              This is a computer-generated document and does not require a signature.
+            </Text>
+          ) : (
+            <Text style={s.graText}>
+              No VAT or levies are charged on this invoice. {tin ? `TIN: ${tin}.` : ''}
               This is a computer-generated document and does not require a signature.
             </Text>
           )}
