@@ -36,11 +36,10 @@ export default async function RevenueManagementPage({
   const previous = data.length >= 3 ? data[data.length - 3] : undefined
   const currentKey = data[data.length - 1]?.month
   const monthName = (m: { month: string }) => formatDate(`${m.month}-01`, 'month')
-  // Too few booked nights make "earned ÷ booked nights" meaningless (semester payments over a
-  // handful of nights gave GH₵8,000+ a night), so below 10% occupancy the rate shows "—".
-  const rateReliable = (m: { bookedNights: number; roomNights: number }) => m.roomNights > 0 && m.bookedNights >= m.roomNights * 0.1
+  // The rate comes from what bookings charge a night, so any booked night gives a fair one.
+  const rateReliable = (m: { bookedNights: number }) => m.bookedNights > 0
   const anyUnreliable = data.some((m) => m.revenue > 0 && !rateReliable(m))
-  const RATE_NOTE = '— Too few nights booked that month for a fair rate.'
+  const RATE_NOTE = '— No nights booked that month.'
 
   function delta(curr: number, prev: number) {
     if (!prev) return null
@@ -50,23 +49,21 @@ export default async function RevenueManagementPage({
   const revparDelta    = previous ? delta(latest.revpar,       previous.revpar)       : null
   const adrDelta       = previous ? delta(latest.adr,          previous.adr)          : null
   const occupancyDelta = previous ? delta(latest.occupancyPct, previous.occupancyPct) : null
-  // Booked nights are counted per booking against a room count, so shared rooms or
-  // overlapping bookings can push this past 100%. Never show that without saying why.
-  const overbooked = data.some((m) => m.occupancyPct > 100)
-  const OVER_NOTE = 'These figures count beds sold against rooms, so shared rooms can take them past 100%.'
+  // Each room counts once a night however many guests share it, so this never passes 100%.
+  const OVER_NOTE = 'Occupancy counts each room once a night, however many guests share it.'
   const yieldDelta     = previous ? delta(latest.yieldPct,     previous.yieldPct)     : null
   const vs = previous ? `${monthName(latest)} vs ${monthName(previous)}` : undefined
 
   // Advice for the headline month; the section only renders when there is some.
   const tips: React.ReactNode[] = [
     (latest.occupancyPct < 70) && (
-      <Alert key="t0" tone="warning" title="Few beds sold: consider promotional pricing">
-        Beds sold in {monthName(latest)} were {latest.occupancyPct}% of rooms. A short-term discount or early-bird rate could fill empty rooms and raise earnings per room.
+      <Alert key="t0" tone="warning" title="Few rooms in use: consider promotional pricing">
+        Occupancy in {monthName(latest)} was {latest.occupancyPct}%. A short-term discount or early-bird rate could fill empty rooms and raise earnings per room.
       </Alert>
     ),
     (latest.occupancyPct >= 90 && latest.occupancyPct <= 100) && (
       <Alert key="t1" tone="info" title="Busy month: room to raise rates">
-        Beds sold in {monthName(latest)} were {latest.occupancyPct}% of rooms. A modest rate increase on your most popular room categories could raise your rate per bed night without losing many bookings.
+        Occupancy in {monthName(latest)} was {latest.occupancyPct}%. A modest rate increase on your most popular room categories could raise your rate per room night without losing many bookings.
       </Alert>
     ),
     (latest.yieldPct < 30) && (
@@ -76,7 +73,7 @@ export default async function RevenueManagementPage({
     ),
     (latest.adr > 0 && latest.revpar > 0 && latest.occupancyPct >= 70 && latest.occupancyPct <= 100 && latest.yieldPct >= 50) && (
       <Alert key="t3" tone="success" title="Performance looks healthy">
-        {formatMoney(latest.revpar)} per room with beds sold at {latest.occupancyPct}% of rooms and {latest.yieldPct}% of earning potential is solid. Track it week by week to spot seasonal patterns.
+        {formatMoney(latest.revpar)} per room at {latest.occupancyPct}% occupancy and {latest.yieldPct}% of earning potential is solid. Track it week by week to spot seasonal patterns.
       </Alert>
     ),
     (data.every((m) => m.revenue === 0)) && (
@@ -110,18 +107,18 @@ export default async function RevenueManagementPage({
           hint={vs ?? 'Per room, per night'}
         />
         <Stat
-          label="Rate per bed night"
-          info={`Also called ADR. Earned ÷ bed nights booked, ${monthName(latest)}. It counts beds, not rooms.`}
+          label="Rate per room night"
+          info={`Also called ADR. What the bookings charge for the room nights booked in ${monthName(latest)} ÷ those nights. It comes from booking prices, not from payments.`}
           value={rateReliable(latest) ? <Money value={latest.adr} /> : EMPTY}
           delta={adrDelta !== null && rateReliable(latest) && (!previous || rateReliable(previous)) ? <PercentDelta value={adrDelta} /> : undefined}
           hint={rateReliable(latest) ? (vs ?? 'Per booked night') : 'Too few nights booked'}
         />
         <Stat
-          label="Beds sold vs rooms"
-          info={`Bed nights booked ÷ room nights available across ${monthName(latest)}. It counts beds, not rooms, so it is not the same as Occupancy tonight on Reports. ${OVER_NOTE}`}
+          label="Occupancy"
+          info={`Room nights in use ÷ room nights available across ${monthName(latest)}. ${OVER_NOTE}`}
           value={`${latest.occupancyPct}%`}
           delta={occupancyDelta !== null ? <PercentDelta value={occupancyDelta} /> : undefined}
-          hint={latest.occupancyPct > 100 ? 'Counts beds, so can top 100%' : (vs ?? 'Across the month')}
+          hint={vs ?? 'Across the month'}
         />
         <Stat
           label="Earning potential"
@@ -153,8 +150,8 @@ export default async function RevenueManagementPage({
                 <TH>Month</TH>
                 <TH align="right">Earned</TH>
                 <TH align="right">Per room</TH>
-                <TH align="right">Per bed night</TH>
-                <TH align="right">Beds vs rooms{overbooked && <span aria-hidden="true">*</span>}</TH>
+                <TH align="right">Per room night</TH>
+                <TH align="right">Occupancy</TH>
                 <TH align="right">Earning potential</TH>
               </TR>
             </THead>
@@ -164,8 +161,8 @@ export default async function RevenueManagementPage({
                   <TD className="font-medium">{monthName(m)}{m.month === currentKey ? ' (so far)' : ''}</TD>
                   <TD align="right" label="Earned"><Money value={m.revenue} /></TD>
                   <TD align="right" muted label="Per room"><Money value={m.revpar} /></TD>
-                  <TD align="right" muted label="Per bed night">{rateReliable(m) ? <Money value={m.adr} /> : EMPTY}</TD>
-                  <TD align="right" label="Beds vs rooms">
+                  <TD align="right" muted label="Per room night">{rateReliable(m) ? <Money value={m.adr} /> : EMPTY}</TD>
+                  <TD align="right" label="Occupancy">
                     <span className="inline-flex items-center justify-end gap-2">
                       <InlineBar pct={Math.min(100, m.occupancyPct)} className="w-16" />
                       <span className="w-10 text-text-secondary">{m.occupancyPct}%</span>
@@ -183,15 +180,15 @@ export default async function RevenueManagementPage({
               <ListRow
                 key={m.month}
                 title={`${monthName(m)}${m.month === currentKey ? ' (so far)' : ''}`}
-                subtitle={<>{m.occupancyPct}% beds vs rooms{m.occupancyPct > 100 ? '*' : ''} · {rateReliable(m) ? `${formatMoney(m.adr)} a bed night` : `${EMPTY} a bed night`}</>}
+                subtitle={<>{m.occupancyPct}% occupancy · {rateReliable(m) ? `${formatMoney(m.adr)} a room night` : `${EMPTY} a room night`}</>}
                 trailing={<Money value={m.revenue} />}
               />
             ))}
           </ListGroup>
         </div>
-        {/* Beds vs rooms always needs its note, as the figure counts beds. */}
+        {/* How occupancy is counted. */}
         <div className="flex flex-col gap-1 border-t border-border-muted px-4 py-3 text-xs text-text-tertiary sm:px-5">
-          <p>{overbooked && <span aria-hidden="true">* </span>}{OVER_NOTE}</p>
+          <p>{OVER_NOTE}</p>
           {anyUnreliable && <p>{RATE_NOTE}</p>}
         </div>
       </ReportCard>
@@ -210,8 +207,8 @@ export default async function RevenueManagementPage({
         </summary>
         <dl className="mt-3 grid gap-1.5">
           <div><dt className="inline font-medium text-text-primary">Earnings per room (RevPAR)</dt> <dd className="inline">= earned ÷ (total rooms × days in month)</dd></div>
-          <div><dt className="inline font-medium text-text-primary">Rate per bed night (ADR)</dt> <dd className="inline">= earned ÷ bed nights booked (shown as — when under 10% of room nights were booked)</dd></div>
-          <div><dt className="inline font-medium text-text-primary">Beds sold vs rooms</dt> <dd className="inline">= bed nights booked ÷ room nights available (counts beds, so shared rooms can exceed 100%)</dd></div>
+          <div><dt className="inline font-medium text-text-primary">Rate per room night (ADR)</dt> <dd className="inline">= what bookings charge for the nights booked ÷ room nights booked (from booking prices, not payments)</dd></div>
+          <div><dt className="inline font-medium text-text-primary">Occupancy</dt> <dd className="inline">= room nights in use ÷ room nights available (each room counts once a night)</dd></div>
           <div><dt className="inline font-medium text-text-primary">Earning potential (yield)</dt> <dd className="inline">= earnings per room ÷ top nightly rate: how close you are to the most you could earn</dd></div>
           <p className="mt-1 text-text-tertiary">Weekly, monthly and semester rates are converted to a per-night equivalent.</p>
         </dl>

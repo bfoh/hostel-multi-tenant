@@ -78,3 +78,46 @@ export function cappedPct(part: number, whole: number): number {
   if (whole <= 0) return 0
   return Math.min(100, Math.round((part / whole) * 100))
 }
+
+/** Rough nights in one rate unit, to turn a weekly/monthly/semester price into a nightly one. */
+export const NIGHTS_PER_RATE_UNIT: Record<string, number> = { night: 1, week: 7, month: 30, semester: 120 }
+
+export interface PricedStay extends StaySpan {
+  final_amount: number | null
+  rate_per_unit: number | null
+  rate_unit: string | null
+}
+
+/**
+ * What a booking charges per night, from its price, never from what has
+ * been paid: the booking's total over its nights, or for a stay with no
+ * check-out date its rate converted to a night.
+ */
+export function bookingNightlyPrice(s: PricedStay): number {
+  if (s.check_out_date) {
+    const nights = dayNumber(s.check_out_date) - dayNumber(s.check_in_date)
+    if (nights > 0 && (s.final_amount ?? 0) > 0) return Number(s.final_amount) / nights
+  }
+  const perUnit = NIGHTS_PER_RATE_UNIT[s.rate_unit ?? 'night'] ?? 30
+  return Number(s.rate_per_unit ?? 0) / perUnit
+}
+
+/**
+ * The price of the booked nights from `fromDate` up to, not including,
+ * `toDate`: each stay's nightly price times its nights in the window.
+ * Divided by booked room-nights this is the average rate per room night
+ * (ADR). It used to be money received that month over nights, so a semester
+ * paid up front showed thousands of cedis a night.
+ */
+export function bookedNightsValue(stays: PricedStay[], fromDate: string, toDate: string): number {
+  const start = dayNumber(fromDate)
+  const end = dayNumber(toDate)
+  let total = 0
+  for (const s of stays) {
+    if (!s.room_id) continue
+    const first = Math.max(dayNumber(s.check_in_date), start)
+    const last = s.check_out_date ? Math.min(dayNumber(s.check_out_date), end) : end
+    if (last > first) total += bookingNightlyPrice(s) * (last - first)
+  }
+  return Math.round(total)
+}

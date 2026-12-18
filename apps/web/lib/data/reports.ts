@@ -4,7 +4,7 @@ import {
   getBookingFinancialSummary,
   getBookingRevenueBreakdown,
 } from '@/lib/data/booking-finance'
-import { bookedRoomNights, cappedPct } from '@/lib/data/period-math'
+import { bookedNightsValue, bookedRoomNights, cappedPct, NIGHTS_PER_RATE_UNIT } from '@/lib/data/period-math'
 
 /* ── helpers ──────────────────────────────────────────────────────── */
 
@@ -223,7 +223,7 @@ export interface RevenueMetricsMonth {
   bookedNights: number   // nights actually booked (demand)
   occupancyPct: number   // 0–100
   revpar:       number   // pesewas per available room-night
-  adr:          number   // pesewas per booked room-night
+  adr:          number   // pesewas per booked room-night, from booking prices
   yieldPct:     number   // RevPAR / max possible RevPAR × 100
 }
 
@@ -246,10 +246,9 @@ export async function getRevenueMetrics(tenantId: string, months = 6): Promise<R
     .eq('is_active', true)
 
   // Normalise everything to a per-night rate (rough: semester=120d, month=30d, week=7d)
-  const NIGHT_DIVISOR: Record<string, number> = { night: 1, week: 7, month: 30, semester: 120 }
   const maxNightlyRate = Math.max(
     1,
-    ...(catRates ?? []).map((c) => Math.round(c.base_rate / (NIGHT_DIVISOR[c.rate_unit] ?? 30))),
+    ...(catRates ?? []).map((c) => Math.round(c.base_rate / (NIGHTS_PER_RATE_UNIT[c.rate_unit] ?? 30))),
   )
 
   const results: RevenueMetricsMonth[] = []
@@ -285,7 +284,7 @@ export async function getRevenueMetrics(tenantId: string, months = 6): Promise<R
 
     const { data: stays } = await supabase
       .from('bookings')
-      .select('room_id, check_in_date, check_out_date')
+      .select('room_id, check_in_date, check_out_date, final_amount, rate_per_unit, rate_unit')
       .eq('tenant_id', tenantId)
       .in('status', ['checked_in', 'checked_out'])
       .lt('check_in_date', nightsTo)
@@ -296,7 +295,10 @@ export async function getRevenueMetrics(tenantId: string, months = 6): Promise<R
     const roomNights    = supply * nightsCounted
     const occupancyPct  = cappedPct(bookedNights, roomNights)
     const revpar        = roomNights > 0 ? Math.round(revenue / roomNights) : 0
-    const adr           = bookedNights > 0 ? Math.round(revenue / bookedNights) : 0
+    // Rate per room night comes from what the bookings charge for those
+    // nights, not from money received in the month.
+    const nightsValue   = bookedNightsValue(stays ?? [], monthStartDt.slice(0, 10), nightsTo)
+    const adr           = bookedNights > 0 ? Math.round(nightsValue / bookedNights) : 0
     const maxRevpar     = maxNightlyRate  // ceiling = max nightly rate at 100% occ
     const yieldPct      = maxRevpar > 0 ? Math.min(100, Math.round((revpar / maxRevpar) * 100)) : 0
 
