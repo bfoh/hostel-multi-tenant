@@ -62,7 +62,7 @@ export default async function ThreadPage({ params }: PageProps) {
 
   // The inbox shown beside the thread on wide screens (same data as /messages)
   const inbox = await listInbox({ tenantId, userId: user.id })
-  const inboxPeerIds = inbox.map(i => i.peer_user_id).filter((x): x is string => !!x)
+  const inboxPeerIds = inbox.map(i => [i.peer_user_id, i.last_message_sender_id]).flat().filter((x): x is string => !!x)
 
   const resolved = await resolvePeerDisplayNames(
     tenantId,

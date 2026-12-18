@@ -23,7 +23,7 @@ export default async function StaffMobileMessagesPage() {
 
   const items = await listInbox({ tenantId, userId: user.id })
 
-  const peerIds   = items.map((i) => i.peer_user_id).filter((x): x is string => !!x)
+  const peerIds   = items.map((i) => [i.peer_user_id, i.last_message_sender_id]).flat().filter((x): x is string => !!x)
   const peerNames = await resolvePeerDisplayNames(tenantId, peerIds)
 
   return (

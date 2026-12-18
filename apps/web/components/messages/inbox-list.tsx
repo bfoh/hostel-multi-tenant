@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { InboxItem } from '@/lib/messages/server'
 import type { PeerMap } from '@/lib/messages/peers'
+import { senderPrefix } from '@/lib/messages/sender-prefix'
 
 interface Props {
   currentUserId: string
@@ -212,7 +213,9 @@ export function InboxList({ currentUserId, initial, peerNames, activeId, basePat
                       </span>
                       <span className="flex items-center justify-between gap-2">
                         <span className={cn('truncate text-[13px]', unread ? 'text-text-primary' : 'text-text-tertiary')}>
-                          {i.last_message_preview ?? <span className="italic">No messages yet</span>}
+                          {i.last_message_preview
+                            ? <>{senderPrefix(i, currentUserId, peerNames)}{i.last_message_preview}</>
+                            : <span className="italic">No messages yet</span>}
                         </span>
                         <span className="flex shrink-0 items-center gap-1.5 text-text-tertiary">
                           {i.pinned_at && <Pin className="size-3.5" aria-label="Pinned" />}

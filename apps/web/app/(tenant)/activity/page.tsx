@@ -60,6 +60,7 @@ const ACTION_CONFIG: Record<string, { label: string; icon: React.ElementType }> 
   'booking.status':        { label: 'Booking status changed', icon: RefreshCw },
   'booking.cancelled':     { label: 'Booking cancelled',     icon: BedDouble },
   'payment.recorded':      { label: 'Payment recorded',      icon: CreditCard },
+  'payment.submitted':     { label: 'Payment submitted',     icon: CreditCard },
   'payment.status':        { label: 'Payment status changed', icon: CreditCard },
   'occupant.created':      { label: 'Occupant added',        icon: User },
   'occupant.updated':      { label: 'Occupant updated',      icon: User },

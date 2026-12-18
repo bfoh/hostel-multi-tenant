@@ -340,6 +340,8 @@ export interface InboxItem {
   title:                string | null
   last_message_at:      string | null
   last_message_preview: string | null
+  /** Who wrote the newest message (null for system messages or older rows). */
+  last_message_sender_id: string | null
   last_read_at:         string | null
   muted_until:          string | null
   pinned_at:            string | null
@@ -360,7 +362,7 @@ export async function listInbox(opts: {
     .from('conversation_participants')
     .select(`
       conversation_id, last_read_at, muted_until, archived_at, pinned_at,
-      conversation:conversations(id, type, title, last_message_at, last_message_preview)
+      conversation:conversations(id, type, title, last_message_at, last_message_preview, last_message_sender_id)
     `)
     .eq('user_id', opts.userId)
     .eq('tenant_id', opts.tenantId)
@@ -408,6 +410,7 @@ export async function listInbox(opts: {
       title:                conv.title,
       last_message_at:      conv.last_message_at,
       last_message_preview: conv.last_message_preview,
+      last_message_sender_id: conv.last_message_sender_id ?? null,
       last_read_at:         p.last_read_at,
       muted_until:          p.muted_until,
       pinned_at:            p.pinned_at,

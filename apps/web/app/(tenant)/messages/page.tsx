@@ -24,7 +24,7 @@ export default async function MessagesInboxPage() {
   const items = await listInbox({ tenantId, userId: user.id })
 
   // Resolve display names for peer user ids on direct DMs
-  const peerIds = items.map(i => i.peer_user_id).filter((x): x is string => !!x)
+  const peerIds = items.map(i => [i.peer_user_id, i.last_message_sender_id]).flat().filter((x): x is string => !!x)
   const peerNames = withPeerFallbacks(await resolvePeerDisplayNames(tenantId, peerIds))
 
   return (
