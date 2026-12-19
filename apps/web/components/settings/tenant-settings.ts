@@ -15,7 +15,7 @@ export async function getSettingsTenant() {
     .select(`
       id, name, slug, custom_domain,
       tagline, contact_phone, contact_email,
-      address_line1, address_city, address_region, website_url,
+      address_line1, address_city, address_region, latitude, longitude, website_url,
       primary_color, accent_color, logo_url,
       currency, timezone,
       sms_enabled, email_enabled, momo_enabled,

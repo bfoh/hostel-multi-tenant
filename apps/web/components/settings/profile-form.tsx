@@ -11,7 +11,10 @@ import { Field } from '@/components/ui/field'
 import { Input, NativeSelect } from '@/components/ui/input'
 import { FormSection, FormGrid } from '@/components/ui/form-layout'
 import { toast } from '@/components/ui/toaster'
+import { LocateFixed, ExternalLink } from 'lucide-react'
 import { SettingsCard } from './settings-card'
+import { SITE_DOMAIN } from '@/lib/brand'
+import { formatLatLng, inGhana, isShortMapsLink, mapsPinUrl, parseMapLocation, storedPin } from '@/lib/map-location'
 
 const schema = z.object({
   name:           z.string().min(2, 'Name is required'),
@@ -23,6 +26,7 @@ const schema = z.object({
   address_region: z.string().max(100).optional(),
   website_url:    z.string().url('Invalid URL').optional().or(z.literal('')),
   custom_domain:  z.string().max(253).optional().or(z.literal('')),
+  map_location:   z.string().max(2000).optional(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -39,6 +43,8 @@ interface Props {
     address_city: string | null
     address_region: string | null
     website_url: string | null
+    latitude?: number | null
+    longitude?: number | null
   }
   isHotel?: boolean
 }
@@ -56,7 +62,8 @@ export function ProfileForm({ tenant, isHotel }: Props) {
   const nounCapitalized = isHotel ? 'Hotel' : 'Hostel'
   const domainExample = isHotel ? 'yourhotel.com' : 'yourhostel.com'
 
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<FormValues>({
+  const [locating, setLocating] = useState(false)
+  const { register, handleSubmit, reset, watch, setValue, setError, formState: { errors, isSubmitting, isDirty } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       name:           tenant.name,
@@ -68,6 +75,7 @@ export function ProfileForm({ tenant, isHotel }: Props) {
       address_region: tenant.address_region ?? '',
       website_url:    tenant.website_url ?? '',
       custom_domain:  tenant.custom_domain ?? '',
+      map_location:   savedPinText(tenant),
     },
   })
 
@@ -83,6 +91,7 @@ export function ProfileForm({ tenant, isHotel }: Props) {
       address_region: tenant.address_region ?? '',
       website_url:    tenant.website_url ?? '',
       custom_domain:  tenant.custom_domain ?? '',
+      map_location:   savedPinText(tenant),
     })
   }, [tenant, reset])
 
@@ -95,11 +104,45 @@ export function ProfileForm({ tenant, isHotel }: Props) {
     })
     if (!res.ok) {
       const d = await res.json().catch(() => ({}))
-      setServerError(d.error ?? 'Failed to save.')
+      if (d.field === 'map_location' && typeof d.error === 'string') {
+        setError('map_location', { message: d.error }, { shouldFocus: true })
+        return
+      }
+      setServerError(typeof d.error === 'string' ? d.error : 'Some details weren’t accepted. Check the fields and try again.')
       return
     }
     toast.success('Profile saved')
     router.refresh()
+  }
+
+  // What the pin field currently says, read the same way the server will.
+  const pinText = watch('map_location') ?? ''
+  const pin = parseMapLocation(pinText)
+  const pinHelp = pin
+    ? inGhana(pin)
+      ? <>Pin at {formatLatLng(pin)}. <a href={mapsPinUrl(pin)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-text underline-offset-4 hover:underline">Check it on Google Maps <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a></>
+      : 'That point isn’t in Ghana. Check that the two numbers aren’t swapped.'
+    : isShortMapsLink(pinText)
+      ? 'We’ll read the location from this link when you save.'
+      : 'In Google Maps, press and hold on your building, then copy the numbers it shows (or use Share → Copy link) and paste them here. Guests get exact directions.'
+
+  function fillCurrentLocation() {
+    if (!navigator.geolocation) {
+      toast.error('This browser can’t share its location. Paste a Google Maps link instead.')
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false)
+        setValue('map_location', formatLatLng({ lat: pos.coords.latitude, lng: pos.coords.longitude }), { shouldDirty: true, shouldValidate: true })
+      },
+      () => {
+        setLocating(false)
+        toast.error('We couldn’t get your location. Allow location access, or paste a Google Maps link instead.')
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    )
   }
 
   return (
@@ -123,7 +166,7 @@ export function ProfileForm({ tenant, isHotel }: Props) {
 
         <FormSection layout="split" title="Web address" description="Where guests find your booking page.">
           <Field label="Beddilo address" help="Created for you. It always works and can’t be changed.">
-            <Input readOnly value={`${tenant.slug}.ghh.com`} className="font-mono text-[13px]" aria-readonly="true" />
+            <Input readOnly value={`${tenant.slug}.${SITE_DOMAIN}`} className="font-mono text-[13px]" aria-readonly="true" />
           </Field>
           <Field
             label="Custom domain"
@@ -162,8 +205,26 @@ export function ProfileForm({ tenant, isHotel }: Props) {
               </NativeSelect>
             </Field>
           </FormGrid>
+          <Field
+            label="Map pin"
+            optional
+            help={pinHelp}
+            error={errors.map_location?.message}
+            labelAction={
+              <Button type="button" variant="link" size="xs" onClick={fillCurrentLocation} loading={locating} leadingIcon={<LocateFixed />}>
+                I’m at the property now
+              </Button>
+            }
+          >
+            <Input type="text" inputMode="url" autoComplete="off" {...register('map_location')} placeholder="5.6037, -0.1870 or a Google Maps link" />
+          </Field>
         </FormSection>
       </SettingsCard>
     </form>
   )
+}
+
+function savedPinText(tenant: Props['tenant']): string {
+  const pin = storedPin(tenant.latitude, tenant.longitude)
+  return pin ? formatLatLng(pin) : ''
 }

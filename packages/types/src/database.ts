@@ -146,6 +146,8 @@ export type Database = {
           address_line1: string | null
           address_city: string | null
           address_region: string | null
+          latitude: number | null
+          longitude: number | null
           website_url: string | null
           tagline: string | null
           tin: string | null
@@ -209,6 +211,8 @@ export type Database = {
           address_line1?: string | null
           address_city?: string | null
           address_region?: string | null
+          latitude?: number | null
+          longitude?: number | null
           website_url?: string | null
           tagline?: string | null
           tin?: string | null
@@ -269,6 +273,8 @@ export type Database = {
           address_line1?: string | null
           address_city?: string | null
           address_region?: string | null
+          latitude?: number | null
+          longitude?: number | null
           website_url?: string | null
           tagline?: string | null
           tin?: string | null

@@ -4,10 +4,11 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { TrackView } from '@/components/analytics/track-view'
-import { MapPin, Phone, Mail, Star, ExternalLink, Users, BedDouble, Building2, Home, BadgeCheck, Receipt, CreditCard, Wallet } from 'lucide-react'
+import { MapPin, Phone, Mail, Star, ExternalLink, Users, BedDouble, Building2, Home, BadgeCheck, Receipt, CreditCard, Wallet, Navigation } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { amenityIcon, amenityLabel } from '@/lib/amenity-icons'
 import { stayTypeLabel, stayVertical, capacityLabel, roomTypeAvailability, displayName, displayPlace, listingLocation } from '@/lib/listing-display'
+import { inGhana, mapsDirectionsUrl, mapsPinUrl, storedPin } from '@/lib/map-location'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { ShareButton } from '@/components/public/share-button'
@@ -35,7 +36,7 @@ const getListing = cache(async (slug: string) => {
 
   const { data: tenant } = await supabase
     .from('tenants')
-    .select('id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, website_content, listed_publicly, status, business_type, accommodation_type, online_booking_enabled')
+    .select('id, slug, name, tagline, logo_url, hero_image_url, primary_color, contact_phone, contact_email, address_line1, address_city, address_region, latitude, longitude, website_content, listed_publicly, status, business_type, accommodation_type, online_booking_enabled')
     .eq('slug', slug)
     .maybeSingle()
 
@@ -174,6 +175,12 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
   const city = displayPlace(tenant.address_city)
   const location = listingLocation(tenant.address_city, tenant.address_region)
   const fullAddress = [tenant.address_line1?.trim(), location].filter(Boolean).join(', ')
+  // The owner's map pin (Settings → Profile), when it's set and in Ghana.
+  const savedPin = storedPin(tenant.latitude, tenant.longitude)
+  const pin = savedPin && inGhana(savedPin) ? savedPin : null
+  const mapUrl = pin
+    ? mapsPinUrl(pin)
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${tenant.name}, ${fullAddress}`)}`
 
   // Gallery: the owner's property photo leads when set, followed by the CMS
   // gallery (or every room photo across categories as a fallback) — all
@@ -216,6 +223,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
       ...(tenant.address_region ? { addressRegion: displayPlace(tenant.address_region) } : {}),
       addressCountry: 'GH',
     },
+    ...(pin ? { geo: { '@type': 'GeoCoordinates', latitude: pin.lat, longitude: pin.lng }, hasMap: mapUrl } : {}),
     ...(gallery.length > 0 ? { image: gallery.slice(0, 3) } : {}),
     ...(ghanaPhone(tenant.contact_phone) ? { telephone: ghanaPhone(tenant.contact_phone) } : {}),
     ...(price ? { priceRange: price } : {}),
@@ -498,8 +506,19 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                         <span className="min-w-0 [overflow-wrap:anywhere]">{fullAddress}</span>
                       </p>
                       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+                        {pin && (
+                          <a
+                            href={mapsDirectionsUrl(pin)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="bd-btn-secondary bd-focus"
+                          >
+                            <Navigation className="h-4 w-4" aria-hidden="true" /> Get directions
+                            <span className="sr-only">(opens Google Maps in a new tab)</span>
+                          </a>
+                        )}
                         <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${tenant.name}, ${fullAddress}`)}`}
+                          href={mapUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="bd-btn-secondary bd-focus"

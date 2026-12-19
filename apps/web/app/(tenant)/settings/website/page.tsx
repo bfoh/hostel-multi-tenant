@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/feedback'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { WebsiteCmsForm } from '@/components/settings/website-cms-form'
 import { getServerBusinessType } from '@/lib/auth/tenant'
+import { SITE_DOMAIN } from '@/lib/brand'
 
 export const metadata: Metadata = { title: 'Website content' }
 
@@ -34,7 +35,7 @@ export default async function WebsiteCmsPage() {
     faqs?:            { q: string; a: string }[]
   }
 
-  const publicUrl = `${tenantSlug}.ghh.com/book`
+  const publicUrl = `${tenantSlug}.${SITE_DOMAIN}/book`
 
   return (
     <>
