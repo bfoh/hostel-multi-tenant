@@ -39,4 +39,5 @@ export const SOCIAL_PROFILES: readonly string[] = [
   'https://www.instagram.com/beddilo/',
   'https://x.com/beddilo',
   'https://www.youtube.com/@beddilo',
+  'https://www.tiktok.com/@beddilo',
 ]
