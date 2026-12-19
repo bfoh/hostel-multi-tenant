@@ -14,6 +14,7 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: stri
       { label: 'Hostels in Greater Accra', href: '/hostels/greater-accra-region' },
       { label: 'Hostels in Ashanti', href: '/hostels/ashanti-region' },
       { label: 'Hostels in Central Region', href: '/hostels/central-region' },
+      { label: 'Student hostel prices', href: '/guides' },
     ],
   },
   {
