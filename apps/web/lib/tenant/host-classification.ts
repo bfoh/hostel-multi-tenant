@@ -197,7 +197,7 @@ export function legacyRedirectUrl(
 // dashboard, a signed-in owner's redirect to their property) is untouched.
 
 /** Public marketplace pages, the only paths moved to the apex. */
-const MARKETPLACE_PATHS = ['/browse', '/hostels', '/hotels', '/apartments', '/stays', '/listing', '/for-owners', '/list-your-property', '/compare', '/guides', '/privacy', '/terms', '/developers']
+const MARKETPLACE_PATHS = ['/browse', '/hostels', '/hotels', '/apartments', '/stays', '/listing', '/for-owners', '/list-your-property', '/compare', '/guides', '/launch', '/privacy', '/terms', '/developers']
 
 /** A vertical root's home page is that kind of stay's landing page. */
 const VERTICAL_HOME: Record<BusinessType, string> = { hostel: '/hostels', hotel: '/hotels' }

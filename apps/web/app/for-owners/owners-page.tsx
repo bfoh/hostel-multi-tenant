@@ -1,3 +1,4 @@
+import { FOUNDING_SEATS, PRICE_LOCK_MONTHS, STANDARD_TRIAL_DAYS, type TrialOffer } from '@/lib/founding-offer'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -37,7 +38,7 @@ const OWNER_COPY = {
     path: '/for-owners',
     title: 'Hostel Management Software in Ghana — Beddilo',
     description:
-      'Run your hostel on Beddilo: bookings, MoMo and card payments, GRA-ready accounting, payroll and an occupant portal. Free 30-day trial, no card needed.',
+      'Run your hostel on Beddilo: bookings, MoMo and card payments, GRA-ready accounting, payroll and an occupant portal. Free trial, no card needed.',
     shareTitle: 'Beddilo for hostel owners',
     shareDescription:
       'Bookings, MoMo payments, GRA-ready accounting, payroll and an occupant portal: one system for Ghana’s hostels.',
@@ -55,7 +56,7 @@ const OWNER_COPY = {
     path: '/for-owners/hotels',
     title: 'Hotel & Guest House Management Software Ghana',
     description:
-      'Run your hotel or guest house on Beddilo: online bookings, MoMo and card payments, GRA-ready accounting and a guest portal. Free 30-day trial.',
+      'Run your hotel or guest house on Beddilo: online bookings, MoMo and card payments, GRA-ready accounting and a guest portal. Free trial, no card needed.',
     shareTitle: 'Beddilo for hotel and guest house owners',
     shareDescription:
       'Online bookings, MoMo payments, GRA-ready accounting and a guest portal: one system for Ghana’s hotels and guest houses.',
@@ -313,6 +314,14 @@ const HOTEL_PLANS: Plan[] = [
 
 type Faq = { q: string; a: string }
 
+/** The trial answer says what a signup gets today (founding offer or not). */
+function withTrialAnswer(faqs: Faq[], offer: TrialOffer): Faq[] {
+  const a = offer.founding
+    ? `${offer.trialDays} days for the first ${FOUNDING_SEATS} owners under our founding owner offer (${offer.seatsLeft} places left), with free setup and your plan price held for ${PRICE_LOCK_MONTHS} months after the trial. After that it is ${STANDARD_TRIAL_DAYS} days. Every Growth plan feature, no credit card required, and your data is kept when you upgrade.`
+    : `${STANDARD_TRIAL_DAYS} days with full Growth plan features. No credit card required. Your data is preserved when you upgrade — nothing migrates or is lost.`
+  return faqs.map((f) => (f.q === 'How long is the free trial?' ? { ...f, a } : f))
+}
+
 const HOSTEL_FAQS: Faq[] = [
   {
     q: 'How long is the free trial?',
@@ -461,11 +470,11 @@ function softwareLd(isHotel: boolean) {
   }
 }
 
-function faqLd(isHotel: boolean) {
+function faqLd(isHotel: boolean, offer: TrialOffer) {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: (isHotel ? HOTEL_FAQS : HOSTEL_FAQS).map((f) => ({
+    mainEntity: withTrialAnswer(isHotel ? HOTEL_FAQS : HOSTEL_FAQS, offer).map((f) => ({
       '@type': 'Question',
       name: f.q,
       acceptedAnswer: { '@type': 'Answer', text: f.a },
@@ -477,7 +486,7 @@ function faqLd(isHotel: boolean) {
 
 /** The owners' pitch: the hostel version at /for-owners, the hotel and
  *  guest house version at /for-owners/hotels. */
-export function OwnersPage({ isHotel }: { isHotel: boolean }) {
+export function OwnersPage({ isHotel, offer }: { isHotel: boolean; offer: TrialOffer }) {
 
   const nounSingular    = isHotel ? 'hotel'  : 'hostel'
   const nounPlural      = isHotel ? 'hotels' : 'hostels'
@@ -486,7 +495,7 @@ export function OwnersPage({ isHotel }: { isHotel: boolean }) {
 
   const FEATURES    = isHotel ? HOTEL_FEATURES    : HOSTEL_FEATURES
   const PLANS       = isHotel ? HOTEL_PLANS       : HOSTEL_PLANS
-  const FAQS        = isHotel ? HOTEL_FAQS        : HOSTEL_FAQS
+  const FAQS        = withTrialAnswer(isHotel ? HOTEL_FAQS : HOSTEL_FAQS, offer)
   const COMPARISON  = isHotel ? HOTEL_COMPARISON  : HOSTEL_COMPARISON
 
   return (
@@ -494,7 +503,7 @@ export function OwnersPage({ isHotel }: { isHotel: boolean }) {
       {/* JSON-LD */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ORGANIZATION_LD) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(softwareLd(isHotel)) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqLd(isHotel)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqLd(isHotel, offer)) }} />
 
       <MarketplaceNav />
 
@@ -512,14 +521,22 @@ export function OwnersPage({ isHotel }: { isHotel: boolean }) {
               </p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Link href={signupHref} className="bd-btn-peach bd-focus-on-dark">
-                  Start 30-day free trial
+                  Start {offer.trialDays}-day free trial
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <a href="#pricing" className="hide-in-app bd-btn-on-dark bd-focus-on-dark">
                   See pricing
                 </a>
               </div>
-              <p className="mt-4 text-[14px] text-white/85">Free for 30 days. No credit card needed.</p>
+              <p className="mt-4 max-w-2xl text-[14px] text-white/85">
+                {offer.founding ? (
+                  <>
+                    <Link href="/launch" className="bd-focus-on-dark rounded font-semibold text-white underline underline-offset-4">Founding owner offer</Link>: free for {offer.trialDays} days, free setup, and your price held for {PRICE_LOCK_MONTHS} months. {offer.seatsLeft} of {FOUNDING_SEATS} places left. No credit card needed.
+                  </>
+                ) : (
+                  <>Free for {offer.trialDays} days. No credit card needed.</>
+                )}
+              </p>
             </>
           }
         >
@@ -654,7 +671,7 @@ export function OwnersPage({ isHotel }: { isHotel: boolean }) {
             lead={
               <div className="bd-panel flex flex-col p-6 sm:col-span-2 sm:p-7 lg:col-span-1">
                 <h3 className="bd-h3">Free trial</h3>
-                <p className="mt-1 text-[14px] text-bd-slate">Every Growth feature for 30 days</p>
+                <p className="mt-1 text-[14px] text-bd-slate">Every Growth feature for {offer.trialDays} days</p>
                 <p className="mt-6 flex items-baseline gap-1">
                   <span className="text-[15px] font-medium text-bd-slate">GH₵</span>
                   <span className="font-display text-[44px] font-bold leading-none tracking-[-0.04em] tabular-nums text-bd-ink">0</span>
@@ -707,7 +724,7 @@ export function OwnersPage({ isHotel }: { isHotel: boolean }) {
           <div className="relative overflow-hidden rounded-[28px] bg-bd-violet p-7 text-white sm:p-12 lg:flex lg:items-center lg:justify-between lg:gap-12">
             <div className="relative max-w-xl">
               <h2 id="cta-heading" className="font-display text-[28px] font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-[40px]">
-                Try Beddilo free for 30 days
+                Try Beddilo free for {offer.trialDays} days
               </h2>
               <p className="mt-3 text-[16px] leading-relaxed text-white/80 sm:text-[17px]">
                 Every Growth feature, no credit card needed. Your listing stays up

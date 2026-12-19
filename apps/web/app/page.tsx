@@ -1,3 +1,4 @@
+import { freeForPhrase, getTrialOffer, type TrialOffer } from '@/lib/founding-offer'
 import { KIND_PATH } from '@/lib/browse-paths'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
@@ -125,14 +126,14 @@ const BOOKING_FACTS = [
   },
 ] as const
 
-/* From the owner offer on /for-owners: the 30-day trial with no card, Paystack
+/* From the owner offer on /for-owners: the free trial with no card (90 days while founding seats last), Paystack
    MoMo and card payments, and a listing that stays up after the trial. */
-const OWNER_POINTS = [
-  'Free for 30 days, no card needed',
+const ownerPoints = (offer: TrialOffer) => [
+  offer.founding ? `${freeForPhrase(offer)}: founding owner offer` : freeForPhrase(offer),
   'Mobile Money, card or bank transfer payments through Paystack',
   'Bookings, rooms and payments in one dashboard',
   'Your listing stays up after the trial',
-] as const
+]
 
 /** The review section only appears once there are this many real ones. */
 const MIN_REVIEWS = 3
@@ -336,7 +337,7 @@ export default async function LandingPage({
             </div>
           </div>
           <ul className="relative grid gap-4 border-t border-white/20 pt-7 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0">
-            {OWNER_POINTS.map((point) => (
+            {ownerPoints(await getTrialOffer()).map((point) => (
               <li key={point} className="flex gap-3 text-[15px] leading-snug text-white/90">
                 <Check className="mt-0.5 h-5 w-5 shrink-0 text-bd-peach" strokeWidth={2.2} aria-hidden="true" />
                 {point}

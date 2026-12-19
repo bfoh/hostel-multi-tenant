@@ -1,3 +1,4 @@
+import { getTrialOffer } from '@/lib/founding-offer'
 import { headers } from 'next/headers'
 import { permanentRedirect } from 'next/navigation'
 
@@ -19,5 +20,5 @@ export default async function ForOwnersPage({
   if (type === 'hotel') permanentRedirect('/for-owners/hotels')
   // A hotels.* host (vertical domains) still shows the hotel version here.
   const isHotel = (await headers()).get('x-business-type') === 'hotel'
-  return <OwnersPage isHotel={isHotel} />
+  return <OwnersPage isHotel={isHotel} offer={await getTrialOffer()} />
 }

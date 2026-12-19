@@ -37,7 +37,7 @@ const PLAN_LABEL: Record<SelectedPlan, string> = {
   growth:        'Growth — GH₵ 1,000 / month',
   hotel_starter: 'Hotel Starter — GH₵ 1,200 / month',
   hotel_growth:  'Hotel Growth — GH₵ 1,600 / month',
-  trial:         '30-day free trial',
+  trial:         'Free trial',
 }
 
 const schema = z

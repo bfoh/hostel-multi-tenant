@@ -147,6 +147,8 @@ export type Database = {
           address_city: string | null
           address_region: string | null
           latitude: number | null
+          founding_owner_at: string | null
+          price_locked_until: string | null
           longitude: number | null
           website_url: string | null
           tagline: string | null
@@ -212,6 +214,8 @@ export type Database = {
           address_city?: string | null
           address_region?: string | null
           latitude?: number | null
+          founding_owner_at?: string | null
+          price_locked_until?: string | null
           longitude?: number | null
           website_url?: string | null
           tagline?: string | null
@@ -274,6 +278,8 @@ export type Database = {
           address_city?: string | null
           address_region?: string | null
           latitude?: number | null
+          founding_owner_at?: string | null
+          price_locked_until?: string | null
           longitude?: number | null
           website_url?: string | null
           tagline?: string | null

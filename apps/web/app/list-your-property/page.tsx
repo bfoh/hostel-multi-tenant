@@ -1,3 +1,4 @@
+import { FOUNDING_SEATS, PRICE_LOCK_MONTHS, freeForPhrase, getTrialOffer, type TrialOffer } from '@/lib/founding-offer'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BedDouble, Building2, Home, ArrowRight, Check } from 'lucide-react'
@@ -30,7 +31,8 @@ export const metadata: Metadata = {
  * since they share the hotel vertical end to end). Hostels + hotels went
  * live 2026-09-25, apartments 2026-09-26.
  */
-export default function ListYourPropertyPage() {
+export default async function ListYourPropertyPage() {
+  const offer = await getTrialOffer()
   const verticalDomainsLive = process.env.NEXT_PUBLIC_VERTICAL_DOMAINS_ENABLED === 'true'
   const rootDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN)
   const hostelHref = verticalDomainsLive ? `https://${verticalRootDomain(rootDomain, 'hostel')}` : '/for-owners'
@@ -128,7 +130,7 @@ export default function ListYourPropertyPage() {
             <div>
               <h2 id="how-heading" className="bd-h2">How it works</h2>
               <ol className="mt-8 space-y-7">
-                {STEPS.map((step, i) => (
+                {steps(offer).map((step, i) => (
                   <li key={step.title} className="grid grid-cols-[40px_minmax(0,1fr)] gap-4">
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-bd-lilac font-display text-[16px] font-bold text-bd-violet" aria-hidden="true">
                       {i + 1}
@@ -145,7 +147,7 @@ export default function ListYourPropertyPage() {
             <div className="bd-panel self-start p-6 sm:p-8">
               <h2 className="bd-h3">What you get</h2>
               <ul className="mt-5 space-y-3.5">
-                {OWNER_POINTS.map((point) => (
+                {ownerPoints(offer).map((point) => (
                   <li key={point} className="flex items-start gap-3 text-[15px] leading-snug text-bd-ink">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-bd-violet" strokeWidth={2.5} aria-hidden="true" />
                     {point}
@@ -174,17 +176,17 @@ export default function ListYourPropertyPage() {
 }
 
 /* Each step is something the product does today (see /for-owners: the
-   30-day trial with no card, CSV import, the listing on Beddilo). */
-const STEPS = [
+   free trial with no card (90 days while founding seats last), CSV import, the listing on Beddilo). */
+const steps = (offer: TrialOffer) => [
   { title: 'Choose your property type', body: 'Hostels, hotels or apartments. Hotels and apartments get hotel defaults: nightly billing and guest terms.' },
-  { title: 'Start your 30-day free trial', body: 'Every Growth feature, no credit card needed. Pick a plan only when you’re ready.' },
+  { title: `Start your ${offer.trialDays}-day free trial`, body: offer.founding ? `Every Growth feature, no credit card needed. As one of our first ${FOUNDING_SEATS} owners you also get free setup and your price held for ${PRICE_LOCK_MONTHS} months.` : 'Every Growth feature, no credit card needed. Pick a plan only when you’re ready.' },
   { title: 'Add your rooms and prices', body: 'Set them up in the dashboard or import existing records from CSV, then take bookings and payments.' },
-] as const
+]
 
 /* The same owner offer as on the homepage and /for-owners. */
-const OWNER_POINTS = [
-  'Free for 30 days, no card needed',
+const ownerPoints = (offer: TrialOffer) => [
+  offer.founding ? `${freeForPhrase(offer)}: founding owner offer` : freeForPhrase(offer),
   'Mobile Money, card or bank transfer payments through Paystack',
   'Bookings, rooms and payments in one dashboard',
   'Your listing stays up after the trial',
-] as const
+]

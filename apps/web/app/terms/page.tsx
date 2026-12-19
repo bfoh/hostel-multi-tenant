@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalLayout eyebrow="Legal" title="Terms of Service" lastUpdated="2026-12-15">
+    <LegalLayout eyebrow="Legal" title="Terms of Service" lastUpdated="2026-12-19">
       <Section heading="1. Agreement">
         <p>
           These Terms govern your use of the Beddilo platform (formerly GH Hostels) operated by
@@ -62,6 +62,12 @@ export default function TermsPage() {
           start, and we will not charge you unless you choose a plan. When the trial ends, your account
           switches to a limited mode until you choose a plan: your public listing stays up, and you can
           still view bookings, edit room prices and manage billing.
+        </p>
+        <p>
+          Founding owner offer: the first 25 properties created on Beddilo from 19 December 2026 get a
+          90-day free trial instead of 30 days, free help entering their rooms, and the price of the plan
+          they choose held for 12 months after the trial ends. Places are given in the order properties
+          are created, one place per property, and the offer ends when all 25 are taken.
         </p>
       </Section>
 

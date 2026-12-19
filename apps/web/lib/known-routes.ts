@@ -13,7 +13,7 @@ export const KNOWN_TOP_SEGMENTS: ReadonlySet<string> = new Set([
   '.well-known', 'account', 'accounting', 'activity', 'admin', 'ai', 'apartments', 'api', 'assets', 'auth',
   'book', 'bookings', 'browse', 'checkin', 'communications', 'compare', 'dashboard', 'design-kit', 'developers',
   'fonts', 'food', 'for-owners', 'forgot-password', 'guides', 'hostels', 'hotels', 'housekeeping', 'intelligence',
-  'invoices', 'kiosk', 'list-your-property', 'listing', 'login', 'lost-found', 'maintenance', 'marketing',
+  'invoices', 'kiosk', 'launch', 'list-your-property', 'listing', 'login', 'lost-found', 'maintenance', 'marketing',
   'messages', 'my-account', 'occupant-portal', 'occupants', 'offline', 'onboarding', 'ops', 'order',
   'owner-digest', 'owner-mobile', 'payments', 'portal', 'portfolio', 'privacy', 'reports', 'reset-password',
   'revenue-points', 'rooms', 'security', 'settings', 'shift-closeout', 'signup', 'staff', 'staff-mobile',
