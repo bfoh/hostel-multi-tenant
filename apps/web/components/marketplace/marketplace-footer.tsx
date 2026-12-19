@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { BeddiloPronunciation, BeddiloWordmark } from '@/components/brand/beddilo-logo'
-import { CONTACT_EMAIL } from '@/lib/brand'
+import { CONTACT_EMAIL, salesWhatsAppUrl } from '@/lib/brand'
 
 const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: string }> }> = [
   {
@@ -32,6 +32,7 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: stri
     heading: 'Company',
     links: [
       { label: 'Contact', href: `mailto:${CONTACT_EMAIL.hello}` },
+      { label: 'WhatsApp', href: salesWhatsAppUrl() },
       { label: 'Support', href: `mailto:${CONTACT_EMAIL.support}` },
       { label: 'Log in', href: '/login' },
     ],

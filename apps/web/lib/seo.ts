@@ -7,7 +7,7 @@
  * here, with an absolute canonical URL on the platform's own domain
  * (SITE_URL), whatever host served it.
  */
-import { BRAND_NAME, CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
+import { BRAND_NAME, CONTACT_EMAIL, SALES_WHATSAPP_DISPLAY, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
 import { browseLanding, type BrowseParams } from '@/lib/browse-paths'
 
 export const INDEX = { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' as const, 'max-snippet': -1 } }
@@ -68,13 +68,23 @@ export const ORGANIZATION_LD = {
   foundingLocation: { '@type': 'Place', name: 'Accra, Ghana' },
   areaServed: { '@type': 'Country', name: 'Ghana' },
   ...(SOCIAL_PROFILES.length > 0 ? { sameAs: [...SOCIAL_PROFILES] } : {}),
-  contactPoint: {
-    '@type': 'ContactPoint',
-    email: CONTACT_EMAIL.support,
-    contactType: 'customer support',
-    areaServed: 'GH',
-    availableLanguage: ['English'],
-  },
+  contactPoint: [
+    {
+      '@type': 'ContactPoint',
+      email: CONTACT_EMAIL.support,
+      contactType: 'customer support',
+      areaServed: 'GH',
+      availableLanguage: ['English'],
+    },
+    {
+      '@type': 'ContactPoint',
+      telephone: SALES_WHATSAPP_DISPLAY.replace(/ /g, '-'),
+      email: 'hello@beddilo.com',
+      contactType: 'sales',
+      areaServed: 'GH',
+      availableLanguage: ['English'],
+    },
+  ],
 }
 
 /**

@@ -30,6 +30,22 @@ export const CONTACT_EMAIL = {
 } as const
 
 /**
+ * Beddilo's WhatsApp for owners and sales enquiries (Ernest Opoku's line,
+ * agreed 2026-12-19), as wa.me wants it: country code, no plus or spaces.
+ */
+export const SALES_WHATSAPP = '233267671110'
+export const SALES_WHATSAPP_DISPLAY = '+233 26 767 1110'
+
+/** The founder's own WhatsApp (Ebenezer Barning), offered next to the Ghana line. */
+export const FOUNDER_WHATSAPP = '4916090882654'
+export const FOUNDER_WHATSAPP_DISPLAY = '+49 160 90882654'
+
+/** A wa.me chat link to Beddilo's WhatsApp, with an optional first message. */
+export function salesWhatsAppUrl(text?: string): string {
+  return `https://wa.me/${SALES_WHATSAPP}${text ? `?text=${encodeURIComponent(text)}` : ''}`
+}
+
+/**
  * Beddilo's own social profiles, listed in search-engine structured data
  * (Organization sameAs). Only accounts Beddilo controls: the gh_hostels
  * Twitter and gh-hostels LinkedIn names once listed here are not Beddilo's

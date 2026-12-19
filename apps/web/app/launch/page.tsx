@@ -8,7 +8,7 @@ import {
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { PageHero } from '@/components/marketplace/page-hero'
-import { SITE_URL } from '@/lib/brand'
+import { FOUNDER_WHATSAPP, FOUNDER_WHATSAPP_DISPLAY, SALES_WHATSAPP, SALES_WHATSAPP_DISPLAY, SITE_URL, salesWhatsAppUrl } from '@/lib/brand'
 import { DEFAULT_SHARE_IMAGE, INDEX, jsonLd } from '@/lib/seo'
 import {
   FOUNDING_SEATS, FOUNDING_TRIAL_DAYS, PRICE_LOCK_MONTHS, STANDARD_TRIAL_DAYS, getTrialOffer,
@@ -33,8 +33,6 @@ export const metadata: Metadata = {
   robots: INDEX,
 }
 
-/** Beddilo's sales WhatsApp, as 233XXXXXXXXX. Unset: the page offers email instead. */
-const SALES_WHATSAPP = (process.env.NEXT_PUBLIC_SALES_WHATSAPP ?? '').replace(/\D/g, '')
 const SALES_EMAIL = 'hello@beddilo.com'
 
 const REPLACES = [
@@ -79,7 +77,7 @@ export default async function LaunchPage() {
   const offer = await getTrialOffer()
   const signupHref = '/signup?plan=trial'
   const contactHref = SALES_WHATSAPP
-    ? `https://wa.me/${SALES_WHATSAPP}?text=${encodeURIComponent('Hello Beddilo, I run a property and would like to know more about the founding owner offer.')}`
+    ? salesWhatsAppUrl('Hello Beddilo, I run a property and would like to know more about the founding owner offer.')
     : `mailto:${SALES_EMAIL}?subject=${encodeURIComponent('Founding owner offer')}`
   const contactLabel = SALES_WHATSAPP ? 'Ask us on WhatsApp' : 'Email us'
   const ContactIcon = SALES_WHATSAPP ? MessageCircle : Mail
@@ -219,8 +217,9 @@ export default async function LaunchPage() {
             </ol>
             <p className="mt-5 text-[15px] text-bd-slate">
               Send your rooms to <a href={`mailto:${SALES_EMAIL}`} className="bd-focus rounded font-semibold text-bd-ink underline underline-offset-4">{SALES_EMAIL}</a>
-              {SALES_WHATSAPP && <> or <a href={contactHref} target="_blank" rel="noopener noreferrer" className="bd-focus rounded font-semibold text-bd-ink underline underline-offset-4">WhatsApp</a></>}
-              {' '}after you sign up.
+              {SALES_WHATSAPP && <> or WhatsApp <a href={contactHref} target="_blank" rel="noopener noreferrer" className="bd-focus rounded font-semibold text-bd-ink underline underline-offset-4">{SALES_WHATSAPP_DISPLAY}</a></>}
+              {' '}after you sign up. You can also reach our founder, Ebenezer Barning, on WhatsApp at{' '}
+              <a href={`https://wa.me/${FOUNDER_WHATSAPP}`} target="_blank" rel="noopener noreferrer" className="bd-focus rounded font-semibold text-bd-ink underline underline-offset-4">{FOUNDER_WHATSAPP_DISPLAY}</a>.
             </p>
           </section>
 
