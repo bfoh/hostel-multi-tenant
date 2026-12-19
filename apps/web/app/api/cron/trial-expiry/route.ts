@@ -18,8 +18,8 @@
  */
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendEmail, trialWarningHtml, trialExpiredHtml } from '@/lib/email'
-import { bareRootDomain } from '@/lib/tenant/host-classification'
+import { sendEmail, trialWarningHtml } from '@/lib/email'
+import { resolveOwnerEmail, sendTrialExpiredEmail, trialBillingUrl } from '@/lib/trial/emails'
 
 export async function POST(req: NextRequest) { return handle(req) }
 export async function GET(req: NextRequest)  { return handle(req) }
@@ -46,10 +46,6 @@ async function handle(req: NextRequest) {
   }
 
   const admin = createAdminClient() as any
-  const appDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
-  const protocol  = appDomain.includes('localhost') ? 'http' : 'https'
-  const billingUrlFor = (slug: string) =>
-    `${protocol}://${slug}.${appDomain}/settings/billing`
 
   const now           = new Date()
   const in3Days       = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)
@@ -87,7 +83,7 @@ async function handle(req: NextRequest) {
     if (!ownerEmail) continue
 
     const primaryColor = t.primary_color ?? '#1B4F72'
-    const billingUrl   = billingUrlFor(t.slug)
+    const billingUrl   = trialBillingUrl(t.slug)
     const endsLabel    = ends.toLocaleDateString('en-GB', {
       day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra',
     })
@@ -110,17 +106,7 @@ async function handle(req: NextRequest) {
         continue
       }
 
-      await sendEmail({
-        to:         ownerEmail,
-        subject:    `Your ${t.name} trial has ended`,
-        senderName: t.name,
-        html: trialExpiredHtml({
-          hostelName:   t.name,
-          primaryColor,
-          logoUrl:      t.logo_url,
-          billingUrl,
-        }),
-      })
+      await sendTrialExpiredEmail(ownerEmail, t)
       expired++
       continue
     }
@@ -180,31 +166,4 @@ async function handle(req: NextRequest) {
     warned1d,
     expired,
   })
-}
-
-async function resolveOwnerEmail(
-  admin: any,
-  tenantId: string,
-  contactEmailFallback: string | null,
-): Promise<string | null> {
-  const { data: member } = await admin
-    .from('tenant_members')
-    .select('user_id')
-    .eq('tenant_id', tenantId)
-    .eq('role', 'owner')
-    .eq('is_active', true)
-    .limit(1)
-    .maybeSingle()
-
-  if (member?.user_id) {
-    try {
-      const { data } = await admin.auth.admin.getUserById(member.user_id)
-      const email = data?.user?.email ?? null
-      if (email) return email
-    } catch (err) {
-      console.error('[cron/trial-expiry] owner lookup failed:', err)
-    }
-  }
-
-  return contactEmailFallback
 }

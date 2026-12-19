@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Eye, RefreshCw, Store, Trash2 } from 'lucide-react'
+import { Eye, Mail, RefreshCw, Store, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
@@ -25,6 +25,7 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
   const deleteId = useId()
   const [loading, setLoading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
 
@@ -178,6 +179,27 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
     }
   }
 
+  async function resendTrialEmail() {
+    if (!(await confirm({
+      title: 'Send the trial-ended email again?',
+      description: 'The owner gets the same “Your trial has ended” email the nightly job sends, with a link to choose a plan.',
+      confirmLabel: 'Send email',
+    }))) return
+    setLoading('trial_email')
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await fetch(`/api/admin/tenants/${tenantId}/trial-email`, { method: 'POST' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) setError(j.error ?? 'Couldn’t send the email')
+      else setNotice(`Sent to ${j.sentTo}.`)
+    } catch {
+      setError('Network error')
+    } finally {
+      setLoading(null)
+    }
+  }
+
   const busy = loading !== null
 
   return (
@@ -189,6 +211,7 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           {error && <Alert tone="danger">{error}</Alert>}
+          {notice && <Alert tone="success">{notice}</Alert>}
 
           <div className="flex flex-col gap-2">
             <p className="text-[13px] font-medium text-text-secondary">Account status</p>
@@ -254,9 +277,16 @@ export function TenantAdminActions({ tenantId, tenantSlug, currentStatus, listed
           <div className="flex flex-col gap-2">
             <p className="text-[13px] font-medium text-text-secondary">Support</p>
             <div>
-              <Button variant="secondary" leadingIcon={<Eye />} onClick={impersonate} disabled={busy} loading={loading === 'impersonate'}>
-                View as this property
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" leadingIcon={<Eye />} onClick={impersonate} disabled={busy} loading={loading === 'impersonate'}>
+                  View as this property
+                </Button>
+                {currentStatus === 'trial_expired' && (
+                  <Button variant="secondary" leadingIcon={<Mail />} onClick={resendTrialEmail} disabled={busy} loading={loading === 'trial_email'}>
+                    Resend trial-ended email
+                  </Button>
+                )}
+              </div>
             </div>
             <p className="text-[13px] text-text-tertiary">
               Opens the owner app with this property&apos;s data in your session. Leave with Exit in the bar at the top, or by logging out.
