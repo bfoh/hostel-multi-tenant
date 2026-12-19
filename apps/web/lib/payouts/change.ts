@@ -5,6 +5,7 @@ import { adminAlertHtml, sendEmail } from '@/lib/email'
 import { createSubaccount, updateSubaccount } from '@/lib/paystack'
 import { sendBulkSms } from '@/lib/sms'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { bareRootDomain, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 /**
  * Changes to where a property's guest payments go: the payout account that
@@ -338,7 +339,7 @@ async function notifyPayoutOwners(
   }
   const { title, lines, sms } = copy[notice]
 
-  const appDomain = process.env.APP_DOMAIN ?? process.env.NEXT_PUBLIC_APP_DOMAIN
+  const appDomain = platformDomainEnv() ? bareRootDomain(platformDomainEnv()) : undefined
   const host = tenant?.custom_domain || (tenant?.slug && appDomain ? `${tenant.slug}.${appDomain}` : null)
   const html = adminAlertHtml({
     hostelName:   escapeHtml(name),

@@ -13,6 +13,7 @@ import { FormSection, FormGrid } from '@/components/ui/form-layout'
 import { Money } from '@/components/ui/money'
 import { toast } from '@/components/ui/toaster'
 import { SettingsCard } from './settings-card'
+import { bareRootDomain } from '@/lib/tenant/host-classification'
 
 const GHANA_REGIONS = [
   'Ahafo', 'Ashanti', 'Bono', 'Bono East', 'Central', 'Eastern',
@@ -98,7 +99,7 @@ export function ListingSettingsForm({
     }
   }
 
-  const marketplaceUrl = `https://${process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'}/listing/${slug}`
+  const marketplaceUrl = `https://${bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')}/listing/${slug}`
 
   return (
     <div onFocusCapture={keepFocusVisible}>

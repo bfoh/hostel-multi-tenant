@@ -27,6 +27,7 @@ import {
   authLabelClass,
   authPrimaryButtonClass,
 } from '@/components/auth/auth-ui'
+import { bareRootDomain } from '@/lib/tenant/host-classification'
 
 export default function VerifyOtpPage() {
   const searchParams = useSearchParams()
@@ -73,7 +74,7 @@ export default function VerifyOtpPage() {
       const portalType   = (data.user as any)?.user_metadata?.portal_type
       const tenantDomain = claims?.tenant_domain as string | undefined
       const tenantSlug   = claims?.tenant_slug   as string | undefined
-      const appDomain    = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
+      const appDomain    = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
       const currentHost  = window.location.hostname
 
       // Excludes app.<domain>: the Capacitor mobile shell is locked to that

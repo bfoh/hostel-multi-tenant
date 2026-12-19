@@ -4,6 +4,7 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { resettableLogin } from '@/lib/auth/login-reset'
 import { sendEmail, portalCredentialsHtml } from '@/lib/email'
+import { bareRootDomain, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 /**
  * POST /api/occupants/[id]/send-credentials
@@ -53,7 +54,7 @@ export async function POST(
     .eq('id', tenantId)
     .maybeSingle()
 
-  const appDomain  = process.env.APP_DOMAIN ?? process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
+  const appDomain  = bareRootDomain(platformDomainEnv() ?? 'gh-hostels.com')
   const tenantBase = tenantRow?.custom_domain
     ? `https://${tenantRow.custom_domain}`
     : tenantRow?.slug

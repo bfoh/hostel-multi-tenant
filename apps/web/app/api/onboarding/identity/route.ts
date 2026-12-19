@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { sendEmail, newTenantLeadHtml } from '@/lib/email'
 import { onboardingLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { bareRootDomain } from '@/lib/tenant/host-classification'
 
 const schema = z.object({
   tenantId:       z.string().uuid().optional(),
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
 
   // Fire ops notification once per tenant.
   if (!existing?.lead_notified_at) {
-    const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
+    const appDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
     const protocol  = appDomain.includes('localhost') ? 'http' : 'https'
     const dashboardUrl = `${protocol}://${d.slug}.${appDomain}/dashboard`
 

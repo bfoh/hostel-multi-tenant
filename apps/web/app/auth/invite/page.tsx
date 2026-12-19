@@ -23,6 +23,7 @@ import {
   statusSecondaryClass,
   authPrimaryButtonClass,
 } from '@/components/auth/auth-ui'
+import { bareRootDomain } from '@/lib/tenant/host-classification'
 
 export default function InvitePage() {
   const router = useRouter()
@@ -81,7 +82,7 @@ export default function InvitePage() {
           : {}
         const tenantDomain = claims?.tenant_domain as string | undefined  // e.g. "app.myhostel.com"
         const tenantSlug   = claims?.tenant_slug   as string | undefined
-        const appDomain    = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
+        const appDomain    = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
         const currentHost  = window.location.hostname
 
         // Only redirect cross-domain if we're on the platform root. Excludes

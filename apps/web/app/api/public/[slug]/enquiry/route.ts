@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { insertEnquiry, fireNotifications } from '@/lib/enquiries/intake'
+import { bareRootDomain, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 // Browser-facing public POST. Origin must match the tenant's website_url
 // (or the platform's own APP_DOMAIN for previews). Uses the service-role
@@ -31,7 +32,7 @@ function originAllowed(origin: string | null, websiteUrl: string | null): boolea
   let originHost: string
   try { originHost = new URL(origin).host.toLowerCase() } catch { return false }
 
-  const appDomain = (process.env.APP_DOMAIN ?? process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com').toLowerCase()
+  const appDomain = bareRootDomain(platformDomainEnv() ?? 'gh-hostels.com').toLowerCase()
   if (originHost === appDomain || originHost.endsWith(`.${appDomain}`)) return true
   if (!websiteUrl) return false
   try {

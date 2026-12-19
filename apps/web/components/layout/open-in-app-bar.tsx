@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isInAppUserAgent } from '@/lib/native/in-app'
 import { phonePlatform } from '@/lib/native/app-link-paths'
 import { OpenInAppBarClient } from './open-in-app-bar-client'
+import { bareRootDomain } from '@/lib/tenant/host-classification'
 
 /**
  * "Open in the Beddilo app" bar for a phone browser, shown only to people
@@ -26,5 +27,5 @@ export async function OpenInAppBar({ userId }: { userId: string }) {
     .limit(1)
   if (!data?.length) return null
 
-  return <OpenInAppBarClient rootDomain={process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'} />
+  return <OpenInAppBarClient rootDomain={bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')} />
 }

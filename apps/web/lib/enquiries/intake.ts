@@ -11,6 +11,7 @@ import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { sendEmail, baseTemplate } from '@/lib/email'
 import { notifyEnquirySms } from '@/lib/enquiries/notify'
 import { fireWebhook } from '@/lib/webhooks'
+import { bareRootDomain, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 export interface EnquiryInput {
   full_name:          string
@@ -135,7 +136,7 @@ async function dispatchNotifications(
 
   if (adminEmails.length > 0) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL
-      ?? `https://${process.env.APP_DOMAIN ?? process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'}`
+      ?? `https://${bareRootDomain(platformDomainEnv() ?? 'gh-hostels.com')}`
     const dashboardUrl = `${appUrl}/waiting-list?source=website`
     const primaryColor = tenant.primary_color ?? '#111827'
     const html = baseTemplate(tenant.name, primaryColor, enquiryEmailContent({

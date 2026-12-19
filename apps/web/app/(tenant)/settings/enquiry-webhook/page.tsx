@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { EnquiryWebhookClient } from '@/components/settings/enquiry-webhook-client'
 import { PageHeader } from '@/components/ui/page-header'
+import { bareRootDomain, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 export const metadata: Metadata = { title: 'Enquiry form webhook' }
 export const dynamic = 'force-dynamic'
@@ -25,7 +26,7 @@ export default async function EnquiryWebhookPage() {
 
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL
-    ?? `https://${process.env.NEXT_PUBLIC_APP_DOMAIN ?? process.env.APP_DOMAIN ?? 'gh-hostels.com'}`
+    ?? `https://${bareRootDomain(platformDomainEnv() ?? 'gh-hostels.com')}`
   const webhookUrl = `${appUrl}/api/webhooks/enquiry/${data.slug}`
 
   return (

@@ -19,6 +19,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail, trialWarningHtml, trialExpiredHtml } from '@/lib/email'
+import { bareRootDomain } from '@/lib/tenant/host-classification'
 
 export async function POST(req: NextRequest) { return handle(req) }
 export async function GET(req: NextRequest)  { return handle(req) }
@@ -45,7 +46,7 @@ async function handle(req: NextRequest) {
   }
 
   const admin = createAdminClient() as any
-  const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
+  const appDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
   const protocol  = appDomain.includes('localhost') ? 'http' : 'https'
   const billingUrlFor = (slug: string) =>
     `${protocol}://${slug}.${appDomain}/settings/billing`

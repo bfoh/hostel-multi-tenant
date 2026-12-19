@@ -5,6 +5,7 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
 import { resettableLogin } from '@/lib/auth/login-reset'
 import { sendEmail, staffCredentialsHtml } from '@/lib/email'
+import { bareRootDomain, platformDomainEnv } from '@/lib/tenant/host-classification'
 
 /**
  * POST /api/staff/[id]/invite
@@ -81,7 +82,7 @@ export async function POST(
     .eq('id', tenantId)
     .maybeSingle()
 
-  const appDomain  = process.env.APP_DOMAIN ?? process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com'
+  const appDomain  = bareRootDomain(platformDomainEnv() ?? 'gh-hostels.com')
   const tenantBase = tenantRow?.custom_domain
     ? `https://${tenantRow.custom_domain}`
     : tenantRow?.slug
