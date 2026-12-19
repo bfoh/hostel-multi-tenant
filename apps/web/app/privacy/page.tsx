@@ -5,7 +5,7 @@ import { INDEX } from '@/lib/seo'
 
 export const metadata: Metadata = {
   title: { absolute: 'Privacy Policy — Beddilo' },
-  description: 'How Beddilo collects, uses and protects personal data.',
+  description: 'How Beddilo collects, uses and protects the personal data of guests, occupants, property owners and their staff, and the choices you have about it.',
   alternates: { canonical: `${SITE_URL}/privacy` },
   robots: INDEX,
 }

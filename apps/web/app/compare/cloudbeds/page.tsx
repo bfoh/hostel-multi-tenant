@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { absolute: 'Cloudbeds Alternative for Ghana — Beddilo vs Cloudbeds' },
   description:
-    'Looking for a Cloudbeds alternative for your Ghanaian hostel or hotel? Beddilo is built in Ghana with native Paystack MoMo, GRA-compliant accounting, SSNIT/PAYE payroll, and pricing in cedis. See what Beddilo includes.',
+    'A Cloudbeds alternative built for Ghana: Paystack MoMo payments, GRA-ready accounting, SSNIT and PAYE payroll, and prices in cedis. Compare features.',
   keywords: [
     'cloudbeds alternative ghana',
     'cloudbeds alternative africa',

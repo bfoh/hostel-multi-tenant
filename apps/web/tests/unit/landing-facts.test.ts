@@ -3,7 +3,7 @@
  * per way of billing, never averaged across semester and nightly prices.
  */
 import { describe, expect, it } from 'vitest'
-import { landingDescription, landingFaqs, landingTitle, priceSummary, pricePhrase } from '@/lib/landing-facts'
+import { DESCRIPTION_MAX, landingDescription, landingFaqs, landingTitle, priceSummary, pricePhrase } from '@/lib/landing-facts'
 
 const listings = [
   { name: 'Unity Hall', from_rate: 350000, from_rate_unit: 'semester' },
@@ -24,6 +24,19 @@ describe('landing facts', () => {
   it('titles pages the way people search', () => {
     expect(landingTitle('hostel', 'Winneba')).toBe('Hostels in Winneba and their prices')
     expect(landingTitle('hotel', null)).toBe('Hotels in Ghana: rooms and prices')
+    expect(landingTitle('all', 'Greater Accra')).toBe('Hostels, hotels & apartments in Greater Accra')
+  })
+
+  it('keeps every title under 60 characters with the brand', () => {
+    for (const kind of ['all', 'hostel', 'hotel', 'apartment'] as const) {
+      expect(`${landingTitle(kind, 'Greater Accra')} — Beddilo`.length).toBeLessThanOrEqual(60)
+    }
+  })
+
+  it('shortens a long description to fit Google', () => {
+    const d = landingDescription('all', 'Greater Accra', 12, 'from GH₵3,500 per semester and GH₵350 per night')
+    expect(d.length).toBeLessThanOrEqual(DESCRIPTION_MAX)
+    expect(d).toContain('12 places to stay in Greater Accra')
   })
 
   it('describes the page from its count and prices', () => {

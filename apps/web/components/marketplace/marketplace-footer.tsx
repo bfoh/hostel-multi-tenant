@@ -20,7 +20,8 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: stri
     heading: 'For property owners',
     links: [
       { label: 'List your property', href: '/list-your-property' },
-      { label: 'Management system', href: '/for-owners' },
+      { label: 'Hostel management system', href: '/for-owners' },
+      { label: 'Hotel and guest house system', href: '/for-owners/hotels' },
       { label: 'Pricing', href: '/for-owners#pricing' },
       { label: 'FAQ', href: '/for-owners#faq' },
     ],

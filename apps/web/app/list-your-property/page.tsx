@@ -25,7 +25,7 @@ export const metadata: Metadata = {
  *
  * Before the DNS/domain cutover (NEXT_PUBLIC_VERTICAL_DOMAINS_ENABLED),
  * the hostel path falls back to today's /for-owners on the current host,
- * and both hotels and apartments fall back to /for-owners?type=hotel (the
+ * and both hotels and apartments fall back to /for-owners/hotels (the
  * same page — apartments have no distinct marketing content of their own
  * since they share the hotel vertical end to end). Hostels + hotels went
  * live 2026-09-25, apartments 2026-09-26.
@@ -34,7 +34,7 @@ export default function ListYourPropertyPage() {
   const verticalDomainsLive = process.env.NEXT_PUBLIC_VERTICAL_DOMAINS_ENABLED === 'true'
   const rootDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN)
   const hostelHref = verticalDomainsLive ? `https://${verticalRootDomain(rootDomain, 'hostel')}` : '/for-owners'
-  const hotelHref  = verticalDomainsLive ? `https://${verticalRootDomain(rootDomain, 'hotel')}`  : '/for-owners?type=hotel'
+  const hotelHref  = verticalDomainsLive ? `https://${verticalRootDomain(rootDomain, 'hotel')}`  : '/for-owners/hotels'
 
   const OPTIONS = [
     {

@@ -41,18 +41,29 @@ export function landingTitle(kind: StayKind, place: string | null): string {
   switch (kind) {
     case 'hostel': return `Hostels in ${where} and their prices`
     case 'hotel': return `Hotels in ${where}: rooms and prices`
-    case 'apartment': return `Apartments in ${where}: short stays and prices`
-    default: return `Places to stay in ${where}: hostels, hotels and apartments`
+    case 'apartment': return `Apartments in ${where}: short stays & prices`
+    // Under 60 characters with " — Beddilo" even for "Greater Accra".
+    default: return `Hostels, hotels & apartments in ${where}`
   }
 }
+
+/** Longest meta description Google shows whole. */
+export const DESCRIPTION_MAX = 155
 
 /** The meta description: count, lowest prices and how booking works. */
 export function landingDescription(kind: StayKind, place: string | null, count: number, prices: string | null): string {
   const noun = KIND_NOUN[kind]
   const where = place ?? 'Ghana'
   if (count === 0) return `Search hostels, hotels and apartments across Ghana and book directly with the property.`
-  const what = `${count} ${count === 1 ? noun.one : noun.many} in ${where}${prices ? `, ${prices}` : ''}`
-  return `Compare ${what}. See rooms, photos and prices, then book directly with the property and pay by MoMo or card.`
+  const what = (withPrices: boolean) =>
+    `${count} ${count === 1 ? noun.one : noun.many} in ${where}${withPrices && prices ? `, ${prices}` : ''}`
+  // Google shows about 155 characters; the longest form that fits wins.
+  const options = [
+    `Compare ${what(true)}. See rooms, photos and prices, then book directly with the property and pay by MoMo or card.`,
+    `Compare ${what(true)}. Book directly with the property and pay by MoMo or card.`,
+    `Compare ${what(false)}. See rooms and prices, then book directly with the property and pay by MoMo or card.`,
+  ]
+  return options.find((d) => d.length <= DESCRIPTION_MAX) ?? options[options.length - 1]
 }
 
 /** Questions a visitor to the page asks, answered from its listings. */

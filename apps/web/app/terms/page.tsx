@@ -5,7 +5,7 @@ import { INDEX } from '@/lib/seo'
 
 export const metadata: Metadata = {
   title: { absolute: 'Terms of Service — Beddilo' },
-  description: 'The terms that govern use of the Beddilo platform.',
+  description: 'The terms for using Beddilo: booking hostels, hotels and apartments as a guest, and running a property on Beddilo as an owner or member of staff.',
   alternates: { canonical: `${SITE_URL}/terms` },
   robots: INDEX,
 }

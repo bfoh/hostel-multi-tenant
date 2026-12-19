@@ -141,7 +141,7 @@ describe('sitemap.xml', () => {
       'https://gh-hostels.com/hostels/greater-accra-region',
     ]))
     // No hotels or apartments listed: their empty pages are left out.
-    expect(urls.some((u) => u.includes('/hotels') || u.includes('/apartments'))).toBe(false)
+    expect(urls.some((u) => /^\/(hotels|apartments)(\/|$)/.test(new URL(u).pathname))).toBe(false)
     expect(new Set(urls).size).toBe(urls.length)
   })
 
