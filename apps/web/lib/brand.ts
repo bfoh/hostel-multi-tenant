@@ -29,8 +29,10 @@ export const CONTACT_EMAIL = {
   sales: `sales@${EMAIL_DOMAIN}`,
 } as const
 
-/** Social profiles listed in search-engine structured data. */
-export const SOCIAL_PROFILES = [
-  'https://twitter.com/gh_hostels',
-  'https://www.linkedin.com/company/gh-hostels',
-] as const
+/**
+ * Beddilo's own social profiles, listed in search-engine structured data
+ * (Organization sameAs). Only accounts Beddilo controls: the gh_hostels
+ * Twitter and gh-hostels LinkedIn names once listed here are not Beddilo's
+ * (confirmed December 2026). Add a profile once the company has one.
+ */
+export const SOCIAL_PROFILES: readonly string[] = []
