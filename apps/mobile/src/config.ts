@@ -2,7 +2,7 @@
 export const PORTAL_BASE = 'https://app.gh-hostels.com'
 
 /** Matches android versionName / iOS MARKETING_VERSION; sent with push tokens. */
-export const APP_VERSION = '1.0.2'
+export const APP_VERSION = '1.0.3'
 
 /**
  * Set by the native code before main.js runs (MainActivity /
@@ -19,7 +19,13 @@ export function nativeInfo(): BeddiloNativeInfo {
   return { pushReady: info?.pushReady === true }
 }
 
+/**
+ * Beddilo's domains: gh-hostels.com, and beddilo.com, which the platform is
+ * moving to. Both stay valid: links on either open in the app.
+ */
+export const BEDDILO_DOMAINS = ['gh-hostels.com', 'beddilo.com'] as const
+
 /** Hosts that belong to Beddilo (the app host and property sites). */
 export function isBeddiloHost(host: string): boolean {
-  return host === 'gh-hostels.com' || host.endsWith('.gh-hostels.com')
+  return BEDDILO_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`))
 }

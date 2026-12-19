@@ -7,6 +7,7 @@
 	<string>development</string>
 	<!-- Universal Links: Beddilo links open in the app when it is installed.
 	     The paths are in https://gh-hostels.com/.well-known/apple-app-site-association
+	     (the same file on beddilo.com, the domain the platform is moving to)
 	     (apps/web/app/.well-known/apple-app-site-association/route.ts). -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
@@ -14,6 +15,10 @@
 		<string>applinks:www.gh-hostels.com</string>
 		<string>applinks:app.gh-hostels.com</string>
 		<string>applinks:*.gh-hostels.com</string>
+		<string>applinks:beddilo.com</string>
+		<string>applinks:www.beddilo.com</string>
+		<string>applinks:app.beddilo.com</string>
+		<string>applinks:*.beddilo.com</string>
 	</array>
 </dict>
 </plist>

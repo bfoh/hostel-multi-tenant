@@ -40,6 +40,9 @@
                 <data android:host="gh-hostels.com" />
                 <data android:host="www.gh-hostels.com" />
                 <data android:host="*.gh-hostels.com" />
+                <data android:host="beddilo.com" />
+                <data android:host="www.beddilo.com" />
+                <data android:host="*.beddilo.com" />
                 <data android:path="/" />
                 <data android:path="/settings" />
                 <data android:path="/listing" />

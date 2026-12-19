@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { APP_LINK_EXACT, APP_LINK_SECTIONS, appLinkFor, opensInApp, phonePlatform, universalLinkComponents } from '@/lib/native/app-link-paths'
+import { APP_LINK_EXACT, APP_LINK_SECTIONS, appLinkFor, isAppLinkFile, opensInApp, phonePlatform, universalLinkComponents } from '@/lib/native/app-link-paths'
 import { GET } from '@/app/.well-known/apple-app-site-association/route'
 
 const manifest = readFileSync(join(__dirname, '../../../mobile/android/app/src/main/AndroidManifest.xml'), 'utf8')
 const androidPaths = [...manifest.matchAll(/android:path="([^"]+)"/g)].map((m) => m[1]).sort()
+const entitlements = readFileSync(join(__dirname, '../../../mobile/ios/App/App/App.entitlements'), 'utf8')
+const capacitorConfig = readFileSync(join(__dirname, '../../../mobile/capacitor.config.ts'), 'utf8')
 const androidPrefixes = [...manifest.matchAll(/android:pathPrefix="([^"]+)"/g)].map((m) => m[1]).sort()
 
 describe('app links', () => {
@@ -48,5 +50,25 @@ describe('app links', () => {
     expect(phonePlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')).toBe('ios')
     expect(phonePlatform('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/130 Mobile')).toBe('android')
     expect(phonePlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15')).toBe(null)
+  })
+
+  it('both apps claim both Beddilo domains, so links keep opening the app across the domain move', () => {
+    for (const domain of ['gh-hostels.com', 'beddilo.com']) {
+      for (const host of [domain, `www.${domain}`, `*.${domain}`]) {
+        expect(manifest).toContain(`android:host="${host}"`)
+        expect(entitlements).toContain(`<string>applinks:${host}</string>`)
+      }
+      expect(entitlements).toContain(`<string>applinks:app.${domain}</string>`)
+      expect(capacitorConfig).toContain(`'*.${domain}'`)
+    }
+  })
+
+  it('serves the app-link files ahead of every other middleware rule', () => {
+    expect(isAppLinkFile('/.well-known/apple-app-site-association')).toBe(true)
+    expect(isAppLinkFile('/.well-known/assetlinks.json')).toBe(true)
+    expect(isAppLinkFile('/.well-known/beddilo-domain')).toBe(false)
+    const middleware = readFileSync(join(__dirname, '../../middleware.ts'), 'utf8')
+    expect(middleware.indexOf('isAppLinkFile(pathname)')).toBeGreaterThan(-1)
+    expect(middleware.indexOf('isAppLinkFile(pathname)')).toBeLessThan(middleware.indexOf('legacyRedirectUrl(hostname'))
   })
 })

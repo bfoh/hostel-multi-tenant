@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { resolveTenant, resolveTenantBySlug } from '@/lib/tenant/resolve'
 import { classifyHost, legacyRedirectUrl, platformDomainEnv, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
+import { isAppLinkFile } from '@/lib/native/app-link-paths'
 import { isUnderPath } from '@/lib/path-prefix'
 import { frameAncestors, widgetDomainsForSlug } from '@/lib/widget/frame-ancestors'
 import { customDomainServes } from '@/lib/domains/serves'
@@ -42,6 +43,11 @@ const RESIDENT_API_PATHS = ['/api/occupant', '/api/messages', '/api/push', '/api
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const hostname = request.headers.get('host') ?? ''
+
+  // ── App-link files: plain JSON on every host, before every other rule ──
+  // Includes the old domain after a move (Apple won't follow a redirect for
+  // them) and hosts this deployment doesn't recognise yet.
+  if (isAppLinkFile(pathname)) return NextResponse.next()
 
   // ── Old platform domain → the same page on the current one ─────────────
   // Before every other rule, so an old address never renders anything.

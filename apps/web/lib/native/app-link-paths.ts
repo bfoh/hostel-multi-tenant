@@ -58,3 +58,16 @@ export function phonePlatform(ua: string | null | undefined): 'ios' | 'android' 
   if (/Android/.test(ua)) return 'android'
   return null
 }
+
+/**
+ * The files Apple and Android read to confirm the app may open a host's
+ * links. Served on every host, before any other middleware rule: they must
+ * answer with plain JSON on every Beddilo address (old domain included after
+ * a move, since Apple doesn't follow redirects for them), or phones stop
+ * opening links on that address in the app.
+ */
+export const APP_LINK_FILES = ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json'] as const
+
+export function isAppLinkFile(pathname: string): boolean {
+  return (APP_LINK_FILES as readonly string[]).includes(pathname)
+}

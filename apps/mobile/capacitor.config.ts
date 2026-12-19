@@ -31,12 +31,15 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     errorPath: 'offline.html',
     // Every Beddilo host stays inside the app (property sites live on
-    // <slug>.gh-hostels.com), and so does Paystack's checkout, so a guest
+    // <slug>.gh-hostels.com, and on beddilo.com after the domain move), and
+    // so does Paystack's checkout, so a guest
     // who pays comes back to the booking in the app instead of a browser.
     // Anything else (WhatsApp, maps, tel:, mailto:) opens outside the app.
     allowNavigation: [
       'gh-hostels.com',
       '*.gh-hostels.com',
+      'beddilo.com',
+      '*.beddilo.com',
       'checkout.paystack.com',
       '*.paystack.com',
       '*.paystack.co',
