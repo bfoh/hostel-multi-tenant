@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: '*.gh-hostels.com',
       },
+      {
+        protocol: 'https',
+        hostname: '*.beddilo.com',
+      },
     ],
     formats: ['image/avif', 'image/webp'],
   },
@@ -50,18 +54,12 @@ const nextConfig: NextConfig = {
     ]
   },
 
-  // Redirect root to platform landing or tenant dashboard based on context
+  // /hostels and /hostels/<slug> used to redirect to /browse and to a
+  // property's /listing page. They are landing pages now (app/hostels):
+  // /hostels/<slug> still sends a property's old address to its listing
+  // (app/browse/landing.tsx).
   async redirects() {
-    return [
-      // /hostels -> /browse and /hostels/[slug] -> /listing/[slug]: the
-      // marketplace directory/listing routes were renamed once each
-      // vertical got its own subdomain (see the hotel-vertical plan).
-      // These paths were live in production before the rename, so they
-      // need a permanent redirect rather than 404ing existing bookmarks/
-      // search-indexed links.
-      { source: '/hostels', destination: '/browse', permanent: true },
-      { source: '/hostels/:slug', destination: '/listing/:slug', permanent: true },
-    ]
+    return []
   },
 }
 

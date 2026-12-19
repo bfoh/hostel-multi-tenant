@@ -1,3 +1,4 @@
+import { DEFAULT_SHARE_IMAGE } from '@/lib/seo'
 import type { Metadata } from 'next'
 
 import { CompareShell, type CompareRow } from '@/components/public/compare-shell'
@@ -28,12 +29,14 @@ export const metadata: Metadata = {
     title: 'Beddilo vs Cloudbeds — built for Ghana',
     description:
       'Native Paystack MoMo, GRA-compliant accounting, SSNIT payroll, cedis pricing. See what Beddilo includes.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Beddilo vs Cloudbeds — built for Ghana',
     description:
       'Native MoMo, GRA accounting, cedis pricing — the Cloudbeds alternative for Ghanaian hostels and hotels.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   robots: { index: true, follow: true },
 }

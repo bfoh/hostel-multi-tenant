@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { resolveTenant, resolveTenantBySlug } from '@/lib/tenant/resolve'
-import { classifyHost, legacyRedirectUrl, platformDomainEnv, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
+import { browseRedirect } from '@/lib/browse-paths'
+import { classifyHost, legacyRedirectUrl, marketplaceApexUrl, platformDomainEnv, tenantHost, type BusinessType } from '@/lib/tenant/host-classification'
 import { isAppLinkFile } from '@/lib/native/app-link-paths'
 import { isUnderPath } from '@/lib/path-prefix'
+import { isKnownRoute } from '@/lib/known-routes'
 import { frameAncestors, widgetDomainsForSlug } from '@/lib/widget/frame-ancestors'
 import { customDomainServes } from '@/lib/domains/serves'
 
@@ -24,7 +26,7 @@ const BYPASS_PATHS = [
 // The last four are the generated PWA manifest and link-preview images plus
 // /.well-known probes: browsers and social crawlers fetch them logged out,
 // and a redirect to /login broke installs and link previews.
-const NO_AUTH_PATHS = ['/book', '/checkin', '/portal', '/order', '/visit', '/compare', '/privacy', '/terms', '/browse', '/listing', '/for-owners', '/list-your-property', '/offline', '/account/delete', '/api/account/delete', '/api/public', '/api/connect', '/api/ical', '/developers', '/api/mobile/role', '/api/mobile/tenant-theme', '/manifest.webmanifest', '/opengraph-image', '/twitter-image', '/.well-known']
+const NO_AUTH_PATHS = ['/book', '/checkin', '/portal', '/order', '/visit', '/compare', '/privacy', '/terms', '/browse', '/hostels', '/hotels', '/apartments', '/stays', '/listing', '/for-owners', '/list-your-property', '/offline', '/account/delete', '/api/account/delete', '/api/public', '/api/connect', '/api/ical', '/developers', '/api/mobile/role', '/api/mobile/tenant-theme', '/manifest.webmanifest', '/opengraph-image', '/twitter-image', '/.well-known']
 const AUTH_PATHS    = ['/login', '/signup', '/forgot-password', '/reset-password', '/invite', '/auth/invite']
 const PORTAL_PATHS  = ['/staff-portal', '/occupant-portal']
 // What a suspended property's owner can still open: sign-in and password
@@ -53,8 +55,26 @@ export async function middleware(request: NextRequest) {
   // Before every other rule, so an old address never renders anything.
   // Off unless NEXT_PUBLIC_LEGACY_APP_DOMAINS is set; never applies to the
   // mobile app's fixed host or /api (see legacyRedirectUrl).
+  // www.<domain> and hostels./hotels.<domain> → the apex, for public pages
+  // only (sign-in and the dashboard stay where they are).
+  // A vertical root's home page also sends a signed-in owner on to their
+  // property, so it moves only for visitors without a session cookie.
+  const hasSession = request.cookies.getAll().some((c) => c.name.startsWith('sb-') && c.name.includes('auth-token'))
+  if ((request.method === 'GET' || request.method === 'HEAD') && !(pathname === '/' && hasSession)) {
+    const apex = marketplaceApexUrl(hostname, pathname, request.nextUrl.search, platformDomainEnv())
+    if (apex) return NextResponse.redirect(apex, 308)
+  }
   const movedTo = legacyRedirectUrl(hostname, pathname, request.nextUrl.search, platformDomainEnv())
   if (movedTo) return NextResponse.redirect(movedTo, 308)
+
+  // ── A search that is exactly a landing page → that page's own address ──
+  // /browse?type=hotel&city=Kumasi is /hotels/kumasi, and bare /browse is
+  // /hostels (lib/browse-paths.ts). Permanent, so search engines and old
+  // links move to the one address that is indexed.
+  if (pathname === '/browse') {
+    const landing = browseRedirect(request.nextUrl.searchParams)
+    if (landing) return NextResponse.redirect(new URL(landing, request.url), 308)
+  }
 
   if (BYPASS_PATHS.some((p) => pathname.startsWith(p))) return NextResponse.next()
 
@@ -179,6 +199,12 @@ export async function middleware(request: NextRequest) {
   const isPortalPath = PORTAL_PATHS.some((p) => pathname.startsWith(p))
 
   // ── Unauthenticated redirect ───────────────────────────────────────────────
+  // Only for addresses that can be pages. Anything else renders Next's 404
+  // (a real 404 status) rather than a login form at an address that never
+  // existed (lib/known-routes.ts).
+  if (!user && !isAuthPath && pathname !== '/' && !isKnownRoute(pathname)) {
+    return NextResponse.next({ request: { headers: reqHeaders } })
+  }
   if (!user && !isAuthPath && pathname !== '/') {
     const loginUrl = new URL('/login', request.url)
     loginUrl.searchParams.set('next', pathname)

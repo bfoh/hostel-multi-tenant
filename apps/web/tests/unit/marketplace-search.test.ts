@@ -31,14 +31,14 @@ describe('category tabs', () => {
 
 describe('browseSearchHref', () => {
   it('keeps the vertical for hotels and apartments', () => {
-    expect(browseSearchHref({ type: 'hotel', q: 'Royal', city: 'Accra' })).toBe('/browse?q=Royal&city=Accra&type=hotel')
-    expect(browseSearchHref({ type: 'apartment', city: 'Osu' })).toBe('/browse?city=Osu&type=apartment')
+    expect(browseSearchHref({ type: 'hotel', q: 'Royal', city: 'Accra' })).toBe('/browse?type=hotel&city=Accra&q=Royal')
+    expect(browseSearchHref({ type: 'apartment', city: 'Osu' })).toBe('/apartments/osu')
   })
 
   it('trims input and drops empty fields', () => {
     expect(browseSearchHref({ type: 'hostel', q: '  Legon ', city: '   ' })).toBe('/browse?q=Legon')
-    expect(browseSearchHref({ type: 'hostel', q: '', city: '' })).toBe('/browse')
-    expect(browseSearchHref({ type: 'hotel' })).toBe('/browse?type=hotel')
+    expect(browseSearchHref({ type: 'hostel', q: '', city: '' })).toBe('/hostels')
+    expect(browseSearchHref({ type: 'hotel' })).toBe('/hotels')
   })
 })
 
@@ -46,8 +46,8 @@ describe('popular towns', () => {
   // /browse matches ?city= against address_city (lib/directory.ts), so a
   // town must go to the city field, never the name field.
   it('search the town in the current vertical', () => {
-    expect(townSearchHref('Kumasi', 'hostel')).toBe('/browse?city=Kumasi')
-    expect(townSearchHref('Cape Coast', 'hotel')).toBe('/browse?city=Cape+Coast&type=hotel')
-    expect(townSearchHref('East Legon', 'apartment')).toBe('/browse?city=East+Legon&type=apartment')
+    expect(townSearchHref('Kumasi', 'hostel')).toBe('/hostels/kumasi')
+    expect(townSearchHref('Cape Coast', 'hotel')).toBe('/hotels/cape-coast')
+    expect(townSearchHref('East Legon', 'apartment')).toBe('/apartments/east-legon')
   })
 })

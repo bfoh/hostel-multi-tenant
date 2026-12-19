@@ -187,3 +187,42 @@ export function legacyRedirectUrl(
   if (!c.isLegacyHost || c.isFixedAppHost || isUnderPath(pathname, '/api')) return null
   return `https://${c.platformHost}${pathname}${search}`
 }
+
+// ── One address for the marketplace ─────────────────────────────────────────
+//
+// The marketplace is the apex domain. www.<domain> and the vertical roots
+// (hostels.<domain>, hotels.<domain>) served the same public pages with a
+// 200, splitting links and crawling between copies. Their public pages now
+// move permanently to the apex; everything else on them (sign-in, the
+// dashboard, a signed-in owner's redirect to their property) is untouched.
+
+/** Public marketplace pages, the only paths moved to the apex. */
+const MARKETPLACE_PATHS = ['/browse', '/hostels', '/hotels', '/apartments', '/stays', '/listing', '/for-owners', '/list-your-property', '/compare', '/privacy', '/terms', '/developers']
+
+/** A vertical root's home page is that kind of stay's landing page. */
+const VERTICAL_HOME: Record<BusinessType, string> = { hostel: '/hostels', hotel: '/hotels' }
+
+/**
+ * Where a request for a public marketplace page on www.<domain> or a
+ * vertical root should go on the apex, or null when it should be served
+ * where it is. Classified on the current domain, so after a move an old
+ * vertical root goes straight to the new apex in one hop.
+ */
+export function marketplaceApexUrl(
+  hostname: string,
+  pathname: string,
+  search: string,
+  appDomainEnv: string | undefined,
+  legacyEnv: string | undefined = legacyDomainsEnv(),
+): string | null {
+  const c = classifyHost(hostname, appDomainEnv, legacyEnv)
+  const isWwwApex = c.isApexDomain && c.platformHost === `www.${c.rootDomain}`
+  if (!isWwwApex && !c.isRedirectableRootDomain) return null
+
+  if (pathname === '/') {
+    if (c.isRedirectableRootDomain && c.businessType) return `https://${c.rootDomain}${VERTICAL_HOME[c.businessType]}${search}`
+    return `https://${c.rootDomain}/${search}`
+  }
+  if (!MARKETPLACE_PATHS.some((p) => isUnderPath(pathname, p))) return null
+  return `https://${c.rootDomain}${pathname}${search}`
+}

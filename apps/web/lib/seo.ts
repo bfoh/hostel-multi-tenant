@@ -7,8 +7,8 @@
  * here, with an absolute canonical URL on the platform's own domain
  * (SITE_URL), whatever host served it.
  */
-import { SITE_URL } from '@/lib/brand'
-import { displayPlace } from '@/lib/listing-display'
+import { BRAND_NAME, CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
+import { browseLanding, type BrowseParams } from '@/lib/browse-paths'
 
 export const INDEX = { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' as const, 'max-snippet': -1 } }
 /**
@@ -35,38 +35,60 @@ export function jsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, '\\u003c')
 }
 
-export interface BrowseParams {
-  type?: string
-  city?: string
-  region?: string
-  where?: string
-  q?: string
-  min?: string
-  max?: string
-  sort?: string
-  page?: string
-}
+export type { BrowseParams }
 
 /**
- * The indexable form of a /browse URL. A page is a landing page worth
- * indexing when it is one kind of stay, optionally in one town or one
- * region ("Student hostels in Accra"). A free-text search, property name,
- * price range, sort order or a town-and-region mix is the visitor's own
- * search: kept out of the index, with its canonical pointing at the
+ * The indexable form of a search (lib/browse-paths.ts): its landing page
+ * (/hostels/winneba, page 2 onward as ?page=). A free-text search, property
+ * name, price range, sort order or a town-and-region mix is the visitor's
+ * own search: kept out of the index, with its canonical pointing at the
  * landing page it narrows.
  */
 export function browseCanonical(sp: BrowseParams): { url: string; indexable: boolean } {
-  const type = sp.type === 'all' || sp.type === 'hotel' || sp.type === 'apartment' ? sp.type : undefined
-  const city = displayPlace(sp.city?.trim() || null)
-  const region = sp.region?.trim() || undefined
-  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
-  const personal = !!(sp.where?.trim() || sp.q?.trim() || sp.min?.trim() || sp.max?.trim() || (sp.sort && sp.sort !== 'name') || (city && region))
+  const l = browseLanding(sp)
+  const page = l.landing && l.page > 1 ? `?page=${l.page}` : ''
+  return { url: `${SITE_URL}${l.path}${page}`, indexable: l.landing }
+}
 
-  const params = new URLSearchParams()
-  if (type) params.set('type', type)
-  if (city) params.set('city', city)
-  else if (region) params.set('region', region)
-  if (page > 1 && !personal) params.set('page', String(page))
-  const qs = params.toString()
-  return { url: `${SITE_URL}/browse${qs ? `?${qs}` : ''}`, indexable: !personal }
+/**
+ * Beddilo as an organisation, defined once and referred to by @id from
+ * every page that mentions it, so search engines see one entity rather
+ * than two slightly different ones.
+ */
+export const ORGANIZATION_ID = `${SITE_URL}/#organization`
+export const ORGANIZATION_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  '@id': ORGANIZATION_ID,
+  name: BRAND_NAME,
+  slogan: 'A world of stays',
+  url: `${SITE_URL}/`,
+  logo: `${SITE_URL}/icons/icon-512.png`,
+  description: 'Find and book hotels, student hostels and apartments across Ghana, and software for the people who run them.',
+  foundingLocation: { '@type': 'Place', name: 'Accra, Ghana' },
+  areaServed: { '@type': 'Country', name: 'Ghana' },
+  ...(SOCIAL_PROFILES.length > 0 ? { sameAs: [...SOCIAL_PROFILES] } : {}),
+  contactPoint: {
+    '@type': 'ContactPoint',
+    email: CONTACT_EMAIL.support,
+    contactType: 'customer support',
+    areaServed: 'GH',
+    availableLanguage: ['English'],
+  },
+}
+
+/**
+ * The site itself. Google takes the site name it shows above results from
+ * WebSite name/alternateName: this is what makes results read "Beddilo",
+ * whichever domain serves them (before and after the move to beddilo.com).
+ */
+export const WEBSITE_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  '@id': `${SITE_URL}/#website`,
+  name: BRAND_NAME,
+  alternateName: ['Beddilo Ghana', 'beddilo.com'],
+  url: `${SITE_URL}/`,
+  inLanguage: 'en-GH',
+  publisher: { '@id': ORGANIZATION_ID },
 }

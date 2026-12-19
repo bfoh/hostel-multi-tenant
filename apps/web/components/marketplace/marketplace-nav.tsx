@@ -9,9 +9,9 @@ import { BeddiloWordmark } from '@/components/brand/beddilo-logo'
 // Guests first: the three kinds of stay. Owner pages sit on the right (and
 // at the end of the phone menu) so they don't compete with discovery.
 const NAV_LINKS: Array<{ label: string; href: string }> = [
-  { label: 'Hostels', href: '/browse' },
-  { label: 'Hotels', href: '/browse?type=hotel' },
-  { label: 'Apartments', href: '/browse?type=apartment' },
+  { label: 'Hostels', href: '/hostels' },
+  { label: 'Hotels', href: '/hotels' },
+  { label: 'Apartments', href: '/apartments' },
 ]
 const OWNER_LINK = { label: 'For property owners', href: '/for-owners' }
 

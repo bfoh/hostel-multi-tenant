@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/brand'
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import { brandCssVars, parseColor, propertyThemeStyle } from '@/lib/color/brand-tokens'
@@ -17,8 +18,10 @@ import '@/app/globals.css'
 // and Latin Extended so the cedi sign is included. Local files mean a build
 // never fails because Google Fonts didn't answer.
 // Both are preloaded. Inter swaps onto a metric-matched Arial fallback (no
-// layout shift). Lexend is only used for headings, so it blocks briefly
-// instead of flashing the heading in a system font (round-2 login flash).
+// layout shift). Lexend is only used for headings: "fallback" holds them
+// back for about 100 ms, enough on a normal connection to avoid flashing
+// them in a system font (round-2 login flash), without the up-to-three-
+// second blank headings "block" gave slow phones (Largest Contentful Paint).
 const fontSans = localFont({
   src: './fonts/Inter.woff2',
   weight: '100 900',
@@ -32,7 +35,7 @@ const fontDisplay = localFont({
   src: './fonts/Lexend.woff2',
   weight: '100 900',
   variable: '--font-display',
-  display: 'block',
+  display: 'fallback',
   preload: true,
   adjustFontFallback: 'Arial',
 })
@@ -88,6 +91,11 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: brand,
     keywords: ['accommodation booking', 'hotels', 'student hostels', 'apartments', 'property management'],
     robots: { index: false, follow: false }, // default no-index; tenant pages opt-in
+    // Relative image and page URLs (the site's share image, above all)
+    // resolve against the marketplace's own address. Without it Next falls
+    // back to the Vercel project's production domain, which pointed share
+    // images at a domain not yet serving the site.
+    metadataBase: new URL(SITE_URL),
     manifest: '/manifest.webmanifest',
     appleWebApp: {
       capable: true,
@@ -128,7 +136,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html
-      lang="en"
+      lang="en-GH"
       suppressHydrationWarning
       className={`overflow-x-clip${inApp ? ' in-app' : ''} ${fontSans.variable} ${fontDisplay.variable} ${fontMono.variable} ${fontCedi.variable}`}
     >

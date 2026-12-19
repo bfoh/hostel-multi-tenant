@@ -1,3 +1,4 @@
+import Image from 'next/image'
 import Link from 'next/link'
 import type { DirectoryListing } from '@/lib/directory'
 import { Building2 } from 'lucide-react'
@@ -17,6 +18,19 @@ import { Price } from '@/components/public/price'
  * colour with its name and "Photos coming soon". Nothing invented: no
  * ratings, no deal badges. One column below 380 px (see the grids).
  */
+
+/** A file in Supabase Storage's public buckets, which next.config.ts lets
+ *  the image optimiser fetch. (listing-photo.tsx has the same check, but
+ *  it is a client module: a function imported from one into this server
+ *  component would arrive as a client reference, not a function.) */
+function isStorageUpload(src: string): boolean {
+  try {
+    const u = new URL(src)
+    return u.protocol === 'https:' && u.hostname.endsWith('.supabase.co') && u.pathname.startsWith('/storage/v1/object/public/')
+  } catch {
+    return false
+  }
+}
 
 /**
  * Cover for a property without photos, shared with the property page: a
@@ -39,7 +53,18 @@ export function NoPhotoCover({ name, color, logoUrl, size = 'card', className = 
         aria-label={`${name}: photos coming soon`}
         className={`flex flex-col items-center justify-center bg-prop-soft px-4 text-center ${className}`}
       >
-        {logoUrl ? (
+        {logoUrl && isStorageUpload(logoUrl) ? (
+          // Resized by next/image: owners upload logos at full size (one,
+          // shown 48 px tall here, was a 389 KB PNG).
+          <Image
+            src={logoUrl}
+            alt=""
+            width={160}
+            height={64}
+            sizes={page ? '160px' : '120px'}
+            className={`${page ? 'h-14 sm:h-16' : 'h-10 sm:h-12'} w-auto max-w-[50%] rounded-xl bg-white object-contain p-1.5 ring-1 ring-bd-ink/[0.06]`}
+          />
+        ) : logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={logoUrl}

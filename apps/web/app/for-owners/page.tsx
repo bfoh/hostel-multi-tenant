@@ -13,8 +13,8 @@ import { PricingPlans, type Plan } from '@/components/public/pricing-plans'
 import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { PageHero } from '@/components/marketplace/page-hero'
-import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
-import { jsonLd } from '@/lib/seo'
+import { CONTACT_EMAIL, SITE_URL } from '@/lib/brand'
+import { DEFAULT_SHARE_IMAGE, jsonLd, ORGANIZATION_ID, ORGANIZATION_LD } from '@/lib/seo'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO FOR OWNERS — Property management SaaS pitch for hostel and
@@ -61,12 +61,14 @@ export const metadata: Metadata = {
     title: 'Beddilo for Owners — Smarter property management',
     description:
       'All-in-one hostel and hotel management. Bookings, MoMo payments, GRA-compliant accounting, payroll, occupant portal — one elegant platform.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Beddilo for Owners — Smarter property management',
     description:
       'Bookings, MoMo, GRA accounting, payroll — one platform for hostels and hotels.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   robots: {
     index: true,
@@ -400,27 +402,6 @@ const HOTEL_COMPARISON: Array<{ label: string; spreadsheet: CompareValue; tradit
 
 /* ── JSON-LD ──────────────────────────────────────────────────── */
 
-const orgLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: 'Beddilo',
-  slogan: 'A world of stays',
-  url: SITE_URL,
-  logo: `${SITE_URL}/icons/icon-512.png`,
-  description: 'Accommodation marketplace and property management software for hostels and hotels.',
-  foundingLocation: { '@type': 'Place', name: 'Accra, Ghana' },
-  areaServed: { '@type': 'Country', name: 'Ghana' },
-  sameAs: [
-    ...SOCIAL_PROFILES,
-  ],
-  contactPoint: {
-    '@type': 'ContactPoint',
-    email: CONTACT_EMAIL.support,
-    contactType: 'customer support',
-    areaServed: 'GH',
-    availableLanguage: ['English', 'Twi'],
-  },
-}
 
 const softwareLd = {
   '@context': 'https://schema.org',
@@ -429,7 +410,8 @@ const softwareLd = {
   applicationCategory: 'BusinessApplication',
   applicationSubCategory: 'Property Management Software',
   operatingSystem: 'Web (Cloud)',
-  url: SITE_URL,
+  url: `${SITE_URL}/for-owners`,
+  publisher: { '@id': ORGANIZATION_ID },
   description:
     'All-in-one hostel and hotel management: bookings, MoMo payments, GRA accounting, payroll, guest and occupant portals.',
   offers: HOSTEL_PLANS.map((p) => ({
@@ -475,7 +457,7 @@ export default async function ForOwnersPage({
   return (
     <div className="min-h-screen bg-white text-bd-ink antialiased">
       {/* JSON-LD */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(orgLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ORGANIZATION_LD) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(softwareLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqLd) }} />
 

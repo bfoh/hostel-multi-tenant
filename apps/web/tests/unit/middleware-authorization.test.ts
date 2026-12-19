@@ -342,11 +342,18 @@ describe('the root of a property\'s domain', () => {
     expect(r.location).toBe('/book')
   })
 
-  it.each(['beddilo.test', 'www.beddilo.test', 'app.beddilo.test'])(
+  it.each(['beddilo.test', 'app.beddilo.test'])(
     'leaves the marketplace at the root of %s',
     async (host) => {
       const r = await hit(host, '/')
       expect(r.passedThrough).toBe(true)
     },
   )
+
+  it('moves the www. copy of the marketplace to the apex', async () => {
+    const r = await hit('www.beddilo.test', '/')
+    expect(r.status).toBe(308)
+    // (hit() drops the host; marketplaceApexUrl's tests check it is the apex.)
+    expect(r.location).toBe('/')
+  })
 })

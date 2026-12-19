@@ -12,11 +12,13 @@ import { MarketplaceNav } from '@/components/marketplace/marketplace-nav'
 import { MarketplaceFooter } from '@/components/marketplace/marketplace-footer'
 import { ShareButton } from '@/components/public/share-button'
 import { ListingGallery } from '@/components/public/listing-gallery'
+import { ListingPhoto } from '@/components/public/listing-photo'
 import { Price, DealTag } from '@/components/public/price'
 import { getBookableCategories } from '@/lib/booking/public-rooms'
 import { SITE_URL } from '@/lib/brand'
 import { formatGHSPrice } from '@/lib/utils'
 import { DEFAULT_SHARE_IMAGE, INDEX, jsonLd } from '@/lib/seo'
+import { browseHref as landingHref } from '@/lib/browse-paths'
 
 interface CmsContent {
   hero_heading?:    string | null
@@ -67,6 +69,24 @@ const getListing = cache(async (slug: string) => {
  *  host served it. */
 const listingUrl = (slug: string) => `${SITE_URL}/listing/${encodeURIComponent(slug)}`
 
+/** An owner's line as a sentence: trimmed, with a full stop when it has no
+ *  closing punctuation, so the generated words after it don't run on
+ *  ("…football pitch Student hostel in Accra"). */
+function sentence(text: string | null | undefined): string | null {
+  const t = text?.trim()
+  if (!t) return null
+  return /[.!?…]$/.test(t) ? t : `${t}.`
+}
+
+/** A Ghana phone number in international form (+233…), or null when it
+ *  isn't one: structured data should not carry a number nobody can dial. */
+function ghanaPhone(phone: string | null | undefined): string | null {
+  const digits = phone?.replace(/\D/g, '') ?? ''
+  if (/^0\d{9}$/.test(digits)) return `+233${digits.slice(1)}`
+  if (/^233\d{9}$/.test(digits)) return `+${digits}`
+  return null
+}
+
 /** The room type with the lowest price today (offers included). */
 function cheapestOf<C extends { offer: { price: number } }>(categories: C[]): C | null {
   if (categories.length === 0) return null
@@ -93,13 +113,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = `${name}, ${place}`
   // Facts from the page: what it is, where, from how much.
   const description = [
-    tenant.tagline?.trim(),
+    sentence(tenant.tagline),
     `${kind} in ${place}.`,
     price && `Rooms ${price.charAt(0).toLowerCase()}${price.slice(1)}.`,
     'Book directly with the property.',
   ].filter(Boolean).join(' ')
   // The owner's own photo when there is one, otherwise the site's image.
-  const images = tenant.hero_image_url ? [{ url: tenant.hero_image_url, alt: `${name}, ${place}` }] : [DEFAULT_SHARE_IMAGE]
+  // The owner's cover photo, else the first room photo, else the site's.
+  const firstPhoto = tenant.hero_image_url ?? categories.flatMap((c) => c.image_urls ?? []).find(Boolean) ?? null
+  const images = firstPhoto ? [{ url: firstPhoto, alt: `${name}, ${place}` }] : [DEFAULT_SHARE_IMAGE]
   return {
     metadataBase: new URL(SITE_URL),
     title: { absolute: `${name} — ${kind} in ${displayPlace(tenant.address_city) ?? place} — Beddilo` },
@@ -134,10 +156,10 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
   const stayType = stayTypeLabel(tenant.business_type, tenant.accommodation_type)
   const StayIcon = STAY_ICON[vertical]
   const nounPlural = vertical === 'hostel' ? 'Hostels' : vertical === 'apartment' ? 'Apartments' : 'Hotels'
-  const browseHref = (extra: Record<string, string> = {}) => {
-    const qs = new URLSearchParams({ ...extra, ...(vertical === 'hostel' ? {} : { type: vertical }) }).toString()
-    return qs ? `/browse?${qs}` : '/browse'
-  }
+  // Landing pages for this kind of stay (lib/browse-paths.ts): /hotels,
+  // /hotels/ashanti-region, /hotels/kumasi.
+  const browseHref = (extra: { city?: string | null; region?: string | null } = {}) =>
+    landingHref({ type: vertical, city: extra.city ?? undefined, region: extra.region ?? undefined })
 
   // Guests book on Beddilo itself (app/(public)/book/[slug]): never the
   // property's own domain, which may not exist or may never have been set
@@ -186,7 +208,7 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
     '@id': `${pageUrl}#property`,
     name,
     url: pageUrl,
-    ...(lead ? { description: lead } : {}),
+    ...(lead || cms.about_text?.trim() ? { description: (lead || cms.about_text!.trim()).slice(0, 500) } : {}),
     address: {
       '@type': 'PostalAddress',
       ...(tenant.address_line1?.trim() ? { streetAddress: tenant.address_line1.trim() } : {}),
@@ -195,16 +217,17 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
       addressCountry: 'GH',
     },
     ...(gallery.length > 0 ? { image: gallery.slice(0, 3) } : {}),
-    ...(tenant.contact_phone ? { telephone: tenant.contact_phone } : {}),
+    ...(ghanaPhone(tenant.contact_phone) ? { telephone: ghanaPhone(tenant.contact_phone) } : {}),
     ...(price ? { priceRange: price } : {}),
     ...(facilities.length > 0
       ? { amenityFeature: facilities.map((f) => ({ '@type': 'LocationFeatureSpecification', name: f, value: true })) }
       : {}),
   }
   const crumbs = [
-    { name: 'Home', url: `${SITE_URL}/` },
+    { name: 'Beddilo', url: `${SITE_URL}/` },
     { name: nounPlural, url: `${SITE_URL}${browseHref()}` },
-    ...(tenant.address_region ? [{ name: tenant.address_region, url: `${SITE_URL}${browseHref({ region: tenant.address_region })}` }] : []),
+    ...(tenant.address_region ? [{ name: displayPlace(tenant.address_region)!, url: `${SITE_URL}${browseHref({ region: tenant.address_region })}` }] : []),
+    ...(city ? [{ name: city, url: `${SITE_URL}${browseHref({ city })}` }] : []),
     { name, url: pageUrl },
   ]
   const breadcrumbLd = {
@@ -389,14 +412,16 @@ export default async function ListingProfilePage({ params }: { params: Promise<{
                           return (
                             <li key={c.id} className="bd-card flex gap-3 p-2.5 sm:gap-4 sm:p-3">
                               {photo && (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={photo}
-                                  alt={`${c.name} at ${name}`}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="h-24 w-24 shrink-0 rounded-[16px] bg-bd-lilac object-cover sm:h-auto sm:min-h-[148px] sm:w-48 lg:w-52"
-                                />
+                                // Resized and re-encoded by next/image: owners
+                                // upload full-size screenshots (one was 2.5 MB).
+                                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-[16px] bg-bd-lilac sm:h-auto sm:min-h-[148px] sm:w-48 lg:w-52">
+                                  <ListingPhoto
+                                    src={photo}
+                                    alt={`${c.name} at ${name}`}
+                                    name={name}
+                                    sizes="(min-width: 1024px) 208px, (min-width: 640px) 192px, 96px"
+                                  />
+                                </div>
                               )}
                               <div className={`flex min-w-0 flex-1 flex-col ${photo ? 'py-0.5 sm:py-1.5 sm:pr-1.5' : 'px-2 py-1.5 sm:px-3'}`}>
                                 <h3 className="font-display text-[17px] font-bold leading-snug tracking-[-0.015em] text-bd-ink [overflow-wrap:anywhere] sm:text-[19px]">{c.name}</h3>

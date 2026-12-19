@@ -1,17 +1,20 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { ArrowDownUp } from 'lucide-react'
+import { browseHref, type BrowseParams } from '@/lib/browse-paths'
 
-export function ListingSortSelect({ current }: { current: string }) {
+/**
+ * Sort order for a list of results. The search comes in as a prop, not from
+ * the address: on a landing page (/hostels/accra) the kind of stay and the
+ * town are in the path, not the query string. Sorting by name goes back to
+ * the landing page itself; any other order is a search of the visitor's own.
+ */
+export function ListingSortSelect({ current, search }: { current: string; search: BrowseParams }) {
   const router = useRouter()
-  const searchParams = useSearchParams()
 
   function onChange(value: string) {
-    const params = new URLSearchParams(searchParams.toString())
-    params.set('sort', value)
-    params.delete('page')
-    router.push(`/browse?${params.toString()}`)
+    router.push(browseHref({ ...search, sort: value, page: undefined }))
   }
 
   return (

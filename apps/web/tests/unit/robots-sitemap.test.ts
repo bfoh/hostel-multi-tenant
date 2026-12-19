@@ -74,11 +74,22 @@ describe('robots.txt', () => {
     expect(rules.map((r) => r.userAgent)).toEqual(['*'])
   })
 
+  it('names the current domain\'s sitemap and no Host line', async () => {
+    requestHost = 'www.gh-hostels.com'
+    const result = await robots()
+    expect(result.sitemap).toBe('https://gh-hostels.com/sitemap.xml')
+    expect(result.host).toBeUndefined()
+  })
+
   it.each(['app.gh-hostels.com', 'unity.hostels.gh-hostels.com', 'unityhostel.com'])(
-    'keeps %s out of search results',
+    'lets crawlers reach %s, so they see its pages\' noindex, with no sitemap',
     async (host) => {
       requestHost = host
-      expect(disallowsEverything(await robots())).toBe(true)
+      const result = await robots()
+      expect(disallowsEverything(result)).toBe(false)
+      const rules = Array.isArray(result.rules) ? result.rules : [result.rules]
+      expect(rules[0].disallow).toEqual(expect.arrayContaining(['/api/', '/dashboard']))
+      expect(result.sitemap).toBeUndefined()
     },
   )
 })
@@ -101,8 +112,6 @@ describe('during a move to a new domain', () => {
       expect(disallowsEverything(await robots())).toBe(false)
       requestHost = 'beddilo.com'
       expect(disallowsEverything(await robots())).toBe(false)
-      requestHost = 'app.gh-hostels.com'
-      expect(disallowsEverything(await robots())).toBe(true)
     } finally {
       delete process.env.NEXT_PUBLIC_LEGACY_APP_DOMAINS
     }
@@ -115,24 +124,30 @@ describe('sitemap.xml', () => {
     const urls = (await sitemap()).map((e) => e.url)
     expect(urls).toEqual(expect.arrayContaining([
       'https://gh-hostels.com/',
-      'https://gh-hostels.com/browse',
+      'https://gh-hostels.com/hostels',
       'https://gh-hostels.com/listing/unity-hall',
     ]))
     expect(urls.some((u) => u.includes('#'))).toBe(false)
     expect(urls).not.toContain('https://gh-hostels.com/book')
   })
 
-  it('lists kinds of stay and towns that have listings, by their canonical URLs, once each', async () => {
+  it('lists kinds of stay, towns and regions that have listings, by their landing addresses, once each', async () => {
     requestHost = 'gh-hostels.com'
     const urls = (await sitemap()).map((e) => e.url)
     expect(urls).toEqual(expect.arrayContaining([
-      'https://gh-hostels.com/browse?type=all',
-      'https://gh-hostels.com/browse?city=Accra',
-      'https://gh-hostels.com/browse?type=all&city=Accra',
+      'https://gh-hostels.com/stays',
+      'https://gh-hostels.com/hostels/accra',
+      'https://gh-hostels.com/stays/accra',
+      'https://gh-hostels.com/hostels/greater-accra-region',
     ]))
     // No hotels or apartments listed: their empty pages are left out.
-    expect(urls.some((u) => u.includes('type=hotel') || u.includes('type=apartment'))).toBe(false)
+    expect(urls.some((u) => u.includes('/hotels') || u.includes('/apartments'))).toBe(false)
     expect(new Set(urls).size).toBe(urls.length)
+  })
+
+  it('is valid XML: no query strings or characters that need escaping', async () => {
+    requestHost = 'gh-hostels.com'
+    for (const { url } of await sitemap()) expect(url).not.toMatch(/[?&<>"']/)
   })
 
   it('stamps no made-up change dates or priorities', async () => {
@@ -142,8 +157,8 @@ describe('sitemap.xml', () => {
     }
   })
 
-  it("names only the booking page on a property's own host", async () => {
+  it("lists nothing on a property's own host, whose pages stay out of search", async () => {
     requestHost = 'unity.hostels.gh-hostels.com'
-    expect(await sitemap()).toEqual([{ url: 'https://unity.hostels.gh-hostels.com/book' }])
+    expect(await sitemap()).toEqual([])
   })
 })

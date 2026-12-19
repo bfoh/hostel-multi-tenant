@@ -6,13 +6,14 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; href: stri
   {
     heading: 'Find a stay',
     links: [
-      { label: 'Hostels', href: '/browse?type=hostel' },
-      { label: 'Hotels', href: '/browse?type=hotel' },
-      { label: 'Apartments', href: '/browse?type=apartment' },
-      // Region searches, so each label names the region it covers.
-      { label: 'Hostels in Greater Accra', href: '/browse?region=Greater%20Accra' },
-      { label: 'Hostels in Ashanti', href: '/browse?region=Ashanti' },
-      { label: 'Hostels in Central Region', href: '/browse?region=Central' },
+      { label: 'Hostels', href: '/hostels' },
+      { label: 'Hotels', href: '/hotels' },
+      { label: 'Apartments', href: '/apartments' },
+      // Region landing pages (lib/browse-paths.ts), so each label names the
+      // region it covers.
+      { label: 'Hostels in Greater Accra', href: '/hostels/greater-accra-region' },
+      { label: 'Hostels in Ashanti', href: '/hostels/ashanti-region' },
+      { label: 'Hostels in Central Region', href: '/hostels/central-region' },
     ],
   },
   {

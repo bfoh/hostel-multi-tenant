@@ -1,3 +1,4 @@
+import { KIND_PATH } from '@/lib/browse-paths'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
@@ -17,8 +18,8 @@ import { PageHero } from '@/components/marketplace/page-hero'
 import { SearchPanel } from '@/components/marketplace/search-panel'
 import { classifyHost, platformDomainEnv } from '@/lib/tenant/host-classification'
 import { TrackView } from '@/components/analytics/track-view'
-import { CONTACT_EMAIL, SITE_URL, SOCIAL_PROFILES } from '@/lib/brand'
-import { jsonLd } from '@/lib/seo'
+import { SITE_URL } from '@/lib/brand'
+import { DEFAULT_SHARE_IMAGE, jsonLd, ORGANIZATION_LD, WEBSITE_LD } from '@/lib/seo'
 
 /* ──────────────────────────────────────────────────────────────────────────────
    BEDDILO — Marketplace homepage (hostels, hotels, apartments)
@@ -35,7 +36,9 @@ import { jsonLd } from '@/lib/seo'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'Beddilo — Find your stay. Feel at home.',
+  // What people search for, then the brand: "Beddilo" alone tells a
+  // searcher nothing about what the site does.
+  title: { absolute: 'Beddilo: book hostels, hotels and apartments in Ghana' },
   description:
     'Hostels, hotels and apartments across Ghana, booked directly with the property. Compare rooms and prices, then pay by Mobile Money, card or bank transfer.',
   keywords: [
@@ -60,12 +63,14 @@ export const metadata: Metadata = {
     title: 'Beddilo — Find your stay. Feel at home.',
     description:
       'Hostels, hotels and apartments across Ghana, booked directly with the property.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Beddilo — Find your stay. Feel at home.',
     description:
       'Hostels, hotels and apartments across Ghana, booked directly with the property.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   robots: {
     index: true,
@@ -81,25 +86,6 @@ export const metadata: Metadata = {
   category: 'travel',
 }
 
-const orgLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: 'Beddilo',
-  slogan: 'A world of stays',
-  url: SITE_URL,
-  logo: `${SITE_URL}/icons/icon-512.png`,
-  description: 'Find and book hotels, student hostels and apartments — and software for the people who run them.',
-  foundingLocation: { '@type': 'Place', name: 'Accra, Ghana' },
-  areaServed: { '@type': 'Country', name: 'Ghana' },
-  sameAs: [...SOCIAL_PROFILES],
-  contactPoint: {
-    '@type': 'ContactPoint',
-    email: CONTACT_EMAIL.support,
-    contactType: 'customer support',
-    areaServed: 'GH',
-    availableLanguage: ['English'],
-  },
-}
 
 /** What each tab's listings are called. */
 const STAY_NOUN: Record<StayFilter, { one: string; many: string }> = {
@@ -171,7 +157,7 @@ export default async function LandingPage({
   const { stay: rawStay, tab: rawTab } = await searchParams
   const stay = parseStay(rawStay, rawTab)
   const noun = STAY_NOUN[stay]
-  const browseAllHref = `/browse?type=${stay}`
+  const browseAllHref = KIND_PATH[stay]
 
   // Every listing of the selected kind (a regional directory — small) for
   // the count and the towns; the first eight, photos first, with live beds
@@ -185,7 +171,8 @@ export default async function LandingPage({
 
   return (
     <div className="relative min-h-screen bg-white text-bd-ink antialiased">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(orgLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(WEBSITE_LD) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ORGANIZATION_LD) }} />
       <AuthErrorRedirect />
 
       <MarketplaceNav stayLinks={false} />

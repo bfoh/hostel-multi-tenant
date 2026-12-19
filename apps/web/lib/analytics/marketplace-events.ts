@@ -34,7 +34,7 @@ export type WebVitalRoute = (typeof WEB_VITAL_ROUTES)[number]
 /** The page type of a marketplace path, or null for any other page. */
 export function webVitalRoute(pathname: string): WebVitalRoute | null {
   if (pathname === '/') return 'home'
-  if (pathname === '/browse') return 'browse'
+  if (pathname === '/browse' || /^\/(hostels|hotels|apartments|stays)(\/[^/]+)?\/?$/.test(pathname)) return 'browse'
   if (/^\/listing\/[^/]+\/?$/.test(pathname)) return 'listing'
   if (pathname === '/book' || /^\/book\/[^/]+\/?$/.test(pathname)) return 'book'
   return null

@@ -11,6 +11,8 @@
  * own booking page.
  */
 
+import { browseHref } from '@/lib/browse-paths'
+
 export type TabKey = 'hostels' | 'hotels' | 'apartments'
 export type Vertical = 'hostel' | 'hotel' | 'apartment'
 
@@ -29,21 +31,16 @@ export const NAME_FIELD: Record<TabKey, { label: string; placeholder: string }> 
   apartments: { label: 'Apartment or short-let', placeholder: 'Search by name' },
 }
 
-/** /browse URL for a search. Empty fields are dropped; hostel is /browse's
- *  default type, so it is left out. */
+/** The link for a search (lib/browse-paths.ts): a town on its own is its
+ *  landing page (/hotels/kumasi), anything more goes to /browse?…. */
 export function browseSearchHref({ type, q, city }: { type?: Vertical | 'all'; q?: string; city?: string }): string {
-  const params = new URLSearchParams()
-  if (q?.trim()) params.set('q', q.trim())
-  if (city?.trim()) params.set('city', city.trim())
-  if (type && type !== 'hostel') params.set('type', type)
-  const qs = params.toString()
-  return qs ? `/browse?${qs}` : '/browse'
+  return browseHref({ type, q, city })
 }
 
-/** /browse URL for one town in a vertical — the homepage's popular
+/** Landing page for one town in a vertical: the homepage's popular
  *  searches and town tiles. */
 export function townSearchHref(town: string, type?: Vertical | 'all'): string {
-  return browseSearchHref({ type, city: town })
+  return browseHref({ type, city: town })
 }
 
 /** Tab index after an arrow/Home/End key press in the tab list, or null for

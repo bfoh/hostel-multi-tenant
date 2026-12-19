@@ -1,3 +1,4 @@
+import { DEFAULT_SHARE_IMAGE } from '@/lib/seo'
 import type { Metadata } from 'next'
 
 import { CompareShell, type CompareRow } from '@/components/public/compare-shell'
@@ -27,12 +28,14 @@ export const metadata: Metadata = {
     title: 'Replace your hostel spreadsheet with Beddilo',
     description:
       'The room sheet, the MoMo log, the receipt book, the payroll workbook — one platform replaces them all.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Stop running your hostel from Excel.',
     description:
       'Replace your spreadsheet stack with one Ghanaian platform — MoMo, GRA accounting, payroll.',
+    images: [DEFAULT_SHARE_IMAGE],
   },
   robots: { index: true, follow: true },
 }

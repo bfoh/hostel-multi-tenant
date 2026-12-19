@@ -45,7 +45,7 @@ export default async function NotFound() {
             Go to the home page
           </Link>
         ) : (
-          <Link href="/browse" className={authPrimaryButtonClass}>
+          <Link href="/stays" className={authPrimaryButtonClass}>
             Find a place to stay
           </Link>
         )
