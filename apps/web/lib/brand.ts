@@ -35,4 +35,8 @@ export const CONTACT_EMAIL = {
  * Twitter and gh-hostels LinkedIn names once listed here are not Beddilo's
  * (confirmed December 2026). Add a profile once the company has one.
  */
-export const SOCIAL_PROFILES: readonly string[] = []
+export const SOCIAL_PROFILES: readonly string[] = [
+  'https://www.instagram.com/beddilo/',
+  'https://x.com/beddilo',
+  'https://www.youtube.com/@beddilo',
+]
