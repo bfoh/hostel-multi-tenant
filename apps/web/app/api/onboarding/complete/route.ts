@@ -6,6 +6,20 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { invalidateTenantCache } from '@/lib/tenant/resolve'
 import { tenantHost, bareRootDomain, type BusinessType } from '@/lib/tenant/host-classification'
 import { onboardingLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { roomNumbers, firstClash, MAX_ROOM_TYPES, MAX_ROOMS_PER_TYPE } from '@/lib/onboarding/room-numbers'
+
+const roomKind = z.enum(['single', 'double', 'triple', 'quad', 'dormitory', 'suite', 'studio', 'shared'])
+const rateUnit = z.enum(['night', 'week', 'month', 'semester'])
+const roomTypeSchema = z.object({
+  name:              z.string().trim().min(1).max(80),
+  type:              roomKind,
+  capacity:          z.number().int().min(1).max(20),
+  base_rate:         z.number().int().positive(),   // pesewas
+  rate_unit:         rateUnit,
+  image_urls:        z.array(z.string().url()).max(12).optional(),
+  room_count:        z.number().int().min(1).max(MAX_ROOMS_PER_TYPE),
+  first_room_number: z.string().trim().min(1).max(16),
+})
 
 const schema = z.object({
   // Optional: wizard passes this after self-provisioning (cookie not set yet)
@@ -28,15 +42,15 @@ const schema = z.object({
   logo_url:      z.string().url().optional().nullable(),
   hero_image_url: z.string().url().optional().nullable(),
 
-  // Step 3: Room category
-  category_name: z.string().min(1).max(80),
-  category_type: z.enum(['single', 'double', 'triple', 'quad', 'dormitory', 'suite', 'studio', 'shared']),
-  base_rate:     z.number().int().positive(),   // pesewas
-  rate_unit:     z.enum(['night', 'week', 'month', 'semester']),
-  capacity:      z.number().int().min(1).max(20),
-
-  // Step 3: First room
-  room_number: z.string().min(1).max(20),
+  // Step 3: Room types. The wizard sends room_types; the single-type
+  // fields below are the older shape, still accepted.
+  room_types: z.array(roomTypeSchema).min(1).max(MAX_ROOM_TYPES).optional(),
+  category_name: z.string().min(1).max(80).optional(),
+  category_type: roomKind.optional(),
+  base_rate:     z.number().int().positive().optional(),   // pesewas
+  rate_unit:     rateUnit.optional(),
+  capacity:      z.number().int().min(1).max(20).optional(),
+  room_number: z.string().min(1).max(20).optional(),
   block:       z.string().max(50).optional().nullable(),
   floor:       z.number().int().min(0).max(100).optional().nullable(),
   room_image_urls: z.array(z.string().url()).max(12).optional(),
@@ -127,7 +141,75 @@ export async function POST(request: NextRequest) {
     if (domainTaken) return NextResponse.json({ error: 'domain_taken', message: 'That domain is already registered to another hostel' }, { status: 409 })
   }
 
-  // 1. Update tenant profile + branding
+  // Room types to create: the wizard's list, or the older one-type shape.
+  const types = d.room_types ?? (
+    d.category_name && d.category_type && d.base_rate && d.rate_unit && d.room_number
+      ? [{
+          name: d.category_name, type: d.category_type, capacity: d.capacity ?? 1,
+          base_rate: d.base_rate, rate_unit: d.rate_unit, image_urls: d.room_image_urls ?? [],
+          room_count: 1, first_room_number: d.room_number,
+        }]
+      : null
+  )
+  if (!types) return NextResponse.json({ error: 'Add at least one room type.' }, { status: 422 })
+  const numbersByType = types.map((t) => roomNumbers(t.first_room_number, t.room_count))
+  const clash = firstClash(numbersByType)
+  if (clash) {
+    return NextResponse.json({ error: 'room_clash', room: clash, message: `Room ${clash} is used twice. Change where the numbers start.` }, { status: 422 })
+  }
+  const legacyBlock = d.room_types ? '' : (d.block?.trim() || '')
+  const legacyFloor = d.room_types ? null : (d.floor ?? null)
+
+  // 1. Room types and their rooms first, so a failure never leaves a
+  //    property marked as set up with nothing to book. Undone on failure.
+  const createdCategoryIds: string[] = []
+  async function undo() {
+    if (!createdCategoryIds.length) return
+    await supabase.from('rooms').delete().eq('tenant_id', tenantId!).in('category_id', createdCategoryIds)
+    await (supabase.from('room_categories') as any).delete().eq('tenant_id', tenantId!).in('id', createdCategoryIds)
+  }
+
+  for (const [i, t] of types.entries()) {
+    const { data: category, error: catErr } = await (supabase.from('room_categories') as any)
+      .insert({
+        tenant_id:  tenantId,
+        name:       t.name,
+        type:       t.type,
+        base_rate:  t.base_rate,
+        rate_unit:  t.rate_unit,
+        capacity:   t.capacity,
+        amenities:  [],
+        image_urls: t.image_urls ?? [],
+        is_active:  true,
+        sort_order: i + 1,
+      })
+      .select('id')
+      .single()
+    if (catErr || !category) { await undo(); return NextResponse.json({ error: catErr?.message ?? 'Could not save room type' }, { status: 500 }) }
+    createdCategoryIds.push(category.id)
+
+    const { error: roomErr } = await supabase
+      .from('rooms')
+      .insert(numbersByType[i].map((room_number) => ({
+        tenant_id:           tenantId!,
+        category_id:         category.id,
+        room_number,
+        block:               legacyBlock,
+        floor:               legacyFloor,
+        status:              'available' as const,
+        housekeeping_status: 'clean' as const,
+      })))
+    if (roomErr) {
+      await undo()
+      const dup = roomErr.code === '23505'
+      return NextResponse.json(
+        dup ? { error: 'room_clash', message: 'One of these room numbers already exists. Change where the numbers start.' } : { error: roomErr.message },
+        { status: dup ? 409 : 500 },
+      )
+    }
+  }
+
+  // 2. Update tenant profile + branding, and mark setup done.
   // Cast to any: generated types lag new columns (selected_plan, trial_ends_at).
   const { error: tenantErr } = await (supabase.from('tenants') as any)
     .update({
@@ -150,41 +232,7 @@ export async function POST(request: NextRequest) {
     })
     .eq('id', tenantId)
 
-  if (tenantErr) return NextResponse.json({ error: tenantErr.message }, { status: 500 })
-
-  // 2. Create room category
-  const { data: category, error: catErr } = await (supabase.from('room_categories') as any)
-    .insert({
-      tenant_id:  tenantId,
-      name:       d.category_name,
-      type:       d.category_type,
-      base_rate:  d.base_rate,
-      rate_unit:  d.rate_unit,
-      capacity:   d.capacity,
-      amenities:  [],
-      image_urls: d.room_image_urls ?? [],
-      is_active:  true,
-      sort_order: 1,
-    })
-    .select('id')
-    .single()
-
-  if (catErr) return NextResponse.json({ error: catErr.message }, { status: 500 })
-
-  // 3. Create first room
-  const { error: roomErr } = await supabase
-    .from('rooms')
-    .insert({
-      tenant_id:           tenantId,
-      category_id:         category.id,
-      room_number:         d.room_number,
-      block:               d.block?.trim() || '',
-      floor:               d.floor ?? null,
-      status:              'available',
-      housekeeping_status: 'clean',
-    })
-
-  if (roomErr) return NextResponse.json({ error: roomErr.message }, { status: 500 })
+  if (tenantErr) { await undo(); return NextResponse.json({ error: tenantErr.message }, { status: 500 }) }
 
   // Bust Redis cache so branding picked during onboarding applies immediately
   const rootDomain = bareRootDomain(process.env.NEXT_PUBLIC_APP_DOMAIN)
@@ -192,5 +240,5 @@ export async function POST(request: NextRequest) {
   await invalidateTenantCache(tenantHost(d.slug, businessType, rootDomain))
   if (d.custom_domain) await invalidateTenantCache(d.custom_domain)
 
-  return NextResponse.json({ ok: true, slug: d.slug, selected_plan: selectedPlan, selected_interval: selectedInterval })
+  return NextResponse.json({ ok: true, slug: d.slug, rooms_created: numbersByType.flat().length, selected_plan: selectedPlan, selected_interval: selectedInterval })
 }

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import {
   Building2, Palette, BedDouble, CheckCircle2, Check,
   Loader2, ChevronRight, ChevronLeft, ArrowRight,
-  Globe, Upload, X, ImageIcon, AlertCircle, Copy,
+  Globe, Upload, X, ImageIcon, AlertCircle, Copy, Plus, Trash2, Pencil,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { brandShades, hslToRgb } from '@/lib/color/brand-tokens'
@@ -18,7 +18,9 @@ import { FormSection, FormGrid, FormFooter } from '@/components/ui/form-layout'
 import { Alert } from '@/components/ui/feedback'
 import { StatusBadge } from '@/components/ui/badge'
 import { ColorPickerField } from './color-picker'
-import { RoomPhotosField } from './room-photos-field'
+import { RoomPhotosField, uploadOnboardingPhoto } from './room-photos-field'
+import { downscaleImage } from '@/lib/downscale-image'
+import { roomNumbers, firstClash, describeRange, MAX_ROOM_TYPES, MAX_ROOMS_PER_TYPE } from '@/lib/onboarding/room-numbers'
 import { extractDominantColor } from '@/lib/color/extract-dominant-color'
 import { classifyHost } from '@/lib/tenant/host-classification'
 
@@ -40,47 +42,46 @@ interface FormData {
   primary_color:  string
   logo_url:       string
   hero_image_url: string
-  // Step 3: Rooms
-  category_name:  string
-  category_type:  'single' | 'double' | 'triple' | 'quad' | 'dormitory' | 'suite' | 'studio' | 'shared'
-  base_rate_ghs:  string
-  rate_unit:      'night' | 'week' | 'month' | 'semester'
-  capacity:       string
-  room_number:    string
-  block:          string
-  floor:          string
-  room_image_urls: string[]
+  // Step 3: Room types
+  room_types:     RoomTypeDraft[]
+}
+
+type RoomKind = 'single' | 'double' | 'triple' | 'quad' | 'dormitory' | 'suite' | 'studio' | 'shared'
+type RateUnit = 'night' | 'week' | 'month' | 'semester'
+
+/** One kind of room in step 3. Strings while typing; converted on submit. */
+interface RoomTypeDraft {
+  key:         string
+  type:        RoomKind
+  name:        string
+  /** Owner typed their own name, so changing the kind no longer renames it. */
+  nameTouched: boolean
+  capacity:    string
+  price:       string
+  rate_unit:   RateUnit
+  count:       string
+  start:       string
+  photos:      string[]
 }
 
 type StepKey = 'identity' | 'branding' | 'rooms' | 'done'
 
 const STEPS: { key: StepKey; label: string; icon: React.ElementType }[] = [
-  { key: 'identity', label: 'Your property', icon: Building2    },
-  { key: 'branding', label: 'Branding',     icon: Palette      },
-  { key: 'rooms',    label: 'First room',   icon: BedDouble    },
+  { key: 'identity', label: 'Your property',   icon: Building2    },
+  { key: 'branding', label: 'Photos and logo', icon: Palette      },
+  { key: 'rooms',    label: 'Rooms and prices', icon: BedDouble   },
   { key: 'done',     label: 'All set',      icon: CheckCircle2 },
 ]
 
-const ROOM_TYPES_HOSTEL = [
-  { value: 'single',    label: 'Single'    },
-  { value: 'double',    label: 'Double'    },
-  { value: 'triple',    label: 'Triple'    },
-  { value: 'quad',      label: 'Quad'      },
-  { value: 'dormitory', label: 'Dormitory' },
-  { value: 'suite',     label: 'Suite'     },
-  { value: 'studio',    label: 'Studio'    },
-  { value: 'shared',    label: 'Shared'    },
-]
-
-const ROOM_TYPES_HOTEL = [
-  { value: 'single',    label: 'Single'    },
-  { value: 'double',    label: 'Double'    },
-  { value: 'suite',     label: 'Suite'     },
-  { value: 'studio',    label: 'Studio'    },
-  { value: 'triple',    label: 'Triple'    },
-  { value: 'quad',      label: 'Quad'      },
-  { value: 'shared',    label: 'Shared'    },
-  { value: 'dormitory', label: 'Dormitory' },
+const ROOM_KINDS: { value: RoomKind; hostel: string; hotel: string; sleeps: number }[] = [
+  { value: 'single',    hostel: '1 in a room',  hotel: 'Single room',  sleeps: 1 },
+  { value: 'double',    hostel: '2 in a room',  hotel: 'Double room',  sleeps: 2 },
+  { value: 'triple',    hostel: '3 in a room',  hotel: 'Triple room',  sleeps: 3 },
+  { value: 'quad',      hostel: '4 in a room',  hotel: 'Family room',  sleeps: 4 },
+  { value: 'dormitory', hostel: 'Dormitory',    hotel: 'Dormitory',    sleeps: 6 },
+  { value: 'shared',    hostel: 'Shared room',  hotel: 'Shared room',  sleeps: 2 },
+  { value: 'studio',    hostel: 'Studio',       hotel: 'Studio',       sleeps: 2 },
+  { value: 'suite',     hostel: 'Suite',        hotel: 'Suite',        sleeps: 2 },
 ]
 
 const RATE_UNITS_HOSTEL = [
@@ -168,11 +169,11 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   const isHotel = businessType === 'hotel'
   const nounSingular    = isHotel ? 'hotel'  : 'hostel'
   const nounCapitalized = isHotel ? 'Hotel'  : 'Hostel'
-  const ROOM_TYPES = isHotel ? ROOM_TYPES_HOTEL : ROOM_TYPES_HOSTEL
+  const kindLabel = (k: RoomKind) => { const r = ROOM_KINDS.find((x) => x.value === k)!; return isHotel ? r.hotel : r.hostel }
   const RATE_UNITS = isHotel ? RATE_UNITS_HOTEL : RATE_UNITS_HOSTEL
   const namePlaceholder = isHotel ? 'e.g. Grand Plaza Hotel' : 'e.g. Acacia Hostel'
   const slugPlaceholder = isHotel ? 'e.g. grand-plaza-hotel' : 'e.g. acacia-hostel'
-  const appDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com')
+  const appDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'beddilo.com')
     .replace(/^https?:\/\//, '')
     .replace(/\/+$/, '')
 
@@ -183,6 +184,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   const [finalSlug,      setFinalSlug]      = useState(initial.slug)
   const [finalPlan,      setFinalPlan]      = useState<'starter' | 'growth' | 'hotel_starter' | 'hotel_growth' | 'trial' | null>(null)
   const [finalInterval,  setFinalInterval]  = useState<string | null>(null)
+  const [roomsCreated,   setRoomsCreated]   = useState<number | null>(null)
   // Buttons stay enabled; tapping with something missing shows why, inline.
   const [tried1, setTried1] = useState(false)
   const [tried3, setTried3] = useState(false)
@@ -216,16 +218,38 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
     primary_color:  initial.primary_color,
     logo_url:       initial.logo_url,
     hero_image_url: '',
-    category_name:  'Standard Room',
-    category_type:  'single',
-    base_rate_ghs:  '',
-    rate_unit:      isHotel ? 'night' : 'semester',
-    capacity:       '1',
-    room_number:    '101',
-    block:          '',
-    floor:          '',
-    room_image_urls: [],
+    room_types:     [newRoomType('single', '101')],
   })
+  const [openType, setOpenType] = useState(0)
+
+  function newRoomType(type: RoomKind, start: string): RoomTypeDraft {
+    const k = ROOM_KINDS.find((x) => x.value === type)!
+    return {
+      key: Math.random().toString(36).slice(2), type, name: isHotel ? k.hotel : k.hostel, nameTouched: false,
+      capacity: String(k.sleeps), price: '', rate_unit: isHotel ? 'night' : 'semester', count: '1', start, photos: [],
+    }
+  }
+  function setType(i: number, patch: Partial<RoomTypeDraft>) {
+    setForm((prev) => ({ ...prev, room_types: prev.room_types.map((t, j) => (j === i ? { ...t, ...patch } : t)) }))
+  }
+  function setKind(i: number, type: RoomKind) {
+    const t = form.room_types[i]
+    const k = ROOM_KINDS.find((x) => x.value === type)!
+    setType(i, { type, capacity: String(k.sleeps), ...(t.nameTouched ? {} : { name: isHotel ? k.hotel : k.hostel }) })
+  }
+  function addRoomType() {
+    const last = form.room_types[form.room_types.length - 1]
+    const lastNums = roomNumbers(last.start, parseInt(last.count) || 1)
+    const after = lastNums.length ? roomNumbers(lastNums[lastNums.length - 1], 2)[1] : '201'
+    const used = new Set(form.room_types.map((t) => t.type))
+    const kind = ROOM_KINDS.find((k) => !used.has(k.value))?.value ?? 'single'
+    setForm((prev) => ({ ...prev, room_types: [...prev.room_types, newRoomType(kind, after)] }))
+    setOpenType(form.room_types.length)
+  }
+  function removeRoomType(i: number) {
+    setForm((prev) => ({ ...prev, room_types: prev.room_types.filter((_, j) => j !== i) }))
+    setOpenType((o) => (o === i ? Math.max(0, i - 1) : o > i ? o - 1 : o))
+  }
 
   const currentStep = STEPS[stepIdx]
 
@@ -322,8 +346,14 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
       // Uploaded server-side (see app/api/onboarding/logo/route.ts's header
       // comment) with the admin client, bypassing Storage RLS — the route's
       // own tenant-membership check is the real authorization gate.
+      // Logos keep their format (and transparency) unless too big for the route.
+      let upload: File = file
+      if (file.size > 2 * 1024 * 1024 && file.type !== 'image/svg+xml') {
+        const small = await downscaleImage(file, 1024, 0.9)
+        if (small) upload = new File([small], 'logo.jpg', { type: 'image/jpeg' })
+      }
       const body = new FormData()
-      body.append('logo', file)
+      body.append('logo', upload)
       body.append('tenantId', tenantId)
 
       // Auto-fill the brand color from the logo while it uploads — both
@@ -350,17 +380,10 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
     setHeroUploading(true)
     setHeroError('')
     try {
-      const body = new FormData()
-      body.append('photo', file)
-      body.append('tenantId', tenantId)
-
-      const res = await fetch('/api/onboarding/hero-image', { method: 'POST', body })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Upload failed')
-
-      set('hero_image_url', json.hero_image_url)
+      const url = await uploadOnboardingPhoto(file, { endpoint: '/api/onboarding/hero-image', field: 'photo', tenantId, urlKey: 'hero_image_url' })
+      set('hero_image_url', url)
     } catch (e: any) {
-      setHeroError(e?.message ?? 'Upload failed. You can add a property photo later in Settings.')
+      setHeroError(e?.message ?? 'Upload failed. You can add a front photo later in Settings.')
     } finally {
       setHeroUploading(false)
     }
@@ -388,15 +411,16 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
           primary_color:  form.primary_color,
           logo_url:       form.logo_url || null,
           hero_image_url: form.hero_image_url || null,
-          category_name:  form.category_name.trim(),
-          category_type:  form.category_type,
-          base_rate:      Math.round(parseFloat(form.base_rate_ghs || '0') * 100),
-          rate_unit:      form.rate_unit,
-          capacity:       parseInt(form.capacity) || 1,
-          room_number:    form.room_number.trim(),
-          block:          form.block.trim() || null,
-          floor:          form.floor ? parseInt(form.floor) : null,
-          room_image_urls: form.room_image_urls,
+          room_types: form.room_types.map((t) => ({
+            name:              t.name.trim(),
+            type:              t.type,
+            capacity:          Math.min(20, Math.max(1, parseInt(t.capacity) || 1)),
+            base_rate:         Math.round(parseFloat(t.price || '0') * 100),
+            rate_unit:         t.rate_unit,
+            image_urls:        t.photos,
+            room_count:        parseInt(t.count) || 1,
+            first_room_number: t.start.trim(),
+          })),
         }),
       })
       const data = await res.json()
@@ -406,8 +430,13 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
           setError('That web address was just taken. Go back to step 1 and pick another; nothing you entered is lost.')
           return
         }
+        if (data.error === 'room_clash') {
+          setError(typeof data.message === 'string' ? data.message : 'Two rooms have the same number. Change where the numbers start.')
+          return
+        }
         throw new Error(typeof data.error === 'string' ? data.error : 'Setup failed')
       }
+      setRoomsCreated(typeof data.rooms_created === 'number' ? data.rooms_created : null)
       setFinalSlug(data.slug ?? form.slug)
       setFinalPlan(data.selected_plan ?? null)
       setFinalInterval(data.selected_interval ?? null)
@@ -423,7 +452,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
   // The web address is <slug>.<platform domain>. In local development the
   // env domain is "localhost", so show the platform's own default instead
   // of a dev address an owner would never use.
-  const displayDomain = isLocalhost ? 'gh-hostels.com' : appDomain
+  const displayDomain = isLocalhost ? 'beddilo.com' : appDomain
 
   // If the availability check hasn't answered after ~3 s, say so instead of
   // spinning forever. The save itself still rejects a taken address.
@@ -445,10 +474,24 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
       : slugStatus === 'taken'
         ? 'This address is already taken. Try a different one.'
         : undefined
-  const categoryError = !form.category_name.trim() ? 'Enter a name for this kind of room, e.g. Standard single.' : undefined
-  const priceError =
-    !form.base_rate_ghs || !(parseFloat(form.base_rate_ghs) > 0) ? 'Enter the price, e.g. 1,200.00.' : undefined
-  const roomError = !form.room_number.trim() ? 'Enter the room number, e.g. 101.' : undefined
+  // Step 3, per room type
+  const typeLists = form.room_types.map((t) => roomNumbers(t.start, parseInt(t.count) || 0))
+  const clash = firstClash(typeLists)
+  const typeErrors = form.room_types.map((t, i) => {
+    const count = parseInt(t.count)
+    return {
+      name:  !t.name.trim() ? 'Give this kind of room a name, e.g. 2 in a room.' : undefined,
+      price: !t.price || !(parseFloat(t.price) > 0) ? 'Enter the price, e.g. 1,200.00.' : undefined,
+      count: !(count >= 1 && count <= MAX_ROOMS_PER_TYPE) ? `Enter how many, from 1 to ${MAX_ROOMS_PER_TYPE}.` : undefined,
+      start: !t.start.trim()
+        ? 'Enter the first room number, e.g. 101.'
+        : clash && typeLists[i].some((n) => n.toLowerCase() === clash.toLowerCase())
+          ? `Room ${clash} is used by another room type. Start the numbers somewhere else.`
+          : undefined,
+    }
+  })
+  const firstBadType = typeErrors.findIndex((e) => e.name || e.price || e.count || e.start)
+  const totalRooms = typeLists.reduce((n, l) => n + l.length, 0)
 
   function tryIdentity() {
     setTried1(true)
@@ -462,7 +505,11 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
 
   function tryFinish() {
     setTried3(true)
-    if (categoryError || priceError || roomError) return
+    if (firstBadType >= 0) {
+      setOpenType(firstBadType)
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('main [aria-invalid="true"]')?.focus())
+      return
+    }
     void submit()
   }
   // The Capacitor mobile shell is locked to this single fixed host (no
@@ -584,7 +631,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
           {/* ── Step 1: Identity ─────────────────────────────────────── */}
           {currentStep.key === 'identity' && (
             <>
-              <StepHeader title={`Tell us about your ${nounSingular}`} sub="This appears on invoices, receipts and your public booking page." />
+              <StepHeader title={`Tell us about your ${nounSingular}`} sub="Only the name is needed. The rest helps guests find and contact you." />
 
               <div className="flex flex-col gap-5">
                 <FormSection title="Name and web address">
@@ -661,32 +708,34 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                         {GHANA_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
                       </NativeSelect>
                     </Field>
-                    <Field label="Currency">
-                      <NativeSelect value={form.currency} onChange={(e) => set('currency', e.target.value)}>
-                        {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                      </NativeSelect>
-                    </Field>
-                    <Field label="Time zone">
-                      <NativeSelect value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
-                        {TIMEZONES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                      </NativeSelect>
-                    </Field>
                   </FormGrid>
+                  <details className="group rounded-md border border-border-muted bg-surface-raised">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-[13px] text-text-secondary [&::-webkit-details-marker]:hidden">
+                      <span>
+                        Money in <span className="font-medium text-text-primary">{form.currency}</span>, time in{' '}
+                        <span className="font-medium text-text-primary">{form.timezone.replace('Africa/', '').replace('Europe/', '')}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-brand-text">
+                        Change <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
+                      </span>
+                    </summary>
+                    <div className="border-t border-border-muted p-3">
+                      <FormGrid>
+                        <Field label="Currency">
+                          <NativeSelect value={form.currency} onChange={(e) => set('currency', e.target.value)}>
+                            {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                          </NativeSelect>
+                        </Field>
+                        <Field label="Time zone">
+                          <NativeSelect value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                            {TIMEZONES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                          </NativeSelect>
+                        </Field>
+                      </FormGrid>
+                    </div>
+                  </details>
                 </FormSection>
 
-                <FormSection title="Your own domain" description="Optional. You can do this any time later in Settings.">
-                  <Field label="Custom domain" optional help="An address you already own, with no platform name in it. When setup is done we’ll show you the one setting to change where you bought it.">
-                    <Input
-                      className="font-mono"
-                      value={form.custom_domain}
-                      onChange={(e) => set('custom_domain', e.target.value.toLowerCase().replace(/\s/g, ''))}
-                      placeholder="e.g. book.yourhostel.com"
-                      maxLength={253}
-                      autoCapitalize="none"
-                      spellCheck={false}
-                    />
-                  </Field>
-                </FormSection>
               </div>
 
               {error && <Alert tone="danger" className="mt-5">{error}</Alert>}
@@ -703,13 +752,59 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
           {/* ── Step 2: Branding ─────────────────────────────────────── */}
           {currentStep.key === 'branding' && (
             <>
-              <StepHeader title={`Brand your ${nounSingular}`} sub="Your logo and colour appear on your booking page, invoices and sign-in screen." />
+              <StepHeader title="Add a photo and your logo" sub={`A good front photo gets more bookings. Both are optional, and you can add them later.`} />
 
               <div className="flex flex-col gap-5">
-                <FormSection title="Logo and photo">
+                <FormSection title="Front photo" description={`The main picture of your ${nounSingular} on Beddilo. Outside, in daylight, works best.`}>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => heroFileRef.current?.click()}
+                      disabled={heroUploading}
+                      aria-label={form.hero_image_url ? 'Replace front photo' : 'Add a front photo'}
+                      className={cn(
+                        'relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-lg transition-colors',
+                        form.hero_image_url ? 'ring-1 ring-inset ring-black/10' : 'border border-dashed border-border-strong bg-surface-raised hover:border-brand-text',
+                      )}
+                    >
+                      {form.hero_image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={form.hero_image_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                      ) : (
+                        <span className="flex flex-col items-center gap-2 text-text-secondary">
+                          <span className="flex size-12 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-border"><ImageIcon className="size-5" aria-hidden="true" /></span>
+                          <span className="text-sm font-medium text-text-primary">Add a front photo</span>
+                          <span className="text-[13px]">From your phone or computer</span>
+                        </span>
+                      )}
+                      {heroUploading && (
+                        <span className="absolute inset-0 flex items-center justify-center gap-2 bg-surface/80 text-sm font-medium text-text-primary">
+                          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Uploading…
+                        </span>
+                      )}
+                    </button>
+                    {form.hero_image_url && !heroUploading && (
+                      <div className="absolute bottom-2 right-2 flex gap-2">
+                        <Button variant="secondary" size="sm" leadingIcon={<Upload />} onClick={() => heroFileRef.current?.click()}>Replace</Button>
+                        <Button variant="secondary" size="sm" leadingIcon={<X />} onClick={() => set('hero_image_url', '')} aria-label="Remove front photo">Remove</Button>
+                      </div>
+                    )}
+                  </div>
+                  {heroError && <p role="alert" className="text-[13px] text-danger">{heroError}</p>}
+                  <input
+                    ref={heroFileRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-label="Front photo file"
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleHeroImageUpload(f) }}
+                  />
+                </FormSection>
+
+                <FormSection title="Logo">
                   <UploadRow
                     label="Logo"
-                    hint="PNG or JPG, at least 200 × 200 px. We’ll pick your brand colour from it."
+                    hint="A square PNG or JPG works best. We’ll pick your brand colour from it."
                     preview={
                       form.logo_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -731,7 +826,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                       ) : logoError ? (
                         <span role="alert" className="text-danger">{logoError}</span>
                       ) : (
-                        'Or add it later in Settings › Branding.'
+                        'No logo yet? Skip it. We use your first letter.'
                       )
                     }
                   />
@@ -741,38 +836,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                     accept="image/png,image/jpeg,image/webp,image/svg+xml"
                     className="hidden"
                     aria-label="Logo file"
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleLogoUpload(f) }}
-                  />
-
-                  <div className="border-t border-border-muted" />
-
-                  <UploadRow
-                    label="Property photo"
-                    hint="Your listing’s main photo on the marketplace."
-                    preview={
-                      form.hero_image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={form.hero_image_url} alt="Property" className="h-16 w-24 rounded-lg object-cover ring-1 ring-inset ring-black/10" />
-                      ) : (
-                        <div className="flex h-16 w-24 items-center justify-center rounded-lg border border-dashed border-border-strong bg-surface-raised text-text-tertiary" aria-hidden="true">
-                          <ImageIcon className="size-5" />
-                        </div>
-                      )
-                    }
-                    onRemove={form.hero_image_url ? () => set('hero_image_url', '') : undefined}
-                    removeLabel="Remove property photo"
-                    buttonLabel={heroUploading ? 'Uploading…' : form.hero_image_url ? 'Replace photo' : 'Upload photo'}
-                    loading={heroUploading}
-                    onPick={() => heroFileRef.current?.click()}
-                    status={heroError ? <span role="alert" className="text-danger">{heroError}</span> : 'Or add it later in Settings.'}
-                  />
-                  <input
-                    ref={heroFileRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    aria-label="Property photo file"
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleHeroImageUpload(f) }}
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleLogoUpload(f) }}
                   />
                 </FormSection>
 
@@ -810,64 +874,143 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
             </>
           )}
 
-          {/* ── Step 3: Room Setup ───────────────────────────────────── */}
+          {/* ── Step 3: Rooms and prices ─────────────────────────────── */}
           {currentStep.key === 'rooms' && (
             <>
-              <StepHeader title="Set up your first room" sub="One room is enough to take your first booking. You can add more after setup." />
+              <StepHeader
+                title="Add your rooms"
+                sub={`Add each kind of room you have, like ${isHotel ? 'Single room or Suite' : '1 in a room or 4 in a room'}. Say how many there are and we create them all for you.`}
+              />
 
-              <div className="flex flex-col gap-5">
-                <FormSection title="What kind of room is it?" description="Rooms of the same kind share a name and a price. You can add other kinds later.">
-                  <FormGrid>
-                    <Field label="Kind of room">
-                      <NativeSelect value={form.category_type} onChange={(e) => set('category_type', e.target.value as FormData['category_type'])}>
-                        {ROOM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                      </NativeSelect>
-                    </Field>
-                    <Field label="Sleeps" help="Number of people per room">
-                      <Input type="number" inputMode="numeric" min={1} max={20} value={form.capacity} onChange={(e) => set('capacity', e.target.value)} />
-                    </Field>
-                  </FormGrid>
-                  <Field label="Name guests see" error={tried3 ? categoryError : undefined}>
-                    <Input value={form.category_name} onChange={(e) => set('category_name', e.target.value)} placeholder="e.g. Standard single" maxLength={80} />
-                  </Field>
-                  {/* Price and how it's charged sit together, so no field is left alone in a row */}
-                  <FormGrid>
-                    <Field label="Price" help="For example 1,200.00" error={tried3 ? priceError : undefined}>
-                      <MoneyInput
-                        type="number"
-                        min={0}
-                        step={0.01}
-                        currencySymbol={currencySymbol}
-                        value={form.base_rate_ghs}
-                        onChange={(e) => set('base_rate_ghs', e.target.value)}
+              <div className="flex flex-col gap-4">
+                {form.room_types.map((t, i) => {
+                  const errs = tried3 ? typeErrors[i] : { name: undefined, price: undefined, count: undefined, start: undefined }
+                  const nums = typeLists[i]
+                  const open = openType === i
+                  const priceNum = parseFloat(t.price)
+                  if (!open) {
+                    const bad = tried3 && (errs.name || errs.price || errs.count || errs.start)
+                    return (
+                      <section key={t.key} aria-label={t.name || kindLabel(t.type)} className={cn('flex items-center gap-3 rounded-lg border bg-surface px-4 py-3', bad ? 'border-danger' : 'border-border')}>
+                        {t.photos[0] ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={t.photos[0]} alt="" className="size-11 shrink-0 rounded-md object-cover ring-1 ring-inset ring-black/10" />
+                        ) : (
+                          <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-text-tertiary" aria-hidden="true"><BedDouble className="size-5" /></span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-text-primary">{t.name || kindLabel(t.type)}</p>
+                          <p className="text-[13px] text-text-secondary">
+                            <span className="num">{nums.length}</span> room{nums.length === 1 ? '' : 's'}
+                            {priceNum > 0 && <> · {currencySymbol} <span className="num">{priceNum.toLocaleString('en-GH', { minimumFractionDigits: 2 })}</span> {RATE_UNITS.find((u) => u.value === t.rate_unit)?.label.toLowerCase()}</>}
+                          </p>
+                          {bad && <p className="text-[13px] font-medium text-danger">Something here needs fixing.</p>}
+                        </div>
+                        <Button variant="secondary" size="sm" leadingIcon={<Pencil />} onClick={() => setOpenType(i)}>Edit</Button>
+                      </section>
+                    )
+                  }
+                  return (
+                    <FormSection
+                      key={t.key}
+                      title={form.room_types.length > 1 ? `Room type ${i + 1}` : 'Your first kind of room'}
+                      description="Rooms of the same kind share a name, a price and photos."
+                      actions={form.room_types.length > 1 ? (
+                        <Button variant="ghost" size="sm" leadingIcon={<Trash2 />} onClick={() => removeRoomType(i)} aria-label={`Remove ${t.name || 'this room type'}`}>
+                          <span className="hidden sm:inline">Remove</span>
+                        </Button>
+                      ) : undefined}
+                    >
+                      <fieldset>
+                        <legend className="mb-2 text-sm font-medium text-text-primary">What kind of room?</legend>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
+                          {ROOM_KINDS.map((k) => {
+                            const on = t.type === k.value
+                            return (
+                              <button
+                                key={k.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={on}
+                                onClick={() => setKind(i, k.value)}
+                                className={cn(
+                                  'flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-2 text-[13px] font-medium transition-colors',
+                                  on ? 'border-brand bg-brand text-brand-fg' : 'border-border-input bg-surface text-text-primary hover:border-text-tertiary',
+                                )}
+                              >
+                                {on && <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden="true" />}
+                                {isHotel ? k.hotel : k.hostel}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </fieldset>
+
+                      <FormGrid>
+                        <Field label="Name guests see" error={errs.name}>
+                          <Input value={t.name} onChange={(e) => setType(i, { name: e.target.value, nameTouched: true })} placeholder={`e.g. ${kindLabel(t.type)}`} maxLength={80} />
+                        </Field>
+                        <Field label="Sleeps" help="People per room">
+                          <Input type="number" inputMode="numeric" min={1} max={20} value={t.capacity} onChange={(e) => setType(i, { capacity: e.target.value })} />
+                        </Field>
+                      </FormGrid>
+
+                      <FormGrid>
+                        <Field label="Price" help={errs.price ? undefined : 'For example 1,200.00'} error={errs.price}>
+                          <MoneyInput
+                            type="number"
+                            min={0}
+                            step={0.01}
+                            inputMode="decimal"
+                            currencySymbol={currencySymbol}
+                            value={t.price}
+                            onChange={(e) => setType(i, { price: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="Charged">
+                          <NativeSelect value={t.rate_unit} onChange={(e) => setType(i, { rate_unit: e.target.value as RateUnit })}>
+                            {RATE_UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                          </NativeSelect>
+                        </Field>
+                      </FormGrid>
+
+                      <FormGrid>
+                        <Field label="How many rooms like this?" error={errs.count}>
+                          <Input type="number" inputMode="numeric" min={1} max={MAX_ROOMS_PER_TYPE} value={t.count} onChange={(e) => setType(i, { count: e.target.value })} />
+                        </Field>
+                        <Field
+                          label={nums.length > 1 ? 'Room numbers start at' : 'Room number'}
+                          error={errs.start}
+                          help={errs.start ? undefined : nums.length > 1 ? `Creates rooms ${describeRange(nums)}` : 'For example 101, A1 or G-01'}
+                        >
+                          <Input value={t.start} onChange={(e) => setType(i, { start: e.target.value })} placeholder="e.g. 101" maxLength={16} autoCapitalize="characters" />
+                        </Field>
+                      </FormGrid>
+
+                      <RoomPhotosField
+                        tenantId={tenantId}
+                        value={t.photos}
+                        onChange={(urls) => setType(i, { photos: urls })}
                       />
-                    </Field>
-                    <Field label="Charged">
-                      <NativeSelect value={form.rate_unit} onChange={(e) => set('rate_unit', e.target.value as FormData['rate_unit'])}>
-                        {RATE_UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
-                      </NativeSelect>
-                    </Field>
-                  </FormGrid>
-                  <RoomPhotosField
-                    tenantId={tenantId}
-                    value={form.room_image_urls}
-                    onChange={(urls) => set('room_image_urls', urls)}
-                  />
-                </FormSection>
+                    </FormSection>
+                  )
+                })}
 
-                <FormSection title="First room">
-                  <Field label="Room number" help="For example 101, A1 or G-01" error={tried3 ? roomError : undefined}>
-                    <Input value={form.room_number} onChange={(e) => set('room_number', e.target.value)} placeholder="e.g. 101" maxLength={20} />
-                  </Field>
-                  <FormGrid>
-                    <Field label="Block or wing" optional>
-                      <Input value={form.block} onChange={(e) => set('block', e.target.value)} placeholder="e.g. Block A" maxLength={50} />
-                    </Field>
-                    <Field label="Floor" optional help="0 is the ground floor">
-                      <Input type="number" inputMode="numeric" min={0} max={100} value={form.floor} onChange={(e) => set('floor', e.target.value)} placeholder="e.g. 1" />
-                    </Field>
-                  </FormGrid>
-                </FormSection>
+                {form.room_types.length < MAX_ROOM_TYPES && (
+                  <button
+                    type="button"
+                    onClick={addRoomType}
+                    className="flex min-h-14 items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface-raised text-sm font-medium text-text-primary transition-colors hover:border-brand-text"
+                  >
+                    <Plus className="size-4" aria-hidden="true" />
+                    Add another kind of room
+                  </button>
+                )}
+
+                <p className="text-[13px] text-text-secondary" aria-live="polite">
+                  You’ll start with <span className="num font-semibold text-text-primary">{totalRooms}</span> room{totalRooms === 1 ? '' : 's'} in{' '}
+                  <span className="num font-semibold text-text-primary">{form.room_types.length}</span> room type{form.room_types.length === 1 ? '' : 's'}. You can change any of it later in Rooms.
+                </p>
               </div>
 
               {error && <Alert tone="danger" className="mt-5">{error}</Alert>}
@@ -877,7 +1020,7 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                 nextLabel={submitting ? 'Setting up…' : 'Finish setup'}
                 loading={submitting}
                 onNext={tryFinish}
-                problem={tried3 && (categoryError || priceError || roomError) ? 'Fix the highlighted fields to finish.' : undefined}
+                problem={tried3 && firstBadType >= 0 ? 'Fix the highlighted fields to finish.' : undefined}
               />
             </>
           )}
@@ -892,7 +1035,8 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
                 <div>
                   <h1 className="font-display text-xl font-semibold leading-7 tracking-[-0.015em] text-text-primary sm:text-2xl sm:leading-8">You’re all set</h1>
                   <p className="mt-1 text-sm text-text-secondary">
-                    <span className="font-medium text-text-primary">{form.name}</span> is ready to take bookings. Here are your links.
+                    <span className="font-medium text-text-primary">{form.name}</span> is ready to take bookings
+                    {roomsCreated ? <>, with <span className="num font-medium text-text-primary">{roomsCreated}</span> room{roomsCreated === 1 ? '' : 's'} set up</> : null}. Here are your links.
                   </p>
                 </div>
               </div>
@@ -913,13 +1057,13 @@ export function OnboardingWizard({ tenantId, businessType, initial, previewStep 
               <section className="rounded-lg border border-border bg-surface">
                 <h2 className="border-b border-border-muted px-4 py-3 text-sm font-semibold text-text-primary">Suggested next steps</h2>
                 <ol className="divide-y divide-border-muted">
-                  {[
-                    ['Add more rooms', '/rooms'],
-                    ['Add your first occupant', '/occupants'],
+                  {([
                     ['Take your first booking', '/bookings/new'],
-                    ['Upload your logo', '/settings/branding'],
+                    ['Check your rooms and prices', '/rooms'],
+                    !form.hero_image_url && ['Add a front photo', '/settings/branding'],
+                    !form.logo_url && ['Upload your logo', '/settings/branding'],
                     ['Invite your staff', '/staff'],
-                  ].map(([what, path], i) => (
+                  ].filter(Boolean) as [string, string][]).map(([what, path], i) => (
                     <li key={what}>
                       <a
                         href={appLink(path)}

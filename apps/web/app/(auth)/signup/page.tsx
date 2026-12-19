@@ -42,7 +42,7 @@ const PLAN_LABEL: Record<SelectedPlan, string> = {
 
 const schema = z
   .object({
-    hostelName: z.string().min(2, 'Hostel name must be at least 2 characters'),
+    hostelName: z.string().min(2, 'Enter your property’s name (at least 2 characters)'),
     email: z.string().email('Enter a valid email address'),
     password: z
       .string()
@@ -159,7 +159,7 @@ export default function SignupPage() {
     )
   }
 
-  const appDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'gh-hostels.com').replace(/^https?:\/\//, '')
+  const appDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'beddilo.com').replace(/^https?:\/\//, '')
 
   return (
     <div className="space-y-6">
