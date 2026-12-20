@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   room_number: z.string().min(1).max(20).optional(),
@@ -20,7 +21,7 @@ export async function PUT(
   const parsed = schema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const tenantId = await getServerTenantId()

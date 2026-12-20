@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const clockInSchema = z.object({
   date:          z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -29,7 +30,7 @@ export async function POST(
 
   const body = await req.json().catch(() => null)
   const parsed = clockInSchema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createClient()
   const { data: user } = await supabase.auth.getUser()
@@ -64,7 +65,7 @@ export async function PATCH(
 
   const body = await req.json().catch(() => null)
   const parsed = clockOutSchema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createClient()
   const { error } = await supabase

@@ -7,6 +7,7 @@ import { invalidateTenantCache } from '@/lib/tenant/resolve'
 import { tenantHost, bareRootDomain, type BusinessType } from '@/lib/tenant/host-classification'
 import { onboardingLimiter, enforceRateLimit } from '@/lib/rate-limit'
 import { roomNumbers, firstClash, MAX_ROOM_TYPES, MAX_ROOMS_PER_TYPE } from '@/lib/onboarding/room-numbers'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const roomKind = z.enum(['single', 'double', 'triple', 'quad', 'dormitory', 'suite', 'studio', 'shared'])
 const rateUnit = z.enum(['night', 'week', 'month', 'semester'])
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
   const body   = await request.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   // Resolve tenant + user (user needed for selected_plan from metadata)

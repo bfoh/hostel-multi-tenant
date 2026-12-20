@@ -5,6 +5,7 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { cancelBooking } from '@/lib/bookings/cancel-booking'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const SELF_CHECKIN_ROLES = ['owner', 'manager', 'receptionist'] as const
 
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const admin = await createTenantAdminClientFromHeaders()

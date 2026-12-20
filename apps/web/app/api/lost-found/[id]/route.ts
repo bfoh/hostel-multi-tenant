@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   description:    z.string().min(1).max(500).optional(),
@@ -23,7 +24,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id }   = await params
   const body     = await request.json().catch(() => null)
   const parsed   = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createTenantAdminClientFromHeaders()
   const { error } = await supabase

@@ -8,6 +8,7 @@ import { formatGHS } from '@/lib/utils'
 import { sendEmail, paymentReceiptHtml, adminAlertHtml } from '@/lib/email'
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from '@/lib/payments/methods'
 import { getTenantAdminContacts } from '@/lib/notifications/admin-recipients'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   amount:          z.number().int().min(1),
@@ -26,7 +27,7 @@ export async function POST(
   const parsed = schema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const tenantId = await getServerTenantId()

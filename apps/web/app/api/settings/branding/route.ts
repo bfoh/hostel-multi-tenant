@@ -4,6 +4,7 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { invalidateTenantCache } from '@/lib/tenant/resolve'
 import { tenantHost, bareRootDomain, type BusinessType } from '@/lib/tenant/host-classification'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   name:          z.string().min(2).max(200).optional(),
@@ -29,7 +30,7 @@ export async function PATCH(request: NextRequest) {
   const parsed = schema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const tenantId = await getServerTenantId()

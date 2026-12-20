@@ -6,6 +6,7 @@ import { getServerTenantId, getServerBusinessType } from '@/lib/auth/tenant'
 import { createBooking } from '@/lib/bookings/create-booking'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
 import { cancelBooking } from '@/lib/bookings/cancel-booking'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const GROUP_MANAGE_ROLES = ['owner', 'manager'] as const
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const body = await req.json().catch(() => null)
   const parsed = addSchema.safeParse(body)
   if (!parsed.success)
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
 
   const result = await createBooking(supabase, tenantId, { ...parsed.data, group_id: group.id })
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })

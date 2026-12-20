@@ -9,6 +9,7 @@ import { headers } from 'next/headers'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { createOrFindDirect, listInbox } from '@/lib/messages/server'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const createSchema = z.object({
   peer_user_id: z.string().uuid(),
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const result = await createOrFindDirect({

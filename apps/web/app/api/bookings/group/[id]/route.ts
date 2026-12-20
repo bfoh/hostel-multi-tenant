@@ -5,6 +5,7 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerBusinessType } from '@/lib/auth/tenant'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
 import { cancelBooking } from '@/lib/bookings/cancel-booking'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const GROUP_MANAGE_ROLES = ['owner', 'manager'] as const
 
@@ -65,7 +66,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json().catch(() => null)
   const parsed = patchSchema.safeParse(body)
   if (!parsed.success)
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
 
   const supabase = await createTenantAdminClientFromHeaders()
   const { data, error } = await supabase

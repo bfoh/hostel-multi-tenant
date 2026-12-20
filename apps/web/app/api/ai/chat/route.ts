@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { offerOn, quoteStay, bookingAmounts, todayISO } from '@/lib/pricing/rate-overrides'
 import { loadTenantRateOverrides } from '@/lib/pricing/load-rate-overrides'
 import { isValidStayRange } from '@/lib/validation/stay-dates'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const MODEL = 'claude-haiku-4-5-20251001'
 const MAX_TOKENS = 1024
@@ -512,7 +513,7 @@ export async function POST(req: NextRequest) {
 
   const parsed = reqSchema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const personalityGuide = {

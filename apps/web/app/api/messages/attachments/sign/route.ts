@@ -14,6 +14,7 @@ import { headers } from 'next/headers'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const MB = 1024 * 1024
 const LIMITS: { test: (m: string) => boolean; max: number }[] = [
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const limit = LIMITS.find(l => l.test(parsed.data.mime))

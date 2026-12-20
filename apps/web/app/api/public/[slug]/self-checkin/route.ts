@@ -8,6 +8,7 @@ import {
   GHANA_CARD_MAX_BYTES,
   ALLOWED_IMAGE_MIME,
 } from '@/lib/validation/self-checkin'
+import { invalidRequest } from '@/lib/api/invalid'
 
 /**
  * POST /api/public/{slug}/self-checkin
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 
   const parsed = selfCheckinSchema.safeParse(parsedJson)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const front = formData.get('ghana_card_front')

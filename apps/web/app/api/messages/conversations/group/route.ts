@@ -7,6 +7,7 @@ import { headers } from 'next/headers'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { createGroup } from '@/lib/messages/server'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   title:      z.string().min(1).max(120),
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const result = await createGroup({

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { computeMonthlyPayroll, formatPayrollSummary } from '@/lib/payroll/ghana-tax'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   period_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createClient()
   const { data: user } = await supabase.auth.getUser()

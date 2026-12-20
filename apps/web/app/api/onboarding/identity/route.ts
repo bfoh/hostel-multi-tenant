@@ -6,6 +6,7 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { sendEmail, newTenantLeadHtml } from '@/lib/email'
 import { onboardingLimiter, enforceRateLimit } from '@/lib/rate-limit'
 import { bareRootDomain } from '@/lib/tenant/host-classification'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   tenantId:       z.string().uuid().optional(),
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
   const body   = await request.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const supabaseAuth = await createClient()

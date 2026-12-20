@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { updateStatementStatus } from '@/lib/data/reconciliation'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   status: z.enum(['matched', 'excluded', 'manual', 'unmatched']),
@@ -17,7 +18,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const parsed = schema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   await updateStatementStatus(id, parsed.data.status, parsed.data.notes ?? undefined)

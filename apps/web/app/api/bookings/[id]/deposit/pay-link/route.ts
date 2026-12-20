@@ -12,6 +12,7 @@ import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { initializeTransaction } from '@/lib/paystack'
 import { sendPaymentLink } from '@/lib/sms'
 import { paymentLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   amount:   z.number().int().positive(),
@@ -39,7 +40,7 @@ export async function POST(
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const supabase = await createTenantAdminClientFromHeaders()

@@ -18,6 +18,7 @@ import {
   generateEntryToken,
   type RevenuePointType,
 } from '@/lib/walkin-pricing'
+import { invalidRequest } from '@/lib/api/invalid'
 
 function normPhone(p: string) {
   return p.replace(/[^\d+]/g, '')
@@ -43,7 +44,7 @@ export async function POST(
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const supabase = createAdminClient()

@@ -144,6 +144,15 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
       if (!values.guest_first_name) { setError('guest_first_name', { message: 'Required' }); return }
       if (!values.guest_last_name)  { setError('guest_last_name',  { message: 'Required' }); return }
       if (!values.guest_phone)      { setError('guest_phone',      { message: 'Required' }); return }
+      const digits = values.guest_phone.replace(/[\s().-]/g, '')
+      if (!/^\+?\d{9,15}$/.test(digits)) {
+        setError('guest_phone', { message: 'Enter a phone number like 024 123 4567 or +233 24 123 4567' })
+        return
+      }
+      if (values.guest_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.guest_email.trim())) {
+        setError('guest_email', { message: 'Enter an email address like name@example.com, or leave it empty' })
+        return
+      }
     }
 
     if (!isPaymentSplitValid(payment, finalAmount)) {
@@ -170,13 +179,19 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
       }),
     })
 
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      setServerError(data.error ?? 'Booking creation failed.')
+    const data = await res.json().catch(() => null)
+    if (!res.ok || !data?.id) {
+      // Only ever show a sentence: an object here would crash the page.
+      setServerError(
+        typeof data?.error === 'string'
+          ? data.error
+          : res.ok
+            ? 'The booking may not have saved. Check the bookings list before trying again.'
+            : 'The booking could not be created. Check the details and try again.',
+      )
       return
     }
 
-    const data = await res.json()
     router.push(`/bookings/${data.id}`)
     router.refresh()
   }
@@ -334,7 +349,7 @@ export function BookingForm({ rooms, occupants, preselectedRoomId, preselectedOc
                 <Field label="Phone" required error={errors.guest_phone?.message}>
                   <Input type="tel" inputMode="tel" autoComplete="off" {...register('guest_phone')} />
                 </Field>
-                <Field label="Email" optional>
+                <Field label="Email" optional error={errors.guest_email?.message}>
                   <Input type="email" autoComplete="off" {...register('guest_email')} />
                 </Field>
               </FormGrid>

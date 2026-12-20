@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { postMessage } from '@/lib/messages/server'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const postSchema = z.object({
   body:         z.string().max(4000).nullable().optional(),
@@ -93,7 +94,7 @@ export async function POST(
   const body = await req.json().catch(() => null)
   const parsed = postSchema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const result = await postMessage({

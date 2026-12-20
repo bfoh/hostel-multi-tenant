@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Banknote, Wallet, Clock, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton } from '@/components/ui/button'
@@ -79,6 +79,25 @@ export function PaymentSplitInput({
       onChange({ ...value, type })
     }
   }
+
+  // "Full" means the whole total. When the total changes after Full was
+  // picked (more nights, another room, a discount), the amount follows it:
+  // one method gets the whole total; with several, the last one takes what
+  // the others don't cover.
+  const lastTotal = useRef(totalDue)
+  useEffect(() => {
+    if (lastTotal.current === totalDue) return
+    lastTotal.current = totalDue
+    if (value.type !== 'full' || value.rows.length === 0) return
+    const others = value.rows
+      .slice(0, -1)
+      .reduce((sum, r) => sum + Math.round((Number(r.amountGHS) || 0) * 100), 0)
+    const last = Math.max(0, totalDue - others)
+    const rows = value.rows.map((r, i) =>
+      i === value.rows.length - 1 ? { ...r, amountGHS: (last / 100).toFixed(2) } : r,
+    )
+    onChange({ ...value, rows })
+  }, [totalDue, value, onChange])
 
   function updateRow(index: number, patch: Partial<PaymentSplitRow>) {
     onChange({ ...value, rows: value.rows.map((r, i) => (i === index ? { ...r, ...patch } : r)) })

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { generateQrCode } from '@/lib/data/assets'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   name:           z.string().min(1).max(120),
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
   const body   = await request.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const supabase = await createTenantAdminClientFromHeaders()

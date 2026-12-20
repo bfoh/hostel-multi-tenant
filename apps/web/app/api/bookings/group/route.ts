@@ -8,6 +8,7 @@ import { resolveOccupant } from '@/lib/bookings/resolve-occupant'
 import { sendEmail, groupBookingConfirmationHtml } from '@/lib/email'
 import { formatGHS, formatDate } from '@/lib/utils'
 import { PAYMENT_METHODS } from '@/lib/payments/methods'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const guestSchema = z.object({
   firstName: z.string().min(1).max(100),
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const tenantId = await getServerTenantId()

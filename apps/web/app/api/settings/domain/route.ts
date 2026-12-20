@@ -5,6 +5,7 @@ import { getServerTenantId } from '@/lib/auth/tenant'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
 import { invalidateTenantCache } from '@/lib/tenant/resolve'
 import { checkDomain } from '@/lib/domains/status'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   custom_domain: z.string()
@@ -28,7 +29,7 @@ export async function PATCH(request: NextRequest) {
 
   const body   = await request.json().catch(() => null)
   const parsed = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const domain = parsed.data.custom_domain
 

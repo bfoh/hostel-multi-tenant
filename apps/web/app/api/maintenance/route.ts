@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { MAINTENANCE_CATEGORIES } from '@/lib/maintenance/categories'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   title:          z.string().min(1).max(200),
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createClient()
   const { data: user } = await supabase.auth.getUser()

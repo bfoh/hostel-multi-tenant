@@ -12,6 +12,7 @@ import { headers } from 'next/headers'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { initiateBankTransferCharge } from '@/lib/paystack'
 import { paymentLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   booking_id: z.string().uuid(),
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const h = await headers()

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId } from '@/lib/auth/tenant'
 import { requireTenantRole } from '@/lib/auth/tenant-role'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const schema = z.object({
   first_name:        z.string().min(1).optional(),
@@ -75,7 +76,7 @@ export async function PATCH(
 
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createTenantAdminClientFromHeaders()
   const { error } = await supabase

@@ -8,12 +8,15 @@ import { formatDate } from '@/lib/utils'
 import { createBooking } from '@/lib/bookings/create-booking'
 import { resolveOccupant } from '@/lib/bookings/resolve-occupant'
 import { PAYMENT_METHODS } from '@/lib/payments/methods'
+import { invalidRequest } from '@/lib/api/invalid'
 
+// Front desks type numbers every way: "024 123 4567", "+233 24-123-4567",
+// "(024) 1234567". Spaces and punctuation are dropped before checking.
 const guestSchema = z.object({
-  firstName: z.string().min(1).max(100),
-  lastName:  z.string().min(1).max(100),
-  phone:     z.string().min(10).max(15),
-  email:     z.string().email().optional().nullable(),
+  firstName: z.string().trim().min(1).max(100),
+  lastName:  z.string().trim().min(1).max(100),
+  phone:     z.string().transform((v) => v.replace(/[\s().-]/g, '')).pipe(z.string().regex(/^\+?\d{9,15}$/)),
+  email:     z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().email().optional().nullable()),
 })
 
 const paymentSchema = z.object({
@@ -45,7 +48,7 @@ export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+    return invalidRequest(parsed.error)
   }
 
   const tenantId = await getServerTenantId()

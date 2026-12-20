@@ -25,6 +25,7 @@ import { cancelBooking } from '@/lib/bookings/cancel-booking'
 import { resolveOccupant } from '@/lib/bookings/resolve-occupant'
 import { getAvailableRooms } from '@/lib/data/bookings'
 import { WRITE_TOOLS, buildTools } from '@/lib/ai/staff-assistant-tools'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const MODEL = 'claude-haiku-4-5-20251001'
 const MAX_TOKENS = 1024
@@ -305,7 +306,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
   const parsed = reqSchema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const supabase = await createTenantAdminClientFromHeaders()
   const { data: tenant } = await supabase

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { createClient } from '@/lib/supabase/server'
 import { getServerBusinessType } from '@/lib/auth/tenant'
+import { invalidRequest } from '@/lib/api/invalid'
 
 const CHARGE_CATEGORIES = [
   'food_beverage', 'room_service', 'minibar', 'laundry', 'phone_internet', 'parking', 'other',
@@ -94,7 +95,7 @@ export async function POST(
 
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 422 })
+  if (!parsed.success) return invalidRequest(parsed.error)
 
   const { data, error } = await supabase
     .from('booking_charges')
