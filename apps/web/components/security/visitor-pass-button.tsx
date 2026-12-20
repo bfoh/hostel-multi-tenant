@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { StatusBadge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/toaster'
+import { useIsNativeApp } from '@/components/documents/document-link'
 
 interface PassData {
   visitor: { visitor_name: string; host_name: string | null; purpose: string | null; pass_status: string }
@@ -18,6 +19,7 @@ const PASS_LABEL: Record<string, string> = { used: 'Used', revoked: 'Revoked' }
 
 export function VisitorPassButton({ visitorId, visitorName }: { visitorId: string; visitorName?: string }) {
   const [open, setOpen]       = useState(false)
+  const native = useIsNativeApp()
   const [pass, setPass]       = useState<PassData | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -67,9 +69,12 @@ export function VisitorPassButton({ visitorId, visitorName }: { visitorId: strin
             <StatusBadge status={status === 'used' ? 'inactive' : status === 'revoked' ? 'rejected' : 'active'} label={PASS_LABEL[status] ?? 'Valid'} />
             <p className="mt-3 text-[13px] text-text-tertiary">The guard scans this code once to log entry.</p>
           </div>
-          <DialogFooter>
-            <Button variant="secondary" leadingIcon={<Printer />} onClick={() => window.print()}>Print pass</Button>
-          </DialogFooter>
+          {/* The phone app can't print; the guard scans the code on screen. */}
+          {!native && (
+            <DialogFooter>
+              <Button variant="secondary" leadingIcon={<Printer />} onClick={() => window.print()}>Print pass</Button>
+            </DialogFooter>
+          )}
         </DialogContent>
       )}
     </Dialog>

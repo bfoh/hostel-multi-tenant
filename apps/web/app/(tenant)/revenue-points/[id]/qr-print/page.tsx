@@ -8,6 +8,7 @@ import { PrintButton } from '@/components/invoices/print-button'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/input'
+import { SaveFileLink } from '@/components/documents/save-file-link'
 
 export const metadata: Metadata = { title: 'QR sheet' }
 export const dynamic = 'force-dynamic'
@@ -90,7 +91,7 @@ export default async function QrPrintPage({ params, searchParams }: PageProps) {
           actions={
             <>
               <Button variant="secondary" leadingIcon={<Download />} asChild>
-                <a href={`/api/revenue-points/${id}/qr?size=1024`} download={`qr-${(point as any).id}.png`}>Download image</a>
+                <SaveFileLink href={`/api/revenue-points/${id}/qr?size=1024`} filename={`qr-${(point as any).id}.png`}>Download image</SaveFileLink>
               </Button>
               <PrintButton />
             </>

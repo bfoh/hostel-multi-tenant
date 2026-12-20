@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableCard, THead, TBody, TR, TH, TD } from '@/components/ui/table'
 import { EmptyState } from '@/components/ui/empty-state'
+import { saveFile } from '@/lib/native/save-file'
 
 interface Category { id: string; name: string }
 
@@ -40,11 +41,9 @@ export function RoomImportClient({ categories }: { categories: Category[] }) {
   const catMap = new Map(categories.map((c) => [c.id, c.name]))
 
   function downloadTemplate() {
-    const blob = new Blob([TEMPLATE_CSV], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = 'rooms_template.csv'; a.click()
-    URL.revokeObjectURL(url)
+    saveFile('rooms_template.csv', TEMPLATE_CSV).catch((e) =>
+      setServerError(e instanceof Error ? e.message : 'The template couldn’t be downloaded.'),
+    )
   }
 
   async function runPreview() {

@@ -1,27 +1,12 @@
 'use client'
 
 import { forwardRef, useEffect, useState } from 'react'
-
-/**
- * The Android app opens Beddilo's own addresses inside itself, where a PDF
- * can't be shown. This address belongs to the same deployment but is not on
- * the app's list, so the app hands it to Chrome, which views and saves PDFs.
- * (The iPhone app sends every new-tab link to Safari, so it needs nothing.)
- */
-const ANDROID_DOCUMENT_ORIGIN = process.env.NEXT_PUBLIC_DOCUMENT_ORIGIN ?? 'https://gh-hostels.vercel.app'
-
-function isAndroidApp(): boolean {
-  const cap = (window as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor
-  return !!cap?.isNativePlatform?.() && cap.getPlatform?.() === 'android'
-}
+import { DOCUMENT_ORIGIN, isAndroidApp, isNativeApp } from '@/lib/native/document-origin'
 
 /** True inside the Beddilo phone app, where window.print() does nothing. */
 export function useIsNativeApp(): boolean {
   const [native, setNative] = useState(false)
-  useEffect(() => {
-    const cap = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
-    setNative(!!cap?.isNativePlatform?.())
-  }, [])
+  useEffect(() => setNative(isNativeApp()), [])
   return native
 }
 
@@ -29,7 +14,7 @@ export function useIsNativeApp(): boolean {
 export function useDocumentHref(href: string): string {
   const [resolved, setResolved] = useState(href)
   useEffect(() => {
-    setResolved(href.startsWith('/') && isAndroidApp() ? `${ANDROID_DOCUMENT_ORIGIN}${href}` : href)
+    setResolved(href.startsWith('/') && isAndroidApp() ? `${DOCUMENT_ORIGIN}${href}` : href)
   }, [href])
   return resolved
 }

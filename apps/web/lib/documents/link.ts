@@ -19,6 +19,8 @@ const DOCUMENT_PATHS = [
   /^\/api\/invoices\/[0-9a-f-]{36}\/pdf$/,
   /^\/api\/occupant\/invoices\/[0-9a-f-]{36}\/pdf$/,
   /^\/api\/payroll\/[0-9a-f-]{36}\/payslip$/,
+  // A CSV export made in the browser, carried inside the link itself.
+  /^\/api\/documents\/file$/,
 ]
 
 export function isDocumentPath(pathname: string): boolean {
@@ -33,6 +35,8 @@ export interface DocumentLink {
   occupantId?: string
   /** Unix seconds. */
   exp: number
+  /** For /api/documents/file: the file itself (gzip, base64url). */
+  file?: { name: string; type: string; data: string }
 }
 
 const DAY = 24 * 60 * 60
@@ -80,13 +84,14 @@ function sameString(a: string, b: string): boolean {
 export async function signedDocumentPath(
   path: string,
   tenantId: string,
-  opts: { occupantId?: string; ttlSeconds?: number } = {},
+  opts: { occupantId?: string; ttlSeconds?: number; file?: DocumentLink['file'] } = {},
 ): Promise<string> {
   if (!isDocumentPath(path)) throw new Error(`Not a document path: ${path}`)
   const link: DocumentLink = {
     path,
     tenantId,
     ...(opts.occupantId ? { occupantId: opts.occupantId } : {}),
+    ...(opts.file ? { file: opts.file } : {}),
     exp: Math.floor(Date.now() / 1000) + (opts.ttlSeconds ?? DAY),
   }
   const body = b64url(enc.encode(JSON.stringify(link)))

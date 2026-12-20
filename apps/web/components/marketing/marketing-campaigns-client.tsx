@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetFooter } from '@/components/ui/sheet'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { CAMPAIGN_AUDIENCE_LABEL, type CampaignAudience, type CampaignChannel } from '@/lib/marketing/audience'
+import { SaveFileLink } from '@/components/documents/save-file-link'
 
 interface Campaign {
   id: string
@@ -274,10 +275,10 @@ export function MarketingCampaignsClient({ initialCampaigns }: { initialCampaign
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="secondary" size="sm" leadingIcon={<Download />}>
-                    <a href="/api/marketing/qr?format=png&size=1024" download="property-qr.png">PNG</a>
+                    <SaveFileLink href="/api/marketing/qr?format=png&size=1024" filename="property-qr.png">PNG</SaveFileLink>
                   </Button>
                   <Button asChild variant="secondary" size="sm" leadingIcon={<QrCode />}>
-                    <a href="/api/marketing/qr?format=svg" download="property-qr.svg">SVG</a>
+                    <SaveFileLink href="/api/marketing/qr?format=svg" filename="property-qr.svg">SVG</SaveFileLink>
                   </Button>
                 </div>
               </div>

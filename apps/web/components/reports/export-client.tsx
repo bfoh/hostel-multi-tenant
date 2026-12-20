@@ -8,6 +8,7 @@ import { Field } from '@/components/ui/field'
 import { DatePicker } from '@/components/ui/date-picker'
 import { FormSection, FormGrid } from '@/components/ui/form-layout'
 import { toast } from '@/components/ui/toaster'
+import { saveFile } from '@/lib/native/save-file'
 
 const ENTITIES = [
   { value: 'bookings',    label: 'Bookings',     desc: 'All bookings with occupant, room, and payment info' },
@@ -30,15 +31,10 @@ export function ExportClient() {
       if (to)   params.set('to', to)
       const res = await fetch(`/api/export?${params}`)
       if (!res.ok) throw new Error('Export failed')
-      const blob = await res.blob()
-      const url  = URL.createObjectURL(blob)
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = res.headers.get('content-disposition')?.match(/filename="(.+)"/)?.[1] ?? `${entity}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      toast.error('Export failed', 'Try again in a moment.')
+      const name = res.headers.get('content-disposition')?.match(/filename="(.+)"/)?.[1] ?? `${entity}.csv`
+      await saveFile(name, await res.blob())
+    } catch (e) {
+      toast.error('Export failed', e instanceof Error && e.message !== 'Export failed' ? e.message : 'Try again in a moment.')
     } finally {
       setLoading(null)
     }

@@ -5,6 +5,7 @@ import { Check, Copy, Download } from 'lucide-react'
 
 import { Button, IconButton } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { SaveFileLink } from '@/components/documents/save-file-link'
 
 /**
  * QR data URL is generated server-side (in the page) and passed in as a prop.
@@ -51,7 +52,7 @@ export function PublicUrlQR({ url, qrDataUrl, hostelName }: {
         </div>
         {qrDataUrl && (
           <Button variant="secondary" block leadingIcon={<Download />} asChild>
-            <a href={qrDataUrl} download={`order-qr-${hostelName.replace(/\s+/g, '-').toLowerCase()}.png`}>Download QR code</a>
+            <SaveFileLink href={qrDataUrl} filename={`order-qr-${hostelName.replace(/\s+/g, '-').toLowerCase()}.png`}>Download QR code</SaveFileLink>
           </Button>
         )}
       </CardContent>

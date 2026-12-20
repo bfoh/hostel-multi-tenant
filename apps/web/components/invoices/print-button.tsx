@@ -20,6 +20,8 @@ export function PrintButton({
   variant?: 'primary' | 'secondary'
   label?: string
 }) {
+  // window.print() does nothing in the phone app.
+  if (useIsNativeApp()) return <p className="text-[13px] text-text-tertiary print:hidden">Printing works from a computer. Open Beddilo in a browser there to print.</p>
   return (
     <Button variant={variant} block={block} leadingIcon={<Printer />} onClick={() => window.print()} className="print:hidden">
       {label}

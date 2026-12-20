@@ -1,7 +1,10 @@
 'use client'
 
+import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { saveFile } from '@/lib/native/save-file'
+import { toast } from '@/components/ui/toaster'
 
 interface Props {
   filename: string
@@ -19,21 +22,22 @@ function escapeCell(v: string | number): string {
 }
 
 export function ExportCsvButton({ filename, headers, rows, label = 'Export CSV' }: Props) {
-  function handle() {
+  const [busy, setBusy] = useState(false)
+
+  async function handle() {
     const lines = [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))]
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    setBusy(true)
+    try {
+      await saveFile(filename, lines.join('\n'))
+    } catch (e) {
+      toast.error('Export failed', e instanceof Error ? e.message : 'Try again in a moment.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
-    <Button type="button" variant="secondary" size="sm" onClick={handle} leadingIcon={<Download />}>
+    <Button type="button" variant="secondary" size="sm" onClick={handle} loading={busy} leadingIcon={<Download />}>
       {label}
     </Button>
   )

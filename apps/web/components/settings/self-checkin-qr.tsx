@@ -8,6 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/feedback'
 import { CopyField } from '@/components/settings/copy-field'
 import { GuideSteps } from '@/components/settings/settings-guide'
+import { saveFileFrom } from '@/lib/native/save-file'
+import { toast } from '@/components/ui/toaster'
+import { useIsNativeApp } from '@/components/documents/document-link'
 
 interface Props {
   checkinUrl: string
@@ -25,6 +28,7 @@ export function SelfCheckinQR({
   contactPhone,
 }: Props) {
   const [dataUrl, setDataUrl] = useState<string>('')
+  const native = useIsNativeApp()
 
   useEffect(() => {
     QRCode.toDataURL(checkinUrl, { width: 800, margin: 2, errorCorrectionLevel: 'H' })
@@ -34,12 +38,9 @@ export function SelfCheckinQR({
 
   function downloadPng() {
     if (!dataUrl) return
-    const a = document.createElement('a')
-    a.href = dataUrl
-    a.download = `self-checkin-qr-${hostelName.replace(/\s+/g, '-').toLowerCase()}.png`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
+    saveFileFrom(dataUrl, `self-checkin-qr-${hostelName.replace(/\s+/g, '-').toLowerCase()}.png`).catch((e) =>
+      toast.error('Download failed', e instanceof Error ? e.message : 'Try again in a moment.'),
+    )
   }
 
   function printPoster() {
@@ -109,7 +110,8 @@ export function SelfCheckinQR({
             )}
           </div>
           <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            <Button leadingIcon={<Printer />} onClick={printPoster} disabled={!dataUrl}>Print poster</Button>
+            {/* The phone app can't print; the PNG can be printed from the phone's photos. */}
+            {!native && <Button leadingIcon={<Printer />} onClick={printPoster} disabled={!dataUrl}>Print poster</Button>}
             <Button variant="secondary" leadingIcon={<Download />} onClick={downloadPng} disabled={!dataUrl}>Download PNG</Button>
           </div>
         </CardContent>
