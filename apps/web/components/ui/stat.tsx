@@ -35,13 +35,26 @@ export interface StatProps {
   tone?: 'default' | 'danger' | 'warning' | 'success'
   /** Makes the whole stat a link */
   href?: string
+  /** A small icon in a tinted circle before the label */
+  icon?: React.ReactNode
   className?: string
 }
 
-function StatBody({ label, value, hint, delta, info, tone = 'default' }: StatProps) {
+function StatBody({ label, value, hint, delta, info, tone = 'default', icon }: StatProps) {
   return (
     <>
-      <dt className="text-[13px] font-medium leading-[18px] text-text-secondary">
+      <dt className={cn('text-[13px] font-medium leading-[18px] text-text-secondary', icon && 'flex items-center gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-2')}>
+        {icon && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'flex size-6 shrink-0 items-center justify-center rounded-full [&>svg]:size-3.5',
+              tone === 'danger' ? 'bg-danger-subtle text-danger' : 'bg-brand-subtle text-brand-text',
+            )}
+          >
+            {icon}
+          </span>
+        )}
         <MetricLabel label={label} info={info} />
       </dt>
       <dd
@@ -56,9 +69,10 @@ function StatBody({ label, value, hint, delta, info, tone = 'default' }: StatPro
         {value}
       </dd>
       {(hint || delta) && (
-        <dd className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-text-tertiary">
+        // Phones: one line, so tiles in a row stay the same height
+        <dd className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-text-tertiary max-sm:flex-nowrap">
           {delta}
-          {hint && <span>{hint}</span>}
+          {hint && <span className="max-sm:min-w-0 max-sm:truncate">{hint}</span>}
         </dd>
       )}
     </>

@@ -6,6 +6,8 @@ import { Suspense } from 'react'
 import { CalendarPlus, SprayCan, UserPlus } from 'lucide-react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { PhoneWelcome } from '@/components/dashboard/phone-welcome'
 import { canSeeRevenue } from '@/lib/auth/revenue-access'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
@@ -75,6 +77,9 @@ export default async function DashboardPage() {
   const today = todayInGhana()
   const role = (await headers()).get('x-tenant-role')
   const showRevenue = canSeeRevenue(role)
+  const { data: { user } } = await (await createClient()).auth.getUser()
+  const fullName = (user?.user_metadata?.full_name as string | undefined)?.trim()
+  const firstName = fullName ? fullName.split(/\s+/)[0] : null
 
   // Presentation by role: a housekeeper's home is their cleaning list, with
   // no booking money and no front-desk buttons. Same reads as /housekeeping.
@@ -99,8 +104,11 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Phones: a welcome card and shortcuts. Wider: the page header. */}
+      <PhoneWelcome greeting={today.greeting} date={today.date} firstName={firstName} showMoney={showRevenue} />
       {/* The property name is in the top bar (phone) and the sidebar (desktop), so the title is the greeting */}
       <PageHeader
+        className="max-sm:hidden"
         title={today.greeting}
         description={today.date}
         actions={

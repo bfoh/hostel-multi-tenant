@@ -8,7 +8,7 @@ import { ChevronDown, LogOut, UserRound, Menu } from 'lucide-react'
 
 import { createClient } from '@/lib/supabase/client'
 import { useTenant } from '@/components/providers/tenant-provider'
-import { cn } from '@/lib/utils'
+import { cn, initials } from '@/lib/utils'
 import { Avatar } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -50,7 +50,7 @@ export const ROLE_LABEL: Record<string, string> = {
  */
 export function AppHeader({ user, tenantRole = 'staff', onMenuClick, menuOpen }: AppHeaderProps) {
   const pathname = usePathname() ?? ''
-  const { tenantName } = useTenant()
+  const { tenantName, tenantLogo } = useTenant()
   const page = pageLabelFor(pathname, tenantRole)
   return (
     <header
@@ -72,7 +72,10 @@ export function AppHeader({ user, tenantRole = 'staff', onMenuClick, menuOpen }:
 
       {/* Phone: property name. Desktop: group › page. */}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold text-text-primary lg:hidden">{tenantName || page?.label || ''}</p>
+        <p className="flex min-w-0 items-center gap-2.5 lg:hidden">
+          <HeaderMark name={tenantName} logo={tenantLogo} />
+          <span className="truncate text-[15px] font-semibold text-text-primary">{tenantName || page?.label || ''}</span>
+        </p>
         <HeaderTrail page={page} className="hidden lg:block" />
       </div>
 
@@ -195,5 +198,20 @@ export function HeaderTrail({
         )}
       </ol>
     </nav>
+  )
+}
+
+/** Phone top bar: the property's logo, or its initials on the sidebar black. */
+function HeaderMark({ name, logo }: { name: string | null; logo: string | null }) {
+  if (!name && !logo) return null
+  return (
+    <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-sidebar-bg text-[11px] font-semibold text-white">
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logo} alt="" className="size-7 object-cover" />
+      ) : (
+        initials(name ?? '')
+      )}
+    </span>
   )
 }
