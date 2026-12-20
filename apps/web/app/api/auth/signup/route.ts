@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail } from '@/lib/email'
-import { authLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { authLimiter, enforceRateLimit, mayEmail } from '@/lib/rate-limit'
 
 export async function POST(request: NextRequest) {
   const limited = await enforceRateLimit(authLimiter, request, 'signup')
@@ -10,6 +10,12 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null)
   if (!body?.email || !body?.password || !body?.hostelName) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+  }
+
+  // Honeypot: a field people never see. Bots fill every input; pretend it
+  // worked and do nothing.
+  if (typeof body.website === 'string' && body.website.trim() !== '') {
+    return NextResponse.json({ ok: true })
   }
 
   const { email, password, hostelName, selectedPlan, selectedInterval, businessType } = body as {
@@ -26,6 +32,13 @@ export async function POST(request: NextRequest) {
       ? selectedInterval
       : null
   const validBusinessType = businessType === 'hotel' ? 'hotel' : 'hostel'
+
+  if (!(await mayEmail(email))) {
+    return NextResponse.json(
+      { error: 'We have already sent several emails to this address in the last hour. Check your inbox, Spam and Promotions, or try again later.' },
+      { status: 429 },
+    )
+  }
 
   const admin   = createAdminClient()
   const appUrl  = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin
@@ -83,8 +96,10 @@ export async function POST(request: NextRequest) {
     confirmUrl = retryUrl
   }
 
-  // Send the confirmation email via Brevo instead of through Supabase
-  await sendEmail({
+  // Send the confirmation email via Brevo instead of through Supabase.
+  // If Brevo refuses it, say so: a "check your email" screen for an email
+  // that never left leaves the person stuck.
+  const sent = await sendEmail({
     to:          email,
     subject:     `Confirm your ${hostelName} account`,
     senderName:  'Beddilo',
@@ -105,6 +120,14 @@ export async function POST(request: NextRequest) {
       </div>
     `,
   })
+
+  if (!sent.ok) {
+    console.error('[signup] confirmation email not sent:', sent.error)
+    return NextResponse.json(
+      { error: 'Your account was created, but we could not send the confirmation email. Go to Sign in and tap “Resend confirmation email”, or write to hello@beddilo.com.' },
+      { status: 502 },
+    )
+  }
 
   return NextResponse.json({ ok: true })
 }

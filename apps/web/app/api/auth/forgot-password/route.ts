@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveTenant } from '@/lib/tenant/resolve'
 import { sendEmail, passwordResetHtml } from '@/lib/email'
-import { authLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { authLimiter, enforceRateLimit, mayEmail } from '@/lib/rate-limit'
 
 /**
  * POST /api/auth/forgot-password   body: { email, host? }
@@ -32,6 +32,9 @@ export async function POST(req: NextRequest) {
     // Bad input — still don't leak. Pretend success.
     return NextResponse.json({ ok: true })
   }
+
+  // Too many emails to this address this hour: stay silent (no leak).
+  if (!(await mayEmail(email))) return NextResponse.json({ ok: true })
 
   // Resolve tenant for branding from the host the user is on.
   const host = body.host || req.headers.get('host') || ''

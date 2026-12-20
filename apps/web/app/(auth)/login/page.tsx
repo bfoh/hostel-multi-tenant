@@ -72,7 +72,7 @@ export default function LoginPage() {
       const isUnconfirmed = error.message === 'Email not confirmed' || error.code === 'email_not_confirmed'
       if (isUnconfirmed) {
         setEmailNotConfirmed(true)
-        setServerError('Your email address has not been confirmed yet. Check your inbox and click the confirmation link.')
+        setServerError('Your email address has not been confirmed yet. Open the email from Beddilo and click the confirmation link. Can’t find it? Look in Spam, or the Promotions or Updates tab in Gmail.')
       } else {
         setEmailNotConfirmed(false)
         setServerError(
@@ -165,7 +165,7 @@ export default function LoginPage() {
                 {resendState === 'sending'
                   ? 'Sending…'
                   : resendState === 'sent'
-                  ? 'Sent. Check your inbox.'
+                  ? 'Sent. Give it a minute, and check Spam too.'
                   : 'Resend confirmation email'}
               </button>
             )}

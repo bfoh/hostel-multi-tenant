@@ -58,6 +58,21 @@ function make(prefix: string, limit: number, windowSeconds: number): Limiter {
 export const authLimiter = make('auth', 5, 60)            // 5 per minute per IP
 
 /**
+ * Account emails (confirmation, resend, password reset) per RECIPIENT, not
+ * per IP. Bots were using signup + forgot-password to flood strangers'
+ * inboxes from rotating IPs, which hurts our sender reputation and pushes
+ * real confirmation emails into spam. 4 an hour is plenty for a real person
+ * (signup + a couple of resends).
+ */
+export const recipientLimiter = make('auth-recipient', 4, 3600) // 4 per hour per address
+
+/** True when another account email may go to this address now. */
+export async function mayEmail(email: string): Promise<boolean> {
+  const { success } = await recipientLimiter.limit(email.trim().toLowerCase())
+  return success
+}
+
+/**
  * Payment init / pay-link routes. Each call hits Paystack and may persist a
  * pending row, so abuse burns external quota + DB load.
  */

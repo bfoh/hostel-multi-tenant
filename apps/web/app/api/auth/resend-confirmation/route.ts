@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail } from '@/lib/email'
-import { authLimiter, enforceRateLimit } from '@/lib/rate-limit'
+import { authLimiter, enforceRateLimit, mayEmail } from '@/lib/rate-limit'
 
 /**
  * POST /api/auth/resend-confirmation   body: { email }
@@ -26,6 +26,9 @@ export async function POST(req: NextRequest) {
   if (!email || !/^[^@]+@[^@]+\.[^@]+$/.test(email)) {
     return NextResponse.json({ ok: true })
   }
+
+  // Too many emails to this address this hour: stay silent (no leak).
+  if (!(await mayEmail(email))) return NextResponse.json({ ok: true })
 
   const admin = createAdminClient()
 

@@ -83,6 +83,9 @@ export default function SignupPage() {
 
   const [serverError, setServerError] = useState<string | null>(null)
   const [success, setSuccess]         = useState(false)
+  const [sentTo, setSentTo]           = useState('')
+  const [resend, setResend]           = useState<'idle' | 'sending' | 'sent'>('idle')
+  const [website, setWebsite]         = useState('') // honeypot, people never see it
   const [slugPreview, setSlugPreview] = useState('')
   const [slugStatus, setSlugStatus]   = useState<'idle' | 'checking' | 'available' | 'taken'>('idle')
 
@@ -126,6 +129,7 @@ export default function SignupPage() {
         selectedPlan: selectedPlan ?? null,
         selectedInterval: selectedInterval ?? null,
         businessType,
+        website,
       }),
     })
 
@@ -136,7 +140,18 @@ export default function SignupPage() {
       return
     }
 
+    setSentTo(values.email.trim())
     setSuccess(true)
+  }
+
+  async function resendEmail() {
+    setResend('sending')
+    await fetch('/api/auth/resend-confirmation', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ email: sentTo }),
+    }).catch(() => {})
+    setResend('sent')
   }
 
   /* ── Success state ────────────────────────────────────────────── */
@@ -150,8 +165,24 @@ export default function SignupPage() {
         </AuthStatusIcon>
         <AuthHeading
           title="Check your email"
-          subtitle={<>We’ve sent a confirmation link. Click it to activate your account and start setting up your {nounSingular}.</>}
+          subtitle={<>We’ve sent a confirmation link to <strong className="break-all text-bd-ink">{sentTo}</strong>. Click it to activate your account and start setting up your {nounSingular}.</>}
         />
+        <div className="space-y-2 rounded-2xl bg-bd-lilac p-4 text-[15px] leading-relaxed text-bd-ink">
+          <p className="font-semibold">Can’t see it?</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>It comes from <strong>Beddilo</strong> with the subject “Confirm your … account”.</li>
+            <li>Look in <strong>Spam</strong> and, in Gmail, the <strong>Promotions</strong> or <strong>Updates</strong> tab.</li>
+            <li>It can take a minute or two to arrive.</li>
+          </ul>
+          <button
+            type="button"
+            onClick={resendEmail}
+            disabled={resend !== 'idle'}
+            className={`${authLinkClass} inline-flex min-h-[44px] items-center text-[15px] disabled:opacity-70`}
+          >
+            {resend === 'sending' ? 'Sending…' : resend === 'sent' ? 'Sent again. Give it a minute.' : 'Send it again'}
+          </button>
+        </div>
         <Link href="/login" className={`${authLinkClass} inline-flex min-h-[44px] items-center text-[15px]`}>
           ← Back to sign in
         </Link>
@@ -179,6 +210,11 @@ export default function SignupPage() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+        {/* Honeypot: hidden from people and screen readers; bots fill it. */}
+        <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+          <label htmlFor="website">Website</label>
+          <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+        </div>
         {/* Hostel name */}
         <div>
           <label htmlFor="hostelName" className={`${authLabelClass} mb-2`}>
