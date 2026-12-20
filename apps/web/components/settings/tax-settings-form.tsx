@@ -16,7 +16,7 @@ import { SettingsCard } from './settings-card'
 
 const EXAMPLE = 100_00 // GH₵100.00, in pesewas
 
-export function TaxSettingsForm({ initial }: { initial: TenantTaxDetails }) {
+export function TaxSettingsForm({ initial, isHotel = false }: { initial: TenantTaxDetails; isHotel?: boolean }) {
   const router = useRouter()
   const [tin, setTin] = useState(initial.tin ?? '')
   const [vatRegistered, setVatRegistered] = useState(initial.vatRegistered)
@@ -66,6 +66,18 @@ export function TaxSettingsForm({ initial }: { initial: TenantTaxDetails }) {
   }
 
   return (
+    <>
+    {isHotel && (
+      <Alert
+        tone={initial.tin ? 'info' : 'warning'}
+        title={initial.tin ? 'On by default for hotels and apartments' : 'Add your TIN'}
+        className="mb-4"
+      >
+        {initial.tin
+          ? 'Hotels and apartments must have a TIN, be registered for VAT and be licensed by the Ghana Tourism Authority, so VAT and the Tourism Levy are switched on for your invoices.'
+          : 'Hotels and apartments must have a TIN, be registered for VAT and be licensed by the Ghana Tourism Authority. VAT and the Tourism Levy are switched on for your invoices; add your TIN below so it prints on them.'}
+      </Alert>
+    )}
     <SettingsCard
       hint="Only turn these on if you are registered. Charging VAT without being registered is not allowed."
       footer={<Button onClick={save} loading={saving}>Save tax settings</Button>}
@@ -133,6 +145,7 @@ export function TaxSettingsForm({ initial }: { initial: TenantTaxDetails }) {
 
       {error && <Alert tone="danger" className="mb-6">{error}</Alert>}
     </SettingsCard>
+    </>
   )
 }
 

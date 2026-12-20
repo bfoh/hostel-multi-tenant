@@ -135,7 +135,13 @@ export default async function SettingsPage({
               subtitle={<span className="whitespace-normal">The bank account that receives guest payments</span>}
               meta={tenant ? (connected ? <Badge tone="success" dot>Connected</Badge> : <Badge tone="warning" dot>Not connected</Badge>) : undefined}
             />
-            <ListRow href="/settings/tax" leading={<Percent />} title="Tax and invoices" subtitle={<span className="whitespace-normal">TIN, VAT and the Tourism Levy on your invoices</span>} />
+            <ListRow
+              href="/settings/tax"
+              leading={<Percent />}
+              title="Tax and invoices"
+              subtitle={<span className="whitespace-normal">TIN, VAT and the Tourism Levy on your invoices</span>}
+              meta={tenant?.is_vat_registered && !tenant?.tin ? <Badge tone="warning" dot>Add TIN</Badge> : undefined}
+            />
             <ListRow
               href="/settings/billing"
               leading={<Receipt />}

@@ -17,7 +17,7 @@ export async function getSettingsTenant() {
       tagline, contact_phone, contact_email,
       address_line1, address_city, address_region, latitude, longitude, website_url,
       primary_color, accent_color, logo_url,
-      currency, timezone,
+      currency, timezone, tin, is_vat_registered,
       sms_enabled, email_enabled, momo_enabled,
       inter_occupant_dm_enabled, roommate_matching_enabled,
       listed_publicly, online_booking_enabled, booking_payment_mode, hero_image_url,
