@@ -1,6 +1,8 @@
 import {
   Document, Page, Text, View, StyleSheet, Image,
 } from '@react-pdf/renderer'
+import { inclusiveTaxBreakdown, chargesTax } from '@/lib/tax/ghana'
+import { taxDetailsFromTenant } from '@/lib/tax/settings'
 
 const GHS = (p: number) =>
   `GHS ${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -57,6 +59,15 @@ export function GroupInvoiceDocument({ group, rooms, tenant }: Props) {
   const grandTotal = rooms.reduce((s, r) => s + r.finalAmount, 0)
   const grandPaid  = rooms.reduce((s, r) => s + r.paidAmount, 0)
   const balance    = grandTotal - grandPaid
+  const tax        = taxDetailsFromTenant(tenant)
+  const showTax    = chargesTax(tax) && grandTotal > 0
+  const b          = inclusiveTaxBreakdown(grandTotal, tax)
+  const taxRow = (label: string, value: number, bold = false) => (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
+      <Text style={{ color: bold ? '#1a1a1a' : '#4b5563', fontFamily: bold ? 'Helvetica-Bold' : 'Helvetica', fontSize: 9 }}>{label}</Text>
+      <Text style={{ color: '#1a1a1a', fontFamily: bold ? 'Helvetica-Bold' : 'Helvetica', fontSize: 9 }}>{GHS(value)}</Text>
+    </View>
+  )
 
   const tenantAddress = [tenant?.address_line1, tenant?.address_city, tenant?.address_region]
     .filter(Boolean)
@@ -122,6 +133,19 @@ export function GroupInvoiceDocument({ group, rooms, tenant }: Props) {
               <Text style={styles.totalValue}>{GHS(grandTotal)}</Text>
             </View>
           </View>
+
+          {showTax && (
+            <View style={{ marginTop: 10, marginLeft: 'auto', width: 240, borderWidth: 1, borderColor: '#e5e7eb', padding: 10 }}>
+              <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>Tax breakdown</Text>
+              {taxRow('Price before tax', b.net)}
+              {tax.vatRegistered && taxRow('NHIL (2.5%)', b.nhil)}
+              {tax.vatRegistered && taxRow('GETFund Levy (2.5%)', b.getfund)}
+              {tax.vatRegistered && taxRow('VAT (15%)', b.vat)}
+              {tax.tourismLevy && taxRow('Tourism Levy (1%)', b.tourismLevy)}
+              {taxRow('Total tax', b.totalTax, true)}
+              <Text style={{ fontSize: 7.5, color: '#6b7280', marginTop: 4 }}>Included in the group total, each worked out on the price before tax.</Text>
+            </View>
+          )}
         </View>
 
         {balance > 0 ? (
@@ -138,7 +162,7 @@ export function GroupInvoiceDocument({ group, rooms, tenant }: Props) {
         )}
 
         <View style={styles.footer}>
-          <Text>Thank you for choosing {tenant?.name ?? 'our hotel'}. This invoice was generated automatically.</Text>
+          <Text>Thank you for choosing {tenant?.name ?? 'our hotel'}.{tax.tin ? ` TIN: ${tax.tin}.` : ''}{tax.vatRegistered && tax.vatNumber ? ` VAT No: ${tax.vatNumber}.` : ''} This invoice was generated automatically.</Text>
         </View>
       </Page>
     </Document>

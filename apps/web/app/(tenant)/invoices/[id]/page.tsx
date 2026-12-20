@@ -4,7 +4,8 @@ import { headers } from 'next/headers'
 import { Download } from 'lucide-react'
 
 import { getInvoiceById } from '@/lib/data/invoices'
-import { invoiceTaxNote, splitGhanaTax } from '@/lib/tax/ghana'
+import { inclusiveTaxBreakdown, chargesTax } from '@/lib/tax/ghana'
+import { taxDetailsFromTenant } from '@/lib/tax/settings'
 import { formatDate, formatDateRange } from '@/lib/format'
 import { InvoiceMoreMenu } from '@/components/invoices/print-button'
 import { InvoicePayLinkActions } from '@/components/invoices/pay-link-actions'
@@ -55,7 +56,7 @@ export default async function InvoicePage({
   const supabase = createAdminClient()
   const { data: tenantRaw } = await supabase
     .from('tenants')
-    .select('name, tagline, address_line1, address_city, contact_phone, contact_email, logo_url, tin, vat_reg_number, is_vat_registered, paystack_subaccount_code')
+    .select('*')
     .eq('id', tenantId)
     .single()
   const tenant = tenantRaw as any
@@ -70,15 +71,14 @@ export default async function InvoicePage({
   const financials = calculateInvoiceFinancials(inv)
   const balance = financials.outstanding
 
-  // Tax breakdown — prefer stored itemised fields; fall back to splitting combined tax_amount
-  const hasItemisedTax = (inv as any).vat_amount > 0 || (inv as any).nhil_amount > 0
-  const vatAmt     = hasItemisedTax ? (inv as any).vat_amount     : splitGhanaTax(inv.tax_amount).vat
-  const nhilAmt    = hasItemisedTax ? (inv as any).nhil_amount    : splitGhanaTax(inv.tax_amount).nhil
-  const getfundAmt = hasItemisedTax ? (inv as any).getfund_amount : splitGhanaTax(inv.tax_amount).getfund
+  // Prices include tax: show how much of the invoice total is tax, if the
+  // property is registered (lib/tax/ghana.ts, VAT Act 2025 + Tourism Levy).
+  const taxDetails = taxDetailsFromTenant(tenant)
+  const hasTax = chargesTax(taxDetails) && financials.invoiceTotal > 0
+  const tax = inclusiveTaxBreakdown(financials.invoiceTotal, taxDetails)
 
   const invoiceNumber = (inv as any).invoice_number ?? inv.booking_ref
-  const isVatReg      = tenant?.is_vat_registered ?? false
-  const taxNote       = invoiceTaxNote(inv.tax_amount, isVatReg)
+  const isVatReg      = taxDetails.vatRegistered
 
   const guestName = [occupant?.first_name, occupant?.last_name, occupant?.other_names].filter(Boolean).join(' ') || 'Guest'
   const propertyName = tenant?.name ?? tenantName
@@ -243,23 +243,23 @@ export default async function InvoicePage({
 
           {/* Totals */}
           <dl className="ml-auto mt-4 w-full max-w-xs border-t border-border pt-3 text-sm">
-            {inv.tax_amount > 0 ? (
-              <>
-                <TotalRow label="Subtotal before tax" value={<Money value={inv.total_amount - inv.discount_amount} />} />
-                <TotalRow label="VAT (15%)" value={<Money value={vatAmt} />} />
-                <TotalRow label="NHIL (2.5%)" value={<Money value={nhilAmt} />} />
-                <TotalRow label="GETFund (2.5%)" value={<Money value={getfundAmt} />} />
-                <TotalRow label="Accommodation total" value={<Money value={inv.final_amount} />} strong />
-              </>
-            ) : (
-              <>
-                {inv.discount_amount > 0 && <TotalRow label="Subtotal" value={<Money value={inv.total_amount} />} />}
-                <TotalRow label="Accommodation total" value={<Money value={inv.final_amount} />} strong />
-              </>
+            {(inv.discount_amount > 0 || financials.chargesAmount > 0) && (
+              <TotalRow label="Subtotal" value={<Money value={inv.total_amount + financials.chargesAmount} />} />
             )}
-            {financials.chargesAmount > 0 && <TotalRow label="Additional charges" value={<Money value={financials.chargesAmount} />} />}
+            {inv.discount_amount > 0 && <TotalRow label="Discount" value={<Money value={-inv.discount_amount} />} />}
+            {hasTax && (
+              <div className="my-2 rounded-md border border-border-muted px-3 py-2">
+                <p className={`${label} mb-1`}>Tax breakdown</p>
+                <TotalRow label="Price before tax" value={<Money value={tax.net} />} />
+                {taxDetails.vatRegistered && <TotalRow label="NHIL (2.5%)" value={<Money value={tax.nhil} />} />}
+                {taxDetails.vatRegistered && <TotalRow label="GETFund Levy (2.5%)" value={<Money value={tax.getfund} />} />}
+                {taxDetails.vatRegistered && <TotalRow label="VAT (15%)" value={<Money value={tax.vat} />} />}
+                {taxDetails.tourismLevy && <TotalRow label="Tourism Levy (1%)" value={<Money value={tax.tourismLevy} />} />}
+                <TotalRow label="Total tax" value={<Money value={tax.totalTax} />} strong />
+              </div>
+            )}
             <div className="mt-2 border-t border-border pt-2">
-              <TotalRow label="Invoice total" value={<Money value={financials.invoiceTotal} />} strong />
+              <TotalRow label="Grand total" value={<Money value={financials.invoiceTotal} />} strong />
               <TotalRow label="Paid" value={<Money value={-financials.invoiceReceived} />} />
               {financials.customerCredit > 0 && <TotalRow label="Customer credit" value={<Money value={financials.customerCredit} />} />}
             </div>
@@ -292,22 +292,16 @@ export default async function InvoicePage({
 
           {/* GRA compliance note */}
           <footer className="mt-8 space-y-1 border-t border-border-muted pt-5 text-center text-xs leading-5 text-text-tertiary">
-            {taxNote === 'vat' ? (
-              <p>
-                VAT, NHIL and GETFund charged at 15%, 2.5% and 2.5% under GRA guidelines.
-                VAT reg. {tenant?.vat_reg_number} · TIN {tenant?.tin}
-              </p>
-            ) : taxNote === 'levies' ? (
-              <p>
-                Includes the NHIL (2.5%) and GETFund (2.5%) levies required by Ghana law.
-                {tenant?.tin && ` TIN ${tenant.tin}.`}
-              </p>
-            ) : (
-              <p>
-                No VAT or levies charged on this invoice.
-                {tenant?.tin && ` TIN ${tenant.tin}.`}
-              </p>
-            )}
+            <p>
+              {hasTax
+                ? `Prices include ${[
+                    taxDetails.vatRegistered ? 'VAT, NHIL and GETFund Levy' : null,
+                    taxDetails.tourismLevy ? 'the Tourism Levy' : null,
+                  ].filter(Boolean).join(' and ')}, each worked out on the price before tax.`
+                : 'No VAT or levies charged on this invoice.'}
+              {taxDetails.tin && ` TIN ${taxDetails.tin}.`}
+              {taxDetails.tourismLevy && taxDetails.gtaLicence && ` GTA licence ${taxDetails.gtaLicence}.`}
+            </p>
             <p>Thank you for staying with {propertyName}. This is a computer-generated document and needs no signature.</p>
           </footer>
         </article>

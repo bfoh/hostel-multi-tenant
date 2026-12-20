@@ -27,7 +27,7 @@ export async function GET(
   const admin = createTenantAdminClient(session.tenantId)
   const { data: tenant } = await admin
     .from('tenants')
-    .select('name, tagline, address_line1, address_city, contact_phone, contact_email, logo_url, tin, vat_reg_number, is_vat_registered')
+    .select('*')
     .eq('id', session.tenantId)
     .single()
 
@@ -39,6 +39,8 @@ export async function GET(
   const tin            = (tenant as any)?.tin ?? null
   const vatRegNumber   = (tenant as any)?.vat_reg_number ?? null
   const isVatRegistered = (tenant as any)?.is_vat_registered ?? false
+  const chargesTourismLevy = (tenant as any)?.charges_tourism_levy === true
+  const gtaLicence = (tenant as any)?.gta_license_number ?? null
   const hostelAddress  = [(tenant as any)?.address_line1, (tenant as any)?.address_city].filter(Boolean).join(', ') || null
 
   const occupant = Array.isArray(inv.occupant) ? inv.occupant[0] : inv.occupant
@@ -74,6 +76,8 @@ export async function GET(
         tin,
         vatRegNumber,
         isVatRegistered,
+        chargesTourismLevy,
+        gtaLicence,
       }) as React.ReactElement<any>,
     )
 

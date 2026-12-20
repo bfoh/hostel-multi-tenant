@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import {
   Bot, Building2, CalendarRange, CalendarSync, Cable, Code2, Globe, Inbox, KeyRound, Landmark,
-  Link2, MapPin, MessageSquare, Bell, Newspaper, Palette, QrCode, Receipt, Store, Webhook,
+  Link2, MapPin, MessageSquare, Bell, Newspaper, Palette, QrCode, Receipt, Store, Webhook, Percent,
 } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { ListGroup, ListRow } from '@/components/ui/list-row'
@@ -135,6 +135,7 @@ export default async function SettingsPage({
               subtitle={<span className="whitespace-normal">The bank account that receives guest payments</span>}
               meta={tenant ? (connected ? <Badge tone="success" dot>Connected</Badge> : <Badge tone="warning" dot>Not connected</Badge>) : undefined}
             />
+            <ListRow href="/settings/tax" leading={<Percent />} title="Tax and invoices" subtitle={<span className="whitespace-normal">TIN, VAT and the Tourism Levy on your invoices</span>} />
             <ListRow
               href="/settings/billing"
               leading={<Receipt />}

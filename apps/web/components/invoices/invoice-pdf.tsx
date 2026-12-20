@@ -1,7 +1,7 @@
 import {
   Document, Page, Text, View, StyleSheet, Image,
 } from '@react-pdf/renderer'
-import { invoiceTaxNote, splitGhanaTax } from '@/lib/tax/ghana'
+import { inclusiveTaxBreakdown, chargesTax } from '@/lib/tax/ghana'
 
 /* ── Styles ─────────────────────────────────────────────────────────── */
 
@@ -181,6 +181,9 @@ export interface InvoicePDFProps {
   tin?:           string | null
   vatRegNumber?:  string | null
   isVatRegistered?: boolean
+  /** Registered with the Ghana Tourism Authority: show the 1% Tourism Levy. */
+  chargesTourismLevy?: boolean
+  gtaLicence?:    string | null
 }
 
 /* ── Document ─────────────────────────────────────────────────────────── */
@@ -188,7 +191,7 @@ export interface InvoicePDFProps {
 export function InvoicePDF({
   inv, occupant, room, categoryName, payments, charges = [],
   hostelName, hostelTagline, hostelAddress, hostelPhone, hostelEmail, logoUrl,
-  tin, vatRegNumber, isVatRegistered,
+  tin, vatRegNumber, isVatRegistered, chargesTourismLevy, gtaLicence,
 }: InvoicePDFProps) {
   const chargesAmount = charges.reduce((sum, charge) => sum + charge.amount, 0)
   const paidCharges = charges.reduce((sum, charge) => sum + (charge.paid ? charge.amount : 0), 0)
@@ -199,14 +202,11 @@ export function InvoicePDF({
   const badge           = BADGE[paymentStatus] ?? { bg: '#F7FAFC', text: '#718096' }
   const paidPayments    = payments.filter((p) => p.paid_at)
   const invoiceNumber   = inv.invoice_number ?? inv.booking_ref
-  const hasTax          = inv.tax_amount > 0
-  const taxNote         = invoiceTaxNote(inv.tax_amount, !!isVatRegistered)
-
-  // Resolve itemised tax — prefer stored fields, fall back to split
-  const vatAmt     = inv.vat_amount     > 0 ? inv.vat_amount     : splitGhanaTax(inv.tax_amount).vat
-  const nhilAmt    = inv.nhil_amount    > 0 ? inv.nhil_amount    : splitGhanaTax(inv.tax_amount).nhil
-  const getfundAmt = inv.getfund_amount > 0 ? inv.getfund_amount : splitGhanaTax(inv.tax_amount).getfund
-  const subtotal   = inv.total_amount - inv.discount_amount
+  // Prices include tax (VAT Act 2025: VAT, NHIL and GETFund on the same
+  // pre-tax value; Tourism Levy 1% of it). Shown only if the property is registered.
+  const taxSettings = { vatRegistered: !!isVatRegistered, tourismLevy: !!chargesTourismLevy }
+  const hasTax      = chargesTax(taxSettings) && invoiceTotal > 0
+  const tax         = inclusiveTaxBreakdown(invoiceTotal, taxSettings)
 
   return (
     <Document title={`Invoice ${invoiceNumber}`} author={hostelName}>
@@ -312,52 +312,48 @@ export function InvoicePDF({
           ))}
         </View>
 
-        {/* ── Tax breakdown box (GRA-style) ── */}
-        {hasTax ? (
+        {/* ── Totals and tax breakdown (GRA: a line for each tax, and their total) ── */}
+        {hasTax && (
           <View style={s.taxBox}>
             <View style={s.taxRow}>
-              <Text style={s.taxLabel}>Subtotal (excl. taxes)</Text>
-              <Text style={s.taxValue}>{ghs(subtotal)}</Text>
+              <Text style={s.taxLabel}>Price before tax</Text>
+              <Text style={s.taxValue}>{ghs(tax.net)}</Text>
             </View>
             <View style={s.taxSeparator} />
-            <View style={s.taxRow}>
-              <Text style={s.taxLabel}>VAT (15%)</Text>
-              <Text style={s.taxValue}>{ghs(vatAmt)}</Text>
-            </View>
-            <View style={s.taxRow}>
-              <Text style={s.taxLabel}>NHIL (2.5%)</Text>
-              <Text style={s.taxValue}>{ghs(nhilAmt)}</Text>
-            </View>
-            <View style={s.taxRow}>
-              <Text style={s.taxLabel}>GETFund (2.5%)</Text>
-              <Text style={s.taxValue}>{ghs(getfundAmt)}</Text>
-            </View>
+            {taxSettings.vatRegistered && (
+              <>
+                <View style={s.taxRow}>
+                  <Text style={s.taxLabel}>NHIL (2.5%)</Text>
+                  <Text style={s.taxValue}>{ghs(tax.nhil)}</Text>
+                </View>
+                <View style={s.taxRow}>
+                  <Text style={s.taxLabel}>GETFund Levy (2.5%)</Text>
+                  <Text style={s.taxValue}>{ghs(tax.getfund)}</Text>
+                </View>
+                <View style={s.taxRow}>
+                  <Text style={s.taxLabel}>VAT (15%)</Text>
+                  <Text style={s.taxValue}>{ghs(tax.vat)}</Text>
+                </View>
+              </>
+            )}
+            {taxSettings.tourismLevy && (
+              <View style={s.taxRow}>
+                <Text style={s.taxLabel}>Tourism Levy (1%)</Text>
+                <Text style={s.taxValue}>{ghs(tax.tourismLevy)}</Text>
+              </View>
+            )}
             <View style={s.taxSeparator} />
             <View style={s.taxRow}>
-              <Text style={[s.taxLabel, { fontFamily: 'Helvetica-Bold', color: '#1a202c' }]}>Accommodation total</Text>
-              <Text style={[s.taxValue, { fontFamily: 'Helvetica-Bold' }]}>{ghs(inv.final_amount)}</Text>
-            </View>
-          </View>
-        ) : (
-          /* No-tax simple total */
-          <View style={{ marginTop: 12 }}>
-            <View style={[s.totalRow, { borderTop: '1.5pt solid #1a202c', paddingTop: 6, marginTop: 6 }]}>
-              <Text style={s.grandLabel}>Accommodation total</Text>
-              <Text style={s.grandValue}>{ghs(inv.final_amount)}</Text>
+              <Text style={[s.taxLabel, { fontFamily: 'Helvetica-Bold', color: '#1a202c' }]}>Total tax</Text>
+              <Text style={[s.taxValue, { fontFamily: 'Helvetica-Bold' }]}>{ghs(tax.totalTax)}</Text>
             </View>
           </View>
         )}
 
         {/* Paid / Balance */}
         <View style={{ marginTop: 6 }}>
-          {chargesAmount > 0 && (
-            <View style={s.totalRow}>
-              <Text style={s.totalLabel}>Additional charges</Text>
-              <Text style={s.totalValue}>{ghs(chargesAmount)}</Text>
-            </View>
-          )}
-          <View style={s.totalRow}>
-            <Text style={s.grandLabel}>Invoice total</Text>
+          <View style={[s.totalRow, { borderTop: '1.5pt solid #1a202c', paddingTop: 6, marginTop: 6 }]}>
+            <Text style={s.grandLabel}>Grand total</Text>
             <Text style={s.grandValue}>{ghs(invoiceTotal)}</Text>
           </View>
           <View style={s.totalRow}>
@@ -390,25 +386,17 @@ export function InvoicePDF({
         )}
 
         {/* ── GRA compliance notice ── */}
-        <View style={s.graBox}>
-          {taxNote === 'vat' ? (
-            <Text style={s.graText}>
-              VAT, NHIL and GETFund are charged at 15%, 2.5% and 2.5% respectively on the taxable supply
-              value, as required by the Value Added Tax Act 2013 (Act 870), the NHIL Act 2003 and the
-              Ghana Education Trust Fund Act 2000. VAT Reg. No. {vatRegNumber ?? '—'} · TIN: {tin ?? '—'}.
-            </Text>
-          ) : taxNote === 'levies' ? (
-            <Text style={s.graText}>
-              NHIL (2.5%) and GETFund (2.5%) levies are included where applicable in accordance with
-              Ghana Revenue Authority guidelines. {tin ? `TIN: ${tin}.` : ''}
-              This is a computer-generated document and does not require a signature.
-            </Text>
-          ) : (
-            <Text style={s.graText}>
-              No VAT or levies are charged on this invoice. {tin ? `TIN: ${tin}.` : ''}
-              This is a computer-generated document and does not require a signature.
-            </Text>
-          )}
+        <View style={s.graBox} wrap={false}>
+          <Text style={s.graText}>
+            {hasTax
+              ? `Prices include ${[
+                  taxSettings.vatRegistered ? 'VAT (15%), NHIL (2.5%) and GETFund Levy (2.5%) under the Value Added Tax Act, 2025 (Act 1151)' : null,
+                  taxSettings.tourismLevy ? 'the Tourism Levy (1%) under the Tourism Act, 2011 (Act 817)' : null,
+                ].filter(Boolean).join(', and ')}, each worked out on the price before tax. `
+              : 'No VAT or levies are charged on this invoice. '}
+            {[tin ? `TIN: ${tin}.` : null, isVatRegistered && vatRegNumber ? `VAT Reg. No: ${vatRegNumber}.` : null, chargesTourismLevy && gtaLicence ? `GTA Licence: ${gtaLicence}.` : null].filter(Boolean).join(' ')}
+            {' '}This is a computer-generated document and does not require a signature.
+          </Text>
         </View>
 
         {/* ── Footer ── */}

@@ -31,6 +31,7 @@ export const SETTINGS_NAV: SectionNavGroup[] = [
     label: 'Money',
     items: [
       { href: '/settings/payouts', label: 'Payouts' },
+      { href: '/settings/tax', label: 'Tax and invoices' },
       { href: '/settings/billing', label: 'Plan and billing' },
     ],
   },

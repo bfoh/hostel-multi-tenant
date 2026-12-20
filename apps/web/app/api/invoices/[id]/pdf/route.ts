@@ -35,13 +35,15 @@ export async function GET(
   let tin:           string | null = null
   let vatRegNumber:  string | null = null
   let isVatRegistered = false
+  let chargesTourismLevy = false
+  let gtaLicence: string | null = null
 
   if (tenantId) {
     // Admin client so a stale JWT can't blank out the tenant header
     const supabase = await createTenantAdminClientFromHeaders()
     const { data: tenant } = await supabase
       .from('tenants')
-      .select('name, tagline, address_line1, address_city, contact_phone, contact_email, logo_url, tin, vat_reg_number, is_vat_registered')
+      .select('*')
       .eq('id', tenantId)
       .single()
 
@@ -54,6 +56,8 @@ export async function GET(
       tin            = tenant.tin ?? null
       vatRegNumber   = tenant.vat_reg_number ?? null
       isVatRegistered = tenant.is_vat_registered ?? false
+      chargesTourismLevy = (tenant as any).charges_tourism_levy === true
+      gtaLicence = (tenant as any).gta_license_number ?? null
       hostelAddress  = [tenant.address_line1, tenant.address_city].filter(Boolean).join(', ') || null
     }
   }
@@ -88,6 +92,8 @@ export async function GET(
         tin,
         vatRegNumber,
         isVatRegistered,
+        chargesTourismLevy,
+        gtaLicence,
       }) as React.ReactElement<any>
     )
 
