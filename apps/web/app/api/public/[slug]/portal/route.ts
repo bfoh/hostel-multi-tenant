@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { signedDocumentPath } from '@/lib/documents/link'
 
 const schema = z.object({
   booking_ref: z.string().min(1).max(50).toUpperCase(),
@@ -62,5 +63,8 @@ export async function POST(
     return NextResponse.json({ error: 'Phone number does not match this booking.' }, { status: 403 })
   }
 
-  return NextResponse.json({ booking, hostelName: tenant.name })
+  // The guest has proved who they are (reference + phone), so they get a
+  // signed address for their invoice: it opens without signing in.
+  const invoiceUrl = await signedDocumentPath(`/api/invoices/${booking.id}/pdf`, tenant.id)
+  return NextResponse.json({ booking: { ...booking, invoiceUrl }, hostelName: tenant.name })
 }

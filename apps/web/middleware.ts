@@ -8,6 +8,7 @@ import { isUnderPath } from '@/lib/path-prefix'
 import { isKnownRoute } from '@/lib/known-routes'
 import { frameAncestors, widgetDomainsForSlug } from '@/lib/widget/frame-ancestors'
 import { customDomainServes } from '@/lib/domains/serves'
+import { documentLinkFromRequest, isDocumentPath } from '@/lib/documents/link'
 
 const BYPASS_PATHS = [
   '/widget',
@@ -50,6 +51,24 @@ export async function middleware(request: NextRequest) {
   // Includes the old domain after a move (Apple won't follow a redirect for
   // them) and hosts this deployment doesn't recognise yet.
   if (isAppLinkFile(pathname)) return NextResponse.next()
+
+  // ── Signed document links (lib/documents/link.ts) ─────────────────────
+  // An invoice, lease or payslip PDF opened from the phone app (in the
+  // phone's browser, which isn't signed in) or by a guest. Works on every
+  // host this deployment answers, including its *.vercel.app address,
+  // which the Android app hands to Chrome. The property comes from the
+  // verified link, never from the request; the route checks the link again.
+  if (request.nextUrl.searchParams.has('t') && isDocumentPath(pathname)) {
+    const link = await documentLinkFromRequest(request)
+    if (!link) return NextResponse.json({ error: 'This link isn’t valid or has expired. Open the document again from Beddilo.' }, { status: 401 })
+    const forwarded = new Headers(request.headers)
+    forwarded.set('x-tenant-id', link.tenantId)
+    const res = NextResponse.next({ request: { headers: forwarded } })
+    res.headers.set('Cache-Control', 'private, no-store')
+    res.headers.set('Referrer-Policy', 'no-referrer')
+    res.headers.set('X-Robots-Tag', 'noindex')
+    return res
+  }
 
   // ── Old platform domain → the same page on the current one ─────────────
   // Before every other rule, so an old address never renders anything.

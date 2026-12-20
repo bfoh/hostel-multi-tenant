@@ -25,6 +25,7 @@ import { BookingChargesCard } from '@/components/bookings/booking-charges-card'
 import { ExtendStayCard } from '@/components/bookings/extend-stay-card'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerTenantId, getServerBusinessType } from '@/lib/auth/tenant'
+import { signedDocumentPath } from '@/lib/documents/link'
 import { PAYMENT_METHOD_LABEL } from '@/lib/payments/methods'
 
 export async function generateMetadata({
@@ -159,6 +160,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
     currentRoomId: room?.id ?? '',
     balance,
     paystackEnabled: paystackReady,
+    // Signed, so the PDFs also open in the phone's browser from the app.
+    invoiceHref: tenantId ? await signedDocumentPath(`/api/bookings/${id}/invoice`, tenantId) : `/api/bookings/${id}/invoice`,
+    leaseHref: tenantId ? await signedDocumentPath(`/api/bookings/${id}/lease`, tenantId) : `/api/bookings/${id}/lease`,
   }
 
   const moneyRows = [

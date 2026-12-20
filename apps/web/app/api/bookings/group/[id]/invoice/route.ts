@@ -3,28 +3,34 @@ import { headers } from 'next/headers'
 import { createElement } from 'react'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { createClient } from '@/lib/supabase/server'
-import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
+import { createTenantAdminClient, createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { getServerBusinessType } from '@/lib/auth/tenant'
 import { GroupInvoiceDocument } from '@/components/bookings/group-invoice-document'
+import { documentLinkFromRequest } from '@/lib/documents/link'
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if ((await getServerBusinessType()) !== 'hotel') {
+  // A signed link (phone app, shared PDF) stands in for the session; it is
+  // only made on the group page, which hotels alone can open.
+  const link = await documentLinkFromRequest(req)
+  if (!link && (await getServerBusinessType()) !== 'hotel') {
     return NextResponse.json({ error: 'Not available for this account type' }, { status: 403 })
   }
 
   const { id } = await params
   const h = await headers()
-  const tenantId = h.get('x-tenant-id')
+  const tenantId = link?.tenantId ?? h.get('x-tenant-id')
   if (!tenantId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const authClient = await createClient()
-  const { data: { user } } = await authClient.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!link) {
+    const authClient = await createClient()
+    const { data: { user } } = await authClient.auth.getUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
 
-  const supabase = await createTenantAdminClientFromHeaders()
+  const supabase = link ? createTenantAdminClient(link.tenantId) : await createTenantAdminClientFromHeaders()
 
   const { data: group } = await supabase
     .from('booking_groups')

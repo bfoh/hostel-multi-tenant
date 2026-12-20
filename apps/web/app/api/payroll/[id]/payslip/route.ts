@@ -5,18 +5,23 @@ import React, { createElement } from 'react'
 
 import { createClient } from '@/lib/supabase/server'
 import { PayslipPDF } from '@/components/payroll/payslip-pdf'
+import { documentLinkFromRequest } from '@/lib/documents/link'
+import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id } = await params
     const headersList = await headers()
-    const tenantId    = headersList.get('x-tenant-id')
+    // A signed link (phone app) stands in for the session. It is only made
+    // on the payroll page, which checks who may see pay.
+    const link        = await documentLinkFromRequest(req)
+    const tenantId    = link?.tenantId ?? headersList.get('x-tenant-id')
     if (!tenantId) return NextResponse.json({ error: 'No tenant' }, { status: 401 })
 
-    const supabase = await createClient()
+    const supabase = link ? createTenantAdminClient(link.tenantId) : await createClient()
 
     // Fetch payroll run with items and staff details
     const { data: run, error } = await supabase
@@ -81,7 +86,7 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type':        'application/pdf',
-        'Content-Disposition': `attachment; filename="payslips-${period}.pdf"`,
+        'Content-Disposition': `inline; filename="payslips-${period}.pdf"`,
         'Content-Length':      pdfBuffer.length.toString(),
       },
     })

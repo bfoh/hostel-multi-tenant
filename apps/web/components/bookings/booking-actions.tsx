@@ -29,8 +29,8 @@ import { Alert } from '@/components/ui/feedback'
 import { toast } from '@/components/ui/toaster'
 import { RecordPaymentDialog } from './record-payment-form'
 import { RoomTransferButton, TRANSFERABLE_STATUSES } from './room-transfer-button'
-import { openInvoicePdf, InvoicePdfButton } from './invoice-pdf-button'
-import { openLeasePdf } from './lease-pdf-button'
+import { InvoicePdfButton } from './invoice-pdf-button'
+import { DocumentLink } from '@/components/documents/document-link'
 
 type Transition = { label: string; next: string; icon: React.ReactNode }
 
@@ -62,6 +62,9 @@ interface Props {
   /** Balance still owed, in pesewas. > 0 shows "Record payment". */
   balance?: number
   paystackEnabled?: boolean
+  /** Signed addresses of the invoice and lease PDFs (lib/documents/link.ts). */
+  invoiceHref: string
+  leaseHref: string
   /** header: full toolbar (≥640px) · bar: phone bottom bar */
   placement?: 'header' | 'bar'
 }
@@ -80,6 +83,8 @@ export function BookingActions({
   currentRoomId = '',
   balance = 0,
   paystackEnabled = false,
+  invoiceHref,
+  leaseHref,
   placement = 'header',
 }: Props) {
   const router = useRouter()
@@ -157,13 +162,6 @@ export function BookingActions({
     }
   }
 
-  async function openDoc(kind: 'invoice' | 'lease') {
-    try {
-      await (kind === 'invoice' ? openInvoicePdf(bookingId) : openLeasePdf(bookingId))
-    } catch {
-      toast.error(`Couldn’t open the ${kind}`, 'Try again in a moment.')
-    }
-  }
 
   const isBar = placement === 'bar'
 
@@ -200,8 +198,11 @@ export function BookingActions({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[13rem]">
-        <DropdownMenuItem icon={<ScrollText aria-hidden="true" />} onSelect={() => openDoc('lease')}>
-          Lease PDF
+        <DropdownMenuItem asChild>
+          <DocumentLink href={leaseHref}>
+            <ScrollText aria-hidden="true" />
+            <span className="flex-1 truncate">Lease PDF</span>
+          </DocumentLink>
         </DropdownMenuItem>
         {canTransfer && (
           <DropdownMenuItem icon={<ArrowLeftRight aria-hidden="true" />} onSelect={() => setShowTransfer(true)}>
@@ -241,7 +242,7 @@ export function BookingActions({
         barButtons
       ) : (
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-          <InvoicePdfButton bookingId={bookingId} />
+          <InvoicePdfButton href={invoiceHref} />
           {menu}
           <div className="hidden sm:contents">{headerButtons}</div>
         </div>

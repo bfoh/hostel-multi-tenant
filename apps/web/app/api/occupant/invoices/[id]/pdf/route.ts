@@ -6,12 +6,17 @@ import { getOccupantSession } from '@/lib/auth/occupant-session'
 import { getOccupantInvoiceById } from '@/lib/data/occupant-invoices'
 import { createTenantAdminClient } from '@/lib/supabase/tenant-admin'
 import { InvoicePDF } from '@/components/invoices/invoice-pdf'
+import { documentLinkFromRequest } from '@/lib/documents/link'
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getOccupantSession()
+  // A signed link (phone app) stands in for the session; it names the resident.
+  const link = await documentLinkFromRequest(req)
+  const session = link?.occupantId
+    ? { occupantId: link.occupantId, tenantId: link.tenantId }
+    : await getOccupantSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await params
@@ -78,7 +83,7 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type':        'application/pdf',
-        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Disposition': `inline; filename="${filename}"`,
         'Content-Length':      pdfBuffer.length.toString(),
       },
     })

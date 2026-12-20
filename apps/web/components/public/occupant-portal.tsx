@@ -10,6 +10,7 @@ import {
 import { PropertyShell } from '@/components/public/property-shell'
 import { formatMoney, formatDate as fmtDate, formatDateRange } from '@/lib/format'
 import { GUEST_MAINTENANCE_CATEGORIES, MAINTENANCE_CATEGORY_LABEL } from '@/lib/maintenance/categories'
+import { DocumentLink } from '@/components/documents/document-link'
 
 interface Tenant {
   slug:       string
@@ -21,6 +22,8 @@ interface Tenant {
 
 interface BookingResult {
   id:             string
+  /** Signed invoice address (works without signing in). */
+  invoiceUrl?:    string
   booking_ref:    string
   status:         string
   payment_status: string
@@ -524,15 +527,13 @@ export function OccupantPortal({ tenant, payStatus, initialRef, initialPhone, in
 
                   {/* Download invoice */}
                   <div className="p-5 sm:p-6">
-                    <a
-                      href={`/api/invoices/${result.id}/pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <DocumentLink
+                      href={result.invoiceUrl ?? `/api/invoices/${result.id}/pdf`}
                       className="bd-btn-secondary prop-ring w-full"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                       Download invoice (PDF)
-                    </a>
+                    </DocumentLink>
                   </div>
                 </section>
 

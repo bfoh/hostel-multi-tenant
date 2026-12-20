@@ -11,6 +11,8 @@ import { StatusBadge } from '@/components/ui/badge'
 import { Money } from '@/components/ui/money'
 import { formatDate, formatDateRange } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { DocumentLink } from '@/components/documents/document-link'
+import { signedDocumentPath } from '@/lib/documents/link'
 
 export const metadata: Metadata = { title: 'Invoice · My Portal' }
 
@@ -132,9 +134,12 @@ export default async function OccupantInvoiceDetailPage({
         </div>
       </section>
 
-      <a href={`/api/occupant/invoices/${inv.id}/pdf`} className="prop-btn prop-ring w-full sm:w-auto">
+      <DocumentLink
+        href={await signedDocumentPath(`/api/occupant/invoices/${inv.id}/pdf`, session.tenantId, { occupantId: session.occupantId })}
+        className="prop-btn prop-ring w-full sm:w-auto"
+      >
         <Download className="size-4" aria-hidden="true" /> Download PDF
-      </a>
+      </DocumentLink>
     </div>
   )
 }

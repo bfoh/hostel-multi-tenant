@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   RemoveRoomButton, BillingContactForm, AddRoomForm, CancelGroupButton,
 } from '@/components/bookings/group-manage-actions'
+import { DocumentLink } from '@/components/documents/document-link'
+import { signedDocumentHref } from '@/lib/documents/server'
 
 export const metadata: Metadata = { title: 'Group Booking' }
 export const dynamic = 'force-dynamic'
@@ -147,14 +149,12 @@ export default async function GroupBookingPage({ params }: { params: Promise<{ i
       )}
 
       <div className="flex flex-wrap gap-2">
-        <a
-          href={`/api/bookings/group/${id}/invoice`}
-          target="_blank"
-          rel="noopener noreferrer"
+        <DocumentLink
+          href={await signedDocumentHref(`/api/bookings/group/${id}/invoice`)}
           className="rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-sunken transition-colors"
         >
           Download group invoice
-        </a>
+        </DocumentLink>
         {group.status === 'active' && (
           <CancelGroupButton groupId={id} hasCheckedIn={members.some((m) => m.status === 'checked_in')} />
         )}

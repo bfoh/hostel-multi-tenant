@@ -3,26 +3,31 @@ import { headers } from 'next/headers'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { createElement } from 'react'
 import { createClient } from '@/lib/supabase/server'
-import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
+import { createTenantAdminClient, createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { InvoiceDocument } from '@/components/bookings/invoice-document'
+import { documentLinkFromRequest } from '@/lib/documents/link'
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
+  // A signed link (phone app, shared PDF) stands in for the session.
+  const link = await documentLinkFromRequest(req)
   const h = await headers()
-  const tenantId = h.get('x-tenant-id')
+  const tenantId = link?.tenantId ?? h.get('x-tenant-id')
   if (!tenantId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   // Auth check via RLS-bound client
-  const authClient = await createClient()
-  const { data: { user } } = await authClient.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!link) {
+    const authClient = await createClient()
+    const { data: { user } } = await authClient.auth.getUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
 
   // Data fetch via admin client + explicit tenant_id filter so stale JWT
   // claims can't make a valid booking 404.
-  const supabase = await createTenantAdminClientFromHeaders()
+  const supabase = link ? createTenantAdminClient(link.tenantId) : await createTenantAdminClientFromHeaders()
 
   const { data: booking } = await supabase
     .from('bookings')

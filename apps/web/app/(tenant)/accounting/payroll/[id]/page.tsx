@@ -10,6 +10,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Download } from 'lucide-react'
+import { DocumentLink } from '@/components/documents/document-link'
+import { signedDocumentHref } from '@/lib/documents/server'
 
 export const metadata: Metadata = { title: 'Payroll register' }
 
@@ -79,7 +81,7 @@ export default async function PayrollRegisterPage({
         actions={
           <>
           <Button asChild variant="secondary" leadingIcon={<Download />}>
-            <a href={`/api/payroll/${id}/payslip`} target="_blank" rel="noopener noreferrer">Payslips</a>
+            <DocumentLink href={await signedDocumentHref(`/api/payroll/${id}/payslip`)}>Payslips</DocumentLink>
           </Button>
           <ExportCsvButton
             filename={`payroll-${r.period_start}-${r.period_end}`}

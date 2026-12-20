@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useIsNativeApp } from '@/components/documents/document-link'
 import { ExternalLink, MoreHorizontal, Printer } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import {
@@ -28,15 +29,20 @@ export function PrintButton({
 
 /** "More" menu for an invoice: print and open the booking. */
 export function InvoiceMoreMenu({ bookingId, label = 'More invoice actions' }: { bookingId: string; label?: string }) {
+  // The phone app can't print; there, Download PDF opens the invoice in the
+  // phone's browser, which prints and shares it.
+  const native = useIsNativeApp()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <IconButton label={label} icon={<MoreHorizontal />} variant="secondary" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem icon={<Printer />} onSelect={() => window.print()}>
-          Print
-        </DropdownMenuItem>
+        {!native && (
+          <DropdownMenuItem icon={<Printer />} onSelect={() => window.print()}>
+            Print
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link href={`/bookings/${bookingId}`}>
             <ExternalLink />

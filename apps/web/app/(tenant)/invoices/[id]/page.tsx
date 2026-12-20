@@ -16,6 +16,8 @@ import { Money } from '@/components/ui/money'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DescriptionList } from '@/components/ui/description-list'
+import { DocumentLink } from '@/components/documents/document-link'
+import { signedDocumentHref } from '@/lib/documents/server'
 
 export const metadata: Metadata = { title: 'Invoice' }
 
@@ -120,7 +122,7 @@ export default async function InvoicePage({
               />
               <div className="flex gap-2">
                 <Button asChild variant="secondary" leadingIcon={<Download />} className="flex-1">
-                  <a href={`/api/invoices/${id}/pdf`} download>Download PDF</a>
+                  <DocumentLink href={await signedDocumentHref(`/api/invoices/${id}/pdf`)}>Download PDF</DocumentLink>
                 </Button>
                 <InvoiceMoreMenu bookingId={inv.id} />
               </div>

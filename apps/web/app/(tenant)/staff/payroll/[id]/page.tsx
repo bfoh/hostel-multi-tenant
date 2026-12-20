@@ -11,6 +11,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/badge'
 import { StickyActionBar } from '@/components/ui/mobile-nav'
+import { DocumentLink } from '@/components/documents/document-link'
+import { signedDocumentHref } from '@/lib/documents/server'
 
 export const metadata: Metadata = { title: 'Payroll run' }
 
@@ -62,7 +64,7 @@ export default async function PayrollRunPage({
         actions={
           <>
             <Button asChild variant="secondary" leadingIcon={<Download />}>
-              <a href={`/api/payroll/${id}/payslip`} target="_blank" rel="noopener noreferrer">Payslips</a>
+              <DocumentLink href={await signedDocumentHref(`/api/payroll/${id}/payslip`)}>Payslips</DocumentLink>
             </Button>
             {canAdvance && <span className="hidden md:inline-flex"><PayrollStatusButton runId={id} currentStatus={run.status} /></span>}
           </>

@@ -6,12 +6,19 @@ import React, { createElement } from 'react'
 import { getInvoiceById } from '@/lib/data/invoices'
 import { createTenantAdminClientFromHeaders } from '@/lib/supabase/tenant-admin'
 import { InvoicePDF } from '@/components/invoices/invoice-pdf'
+import { documentLinkFromRequest } from '@/lib/documents/link'
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id }  = await params
+  // A signed link (phone app, guest portal) stands in for the session. The
+  // middleware has set x-tenant-id from it; check the two agree.
+  const link    = await documentLinkFromRequest(req)
+  if (link && (await headers()).get('x-tenant-id') !== link.tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
   const inv     = await getInvoiceById(id)
   if (!inv) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
 
@@ -90,7 +97,8 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type':        'application/pdf',
-        'Content-Disposition': `attachment; filename="${filename}"`,
+        // inline: phone browsers show it, with their own save and share.
+        'Content-Disposition': `inline; filename="${filename}"`,
         'Content-Length':      pdfBuffer.length.toString(),
       },
     })
