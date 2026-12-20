@@ -29,7 +29,7 @@ interface AppHeaderProps {
   menuOpen?: boolean
 }
 
-const ROLE_LABEL: Record<string, string> = {
+export const ROLE_LABEL: Record<string, string> = {
   owner: 'Owner',
   manager: 'Manager',
   receptionist: 'Receptionist',

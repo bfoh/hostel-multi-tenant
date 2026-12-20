@@ -53,6 +53,7 @@ interface AppSidebarProps {
 }
 
 const FOLD_KEY = 'bd.sidebar.folded'
+const SHEET_KEY = 'bd.drawer.open'
 
 export function AppSidebar({
   user,
@@ -86,6 +87,29 @@ export function AppSidebar({
       const next = { ...f, [id]: !f[id] }
       try {
         localStorage.setItem(FOLD_KEY, JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
+
+  // Phone drawer: sections open like an accordion. The section holding the
+  // current page starts open; the rest start closed. Choices are remembered.
+  const [sheetOpen, setSheetOpen] = React.useState<Record<string, boolean>>({})
+  React.useEffect(() => {
+    if (variant !== 'sheet') return
+    try {
+      setSheetOpen(JSON.parse(localStorage.getItem(SHEET_KEY) ?? '{}'))
+    } catch {
+      /* ignore */
+    }
+  }, [variant])
+  function toggleSheetGroup(id: string, wasOpen: boolean) {
+    setSheetOpen((o) => {
+      const next = { ...o, [id]: !wasOpen }
+      try {
+        localStorage.setItem(SHEET_KEY, JSON.stringify(next))
       } catch {
         /* ignore */
       }
@@ -168,11 +192,62 @@ export function AppSidebar({
         ref={navRef}
         onScroll={updateFade}
         aria-label="Main navigation"
-        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain pb-12 pt-3 [scroll-padding-block:48px]', isCollapsed ? 'px-2' : 'px-2.5')}
+        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain [scroll-padding-block:48px]', variant === 'sheet' ? 'px-3 pb-6 pt-3' : 'pb-12 pt-3', variant === 'rail' && (isCollapsed ? 'px-2' : 'px-2.5'))}
         style={fadeMask(fade)}
       >
-        <div className="flex flex-col gap-4">
-          {groups.map((g) => {
+        <div className={cn('flex flex-col', variant === 'sheet' ? 'gap-1' : 'gap-4')}>
+          {variant === 'sheet' && groups.map((g) => {
+            const hasActive = g.items.some((i) => i.href === active)
+            if (!g.label) {
+              return (
+                <ul key={g.id} data-nav-group className="mb-2 flex flex-col gap-0.5">
+                  {g.items.map((item) => (
+                    <SheetLink key={item.href} item={item} active={item.href === active} badge={badgeFor(item.badge)} />
+                  ))}
+                </ul>
+              )
+            }
+            const open = sheetOpen[g.id] ?? hasActive
+            const listId = `drawer-${g.id}`
+            return (
+              <div key={g.id} data-nav-group className={cn('rounded-xl transition-colors duration-200', open && 'bg-white/[0.03]')}>
+                <button
+                  type="button"
+                  onClick={() => toggleSheetGroup(g.id, open)}
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] font-medium text-white/90 transition-colors active:bg-white/[0.06]"
+                >
+                  <span className="min-w-0 flex-1 truncate">{g.label}</span>
+                  {hasActive && !open && <span className="size-1.5 rounded-full bg-brand-on-dark" aria-hidden="true" />}
+                  <span className="text-xs tabular-nums text-sidebar-muted" aria-hidden="true">{g.items.length}</span>
+                  <ChevronDown
+                    className={cn('size-4 text-sidebar-muted transition-transform duration-300 [transition-timing-function:var(--ease-enter)]', open && 'rotate-180')}
+                    aria-hidden="true"
+                  />
+                </button>
+                <div
+                  id={listId}
+                  className="grid transition-[grid-template-rows] duration-300 [transition-timing-function:var(--ease-enter)] motion-reduce:transition-none"
+                  style={{ gridTemplateRows: open ? '1fr' : '0fr' }}
+                  inert={!open}
+                >
+                  <ul className="flex min-h-0 flex-col gap-0.5 overflow-hidden px-1.5">
+                    {g.items.map((item, i) => (
+                      <SheetLink
+                        key={item.href}
+                        item={item}
+                        active={item.href === active}
+                        badge={badgeFor(item.badge)}
+                        className={cn(i === g.items.length - 1 && 'mb-1.5')}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )
+          })}
+          {variant === 'rail' && groups.map((g) => {
             const hasActive = g.items.some((i) => i.href === active)
             const isFolded = Boolean(g.label) && !isCollapsed && folded[g.id] && !hasActive
             const listId = `nav-${g.id}`
@@ -204,7 +279,7 @@ export function AppSidebar({
           })}
 
           {!isAdmin && !isCollapsed && (
-            <p className="mx-2 flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 text-xs leading-4 text-sidebar-muted">
+            <p className="mx-2 mt-3 flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 text-xs leading-4 text-sidebar-muted">
               <Lock className="size-3.5 shrink-0" aria-hidden="true" />
               Money, reports and team pages are for owners and managers.
             </p>
@@ -212,10 +287,13 @@ export function AppSidebar({
         </div>
       </nav>
 
-      <div className={cn('shrink-0 border-t border-sidebar-border py-2', isCollapsed ? 'px-2' : 'px-2.5')}>
+      {(isAdmin || variant === 'rail') && (
+      <div className={cn('shrink-0 border-t border-sidebar-border py-2', isCollapsed ? 'px-2' : variant === 'sheet' ? 'px-3' : 'px-2.5')}>
         {isAdmin && (
-          <ul className="mb-1">
-            <SidebarLink item={SETTINGS_ITEM} active={active === SETTINGS_ITEM.href} collapsed={isCollapsed} />
+          <ul className={cn(variant === 'rail' && 'mb-1')}>
+            {variant === 'sheet'
+              ? <SheetLink item={SETTINGS_ITEM} active={active === SETTINGS_ITEM.href} />
+              : <SidebarLink item={SETTINGS_ITEM} active={active === SETTINGS_ITEM.href} collapsed={isCollapsed} />}
           </ul>
         )}
         {variant === 'rail' && onCollapsedChange && (
@@ -234,12 +312,8 @@ export function AppSidebar({
             </button>
           </Tooltip>
         )}
-        {variant === 'sheet' && (
-          <p className="truncate px-2 pt-1 text-xs text-sidebar-muted">
-            Signed in as <span className="text-sidebar-text">{user.email}</span>
-          </p>
-        )}
       </div>
+      )}
     </aside>
   )
 }
@@ -276,16 +350,42 @@ function SidebarLink({ item, active, collapsed, badge }: { item: NavItemDef; act
   return <li>{collapsed ? <Tooltip content={item.label} side="right">{link}</Tooltip> : link}</li>
 }
 
-function PropertyMark({ name, logo }: { name: string | null; logo: string | null }) {
+/** Phone drawer row: 44 px, rounded, a soft lit pill for the current page. */
+function SheetLink({ item, active, badge, className }: { item: NavItemDef; active: boolean; badge?: React.ReactNode; className?: string }) {
+  const Icon = item.icon
   return (
-    <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white/10 ring-1 ring-white/10">
+    <li className={className}>
+      <Link
+        href={item.href}
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'relative flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors duration-150',
+          active
+            ? 'bg-white/[0.09] font-medium text-white before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-on-dark'
+            : 'text-sidebar-text active:bg-white/[0.06] active:text-white',
+          '[&>span.ml-auto]:min-w-[20px] [&>span.ml-auto]:rounded-full [&>span.ml-auto]:bg-danger [&>span.ml-auto]:px-1.5 [&>span.ml-auto]:py-0 [&>span.ml-auto]:text-center [&>span.ml-auto]:text-xs [&>span.ml-auto]:font-semibold [&>span.ml-auto]:leading-5 [&>span.ml-auto]:text-white',
+        )}
+      >
+        <Icon className={cn('size-[18px] shrink-0', active ? 'text-brand-on-dark' : 'text-sidebar-muted')} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        {badge}
+      </Link>
+    </li>
+  )
+}
+
+export function PropertyMark({ name, logo, size = 'sm' }: { name: string | null; logo: string | null; size?: 'sm' | 'lg' }) {
+  const box = size === 'lg' ? 'size-10 rounded-lg' : 'size-7 rounded-md'
+  const img = size === 'lg' ? 'size-10' : 'size-7'
+  return (
+    <div className={cn('flex shrink-0 items-center justify-center overflow-hidden bg-white/10 ring-1 ring-white/10', box)}>
       {logo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} alt="" className="size-7 object-cover" />
+        <img src={logo} alt="" className={cn('object-cover', img)} />
       ) : name ? (
-        <span className="text-xs font-semibold text-white">{initials(name)}</span>
+        <span className={cn('font-semibold text-white', size === 'lg' ? 'text-sm' : 'text-xs')}>{initials(name)}</span>
       ) : (
-        <BeddiloMark tone="paper" variant="small" title="" className="size-7" />
+        <BeddiloMark tone="paper" variant="small" title="" className={img} />
       )}
     </div>
   )

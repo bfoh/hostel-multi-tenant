@@ -4,10 +4,13 @@ import * as React from 'react'
 import { usePathname } from 'next/navigation'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import type { User } from '@supabase/supabase-js'
-import { BedDouble, CalendarCheck, HardHat, LayoutDashboard, Menu, MessageCircle, Shield, Sparkles, Users, X } from 'lucide-react'
+import Link from 'next/link'
+import { BedDouble, CalendarCheck, ChevronRight, HardHat, LayoutDashboard, Menu, MessageCircle, Shield, Sparkles, Users, X } from 'lucide-react'
 
-import { AppSidebar } from './app-sidebar'
-import { AppHeader } from './app-header'
+import { AppSidebar, PropertyMark } from './app-sidebar'
+import { AppHeader, ROLE_LABEL } from './app-header'
+import { useTenant } from '@/components/providers/tenant-provider'
+import { Avatar } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { HeaderCrumbsProvider } from '@/components/ui/header-crumbs'
 import { BottomTabBar, type TabItem } from '@/components/ui/mobile-nav'
@@ -46,7 +49,7 @@ function useIsDesktop() {
 function tabsFor(role: string, openMore: () => void, moreOpen: boolean): TabItem[] {
   const home: TabItem = { href: '/dashboard', label: 'Home', icon: <LayoutDashboard />, exact: true }
   const messages: TabItem = { href: '/messages', label: 'Messages', icon: <MessageCircle /> }
-  const more: TabItem = { label: 'More', icon: <Menu />, onClick: openMore, expanded: moreOpen, fallback: true }
+  const more: TabItem = { label: 'Menu', icon: <Menu />, onClick: openMore, expanded: moreOpen, fallback: true }
   if (role === 'housekeeper')
     return [home, { href: '/housekeeping', label: 'Cleaning', icon: <Sparkles /> }, { href: '/maintenance', label: 'Repairs', icon: <HardHat /> }, messages, more]
   if (role === 'security')
@@ -133,7 +136,7 @@ export function AppShell({
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <AppHeader user={user} tenantRole={tenantRole} />
+              <AppHeader user={user} tenantRole={tenantRole} onMenuClick={isDesktop === false ? () => setMenuOpen(true) : undefined} menuOpen={menuOpen} />
               <div className="min-h-0 flex-1 overflow-y-auto" id="app-scroll">
                 {trialBanner}
                 <main
@@ -161,25 +164,20 @@ export function AppShell({
                     Presence keeps it mounted for the exit animation. */}
                 <DialogPrimitive.Portal>
                   <DialogPrimitive.Overlay
-                    className="fixed inset-0 z-50 bg-[rgb(10_10_9/0.5)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+                    className="fixed inset-0 z-50 bg-[rgb(10_10_9/0.55)] backdrop-blur-[2px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:duration-200 data-[state=open]:duration-300"
                   />
                   <DialogPrimitive.Content
                     aria-describedby={undefined}
                     className={cn(
-                      'fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-xl bg-sidebar-bg pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-xl outline-none',
-                      'duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom',
+                      'on-dark fixed inset-y-0 left-0 z-50 flex w-[min(86vw,21rem)] flex-col overflow-hidden bg-sidebar-bg shadow-[8px_0_40px_rgb(0_0_0/0.35)] outline-none',
+                      'data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=open]:duration-300 data-[state=open]:[animation-timing-function:var(--ease-enter)]',
+                      'data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=closed]:duration-200 data-[state=closed]:[animation-timing-function:var(--ease-exit)]',
+                      'motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none',
                     )}
                   >
-                    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-sidebar-border px-4 py-2">
-                      <DialogPrimitive.Title className="font-sans text-[15px] font-semibold text-white">Menu</DialogPrimitive.Title>
-                      <DialogPrimitive.Close
-                        aria-label="Close menu"
-                        className="on-dark flex size-11 items-center justify-center rounded-md text-sidebar-text hover:bg-sidebar-item-hover hover:text-white"
-                      >
-                        <X className="size-5" aria-hidden="true" />
-                      </DialogPrimitive.Close>
-                    </div>
+                    <DrawerHeader role={tenantRole} />
                     <AppSidebar {...sidebarProps} variant="sheet" className="min-h-0 flex-1" />
+                    <DrawerFooter user={user} />
                   </DialogPrimitive.Content>
                 </DialogPrimitive.Portal>
               </DialogPrimitive.Root>
@@ -189,5 +187,52 @@ export function AppShell({
         </HeaderCrumbsProvider>
       </ConfirmProvider>
     </TooltipProvider>
+  )
+}
+
+/** Drawer top: the property, who you are here, and a close button. */
+function DrawerHeader({ role }: { role: string }) {
+  const { tenantName, tenantLogo } = useTenant()
+  return (
+    <div
+      className="relative flex shrink-0 items-center gap-3 border-b border-sidebar-border px-4 pb-4"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1rem)' }}
+    >
+      {/* A faint teal wash behind the property, so the top of the drawer reads as its own space */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_90%_at_0%_0%,hsl(var(--color-brand-on-dark)/0.14),transparent_60%)]" />
+      <PropertyMark name={tenantName} logo={tenantLogo} size="lg" />
+      <div className="relative min-w-0 flex-1">
+        <DialogPrimitive.Title className="truncate text-[16px] font-semibold leading-5 text-white">
+          {tenantName ?? 'My property'}
+        </DialogPrimitive.Title>
+        <p className="mt-1 text-[13px] leading-4 text-sidebar-muted">{ROLE_LABEL[role] ?? 'Staff'}</p>
+      </div>
+      <DialogPrimitive.Close
+        aria-label="Close menu"
+        className="relative -mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-sidebar-text transition-colors hover:bg-sidebar-item-hover hover:text-white active:bg-white/10"
+      >
+        <X className="size-5" aria-hidden="true" />
+      </DialogPrimitive.Close>
+    </div>
+  )
+}
+
+/** Drawer bottom: the signed-in person, linking to their account. */
+function DrawerFooter({ user }: { user: User }) {
+  const name = (user.user_metadata?.full_name as string | undefined) || user.email || 'My account'
+  return (
+    <div className="shrink-0 border-t border-sidebar-border px-3 pt-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.5rem)' }}>
+      <Link
+        href="/my-account"
+        className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors active:bg-white/[0.06]"
+      >
+        <Avatar name={name} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-white">{name}</span>
+          {user.email && name !== user.email && <span className="block truncate text-xs text-sidebar-muted">{user.email}</span>}
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-sidebar-muted" aria-hidden="true" />
+      </Link>
+    </div>
   )
 }
