@@ -427,7 +427,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     sendEmail({
       to: d.email,
       senderName: tenant.name,
-      subject: `Booking received — ${tenant.name}`,
+      subject: payAtHostel ? `Booking confirmed — ${tenant.name}` : `Your room is on hold — ${tenant.name}`,
       html: bookingConfirmationHtml({
         hostelName: tenant.name,
         primaryColor,
@@ -439,6 +439,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         checkOutDate: formatDate(d.check_out_date),
         amountGHS: formatGHS(totalAmount),
         contactPhone: tenantFull?.contact_phone ?? undefined,
+        paymentMode: payAtHostel ? 'pay_at_property' : 'online',
       }),
     }).catch(() => {})
   }

@@ -4,6 +4,7 @@ import { sendPaymentReceipt, sendAdminBookingAlert } from '@/lib/sms'
 import { sendEmail, paymentReceiptHtml, adminAlertHtml } from '@/lib/email'
 import { formatGHS } from '@/lib/utils'
 import { getTenantAdminContacts } from '@/lib/notifications/admin-recipients'
+import { PAYMENT_METHOD_LABEL } from '@/lib/payments/methods'
 
 /**
  * Idempotently records an online (Paystack) payment against a booking and
@@ -71,6 +72,17 @@ export async function notifyOnlinePayment(
       getTenantAdminContacts(supabase, params.tenantId),
     ])
 
+    // How the guest actually paid (card, MTN MoMo…), from the payment row the
+    // finalize step just wrote. "Online" only when it can't be found.
+    const { data: lastPay } = await supabase
+      .from('booking_payments')
+      .select('method')
+      .eq('booking_id', params.bookingId)
+      .order('paid_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const methodLabel = (PAYMENT_METHOD_LABEL as Record<string, string>)[(lastPay as { method?: string } | null)?.method ?? ''] ?? 'Online'
+
     const occRaw = (occupantRes.data as any)?.occupant
     const occ = Array.isArray(occRaw) ? occRaw[0] : occRaw
     const bkn = bookingRes.data
@@ -85,7 +97,7 @@ export async function notifyOnlinePayment(
         phone: occ.phone,
         firstName: occ.first_name,
         amountGHS,
-        method: 'Online',
+        method: methodLabel,
         bookingRef,
         balance: formatGHS(balance),
         hostelName: ten?.name ?? 'Your Property',
@@ -105,7 +117,7 @@ export async function notifyOnlinePayment(
           guestName,
           bookingRef,
           amountGHS,
-          method: 'Online',
+          method: methodLabel,
           paidAt: new Date().toLocaleDateString('en-GH', { dateStyle: 'long' }),
           balance: formatGHS(balance),
         }),

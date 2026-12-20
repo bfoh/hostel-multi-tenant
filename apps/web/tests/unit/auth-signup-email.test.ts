@@ -8,7 +8,7 @@ const mayEmail = vi.fn()
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ auth: { admin: { generateLink } } }),
 }))
-vi.mock('@/lib/email', () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }))
+vi.mock('@/lib/email', () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a), confirmAccountHtml: () => '<p>confirm</p>' }))
 vi.mock('@/lib/rate-limit', () => ({
   authLimiter: {},
   enforceRateLimit: async () => null,

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendEmail } from '@/lib/email'
+import { sendEmail, confirmAccountHtml } from '@/lib/email'
 import { authLimiter, enforceRateLimit, mayEmail } from '@/lib/rate-limit'
 
 export async function POST(request: NextRequest) {
@@ -101,24 +101,9 @@ export async function POST(request: NextRequest) {
   // that never left leaves the person stuck.
   const sent = await sendEmail({
     to:          email,
-    subject:     `Confirm your ${hostelName} account`,
-    senderName:  'Beddilo',
-    html: `
-      <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 16px;">
-        <h2 style="font-size:22px;font-weight:700;color:#6240E3;margin:0 0 8px;">Confirm your email</h2>
-        <p style="font-size:14px;color:#5B5266;margin:0 0 24px;">
-          Click the button below to activate your <strong>${hostelName}</strong> account on Beddilo.
-          The link expires in 24 hours.
-        </p>
-        <a href="${confirmUrl}"
-           style="display:inline-block;padding:12px 28px;background:#FDC58A;color:#6240E3;text-decoration:none;border-radius:999px;font-size:14px;font-weight:600;">
-          Confirm my account
-        </a>
-        <p style="margin:20px 0 0;font-size:12px;color:#5B5266;word-break:break-all;">
-          Or copy this link into your browser:<br/>${confirmUrl}
-        </p>
-      </div>
-    `,
+    subject: `Confirm your email for ${hostelName} on Beddilo`,
+    senderName: 'Beddilo',
+    html: confirmAccountHtml({ propertyName: hostelName, confirmUrl }),
   })
 
   if (!sent.ok) {
